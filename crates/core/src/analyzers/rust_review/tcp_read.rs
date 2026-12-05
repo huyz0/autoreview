@@ -202,14 +202,7 @@ fn mutable_receiver<'t>(source: &Source<'t, '_>, receiver: Node<'t>) -> Option<N
 #[cfg(test)]
 mod tests {
     use super::{CONNECT_ONLY, FIXED_FIELD};
-    use crate::analyzers::rust_review::analyze_file;
-
-    fn hits(source: &str, id: &str) -> usize {
-        analyze_file("src/lib.rs", source)
-            .iter()
-            .filter(|finding| finding.source.rule_id.as_deref() == Some(id))
-            .count()
-    }
+    use crate::analyzers::rust_review::test_support::count_rule as hits;
 
     #[test]
     fn distinguishes_the_connect_budget_from_the_next_blocking_read() {

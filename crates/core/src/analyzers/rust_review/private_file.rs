@@ -206,14 +206,7 @@ fn owner_only(source: &Source<'_, '_>, mode: Node<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{CREATION_MODE, LATE_MODE};
-    use crate::analyzers::rust_review::analyze_file;
-
-    fn hits(source: &str, id: &str) -> usize {
-        analyze_file("src/lib.rs", source)
-            .iter()
-            .filter(|finding| finding.source.rule_id.as_deref() == Some(id))
-            .count()
-    }
+    use crate::analyzers::rust_review::test_support::count_rule as hits;
 
     #[test]
     fn follows_the_credential_write_before_restricting_the_same_file() {

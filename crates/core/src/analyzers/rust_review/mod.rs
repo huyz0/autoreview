@@ -34,6 +34,8 @@ mod tasks;
 mod tcp_read;
 mod temp_file;
 mod test_state;
+#[cfg(test)]
+mod test_support;
 mod tls;
 mod truncate_before_validation;
 mod vectored_output;
@@ -374,29 +376,7 @@ pub fn run_rust_review(repo_root: &Path, changed_files: &[String]) -> Vec<AgentF
     };
     let mut findings = Vec::new();
     let mut manifests = HashMap::new();
-    let mut paths: Vec<_> = changed_files
-        .iter()
-        .filter(|path| path.ends_with(".rs"))
-        .map(|path| (path.clone(), true))
-        .collect();
-    for manifest in changed_files.iter().map(Path::new) {
-        if !manifest
-            .file_name()
-            .is_some_and(|name| name == "Cargo.toml")
-        {
-            continue;
-        }
-        let Some(package) = manifest.parent() else {
-            continue;
-        };
-        for entry in ["src/lib.rs", "src/main.rs"] {
-            let source = package.join(entry).to_string_lossy().replace('\\', "/");
-            if !paths.iter().any(|(path, _)| *path == source) {
-                paths.push((source, false));
-            }
-        }
-    }
-    for (path, include_existing) in paths {
+    for (path, include_existing) in rust_review_paths(changed_files) {
         let requested = repo_root.join(&path);
         let Ok(source) = requested.canonicalize() else {
             continue;
@@ -409,14 +389,7 @@ pub fn run_rust_review(repo_root: &Path, changed_files: &[String]) -> Vec<AgentF
             let Ok(text) = std::fs::read_to_string(&source) else {
                 continue;
             };
-            let package = if (text.contains("SigningKey")
-                || text.contains("sign_prehash")
-                || text.contains("UnparsedPublicKey")
-                || (text.contains("BufWriter") && text.contains("shutdown"))
-                || (text.contains("spawn_blocking") && text.contains("chunks"))
-                || compression::may_use_compression(&text))
-                && source == root.join(&path)
-            {
+            let package = if source == root.join(&path) && may_use_manifest_rule(&text) {
                 manifest::conventional_package(&source)
             } else {
                 None
@@ -439,6 +412,41 @@ pub fn run_rust_review(repo_root: &Path, changed_files: &[String]) -> Vec<AgentF
         }
     }
     findings
+}
+
+fn rust_review_paths(changed_files: &[String]) -> Vec<(String, bool)> {
+    let mut paths: Vec<_> = changed_files
+        .iter()
+        .filter(|path| path.ends_with(".rs"))
+        .map(|path| (path.clone(), true))
+        .collect();
+    for manifest in changed_files.iter().map(Path::new) {
+        if !manifest
+            .file_name()
+            .is_some_and(|name| name == "Cargo.toml")
+        {
+            continue;
+        }
+        let Some(package) = manifest.parent() else {
+            continue;
+        };
+        for entry in ["src/lib.rs", "src/main.rs"] {
+            let source = package.join(entry).to_string_lossy().replace('\\', "/");
+            if !paths.iter().any(|(path, _)| *path == source) {
+                paths.push((source, false));
+            }
+        }
+    }
+    paths
+}
+
+fn may_use_manifest_rule(text: &str) -> bool {
+    text.contains("SigningKey")
+        || text.contains("sign_prehash")
+        || text.contains("UnparsedPublicKey")
+        || (text.contains("BufWriter") && text.contains("shutdown"))
+        || (text.contains("spawn_blocking") && text.contains("chunks"))
+        || compression::may_use_compression(text)
 }
 
 pub(super) fn contains_inline_tests(text: &str) -> bool {

@@ -208,7 +208,7 @@ fn flate2_call<'t, 'm>(
 #[cfg(test)]
 mod tests {
     use super::{COMPRESSED_LIMIT, UNOBSERVED_FINISH};
-    use crate::analyzers::rust_review::run_rust_review;
+    use crate::analyzers::rust_review::test_support::count_manifest_rule;
 
     const MANIFEST: &str = r#"
         [package]
@@ -221,16 +221,7 @@ mod tests {
     "#;
 
     fn hits(source: &str, manifest: &str, paths: &[&str], id: &str) -> usize {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path();
-        std::fs::create_dir(path.join("src")).unwrap();
-        std::fs::write(path.join("src/lib.rs"), source).unwrap();
-        std::fs::write(path.join("Cargo.toml"), manifest).unwrap();
-        let files: Vec<_> = paths.iter().map(|path| (*path).to_owned()).collect();
-        run_rust_review(path, &files)
-            .iter()
-            .filter(|finding| finding.source.rule_id.as_deref() == Some(id))
-            .count()
+        count_manifest_rule(source, manifest, paths, id)
     }
 
     #[test]

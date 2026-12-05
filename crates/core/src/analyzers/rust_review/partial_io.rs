@@ -45,10 +45,16 @@ pub(super) fn check<'t>(review: &mut Review<'t, '_>, branch: Node<'t>) {
     if branch.kind() != "if_expression" {
         return;
     }
-    let Some((binding, call, guard, action)) = guarded_io(branch) else {
+    let Some(io) = guarded_io(branch) else {
         return;
     };
     let source = &review.source;
+    let GuardedIo {
+        binding,
+        call,
+        guard,
+        action,
+    } = io;
     match call_path(source, call).as_deref() {
         Some("std::io::Write::write") => {
             if let Some(retry) = repeated_prefix(source, binding, call, guard, action) {
@@ -56,9 +62,9 @@ pub(super) fn check<'t>(review: &mut Review<'t, '_>, branch: Node<'t>) {
             }
         }
         Some("std::io::Read::read") => {
-            if let Some(loop_node) = full_buffer(source, branch, binding, call, guard, action) {
+            if let Some(loop_node) = full_buffer(source, branch, &io) {
                 review.report_related(&FULL_BUFFER, action, &[call, guard, loop_node]);
-            } else if let Some(done) = partial_frame(source, branch, binding, call, guard, action) {
+            } else if let Some(done) = partial_frame(source, branch, &io) {
                 review.report_related(&PARTIAL_FRAME, action, &[call, guard, done]);
             }
         }
@@ -66,7 +72,14 @@ pub(super) fn check<'t>(review: &mut Review<'t, '_>, branch: Node<'t>) {
     }
 }
 
-fn guarded_io(branch: Node<'_>) -> Option<(Node<'_>, Node<'_>, Node<'_>, Node<'_>)> {
+struct GuardedIo<'t> {
+    binding: Node<'t>,
+    call: Node<'t>,
+    guard: Node<'t>,
+    action: Node<'t>,
+}
+
+fn guarded_io(branch: Node<'_>) -> Option<GuardedIo<'_>> {
     let statement = branch
         .parent()
         .filter(|node| node.kind() == "expression_statement")
@@ -78,7 +91,12 @@ fn guarded_io(branch: Node<'_>) -> Option<(Node<'_>, Node<'_>, Node<'_>, Node<'_
     let call = try_operand(binding.child_by_field_name("value")?)?;
     let guard = branch.child_by_field_name("condition")?;
     let action = only_expression(branch.child_by_field_name("consequence")?)?;
-    Some((binding, call, guard, action))
+    Some(GuardedIo {
+        binding,
+        call,
+        guard,
+        action,
+    })
 }
 
 fn repeated_prefix<'t>(
@@ -112,11 +130,14 @@ fn repeated_prefix<'t>(
 fn full_buffer<'t>(
     source: &Source<'t, '_>,
     branch: Node<'t>,
-    count: Node<'t>,
-    read: Node<'t>,
-    guard: Node<'t>,
-    action: Node<'t>,
+    io: &GuardedIo<'t>,
 ) -> Option<Node<'t>> {
+    let GuardedIo {
+        binding: count,
+        call: read,
+        guard,
+        action,
+    } = *io;
     if action.kind() != "continue_expression" || source.text(action).trim() != "continue" {
         return None;
     }
@@ -133,11 +154,14 @@ fn full_buffer<'t>(
 fn partial_frame<'t>(
     source: &Source<'t, '_>,
     branch: Node<'t>,
-    count: Node<'t>,
-    read: Node<'t>,
-    guard: Node<'t>,
-    action: Node<'t>,
+    io: &GuardedIo<'t>,
 ) -> Option<Node<'t>> {
+    let GuardedIo {
+        binding: count,
+        call: read,
+        guard,
+        action,
+    } = *io;
     read_loop(count, branch)?;
     let (payload, filled) = read_suffix(source, read)?;
     let (checks, within) = operands(guard, "&&")?;
@@ -372,14 +396,7 @@ fn is_zero(source: &Source<'_, '_>, node: Node<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{FULL_BUFFER, PARTIAL_FRAME, REPEATED_PREFIX};
-    use crate::analyzers::rust_review::analyze_file;
-
-    fn hits(text: &str, id: &str) -> usize {
-        analyze_file("src/lib.rs", text)
-            .iter()
-            .filter(|finding| finding.source.rule_id.as_deref() == Some(id))
-            .count()
-    }
+    use crate::analyzers::rust_review::test_support::count_rule as hits;
 
     #[test]
     fn flags_a_nonzero_short_write_followed_by_retry_from_zero() {

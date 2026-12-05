@@ -242,14 +242,7 @@ fn restored_credential<'t>(
 #[cfg(test)]
 mod tests {
     use super::{COMPARE, PANIC_CONTENTS, REINTRODUCED_ENV};
-    use crate::analyzers::rust_review::analyze_file;
-
-    fn hits(source: &str, id: &str) -> usize {
-        analyze_file("src/lib.rs", source)
-            .iter()
-            .filter(|finding| finding.source.rule_id.as_deref() == Some(id))
-            .count()
-    }
+    use crate::analyzers::rust_review::test_support::count_rule as hits;
 
     #[test]
     fn requires_the_known_token_file_and_an_unredacted_format_argument() {

@@ -108,13 +108,10 @@ fn byte_slice_parameter<'t>(source: &Source<'t, '_>, input: Node<'t>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::RULE;
-    use crate::analyzers::rust_review::analyze_file;
+    use crate::analyzers::rust_review::test_support::count_rule;
 
     fn hits(source: &str) -> usize {
-        analyze_file("src/lib.rs", source)
-            .iter()
-            .filter(|finding| finding.source.rule_id.as_deref() == Some(RULE.id))
-            .count()
+        count_rule(source, RULE.id)
     }
 
     #[test]

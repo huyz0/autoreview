@@ -213,14 +213,7 @@ fn body_loop(node: Node<'_>) -> Option<Node<'_>> {
 #[cfg(test)]
 mod tests {
     use super::{SCRATCH, SORT_EXTREMUM};
-    use crate::analyzers::rust_review::analyze_file;
-
-    fn hits(source: &str, id: &str) -> usize {
-        analyze_file("src/lib.rs", source)
-            .iter()
-            .filter(|finding| finding.source.rule_id.as_deref() == Some(id))
-            .count()
-    }
+    use crate::analyzers::rust_review::test_support::count_rule as hits;
 
     #[test]
     fn proves_only_a_copied_extremum_is_observed() {

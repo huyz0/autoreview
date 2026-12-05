@@ -189,14 +189,7 @@ fn unconditional_initializer(binding: Node<'_>) -> Option<Node<'_>> {
 #[cfg(test)]
 mod tests {
     use super::{RAW_WRITE, SHARED_CURSOR};
-    use crate::analyzers::rust_review::analyze_file;
-
-    fn hits(source: &str, id: &str) -> usize {
-        analyze_file("src/lib.rs", source)
-            .iter()
-            .filter(|finding| finding.source.rule_id.as_deref() == Some(id))
-            .count()
-    }
+    use crate::analyzers::rust_review::test_support::count_rule as hits;
 
     #[test]
     fn raw_write_is_guarded_by_pending_data_on_the_same_writer() {

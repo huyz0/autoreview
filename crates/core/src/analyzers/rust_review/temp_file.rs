@@ -278,7 +278,7 @@ fn single_component(name: &str) -> bool {
 #[cfg(test)]
 mod checked_create_tests {
     use super::{CHECKED_OPEN, RULE};
-    use crate::analyzers::rust_review::analyze_file;
+    use crate::analyzers::rust_review::test_support::count_rule;
 
     #[test]
     fn validates_same_shared_temp_path_before_nonexclusive_file_create() {
@@ -295,12 +295,7 @@ mod checked_create_tests {
                 Ok(())
             }
         "#;
-        let hits = |text: &str| {
-            analyze_file("src/lib.rs", text)
-                .iter()
-                .filter(|finding| finding.source.rule_id.as_deref() == Some(RULE.id))
-                .count()
-        };
+        let hits = |text: &str| count_rule(text, RULE.id);
         assert_eq!(hits(source), 1);
         assert_eq!(
             hits(&source.replace("try_exists(&path)?", "exists(&path)")),
@@ -336,10 +331,7 @@ mod checked_create_tests {
             }
         "#;
         fn hits(text: &str) -> usize {
-            analyze_file("src/lib.rs", text)
-                .iter()
-                .filter(|finding| finding.source.rule_id.as_deref() == Some(CHECKED_OPEN.id))
-                .count()
+            count_rule(text, CHECKED_OPEN.id)
         }
 
         assert_eq!(hits(source), 1);

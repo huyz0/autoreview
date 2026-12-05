@@ -123,7 +123,7 @@ fn serial_blocking_writes<'t, 'm>(
 #[cfg(test)]
 mod tests {
     use super::RULE;
-    use crate::analyzers::rust_review::run_rust_review;
+    use crate::analyzers::rust_review::test_support::count_manifest_rule;
 
     const MANIFEST: &str = r#"
         [package]
@@ -147,15 +147,7 @@ mod tests {
     "#;
 
     fn hits(source: &str, manifest: &str) -> usize {
-        let fixture = tempfile::tempdir().unwrap();
-        let root = fixture.path();
-        std::fs::create_dir(root.join("src")).unwrap();
-        std::fs::write(root.join("Cargo.toml"), manifest).unwrap();
-        std::fs::write(root.join("src/lib.rs"), source).unwrap();
-        run_rust_review(root, &["Cargo.toml".into()])
-            .iter()
-            .filter(|finding| finding.source.rule_id.as_deref() == Some(RULE.id))
-            .count()
+        count_manifest_rule(source, manifest, &["Cargo.toml"], RULE.id)
     }
 
     #[test]

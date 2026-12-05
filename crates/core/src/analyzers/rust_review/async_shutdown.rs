@@ -127,7 +127,7 @@ pub(super) fn tokio_path(
 #[cfg(test)]
 mod tests {
     use super::RULE;
-    use crate::analyzers::rust_review::run_rust_review;
+    use crate::analyzers::rust_review::test_support::count_manifest_rule;
 
     const MANIFEST: &str = r#"
         [package]
@@ -149,15 +149,7 @@ mod tests {
     "#;
 
     fn hits(text: &str, manifest: &str) -> usize {
-        let directory = tempfile::tempdir().unwrap();
-        let path = directory.path();
-        std::fs::create_dir(path.join("src")).unwrap();
-        std::fs::write(path.join("Cargo.toml"), manifest).unwrap();
-        std::fs::write(path.join("src/lib.rs"), text).unwrap();
-        run_rust_review(path, &["Cargo.toml".into()])
-            .iter()
-            .filter(|finding| finding.source.rule_id.as_deref() == Some(RULE.id))
-            .count()
+        count_manifest_rule(text, manifest, &["Cargo.toml"], RULE.id)
     }
 
     #[test]

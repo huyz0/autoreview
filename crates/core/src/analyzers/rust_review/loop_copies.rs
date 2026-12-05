@@ -80,13 +80,10 @@ pub(super) fn check<'t>(review: &mut Review<'t, '_>, node: Node<'t>) {
 #[cfg(test)]
 mod tests {
     use super::RULE;
-    use crate::analyzers::rust_review::analyze_file;
+    use crate::analyzers::rust_review::test_support::count_rule;
 
     fn hits(text: &str) -> usize {
-        analyze_file("src/lib.rs", text)
-            .iter()
-            .filter(|finding| finding.source.rule_id.as_deref() == Some(RULE.id))
-            .count()
+        count_rule(text, RULE.id)
     }
 
     #[test]

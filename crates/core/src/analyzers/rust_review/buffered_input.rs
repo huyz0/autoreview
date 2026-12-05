@@ -212,14 +212,7 @@ fn mut_ref_binding<'t>(source: &Source<'t, '_>, reference: Node<'t>) -> Option<N
 #[cfg(test)]
 mod tests {
     use super::{BYPASS, DISCARD, OVERCONSUME};
-    use crate::analyzers::rust_review::analyze_file;
-
-    fn hits(text: &str, id: &str) -> usize {
-        analyze_file("src/lib.rs", text)
-            .iter()
-            .filter(|finding| finding.source.rule_id.as_deref() == Some(id))
-            .count()
-    }
+    use crate::analyzers::rust_review::test_support::count_rule as hits;
 
     #[test]
     fn discards_a_fresh_readers_confirmed_unread_bytes() {

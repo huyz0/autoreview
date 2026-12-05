@@ -54,7 +54,21 @@ fn map_scan<'t>(source: &Source<'t, '_>, loop_node: Node<'t>) -> Option<(Node<'t
     }
     let key_type = integral_type(source, key_type)?;
 
-    let pattern = loop_node.child_by_field_name("pattern")?;
+    let (key, value) = map_entry_pattern(loop_node.child_by_field_name("pattern")?)?;
+    let lookup = only_expression(loop_node.child_by_field_name("body")?)?;
+    if lookup.kind() != "if_expression" || lookup.child_by_field_name("alternative").is_some() {
+        return None;
+    }
+    let (condition, needle) = compared_map_key(source, lookup, key, value)?;
+    if integral_type(source, needle.child_by_field_name("type")?)? != key_type || attributed(needle)
+    {
+        return None;
+    }
+    returns_entry_value(source, lookup, value)?;
+    Some((map, condition))
+}
+
+fn map_entry_pattern(pattern: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
     if pattern.kind() != "tuple_pattern" {
         return None;
     }
@@ -64,10 +78,15 @@ fn map_scan<'t>(source: &Source<'t, '_>, loop_node: Node<'t>) -> Option<(Node<'t
     if key.kind() != "identifier" || value.kind() != "identifier" || entries.next().is_some() {
         return None;
     }
-    let lookup = only_expression(loop_node.child_by_field_name("body")?)?;
-    if lookup.kind() != "if_expression" || lookup.child_by_field_name("alternative").is_some() {
-        return None;
-    }
+    Some((key, value))
+}
+
+fn compared_map_key<'t>(
+    source: &Source<'t, '_>,
+    lookup: Node<'t>,
+    key: Node<'t>,
+    value: Node<'t>,
+) -> Option<(Node<'t>, Node<'t>)> {
     let condition = lookup.child_by_field_name("condition")?;
     if condition.kind() != "binary_expression"
         || condition.child_by_field_name("operator")?.kind() != "=="
@@ -91,12 +110,14 @@ fn map_scan<'t>(source: &Source<'t, '_>, loop_node: Node<'t>) -> Option<(Node<'t
     {
         return None;
     }
-    let needle = source.declaration(needle)?;
-    if integral_type(source, needle.child_by_field_name("type")?)? != key_type || attributed(needle)
-    {
-        return None;
-    }
+    Some((condition, source.declaration(needle)?))
+}
 
+fn returns_entry_value<'t>(
+    source: &Source<'t, '_>,
+    lookup: Node<'t>,
+    value: Node<'t>,
+) -> Option<()> {
     let body = lookup.child_by_field_name("consequence")?;
     let mut statements = children(body).filter(|node| !is_comment(*node));
     let statement = statements.next()?;
@@ -123,8 +144,7 @@ fn map_scan<'t>(source: &Source<'t, '_>, loop_node: Node<'t>) -> Option<(Node<'t
         return None;
     }
     let result = arguments(found).next()?;
-    (result.kind() == "identifier" && source.text(result) == source.text(value))
-        .then_some((map, condition))
+    (result.kind() == "identifier" && source.text(result) == source.text(value)).then_some(())
 }
 
 fn rebuilt_set<'t>(
@@ -306,14 +326,7 @@ pub(super) fn integral_type<'t>(source: &Source<'t, '_>, ty: Node<'t>) -> Option
 #[cfg(test)]
 mod tests {
     use super::{MAP_SCAN, REBUILT_SET};
-    use crate::analyzers::rust_review::analyze_file;
-
-    fn hits(source: &str, id: &str) -> usize {
-        analyze_file("src/lib.rs", source)
-            .iter()
-            .filter(|finding| finding.source.rule_id.as_deref() == Some(id))
-            .count()
-    }
+    use crate::analyzers::rust_review::test_support::count_rule as hits;
 
     #[test]
     fn checks_exact_primitive_key_and_a_value_only_return() {

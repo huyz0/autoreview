@@ -154,7 +154,7 @@ fn counts_chars<'t>(source: &Source<'t, '_>, count: Node<'t>, key: Node<'t>) -> 
 #[cfg(test)]
 mod tests {
     use super::RULE;
-    use crate::analyzers::rust_review::analyze_file;
+    use crate::analyzers::rust_review::test_support::count_rule;
 
     const EXAMPLE: &str = r#"
         use std::{collections::BTreeMap, iter::Iterator, primitive::str as PrimitiveStr};
@@ -167,10 +167,7 @@ mod tests {
     "#;
 
     fn hits(source: &str) -> usize {
-        analyze_file("src/lib.rs", source)
-            .iter()
-            .filter(|finding| finding.source.rule_id.as_deref() == Some(RULE.id))
-            .count()
+        count_rule(source, RULE.id)
     }
 
     #[test]

@@ -178,14 +178,7 @@ fn append_mode<'t>(source: &Source<'t, '_>, open: Node<'t>) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::{APPEND_UPDATE, WRAPPED_OFFSET};
-    use crate::analyzers::rust_review::analyze_file;
-
-    fn hits(source: &str, id: &str) -> usize {
-        analyze_file("src/lib.rs", source)
-            .iter()
-            .filter(|finding| finding.source.rule_id.as_deref() == Some(id))
-            .count()
-    }
+    use crate::analyzers::rust_review::test_support::count_rule as hits;
 
     #[test]
     fn requires_arithmetic_that_wraps_at_an_absolute_seek() {
