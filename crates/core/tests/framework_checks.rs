@@ -6262,3 +6262,59 @@ serve((req, res) => {
         ],
     );
 }
+
+#[test]
+fn jdbc_result_rules_require_the_same_result_or_statement() {
+    let source = r#"
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+class Example {
+    Integer read(ResultSet rs) throws SQLException {
+        int amount = rs.getInt("amount");
+        String label = rs.getString("label");
+        return rs.wasNull() ? null : amount; // report
+    }
+    Integer current(ResultSet rs) throws SQLException {
+        int amount = rs.getInt("amount");
+        return rs.wasNull() ? null : amount;
+    }
+    Integer independent(ResultSet rs, ResultSet other) throws SQLException {
+        int amount = rs.getInt("amount");
+        String label = other.getString("label");
+        return rs.wasNull() ? null : amount;
+    }
+    boolean reused(Statement stmt, String query) throws SQLException {
+        ResultSet first = stmt.executeQuery(query);
+        stmt.executeQuery(query);
+        return first.next(); // report
+    }
+    boolean separate(Statement stmt, Statement other, String query) throws SQLException {
+        ResultSet first = stmt.executeQuery(query);
+        other.executeQuery(query);
+        return first.next();
+    }
+}
+class Homonym {
+    interface ResultSet {
+        int getInt(String key);
+        String getString(String key);
+        boolean wasNull();
+    }
+    Integer read(ResultSet rs) {
+        int amount = rs.getInt("amount");
+        String label = rs.getString("label");
+        return rs.wasNull() ? null : amount;
+    }
+}
+"#;
+    let findings = scan(&[("Example.java", source)], &["Example.java"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "java-jdbc-was-null-checks-later-column",
+            "java-jdbc-statement-reexecution-closes-result",
+        ],
+    );
+}

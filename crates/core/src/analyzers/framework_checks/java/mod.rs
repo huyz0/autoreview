@@ -13,6 +13,7 @@ mod hibernate;
 mod hierarchy;
 mod jca;
 mod jca_data;
+mod jdbc_results;
 mod jdk;
 mod jdk_transport;
 mod jjwt;
@@ -84,6 +85,7 @@ pub(super) use jca::{
 pub(super) use jca_data::{
     BLOWFISH_KEY_SIZE_RULE, DIGEST_HEX_RULE, NULL_CIPHER_RULE, RSA_KEY_SIZE_RULE,
 };
+pub(super) use jdbc_results::{REEXECUTED as JDBC_REEXECUTED, WRONG_COLUMN as JDBC_WRONG_COLUMN};
 pub(super) use jdk_transport::RULES as JDK_TRANSPORT_RULES;
 pub(super) use jjwt::RULES as JJWT_RULES;
 pub(super) use jsse::{LEGACY_PROTOCOLS_RULE, UNSAFE_RENEGOTIATION_RULE};
@@ -141,6 +143,9 @@ pub(super) fn run_with_cookie_names(
         findings.extend(sdk_credentials::findings(&java, types, sensitive));
         if let (Some(queries), Some(coverage)) = (&mut queries, coverage.as_deref_mut()) {
             findings.extend(queries.findings(&java, types, coverage));
+        }
+        if source.contains("ResultSet") && (source.contains("wasNull") || source.contains("executeQuery")) {
+            findings.extend(jdbc_results::findings(&java, types));
         }
         if source.contains("asList") {
             findings.extend(fixed_size_list::findings(&java, types));

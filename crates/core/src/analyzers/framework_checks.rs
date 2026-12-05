@@ -226,6 +226,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::OTEL_RULE,
         &java::CONSTRUCTOR_RULE,
         &java::EXECUTOR_SHUTDOWN_RULE,
+        &java::JDBC_WRONG_COLUMN,
+        &java::JDBC_REEXECUTED,
         &java::PAGINATION_RULE,
         &java::SERVLET_COOKIE_HTTP_ONLY,
         &java::SERVLET_COOKIE_SECURE,

@@ -3090,3 +3090,9 @@ javascript-node-compressed-limit-leaves-decoded-output-uncapped: >-
 javascript-node-http-success-before-file-write-finishes: >-
   Await successful completion of the file stream and handle its errors before
   sending a response that represents a completed write.
+java-jdbc-was-null-checks-later-column: >-
+  Read wasNull immediately after the getter for the value whose SQL null
+  state matters, or read the column as a nullable object.
+java-jdbc-statement-reexecution-closes-result: >-
+  Consume the first cursor before executing the same statement again.
+  Use independent statements if two cursors must remain open.
