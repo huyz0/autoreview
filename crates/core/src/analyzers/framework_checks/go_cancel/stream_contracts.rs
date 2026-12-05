@@ -50,7 +50,7 @@ pub(in crate::analyzers::framework_checks) const PGX_COMMIT_ROLLBACK: Rule = Rul
     reference: "https://pkg.go.dev/github.com/jackc/pgx/v5#ErrTxCommitRollback",
 };
 
-pub(super) fn findings(file: &File, peers: &[&File]) -> Vec<AgentFinding> {
+pub(super) fn findings(file: &File, peers: &[&File], incomplete: bool) -> Vec<AgentFinding> {
     let grpc = package_alias(file, GRPC, "grpc");
     let pgx = package_alias(file, PGX, "pgx");
     let ctrl = package_alias(file, CONTROLLER, "ctrl");
@@ -58,7 +58,7 @@ pub(super) fn findings(file: &File, peers: &[&File]) -> Vec<AgentFinding> {
     if [grpc, pgx, ctrl, reconcile].iter().all(Option::is_none) {
         return Vec::new();
     }
-    let builtin_nil = !peers.iter().any(|peer| package_declares_nil(peer));
+    let builtin_nil = !incomplete && !peers.iter().any(|peer| package_declares_nil(peer));
     let mut found = Vec::new();
     for function in file.functions() {
         let cx = Function {
@@ -288,18 +288,26 @@ impl Function<'_> {
     }
 
     fn pgx_rollback<'t>(&self, pgx: &str, statements: &[Node<'t>]) -> Option<(Node<'t>, Node<'t>)> {
-        let [commit, branch, tail] = statements else {
-            return None;
-        };
-        let (bindings, commit) = assignment(*commit)?;
-        let [error] = bindings.as_slice() else {
-            return None;
-        };
+        let [commit, branch, tail]: [Node<'t>; 3] = statements.try_into().ok()?;
+        let (bindings, commit) = assignment(commit)?;
+        let [error] = bindings.try_into().ok()?;
         let (tx, args) = self.method(commit, "Commit")?;
         if args.len() != 1
             || !self.has_parameter(tx, &format!("{pgx}.Tx"))
-            || self.string(single_return(*tail)?) != self.string(*error)
-            || branch.kind() != "if_statement"
+            || self.string(single_return(tail)?) != self.string(error)
+        {
+            return None;
+        }
+        Some((self.masked_commit_error(branch, error, pgx)?, commit))
+    }
+
+    fn masked_commit_error<'t>(
+        &self,
+        branch: Node<'t>,
+        error: Node<'t>,
+        pgx: &str,
+    ) -> Option<Node<'t>> {
+        if branch.kind() != "if_statement"
             || branch.child_by_field_name("initializer").is_some()
             || branch.child_by_field_name("alternative").is_some()
         {
@@ -307,20 +315,17 @@ impl Function<'_> {
         }
         let condition = branch.child_by_field_name("condition")?;
         let (errors, args) = self.method(condition, "Is")?;
-        let [tested, sentinel] = args.as_slice() else {
-            return None;
-        };
-        if self.string(*tested) != self.string(*error)
-            || self.string(*sentinel) != format!("{pgx}.ErrTxCommitRollback")
+        let [tested, sentinel] = args.try_into().ok()?;
+        if self.string(tested) != self.string(error)
+            || self.string(sentinel) != format!("{pgx}.ErrTxCommitRollback")
             || self.string(errors) != self.alias(package_alias(self.file, "errors", "errors"))?
         {
             return None;
         }
-        let success = direct_statements(branch.child_by_field_name("consequence")?)?;
-        let [returned] = success.as_slice() else {
-            return None;
-        };
-        (single_return(*returned)?.kind() == "nil").then_some((*returned, commit))
+        let [returned] = direct_statements(branch.child_by_field_name("consequence")?)?
+            .try_into()
+            .ok()?;
+        (single_return(returned)?.kind() == "nil").then_some(returned)
     }
 }
 

@@ -162,9 +162,16 @@ func serveProtocol(t *testing.T, conn net.Conn) {
 			t.Error(err)
 			return
 		}
-		switch message.(type) {
+		switch message := message.(type) {
 		case *pgproto3.Query:
-			backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
+			tag := "SELECT 1"
+			switch message.String {
+			case "begin":
+				tag = "BEGIN"
+			case "commit":
+				tag = "ROLLBACK"
+			}
+			backend.Send(&pgproto3.CommandComplete{CommandTag: []byte(tag)})
 			if err := flushReady(backend); err != nil {
 				t.Error(err)
 				return
