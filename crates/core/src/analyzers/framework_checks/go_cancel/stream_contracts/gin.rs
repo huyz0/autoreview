@@ -64,16 +64,19 @@ fn detached_response<'t>(cx: &Function<'t>, gin: &str) -> Option<(Node<'t>, Node
         return None;
     }
     let write = first_goroutine_expression(*second)?;
-    let selector = write.child_by_field_name("function")?;
-    let method = cx.string(selector.child_by_field_name("field")?);
-    if !matches!(
-        method,
-        "String" | "JSON" | "Status" | "Data" | "HTML" | "Redirect" | "XML" | "YAML"
-    ) {
-        return None;
-    }
+    let method = response_method(cx, write)?;
     let (receiver, _) = cx.method(write, method)?;
     (receiver.kind() == "identifier" && cx.string(receiver) == name).then_some((write, copy))
+}
+
+fn response_method<'a>(cx: &'a Function<'_>, write: Node<'_>) -> Option<&'a str> {
+    let selector = write.child_by_field_name("function")?;
+    let method = cx.string(selector.child_by_field_name("field")?);
+    matches!(
+        method,
+        "String" | "JSON" | "Status" | "Data" | "HTML" | "Redirect" | "XML" | "YAML"
+    )
+    .then_some(method)
 }
 
 fn first_goroutine_expression(go: Node<'_>) -> Option<Node<'_>> {
