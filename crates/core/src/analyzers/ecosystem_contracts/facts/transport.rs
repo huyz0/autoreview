@@ -97,19 +97,8 @@ pub(in crate::analyzers::ecosystem_contracts) enum Transport {
         pending_message_budget: Option<u64>,
         observed_pending_messages: Option<u64>,
     },
-    KtorValidation {
-        same_client_request_policy: Option<bool>,
-        rejected_status: Option<u16>,
-        wrapper_expected_to_map_status: Option<bool>,
-        status_outcome: Option<KtorStatusOutcome>,
-    },
-    KtorEngineDeadline {
-        same_request_operation: Option<bool>,
-        effective_engine_and_plugins_resolved: Option<bool>,
-        operation_deadline_ms: Option<u64>,
-        observed_elapsed_ms: Option<u64>,
-        operation_enforced_deadline: Option<bool>,
-    },
+    KtorValidation(KtorValidation),
+    KtorEngineDeadline(KtorEngineDeadline),
     GoUpgradedConnections {
         same_server_and_tracked_connections: Option<bool>,
         shutdown_returned_before_cleanup: Option<bool>,
@@ -141,8 +130,8 @@ impl Transport {
         match self {
             Self::JaxrsCommittedStatus { .. } => &JAXRS_COMMITTED_STATUS,
             Self::JavaGrpcBackpressure { .. } => &JAVA_GRPC_BACKPRESSURE,
-            Self::KtorValidation { .. } => &KTOR_VALIDATION,
-            Self::KtorEngineDeadline { .. } => &KTOR_ENGINE_DEADLINE,
+            Self::KtorValidation(..) => &KTOR_VALIDATION,
+            Self::KtorEngineDeadline(..) => &KTOR_ENGINE_DEADLINE,
             Self::GoUpgradedConnections { .. } => &HTTP_UPGRADE_CLEANUP,
             Self::GoHttpRetryBody { .. } => &HTTP_RETRY_BODY,
             Self::TowerRetryDeadline { .. } => &TOWER_RETRY_DEADLINE,
@@ -175,33 +164,8 @@ impl Transport {
                     .zip(*pending_message_budget)
                     .map(|(observed, budget)| observed > budget),
             ]),
-            Self::KtorValidation {
-                same_client_request_policy,
-                rejected_status,
-                wrapper_expected_to_map_status,
-                status_outcome,
-            } => every([
-                *same_client_request_policy,
-                *wrapper_expected_to_map_status,
-                rejected_status.map(|code| (400..600).contains(&code)),
-                status_outcome
-                    .as_ref()
-                    .map(|outcome| !matches!(outcome, KtorStatusOutcome::MappedByWrapper)),
-            ]),
-            Self::KtorEngineDeadline {
-                same_request_operation,
-                effective_engine_and_plugins_resolved,
-                operation_deadline_ms,
-                observed_elapsed_ms,
-                operation_enforced_deadline,
-            } => every([
-                *same_request_operation,
-                *effective_engine_and_plugins_resolved,
-                observed_elapsed_ms
-                    .zip(*operation_deadline_ms)
-                    .map(|(elapsed, deadline)| elapsed > deadline),
-                operation_enforced_deadline.map(|enforced| !enforced),
-            ]),
+            Self::KtorValidation(evidence) => evidence.verdict(),
+            Self::KtorEngineDeadline(evidence) => evidence.verdict(),
             Self::GoUpgradedConnections {
                 same_server_and_tracked_connections,
                 shutdown_returned_before_cleanup,
@@ -258,10 +222,10 @@ impl Transport {
             Self::JavaGrpcBackpressure { .. } => {
                 "The producer sends while this observer is unready and exceeds its declared pending-message budget. Use onReady to send only while the transport can accept more."
             }
-            Self::KtorValidation { .. } => {
+            Self::KtorValidation(..) => {
                 "This status no longer reaches the wrapper's expected mapping under the effective validation policy. Align validation with the wrapper's error contract."
             }
-            Self::KtorEngineDeadline { .. } => {
+            Self::KtorEngineDeadline(..) => {
                 "The effective engine and plugin configuration lets the same request operation exceed its declared deadline. Configure timeout support for that operation."
             }
             Self::GoUpgradedConnections { .. } => {
@@ -277,5 +241,63 @@ impl Transport {
                 "The local endpoint timeout does not propagate the required deadline to the server. Set the timeout on the outgoing request."
             }
         }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(in crate::analyzers::ecosystem_contracts) struct KtorValidation {
+    same_client_request_policy: Option<bool>,
+    rejected_status: Option<u16>,
+    wrapper_expected_to_map_status: Option<bool>,
+    status_outcome: Option<KtorStatusOutcome>,
+}
+
+impl KtorValidation {
+    fn verdict(&self) -> Option<bool> {
+        let Self {
+            same_client_request_policy,
+            rejected_status,
+            wrapper_expected_to_map_status,
+            status_outcome,
+        } = self;
+        every([
+            *same_client_request_policy,
+            *wrapper_expected_to_map_status,
+            rejected_status.map(|code| (400..600).contains(&code)),
+            status_outcome
+                .as_ref()
+                .map(|outcome| !matches!(outcome, KtorStatusOutcome::MappedByWrapper)),
+        ])
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(in crate::analyzers::ecosystem_contracts) struct KtorEngineDeadline {
+    same_request_operation: Option<bool>,
+    effective_engine_and_plugins_resolved: Option<bool>,
+    operation_deadline_ms: Option<u64>,
+    observed_elapsed_ms: Option<u64>,
+    operation_enforced_deadline: Option<bool>,
+}
+
+impl KtorEngineDeadline {
+    fn verdict(&self) -> Option<bool> {
+        let Self {
+            same_request_operation,
+            effective_engine_and_plugins_resolved,
+            operation_deadline_ms,
+            observed_elapsed_ms,
+            operation_enforced_deadline,
+        } = self;
+        every([
+            *same_request_operation,
+            *effective_engine_and_plugins_resolved,
+            observed_elapsed_ms
+                .zip(*operation_deadline_ms)
+                .map(|(elapsed, deadline)| elapsed > deadline),
+            operation_enforced_deadline.map(|enforced| !enforced),
+        ])
     }
 }
