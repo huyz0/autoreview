@@ -3348,3 +3348,5 @@ java-native-image-loses-required-handler-resource: >-
   Compare packaged executables on the same native target and verify the handler's required runtime resource lookup.
 java-file-replacement-reports-success-before-required-durability: >-
   Require a declared durability contract and observe the replacement outcome under a fault applicable to the supported filesystem profile.
+kotlin-native-swift-cancellation-leaves-required-job-running: >-
+  Match the Swift caller cancellation and the resulting lifetime of the same Kotlin job in the pinned native deployment.
