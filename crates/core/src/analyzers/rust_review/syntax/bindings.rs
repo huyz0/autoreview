@@ -15,6 +15,16 @@ impl<'tree, 'text> Source<'tree, 'text> {
     }
 
     pub(in crate::analyzers) fn declaration(&self, name: Node<'tree>) -> Option<Node<'tree>> {
+        let binding = self.pattern_declaration(name)?;
+        (binding.kind() != "let_declaration"
+            || binding.child_by_field_name("pattern")?.kind() == "identifier")
+            .then_some(binding)
+    }
+
+    pub(in crate::analyzers::rust_review) fn pattern_declaration(
+        &self,
+        name: Node<'tree>,
+    ) -> Option<Node<'tree>> {
         if name.kind() != "identifier" {
             return None;
         }
@@ -22,10 +32,7 @@ impl<'tree, 'text> Source<'tree, 'text> {
         for scope_node in ancestors(name) {
             if let Some(scope) = self.scopes.get(&scope_node.id()) {
                 if let Some(binding) = visible_local(scope, text, name) {
-                    return binding
-                        .child_by_field_name("pattern")
-                        .filter(|pattern| pattern.kind() == "identifier")
-                        .map(|_| binding);
+                    return Some(binding);
                 }
             }
             if scope_node.kind() == "function_item" {

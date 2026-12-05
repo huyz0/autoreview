@@ -3138,3 +3138,32 @@ jvm-archive-extraction-exceeds-aggregate-budget: >-
 jvm-jdbc-batch-success-sentinel-treated-as-failure: >-
   Handle SUCCESS_NO_INFO as success with an unknown affected-row count. Report
   indeterminate counts separately when the application requires exact counts.
+rust-tokio-interval-restarts-before-delayed-tick: >-
+  Retain the interval across iterations to reach its delayed ticks. Use sleep
+  when the desired delay starts after each operation.
+rust-tokio-task-tracker-waits-before-close: >-
+  Close the same TaskTracker before awaiting wait, either in the caller or in
+  a supervisor that owns shutdown.
+rust-tokio-mpsc-drain-waits-on-local-permit: >-
+  Release the permit held by this task before draining the receiver to None.
+rust-tokio-buffered-writer-drops-pending-output: >-
+  Flush or shut down the same Tokio BufWriter and propagate the result before
+  reporting a successful write.
+rust-tokio-select-restarts-write-all: >-
+  Retain the pending write future across select iterations or resume a partial
+  write from its confirmed byte count.
+rust-tokio-select-disabled-branch-spawns-task: >-
+  Put spawn inside an async block so task creation only happens if select polls
+  the guarded branch.
+rust-tower-calls-clone-after-ready-on-original: >-
+  Call the service returned by ready or check readiness on the exact service
+  clone that will handle the request.
+rust-sqlx-savepoint-commit-drops-parent-transaction: >-
+  Await and propagate the outer transaction commit after releasing the nested
+  savepoint if the caller reports the write as successful.
+rust-bytes-view-retains-over-budget-allocation: >-
+  Copy the retained slice into independent storage or release the view sooner.
+  Compare retained memory under the same workload.
+rust-independent-requests-miss-concurrency-budget: >-
+  Overlap only the independent requests established by the workload contract,
+  while preserving the declared concurrency and rate limits.

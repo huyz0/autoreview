@@ -5,8 +5,7 @@ mod jvm;
 mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Read;
-use std::path::{Component, Path};
+use std::path::Path;
 
 use anyhow::{Context, Result};
 use autoreview_schema::{AgentFinding, Side, SpringReviewConfig, SpringRuleFamily};
@@ -15,7 +14,7 @@ use serde::Deserialize;
 use super::source::Origin;
 use super::{add_related, finding, in_module};
 
-const MAX_ARTIFACT: u64 = 8 * 1024 * 1024;
+use crate::analyzers::artifact_policy::{read_revision_artifact, relative_artifact_path as relative};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -117,26 +116,7 @@ pub(super) fn analyze(
     changed: &BTreeSet<&str>,
     config: &SpringReviewConfig,
 ) -> Result<(Vec<AgentFinding>, Vec<String>)> {
-    anyhow::ensure!(
-        relative(artifact),
-        "Spring evidenceFile must be a repository-relative path"
-    );
-    let full_path = repo
-        .join(artifact)
-        .canonicalize()
-        .context("Spring evidence file is unavailable")?;
-    anyhow::ensure!(
-        full_path.starts_with(repo.canonicalize()?),
-        "Spring evidence file resolves outside the repository"
-    );
-    let mut bytes = Vec::new();
-    std::fs::File::open(full_path)?
-        .take(MAX_ARTIFACT + 1)
-        .read_to_end(&mut bytes)?;
-    anyhow::ensure!(
-        bytes.len() as u64 <= MAX_ARTIFACT,
-        "Spring evidence exceeds the byte budget"
-    );
+    let bytes = read_revision_artifact(repo, artifact, "Spring evidence file")?;
     let evidence: Bundle = serde_json::from_slice(&bytes).context("invalid Spring evidence")?;
     anyhow::ensure!(
         evidence.version == 1,
@@ -377,15 +357,6 @@ fn module_selected(module: &str, config: &SpringReviewConfig) -> bool {
 
 fn module_path(path: &str, module: &str) -> bool {
     module == "." || in_module(path, module)
-}
-
-fn relative(path: &str) -> bool {
-    !path.is_empty()
-        && !path.contains(['\\', ':', '\0', '\n', '\r'])
-        && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
-        && Path::new(path)
-            .components()
-            .all(|part| matches!(part, Component::Normal(_)))
 }
 
 fn add_provenance(item: &mut AgentFinding, evidence: &Bundle, module: &str, profile: &str) {

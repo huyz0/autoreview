@@ -3,7 +3,8 @@ use tree_sitter::Node;
 
 use super::basics::call_path;
 use super::syntax::{
-    ancestors, arguments, children, is_comment, is_execution_boundary, method_call, Source,
+    ancestors, arguments, attributes, children, is_comment, is_execution_boundary, method_call,
+    preceding, try_operand, unit_success, Source,
 };
 use super::{Review, RustReviewRule};
 
@@ -58,6 +59,16 @@ const POOL_WRITE: RustReviewRule = RustReviewRule {
     reference: "https://docs.rs/sqlx/latest/sqlx/struct.Transaction.html",
     cwe: None,
 };
+const SAVEPOINT_ONLY: RustReviewRule = RustReviewRule {
+    id: "rust-sqlx-savepoint-commit-drops-parent-transaction",
+    category: "correctness",
+    severity: Severity::Medium,
+    semantic: false,
+    title: "SQLx savepoint commit leaves the outer transaction uncommitted",
+    message: "The write reaches the nested savepoint. The function reports success after releasing the savepoint, while dropping the outer transaction rolls the write back. Commit the outer transaction as well.",
+    reference: "https://docs.rs/sqlx/latest/sqlx/struct.Transaction.html#method.commit",
+    cwe: None,
+};
 
 pub(super) const RULES: &[&RustReviewRule] = &[
     &RAW_BUILDER_VALUE,
@@ -65,6 +76,7 @@ pub(super) const RULES: &[&RustReviewRule] = &[
     &RUSQLITE_RAW,
     &N_PLUS_ONE,
     &POOL_WRITE,
+    &SAVEPOINT_ONLY,
 ];
 
 pub(super) fn check<'tree>(review: &mut Review<'tree, '_>, node: Node<'tree>) {
@@ -86,7 +98,68 @@ pub(super) fn check<'tree>(review: &mut Review<'tree, '_>, node: Node<'tree>) {
         for (write, begin, commit) in writes_outside_transaction(&review.source, node) {
             review.report_related(&POOL_WRITE, write, &[begin, commit]);
         }
+        if let Some((success, proof)) = savepoint_without_parent_commit(&review.source, node) {
+            review.report_related(&SAVEPOINT_ONLY, success, &proof);
+        }
     }
+}
+
+fn savepoint_without_parent_commit<'t>(
+    source: &Source<'t, '_>,
+    block: Node<'t>,
+) -> Option<(Node<'t>, [Node<'t>; 4])> {
+    let function = block.parent()?;
+    if function.kind() != "function_item" || function.child_by_field_name("body")? != block {
+        return None;
+    }
+    let success = children(block).filter(|part| !is_comment(*part)).last()?;
+    if !unit_success(source, success) {
+        return None;
+    }
+    let commit = preceding(success)?;
+    let write = preceding(commit)?;
+    let nested = preceding(write)?;
+    let outer = preceding(nested)?;
+    if [outer, nested, write, commit, success]
+        .into_iter()
+        .any(|node| attributes(node).next().is_some())
+        || nested.kind() != "let_declaration"
+        || transaction_pool(source, outer).is_none()
+        || try_operand(outer.child_by_field_name("value")?).is_none()
+    {
+        return None;
+    }
+    let begin = awaited_call(try_operand(nested.child_by_field_name("value")?)?)?;
+    let (parent, method) = method_call(begin)?;
+    if source.text(method) != "begin"
+        || source.local_binding(parent) != Some(outer)
+        || arguments(begin).next().is_some()
+        || !source.visible_import(parent, "sqlx::Acquire")
+        || !savepoint_write(source, write, nested)?
+    {
+        return None;
+    }
+    let consume = awaited_call(try_operand(commit.named_child(0)?)?)?;
+    let (bound, operation) = method_call(consume)?;
+    (source.text(operation) == "commit"
+        && source.local_binding(bound) == Some(nested)
+        && arguments(consume).next().is_none())
+    .then_some((success, [outer, nested, write, commit]))
+}
+
+fn savepoint_write<'t>(
+    source: &Source<'t, '_>,
+    statement: Node<'t>,
+    nested: Node<'t>,
+) -> Option<bool> {
+    let call = awaited_call(try_operand(statement.named_child(0)?)?)?;
+    let query = query_receiver(source, call, &["execute"])?;
+    let sql = arguments(query_constructor(source, query)?).next()?;
+    let dereference = unborrow(arguments(call).next()?);
+    let is_nested = dereference.kind() == "unary_expression"
+        && dereference.child(0)?.kind() == "*"
+        && source.local_binding(dereference.named_child(0)?) == Some(nested);
+    Some(is_nested && is_write_sql(source, sql) && has_simple_bind_values(query))
 }
 
 fn interpolates_raw_query<'tree>(source: &Source<'tree, '_>, node: Node<'tree>) -> bool {
@@ -654,5 +727,40 @@ fn change(db: &Db, name: &str) {
             findings[0].source.rule_id.as_deref(),
             Some("rust-rusqlite-interpolated-value")
         );
+    }
+}
+
+#[cfg(test)]
+mod savepoint_tests {
+    use super::super::test_support::count_rule;
+
+    #[test]
+    fn released_savepoint_still_needs_the_outer_commit() {
+        let source = r#"
+use sqlx::{Acquire, SqlitePool};
+async fn incomplete(pool: &SqlitePool) -> Result<(), sqlx::Error> {
+    let mut outer = pool.begin().await?;
+    let mut nested = outer.begin().await?;
+    sqlx::query("INSERT INTO records (id) VALUES (1)").execute(&mut *nested).await?;
+    nested.commit().await?;
+    Ok(())
+}
+async fn commits_both(pool: &SqlitePool) -> Result<(), sqlx::Error> {
+    let mut outer = pool.begin().await?;
+    let mut nested = outer.begin().await?;
+    sqlx::query("INSERT INTO records (id) VALUES (1)").execute(&mut *nested).await?;
+    nested.commit().await?;
+    outer.commit().await?;
+    Ok(())
+}
+async fn unrelated(pool: &SqlitePool, second: &SqlitePool) -> Result<(), sqlx::Error> {
+    let mut outer = pool.begin().await?;
+    let mut nested = outer.begin().await?;
+    sqlx::query("INSERT INTO records (id) VALUES (1)").execute(second).await?;
+    nested.commit().await?;
+    Ok(())
+}
+"#;
+        assert_eq!(count_rule(source, super::SAVEPOINT_ONLY.id), 1);
     }
 }

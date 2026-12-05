@@ -3,6 +3,7 @@ mod go_project;
 mod model;
 mod react;
 mod results;
+mod rust_performance;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -302,6 +303,7 @@ fn run_static_analyzers(run: &ReviewRun<'_>) -> (Vec<Finding>, StaticFindings) {
     go_project::remove_duplicate_findings(&mut findings, &diff_findings, run);
     append_java_nullability_findings(run, &mut diff_findings, &mut warnings);
     append_spring_findings(run, &mut diff_findings, &mut warnings, &mut coverage);
+    rust_performance::append_findings(run, &mut diff_findings, &mut warnings, &mut coverage);
     credential_redaction.redact_excerpts(&mut diff_findings);
     findings.retain(|finding| {
         if baseline

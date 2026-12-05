@@ -532,6 +532,38 @@ Clippy's `slow_vector_initialization` addresses zero-fill syntax. Its `large_sta
 
 The seventeenth batch passed all 82 native Rust tests. Native CLI replay and complete changed-line review found the issue and kept the passing controls quiet. Changing only the largest ID reported the issue at the unchanged resize. The runtime fixture confirmed that 32,769 byte slots and three keyed entries represented the same selected IDs. Catalog and help checks agreed on 963 native rules. Neither of the two scanner runs invoked the Cargo, rustc, or Clippy probes.
 
+## Rust lifecycle and performance delivery
+
+These checks apply to source that establishes the stated API, ownership, and statement order. The evidence rules use artifacts produced by application CI for the exact merge base and head.
+
+| Candidate | Rule and source or artifact proof | Passing control and scope |
+| --- | --- | --- |
+| MPSC drain holds its own permit | `rust-tokio-mpsc-drain-waits-on-local-permit` follows one newly created bounded Tokio channel through a checked reservation, receiver closure, and an empty drain in the same task. The permit is explicitly dropped after the drain. | Release the permit before draining. Escaped permits, previously populated channels and other receive APIs need additional ownership evidence. |
+| Buffered output is dropped | `rust-tokio-buffered-writer-drops-pending-output` proves one literal write fits inside a newly allocated Tokio `BufWriter` buffer. The same function reaches a success return while owning the written buffer. | Flush or shut down and observe the result. The existing standard-library temporary-writer pattern and the rule for discarded Tokio shutdown errors retain their coverage. |
+| Recreated interval cannot pace the loop | `rust-tokio-interval-restarts-before-delayed-tick` proves a local Tokio interval with a positive literal period is constructed and ticked once per iteration. | Retain the interval or await more than its first tick. Existing zero-interval coverage owns zero periods. |
+| Disabled select branch starts a task | `rust-tokio-select-disabled-branch-spawns-task` resolves a direct Tokio spawn call in an arm with a literal false guard. | Put spawn in the deferred body of an async block. Nonliteral guards need proof of the disabled path. |
+| Open tracker prevents shutdown wait | `rust-tokio-task-tracker-waits-before-close` proves the selected tracker was created locally, remains open, and neither transfers nor captures another closer before the wait. | Close that tracker before waiting. Unresolved aliases, callbacks, or indirect closer ownership are outside this matcher. |
+| Tower clone is called without its readiness check | `rust-tower-calls-clone-after-ready-on-original` binds the ready call to a typed `ConcurrencyLimit`, then follows the immediate clone into `Service::call`. | Call the original instance or check readiness on the clone. Other Tower services need a resolved readiness reservation contract. |
+| Savepoint commit leaves its parent uncommitted | `rust-sqlx-savepoint-commit-drops-parent-transaction` binds a checked SQLx write to an explicit nested transaction, then follows the checked savepoint commit to a successful return that drops its parent. | Commit or transfer the outer transaction. The existing SQLx pool rule owns writes sent through the parent pool rather than an active transaction. |
+| Select restarts a partial write | `rust-tokio-select-restarts-write-all` relates a new `write_all` on a known Tokio writer to a competing Tokio timer or yield arm that explicitly continues the enclosing loop. | Retain the write future or track the write offset. The existing `read_exact` rule covers the corresponding read boundary. |
+| Small view retains a large allocation | `rust-bytes-view-retains-over-budget-allocation` compares a matching workload and declared retained-byte budget. Evidence establishes that the small view is the last owner of the backing allocation at the retention point. | Copy the small view into independent storage or release it before the measured point. Require the resolved bytes version, ownership measurement and application budget from CI. |
+| Independent requests miss a concurrency budget | `rust-independent-requests-miss-concurrency-budget` compares the same workload and declared concurrency range. Evidence establishes independent operations, permission to overlap them, and a peak concurrency of one despite enough operations to meet the declared minimum. | Use permitted overlap within the upper concurrency bound. Require the named workload, proof of independence, request observations and the declared policy from CI. |
+
+The source triggers depend on valid programs with operation-order or runtime effects. Rust's borrow checker and Clippy's unused I/O, must-use, and lock-across-await checks retain ownership of their existing diagnostics. Validate the runtime behavior separately with the pinned APIs. [Standard tooling boundary](#standard-tooling-boundary)
+
+### Rust performance evidence
+
+Set `artifactChecks.rustPerformanceEvidence` to a repository-relative JSON path that a trusted CI job materializes for review. The scan reads the artifact and uses the existing Git revision comparison. The evidence is version `1` and includes the full `base` merge-base and `head` commit IDs, a nonempty `producer`, and `before` and `after` arrays. Each scope includes `package`, `target`, `profile`, `workload`, and `observations`. Use the same complete scope identifiers, measured operation identities and policy on both sides. An empty observation array records an examined scope without matching sites.
+
+| Observation | Fields beyond `kind` and `site` |
+| --- | --- |
+| `bytes-view` | `viewBytes`, `retainedBackingBytes`, `maxRetainedBytes`, and `viewIsLastBackingOwner` |
+| `sequential-requests` | `requestCount`, `peakInFlight`, `minInFlight`, `maxAllowedInFlight`, and `operationsMayOverlap` |
+
+Give each site a stable `id` and an `at` object with repository-relative `path` and one-based `line`. Use `related` for source locations that affect the measurement or policy. A changed related line can attribute a finding to an unchanged operation. A missing comparable scope or policy change on an affected site yields partial coverage. Only newly observed breaches under the same policy produce findings. Keep production workload inputs and measurements in trusted CI.
+
+Runtime fixtures exercised Tokio 1.54.1 channel permits, writer flushing, the first interval tick, eager spawn evaluation, and cancellation after a partial duplex write. A tokio-util 0.7.20 tracker completed after closure. Tower 0.5.3 demonstrated readiness on the original service and on a separately readied clone. SQLx 0.8.6 with SQLite returned success after a savepoint-only commit and observed the row only in the control that also committed the outer transaction. The bytes 1.12.1 fixture observed release of the backing storage after the last view was dropped. A pair of independent Tokio tasks produced an observed peak of one under sequential awaits and two when overlapped. Application evidence still needs to establish lifetimes, workload identity, and permission to overlap the actual operations.
+
 ## Prerequisites for remaining Rust candidates
 
 Each candidate below has an open proof requirement. A repository contract needs to identify the exact operation and supply evidence for the analyzed revision.
