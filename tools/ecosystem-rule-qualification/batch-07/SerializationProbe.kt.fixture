@@ -1,0 +1,74 @@
+import kotlinx.serialization.PolymorphicSerializer
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.modules.SerializersModule
+import kotlinx.serialization.modules.polymorphic
+
+interface Event
+
+@Serializable
+@SerialName("known")
+data class Known(val id: Int) : Event
+
+@Serializable
+@SerialName("new")
+data class Added(val id: Int) : Event
+
+@Serializable
+data class Fallback(val id: Int) : Event
+
+@Serializable
+enum class Mode { SAFE, EXTENDED }
+
+@Serializable
+data class Input(val mode: Mode = Mode.SAFE)
+
+fun subtype() {
+    val format = PolymorphicSerializer(Event::class)
+    val publisher = Json {
+        classDiscriminator = "kind"
+        serializersModule = SerializersModule {
+            polymorphic(Event::class) {
+                subclass(Known::class, Known.serializer())
+                subclass(Added::class, Added.serializer())
+            }
+        }
+    }
+    val wire = publisher.encodeToString(format, Added(17))
+    val old = Json {
+        classDiscriminator = "kind"
+        serializersModule = SerializersModule {
+            polymorphic(Event::class) {
+                subclass(Known::class, Known.serializer())
+            }
+        }
+    }
+    check(runCatching { old.decodeFromString(format, wire) }.exceptionOrNull() is SerializationException)
+    val compatible = Json {
+        classDiscriminator = "kind"
+        ignoreUnknownKeys = true
+        serializersModule = SerializersModule {
+            polymorphic(Event::class) {
+                subclass(Known::class, Known.serializer())
+                defaultDeserializer { Fallback.serializer() }
+            }
+        }
+    }
+    check(compatible.decodeFromString(format, wire) == Fallback(17))
+}
+
+fun coercion() {
+    val invalid = """{"mode":"MALFORMED"}"""
+    val coercing = Json { coerceInputValues = true }
+    val strict = Json { coerceInputValues = false }
+    check(coercing.decodeFromString<Input>(invalid).mode == Mode.SAFE)
+    check(runCatching { strict.decodeFromString<Input>(invalid) }.exceptionOrNull() is SerializationException)
+}
+
+fun main() {
+    subtype()
+    coercion()
+    println("K18 and K19 runtime checks passed")
+}

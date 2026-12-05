@@ -7117,3 +7117,40 @@ func unknownGroup() error {
         ],
     );
 }
+
+#[test]
+fn jackson_reader_policy_must_follow_configuration_of_its_own_mapper() {
+    let source = r#"
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+class PayloadReader {
+    Payload stale(String json) throws Exception {
+        var mapper = new ObjectMapper();
+        mapper.enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        var reader = mapper.readerFor(Payload.class);
+        mapper.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        return reader.readValue(json); // report
+    }
+    Payload fresh(String json) throws Exception {
+        var mapper = new ObjectMapper();
+        mapper.enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        mapper.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        var reader = mapper.readerFor(Payload.class);
+        return reader.readValue(json);
+    }
+    Payload unknown(String json) throws Exception {
+        var mapper = new LocalMapper();
+        mapper.enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        var reader = mapper.readerFor(Payload.class);
+        mapper.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        return reader.readValue(json);
+    }
+}
+"#;
+    let findings = scan(&[("PayloadReader.java", source)], &["PayloadReader.java"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &["java-jackson-reader-retains-stale-mapper-configuration"],
+    );
+}

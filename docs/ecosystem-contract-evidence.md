@@ -127,3 +127,17 @@ profile on both sides of the review.
 | `supervised-deferred` | `sameSupervisedDeferred`, `computationFailed`, `joinedWithoutObservingResult` and `requiredResultReportedAsSuccess` are true. |
 | `singleflight-waiter` | `sameInflightGroupAndKey`, `sharedWorkUsesFirstWaiterContext`, `firstWaiterCancellationAbortsSharedWork` and `laterWaiterStillEligible` are true. |
 | `broadcast-lag` | `sameReceiverAndChannel`, `lagOccurredWhileChannelOpen`, `resumeRequiredByPolicy` and `lagCausedPermanentExit` are true. |
+
+### Payload and packaging contract facts
+
+Payload observations use `"kind": "payload"`. Tie the outcome to the same
+supported payload, release, consumer, or resource on both sides. Keep decoder
+errors and packaging warnings with the producer that emitted them.
+
+| Contract | Required evidence for a finding |
+| --- | --- |
+| `shaded-provider` | `packagedClasspathValid`, `baselineConsumerResolvesRequiredProvider`, `sameConsumerExpectedAfterShading` and `packagedDescriptorLosesProvider` are true. `requiredProviderResolvesAfterShading` is false. |
+| `kotlin-subtype` | `legacyDecoderInSupportedRelease`, `effectivePolymorphicSettingsResolved`, `newDiscriminatorReachesLegacyDecoder` and `legacyDecoderRejectsSupportedPayload` are true. |
+| `kotlin-coercion` | `effectiveCoercionEnabled`, `exactInputMustBeRejected`, `invalidValueCoercedToDomainDefault` and `boundaryAcceptsCoercedDefault` are true. |
+| `serde-untagged` | `sameSupportedPayload` and `variantChangeAltersRequiredInterpretation` are true. The string values `oldVariant` and `newVariant` differ. |
+| `merge-patch-clear` | `sameResourceAndField`, `operationRequiresClearingExistingField`, `serdeOmitsNullField` and `mergePatchPreservesPriorField` are true. |

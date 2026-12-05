@@ -1,0 +1,6 @@
+package fixture;
+
+public final class B implements Runnable {
+    @Override
+    public void run() {}
+}

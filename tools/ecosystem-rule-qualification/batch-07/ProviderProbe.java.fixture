@@ -1,0 +1,19 @@
+import java.util.ServiceLoader;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+public final class ProviderProbe {
+    public static void main(String[] args) {
+        var providers = ServiceLoader.load(Runnable.class).stream()
+                .map(provider -> provider.type().getName()).collect(Collectors.toSet());
+        var required = Set.of("fixture.A", "fixture.B");
+        if (args[0].equals("merged")) {
+            if (!providers.equals(required)) {
+                throw new AssertionError("J15 expected both required providers, got " + providers);
+            }
+        } else if (providers.size() != 1 || !required.containsAll(providers)) {
+            throw new AssertionError("J15 expected exactly one required provider to be lost, got " + providers);
+        }
+        System.out.println("J15 packaged providers: " + providers);
+    }
+}

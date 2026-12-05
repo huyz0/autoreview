@@ -1,0 +1,40 @@
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
+import java.io.IOException;
+
+public final class JacksonProbe {
+    public record Payload(int id) {}
+
+    static Payload earlyReader(String json) throws IOException {
+        var mapper = new ObjectMapper();
+        mapper.enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        var reader = mapper.readerFor(Payload.class);
+        mapper.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        return reader.readValue(json);
+    }
+
+    static Payload configuredReader(String json) throws IOException {
+        var mapper = new ObjectMapper();
+        mapper.enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        mapper.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        var reader = mapper.readerFor(Payload.class);
+        return reader.readValue(json);
+    }
+
+    public static void main(String[] args) throws IOException {
+        String json = "{\"id\":4,\"extra\":true}";
+        try {
+            earlyReader(json);
+            throw new AssertionError("J14 reader unexpectedly changed its policy");
+        } catch (UnrecognizedPropertyException expected) {
+            if (!"extra".equals(expected.getPropertyName())) {
+                throw expected;
+            }
+        }
+        if (configuredReader(json).id() != 4) {
+            throw new AssertionError("J14 configured reader did not produce the payload");
+        }
+        System.out.println("J14 runtime check passed");
+    }
+}

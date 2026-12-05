@@ -12,6 +12,7 @@ mod expression_evaluators;
 mod fixed_size_list;
 mod future_close;
 mod hibernate;
+mod jackson_policy;
 mod hierarchy;
 mod http_body;
 mod jca;
@@ -74,6 +75,7 @@ pub(super) use digest::{PASSWORD_MD5 as SPRING_PASSWORD_MD5_RULE, RULE as WEAK_H
 pub(super) use digest::digest_224_findings;
 pub(super) use executor_shutdown::RULE as EXECUTOR_SHUTDOWN_RULE;
 pub(super) use lifecycle::{CACHED_FAILURE, CLOSE_FROM_TASK};
+pub(super) use jackson_policy::STALE_READER;
 pub(super) const EXPRESSION_EVALUATOR_RULES: [&super::Rule; 2] = [
     &expression_evaluators::SCRIPT_RULE,
     &expression_evaluators::EL_RULE,
@@ -177,6 +179,7 @@ pub(super) fn run_with_cookie_names(
         }
         findings.extend(webflux_buffer::findings(&java, types));
         findings.extend(lifecycle::findings(&java, types));
+        findings.extend(jackson_policy::findings(&java, types));
         if source.contains("supplyAsync") && source.contains("cancel") && source.contains("close") {
             findings.extend(future_close::findings(&java, types));
         }
