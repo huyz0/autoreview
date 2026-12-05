@@ -1,0 +1,53 @@
+import java.io.IOException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+
+fun wrongCompletion(upstream: Flow<String>): Flow<String> {
+    val recovered = upstream.onCompletion { cause ->
+        if (cause != null) {
+            emit("replacement")
+        }
+    }
+    return recovered
+}
+
+fun rightCompletion(upstream: Flow<String>): Flow<String> {
+    return upstream.catch { emit("replacement") }
+}
+
+fun wrongScheduler() {
+    val clock = TestCoroutineScheduler()
+    val different = TestCoroutineScheduler()
+    val scope = CoroutineScope(StandardTestDispatcher(different))
+    val job = scope.launch { Unit }
+    clock.advanceUntilIdle()
+    kotlin.check(job.isCompleted)
+}
+
+fun rightScheduler() {
+    val clock = TestCoroutineScheduler()
+    val scope = CoroutineScope(StandardTestDispatcher(clock))
+    val job = scope.launch { Unit }
+    clock.advanceUntilIdle()
+    kotlin.check(job.isCompleted)
+}
+
+fun main() {
+    runBlocking {
+        val failure = IOException("transient")
+        val upstream = flow<String> { throw failure }
+        check(runCatching { wrongCompletion(upstream).toList() }.exceptionOrNull() === failure)
+        check(rightCompletion(upstream).toList() == listOf("replacement"))
+    }
+    check(runCatching { wrongScheduler() }.exceptionOrNull() is IllegalStateException)
+    rightScheduler()
+    println("K04 and K07 runtime checks passed")
+}

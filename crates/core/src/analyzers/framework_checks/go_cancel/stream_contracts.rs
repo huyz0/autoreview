@@ -1,5 +1,9 @@
+mod group;
+mod http_body;
 mod pgx;
 
+pub(in crate::analyzers::framework_checks) use group::REENTRANT_GROUP;
+pub(in crate::analyzers::framework_checks) use http_body::RETURNED_BODY;
 pub(in crate::analyzers::framework_checks) use pgx::{PGX_BATCH, PGX_COMMIT_ROLLBACK};
 
 use tree_sitter::Node;
@@ -38,7 +42,12 @@ pub(super) fn findings(file: &File, peers: &[&File], incomplete: bool) -> Vec<Ag
     let pgx = package_alias(file, PGX, "pgx");
     let ctrl = package_alias(file, CONTROLLER, "ctrl");
     let reconcile = package_alias(file, RECONCILE, "reconcile");
-    if [grpc, pgx, ctrl, reconcile].iter().all(Option::is_none) {
+    let http = package_alias(file, "net/http", "http");
+    let errgroup = package_alias(file, "golang.org/x/sync/errgroup", "errgroup");
+    if [grpc, pgx, ctrl, reconcile, http, errgroup]
+        .iter()
+        .all(Option::is_none)
+    {
         return Vec::new();
     }
     let builtin_nil = !incomplete && !peers.iter().any(|peer| package_declares_nil(peer));
@@ -64,6 +73,19 @@ pub(super) fn findings(file: &File, peers: &[&File], incomplete: bool) -> Vec<Ag
         }
         if let Some((at, batch)) = cx.alias(pgx).and_then(|alias| cx.pgx_batch(alias, &body)) {
             found.push(cx.finding(&PGX_BATCH, at, batch));
+        }
+        if let Some((at, limit)) = cx
+            .alias(errgroup)
+            .and_then(|alias| group::saturated_call(&cx, alias, &body))
+        {
+            found.push(cx.finding(&REENTRANT_GROUP, at, limit));
+        }
+        if let Some((at, deferred)) = cx
+            .alias(http)
+            .filter(|_| builtin_nil && !item_declares_nil(function, &file.source))
+            .and_then(|alias| http_body::cancelled_body(&cx, alias, &body))
+        {
+            found.push(cx.finding(&RETURNED_BODY, at, deferred));
         }
         if let Some((at, commit)) = cx
             .alias(pgx)

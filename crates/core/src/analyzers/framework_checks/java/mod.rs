@@ -22,6 +22,7 @@ mod jdk_transport;
 mod jjwt;
 mod jsse;
 mod ldap;
+mod lifecycle;
 mod mongodb;
 mod nio_transfer;
 mod nullability;
@@ -72,6 +73,7 @@ pub(super) use regex::RULE as REGEX_PARAMETER_RULE;
 pub(super) use digest::{PASSWORD_MD5 as SPRING_PASSWORD_MD5_RULE, RULE as WEAK_HASH_RULE};
 pub(super) use digest::digest_224_findings;
 pub(super) use executor_shutdown::RULE as EXECUTOR_SHUTDOWN_RULE;
+pub(super) use lifecycle::{CACHED_FAILURE, CLOSE_FROM_TASK};
 pub(super) const EXPRESSION_EVALUATOR_RULES: [&super::Rule; 2] = [
     &expression_evaluators::SCRIPT_RULE,
     &expression_evaluators::EL_RULE,
@@ -174,6 +176,7 @@ pub(super) fn run_with_cookie_names(
             findings.extend(http_body::findings(&java, types));
         }
         findings.extend(webflux_buffer::findings(&java, types));
+        findings.extend(lifecycle::findings(&java, types));
         if source.contains("supplyAsync") && source.contains("cancel") && source.contains("close") {
             findings.extend(future_close::findings(&java, types));
         }

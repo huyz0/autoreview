@@ -1,10 +1,12 @@
+mod coroutine_test;
 mod flow;
 
 use std::collections::HashSet;
 
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
-pub(super) use flow::{STARTUP, UPDATE};
+pub(super) use coroutine_test::WRONG_SCHEDULER;
+pub(super) use flow::{COMPLETION_EMISSION, STARTUP, UPDATE};
 
 use super::{
     adjacent_statement, descendants,
@@ -49,8 +51,9 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
     let timeout = source.contains("withTimeout") && source.contains("java.nio.file.Files");
     let state = source.contains("MutableStateFlow") && source.contains("value");
     let callback = source.contains("callbackFlow") && source.contains("PropertyChangeSupport");
-    let ownership = source.contains("MutableSharedFlow") || source.contains("kotlinx.coroutines.flow.update");
-    if root.has_error() || !(timeout || state || callback || ownership) {
+    let ownership = source.contains("MutableSharedFlow") || source.contains("kotlinx.coroutines.flow.update") || source.contains("onCompletion");
+    let test_scheduler = source.contains("TestCoroutineScheduler") && source.contains("advanceUntilIdle");
+    if root.has_error() || !(timeout || state || callback || ownership || test_scheduler) {
         return Vec::new();
     }
     let file = File {
@@ -69,8 +72,11 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
                     let related = file.republished_list(node)?;
                     (&STATE_FLOW, node, related)
                 }
-                "call_expression" if callback || ownership => {
+                "call_expression" if callback || ownership || test_scheduler => {
                     ownership.then(|| flow::inspect(&file, node)).flatten().or_else(|| {
+                        if !test_scheduler { return None; }
+                        Some((&WRONG_SCHEDULER, node, coroutine_test::inspect(&file, node)?))
+                    }).or_else(|| {
                         if !callback { return None; }
                         let (anchor, related) = file.callback(node)?;
                         Some((&CALLBACK_FLOW, anchor, related))

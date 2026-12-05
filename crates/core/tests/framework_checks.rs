@@ -6942,3 +6942,178 @@ func unresolved(ctx context.Context, tx LocalTx) error {
     let findings = scan(&[("data.go", source)], &["data.go"]);
     assert_rule_markers(source, &findings, &["go-pgx-commit-rollback-reported-as-success"]);
 }
+
+#[test]
+fn lifecycle_review_checks_java_callbacks_against_their_owner() {
+    let source = r#"
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import reactor.core.publisher.Mono;
+class Lifecycle {
+    Mono<String> cached(Path path) {
+        return Mono.fromCallable(() -> Files.readString(path)).cache().retry(1); // report
+    }
+    Mono<String> retries(Path path) {
+        return Mono.fromCallable(() -> Files.readString(path)).retry(1).cache();
+    }
+    LocalPublisher unresolved() {
+        return example().cache().retry(1);
+    }
+    Future<?> selfClose() {
+        var worker = Executors.newSingleThreadExecutor();
+        return worker.submit(worker::close); // report
+    }
+    Future<?> closesAnother() {
+        var other = Executors.newSingleThreadExecutor();
+        var worker = Executors.newSingleThreadExecutor();
+        return worker.submit(other::close);
+    }
+    Future<?> unknownFactory() {
+        var worker = factory();
+        return worker.submit(worker::close);
+    }
+}
+"#;
+    let findings = scan(&[("Lifecycle.java", source)], &["Lifecycle.java"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "java-reactor-retry-replays-cached-file-read-failure",
+            "java-executor-task-closes-own-executor",
+        ],
+    );
+}
+
+#[test]
+fn lifecycle_review_resolves_coroutine_receivers_and_schedulers() {
+    let source = r#"
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+
+fun failed(upstream: Flow<String>): Flow<String> {
+    val recovered = upstream.onCompletion { cause ->
+        if (cause != null) {
+            emit("fallback") // report
+        }
+    }
+    return recovered
+}
+fun passing(upstream: Flow<String>): Flow<String> {
+    val recovered = upstream.catch { emit("fallback") }
+    return recovered
+}
+fun unresolved(upstream: LocalFlow<String>): LocalFlow<String> {
+    val recovered = upstream.onCompletion { cause -> if (cause != null) { emit("fallback") } }
+    return recovered
+}
+fun missesWorker() {
+    val clock = TestCoroutineScheduler()
+    val different = TestCoroutineScheduler()
+    val scope = CoroutineScope(StandardTestDispatcher(different))
+    val job = scope.launch { println("work") }
+    clock.advanceUntilIdle() // report
+    kotlin.check(job.isCompleted)
+}
+fun sameClock() {
+    val clock = TestCoroutineScheduler()
+    val different = TestCoroutineScheduler()
+    val scope = CoroutineScope(StandardTestDispatcher(clock))
+    val job = scope.launch { println("work") }
+    clock.advanceUntilIdle()
+    kotlin.check(job.isCompleted)
+}
+fun unknownScheduler(clock: LocalClock) {
+    val different = TestCoroutineScheduler()
+    val scope = CoroutineScope(StandardTestDispatcher(different))
+    val job = scope.launch { println("work") }
+    clock.advanceUntilIdle()
+    kotlin.check(job.isCompleted)
+}
+"#;
+    let findings = scan(&[("Lifecycle.kt", source)], &["Lifecycle.kt"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "kotlin-flow-on-completion-emits-after-failure",
+            "kotlin-coroutine-test-advances-different-scheduler",
+        ],
+    );
+}
+
+#[test]
+fn lifecycle_review_resolves_go_http_bodies_and_group_capacity() {
+    let source = r#"
+package lifecycle
+import (
+    "context"
+    "io"
+    "net/http"
+    "golang.org/x/sync/errgroup"
+)
+func returnedBody(ctx context.Context, client *http.Client, req *http.Request) (io.ReadCloser, error) {
+    stream, cancel := context.WithCancel(ctx)
+    defer cancel()
+    response, err := client.Do(req.WithContext(stream))
+    if err != nil { return nil, err }
+    return response.Body, nil // report
+}
+func correctOwner(ctx context.Context, client *http.Client, req *http.Request) (io.ReadCloser, context.CancelFunc, error) {
+    stream, cancel := context.WithCancel(ctx)
+    response, err := client.Do(req.WithContext(stream))
+    if err != nil { cancel(); return nil, nil, err }
+    return response.Body, cancel, nil
+}
+func unknownHTTP(ctx context.Context, client *LocalClient, req *http.Request) (io.ReadCloser, error) {
+    stream, cancel := context.WithCancel(ctx)
+    defer cancel()
+    response, err := client.Do(req.WithContext(stream))
+    if err != nil { return nil, err }
+    return response.Body, nil
+}
+func oneWorker() error {
+    var group errgroup.Group
+    group.SetLimit(1)
+    group.Go(func() error {
+        group.Go(func() error { return nil }) // report
+        return nil
+    })
+    return group.Wait()
+}
+func availableWorker() error {
+    var group errgroup.Group
+    group.SetLimit(2)
+    group.Go(func() error {
+        group.Go(func() error { return nil })
+        return nil
+    })
+    return group.Wait()
+}
+func unknownGroup() error {
+    var group LocalGroup
+    group.SetLimit(1)
+    group.Go(func() error {
+        group.Go(func() error { return nil })
+        return nil
+    })
+    return group.Wait()
+}
+"#;
+    let findings = scan(&[("lifecycle.go", source)], &["lifecycle.go"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "go-http-returned-body-loses-live-context",
+            "go-errgroup-reenters-its-only-slot",
+        ],
+    );
+}

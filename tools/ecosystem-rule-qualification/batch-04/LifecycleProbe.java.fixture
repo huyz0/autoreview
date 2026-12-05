@@ -1,0 +1,83 @@
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import reactor.core.publisher.Mono;
+
+public final class LifecycleProbe {
+    static Mono<String> cached(Path path) {
+        return Mono.fromCallable(() -> Files.readString(path)).cache().retry(1);
+    }
+
+    static Mono<String> expires(Path path) {
+        return Mono.fromCallable(() -> Files.readString(path)).cache(Duration.ZERO).retry(1);
+    }
+
+    static Future<?> selfClosing() {
+        var executor = Executors.newSingleThreadExecutor();
+        return executor.submit(executor::close);
+    }
+
+    static void check(boolean condition, String message) {
+        if (!condition) {
+            throw new AssertionError(message);
+        }
+    }
+
+    static boolean fails(Mono<String> mono) {
+        return Boolean.TRUE.equals(mono.map(value -> false).onErrorReturn(true).block(Duration.ofSeconds(2)));
+    }
+
+    static void cachedRead() throws IOException {
+        var directory = Files.createTempDirectory("cached-file");
+        var file = directory.resolve("event.txt");
+        try {
+            var stickyFailure = cached(file);
+            var expiringFailure = expires(file);
+            check(fails(stickyFailure) && fails(expiringFailure), "J04 missing file should fail");
+            Files.writeString(file, "available");
+            check(fails(stickyFailure), "J04 cached error should suppress a later read");
+            check("available".equals(expiringFailure.block(Duration.ofSeconds(2))),
+                    "J04 expiring error should allow the read to recover");
+        } finally {
+            Files.deleteIfExists(file);
+            Files.deleteIfExists(directory);
+        }
+    }
+
+    static void closeFromOwner() throws Exception {
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            check(executor.submit(() -> 10).get(2, TimeUnit.SECONDS) == 10,
+                    "J05 the outer owner can await task completion");
+        }
+    }
+
+    static boolean closeIsWaiting() {
+        return Thread.getAllStackTraces().values().stream().flatMap(Arrays::stream)
+            .anyMatch(frame -> frame.getClassName().equals("java.util.concurrent.ExecutorService")
+                    && frame.getMethodName().equals("close"));
+    }
+
+    public static void main(String[] args) throws Exception {
+        try {
+            cachedRead();
+            closeFromOwner();
+            var result = selfClosing();
+            long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+            while (!closeIsWaiting() && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+            }
+            check(closeIsWaiting() && !result.isDone(), "J05 expected close to wait on its own task");
+            System.out.println("J04 and J05 runtime checks passed");
+        } catch (Throwable failure) {
+            failure.printStackTrace(System.err);
+            System.exit(1);
+        }
+        // The deliberately deadlocked executor task remains active in this standalone probe.
+        System.exit(0);
+    }
+}

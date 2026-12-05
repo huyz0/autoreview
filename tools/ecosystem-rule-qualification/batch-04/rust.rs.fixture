@@ -1,0 +1,49 @@
+use std::{
+    panic::{AssertUnwindSafe, catch_unwind},
+    time::Duration,
+};
+use tokio::{runtime::Runtime, sync::Semaphore, time::timeout};
+
+async fn impossible_wait() {
+    let permits = Semaphore::new(1);
+    let _permit = permits.acquire_many(2).await.unwrap();
+}
+
+async fn available_wait() {
+    let permits = Semaphore::new(2);
+    let _permit = permits.acquire_many(2).await.unwrap();
+}
+
+fn nested_runtime() -> i32 {
+    let outer = Runtime::new().unwrap();
+    let inner = Runtime::new().unwrap();
+    outer.block_on(async { inner.block_on(async { 10 }) })
+}
+
+fn same_runtime() -> i32 {
+    let outer = Runtime::new().unwrap();
+    outer.block_on(async { 10 })
+}
+
+fn main() {
+    let runner = Runtime::new().unwrap();
+    runner.block_on(async {
+        assert!(
+            timeout(Duration::from_millis(50), impossible_wait())
+                .await
+                .is_err()
+        );
+        timeout(Duration::from_secs(5), available_wait())
+            .await
+            .unwrap();
+    });
+    let panic = catch_unwind(AssertUnwindSafe(nested_runtime)).unwrap_err();
+    let message = panic
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| panic.downcast_ref::<&str>().copied())
+        .unwrap();
+    assert!(message.contains("Cannot start a runtime from within a runtime"));
+    assert_eq!(same_runtime(), 10);
+    println!("R04 and R18 runtime checks passed");
+}
