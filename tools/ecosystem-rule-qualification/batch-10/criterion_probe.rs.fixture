@@ -1,0 +1,119 @@
+use std::cell::Cell;
+use std::hint::black_box;
+use std::rc::Rc;
+use std::time::Duration;
+
+use criterion::measurement::{Measurement, ValueFormatter, WallTime};
+use criterion::{BatchSize, Criterion};
+
+#[derive(Clone, Copy, Default)]
+struct Counts {
+    setups: u64,
+    operations: u64,
+}
+
+#[derive(Default)]
+struct PhaseClock {
+    counts: Cell<Counts>,
+    sampled_setup: Cell<u64>,
+    sampled_operations: Cell<u64>,
+}
+
+struct MeasuredPhases {
+    clock: Rc<PhaseClock>,
+    wall: WallTime,
+}
+
+impl Measurement for MeasuredPhases {
+    type Intermediate = Counts;
+    type Value = u64;
+
+    fn start(&self) -> Counts {
+        self.clock.counts.get()
+    }
+
+    fn end(&self, start: Counts) -> u64 {
+        let end = self.clock.counts.get();
+        let setups = end.setups - start.setups;
+        let operations = end.operations - start.operations;
+        self.clock
+            .sampled_setup
+            .set(self.clock.sampled_setup.get() + setups);
+        self.clock
+            .sampled_operations
+            .set(self.clock.sampled_operations.get() + operations);
+        setups * 100 + operations
+    }
+
+    fn add(&self, left: &u64, right: &u64) -> u64 {
+        left + right
+    }
+
+    fn zero(&self) -> u64 {
+        0
+    }
+
+    fn to_f64(&self, measured: &u64) -> f64 {
+        *measured as f64
+    }
+
+    fn formatter(&self) -> &dyn ValueFormatter {
+        self.wall.formatter()
+    }
+}
+
+fn prepare(clock: &PhaseClock) -> Vec<u8> {
+    let mut now = clock.counts.get();
+    now.setups += 1;
+    clock.counts.set(now);
+    vec![1_u8; 32]
+}
+
+fn operation(clock: &PhaseClock, bytes: &[u8]) -> usize {
+    let mut now = clock.counts.get();
+    now.operations += 1;
+    clock.counts.set(now);
+    black_box(bytes).len()
+}
+
+pub fn check_criterion_timing() {
+    for includes_setup in [true, false] {
+        let clock = Rc::<PhaseClock>::default();
+        let mut criterion = Criterion::default()
+            .with_measurement(MeasuredPhases {
+                clock: clock.clone(),
+                wall: WallTime,
+            })
+            .sample_size(10)
+            .warm_up_time(Duration::from_millis(10))
+            .measurement_time(Duration::from_millis(10))
+            .without_plots();
+        criterion.bench_function(
+            if includes_setup {
+                "with-setup"
+            } else {
+                "operation-only"
+            },
+            |bench| {
+                if includes_setup {
+                    bench.iter(|| {
+                        let bytes = prepare(&clock);
+                        operation(&clock, &bytes)
+                    });
+                } else {
+                    bench.iter_batched(
+                        || prepare(&clock),
+                        |bytes| operation(&clock, &bytes),
+                        BatchSize::SmallInput,
+                    );
+                }
+            },
+        );
+        assert!(clock.counts.get().setups > 0 && clock.sampled_operations.get() > 0);
+        assert_eq!(clock.sampled_setup.get() > 0, includes_setup);
+        println!(
+            "R16 includes_setup={includes_setup} sampled_setup={}",
+            clock.sampled_setup.get()
+        );
+    }
+}

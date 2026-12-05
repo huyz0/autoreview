@@ -1,0 +1,62 @@
+use std::io::{self, Write};
+
+use memmap2::Mmap;
+use moka::sync::Cache;
+
+pub fn check_mapped_range() -> io::Result<()> {
+    const HEADER: u64 = 8;
+    let mut file = tempfile::NamedTempFile::new()?;
+    let malformed_offset = u64::MAX - HEADER + 3;
+    file.write_all(&malformed_offset.to_le_bytes())?;
+    file.write_all(&[7, 8])?;
+    file.as_file().sync_all()?;
+    let read_only = std::fs::File::open(file.path())?;
+    // This fixture alone owns the temporary file and no writer can change it during the map.
+    let map = unsafe { Mmap::map(&read_only)? };
+    assert!(read_payload(&map, false).is_some());
+    assert_eq!(read_payload(&map, true), None);
+    assert_eq!(
+        read_payload(&[0, 0, 0, 0, 0, 0, 0, 0, 7, 8], true),
+        Some([7, 8].as_slice())
+    );
+    println!("R15 wrapping arithmetic exposes bytes outside the declared mapped payload");
+    Ok(())
+}
+
+fn read_payload(mapped: &[u8], checked: bool) -> Option<&[u8]> {
+    const HEADER: u64 = 8;
+    let relative = u64::from_le_bytes(mapped.get(..8)?.try_into().ok()?);
+    let absolute = if checked {
+        HEADER.checked_add(relative)?
+    } else {
+        HEADER.wrapping_add(relative)
+    };
+    let start = usize::try_from(absolute).ok()?;
+    let end = start.checked_add(2)?;
+    mapped.get(start..end)
+}
+
+pub fn check_cache_weight() {
+    const MAX_BYTES: u64 = 8;
+    for bytes_weighted in [false, true] {
+        let builder = Cache::<u8, Vec<u8>>::builder().max_capacity(MAX_BYTES);
+        let builder = if bytes_weighted {
+            builder
+                .weigher(|_, value| u32::try_from(value.len()).expect("fixture payload fits u32"))
+        } else {
+            builder
+        };
+        let cache = builder.build();
+        for key in 0..3 {
+            cache.insert(key, vec![key; 4]);
+        }
+        cache.run_pending_tasks();
+        let retained = cache.iter().map(|(_, value)| value.len()).sum::<usize>();
+        if bytes_weighted {
+            assert!(retained > 0 && retained <= MAX_BYTES as usize);
+        } else {
+            assert_eq!(retained, 12);
+        }
+        println!("R17 bytes_weighted={bytes_weighted} retained={retained}");
+    }
+}

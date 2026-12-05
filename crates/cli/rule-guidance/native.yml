@@ -3322,3 +3322,11 @@ java-pgjdbc-incompatible-settings-disable-required-cursor: >-
   Compare effective pgJDBC cursor settings with buffered rows for the same query and read budget.
 java-spring-cached-context-retains-stopped-testcontainer-endpoint: >-
   Compare JUnit-managed container lifetime with the cached Spring context and the endpoint the later test actually uses.
+rust-mapped-input-consumes-unvalidated-format-range: >-
+  Verify that the resolved mapped range meets the file format contract before it reaches the input consumer.
+rust-criterion-times-excluded-setup: >-
+  Compare the benchmark's declared operation boundary with setup or teardown sampled by Criterion.
+rust-moka-cache-retained-weight-exceeds-budget: >-
+  Resolve the effective weight function and validate observed retained weight for the same cache workload.
+rust-ffi-callback-context-released-before-drain: >-
+  Verify completion of callbacks accepted before native unregistration and retain the context until completion.

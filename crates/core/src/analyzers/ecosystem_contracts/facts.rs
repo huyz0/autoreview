@@ -4,6 +4,7 @@ mod go_service;
 mod jvm_runtime;
 mod messaging;
 mod payload;
+mod rust_runtime;
 mod transport;
 
 use serde::Deserialize;
@@ -110,6 +111,10 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &go_service::METRIC_CARDINALITY,
     &jvm_runtime::PGJDBC_CURSOR,
     &jvm_runtime::STOPPED_TESTCONTAINER,
+    &rust_runtime::MAPPED_RANGE,
+    &rust_runtime::CRITERION_BOUNDARY,
+    &rust_runtime::MOKA_WEIGHT,
+    &rust_runtime::FFI_CALLBACK_DRAIN,
 ];
 
 #[derive(Deserialize)]
@@ -127,6 +132,7 @@ pub(super) enum Fact {
     Payload(payload::Payload),
     GoService(go_service::GoService),
     JvmRuntime(jvm_runtime::JvmRuntime),
+    RustRuntime(rust_runtime::RustRuntime),
     SpringPostCommit {
         synchronous: Option<bool>,
         after_commit: Option<bool>,
@@ -168,6 +174,7 @@ impl Fact {
             Self::Payload(fact) => fact.rule(),
             Self::GoService(fact) => fact.rule(),
             Self::JvmRuntime(fact) => fact.rule(),
+            Self::RustRuntime(fact) => fact.rule(),
             Self::SpringPostCommit { .. } => &POST_COMMIT,
             Self::JpaBulkUpdate { .. } => &STALE_ENTITY,
             Self::KtorReceive { .. } => &KTOR_REPEAT,
@@ -185,6 +192,7 @@ impl Fact {
             Self::Payload(fact) => fact.verdict(),
             Self::GoService(fact) => fact.verdict(),
             Self::JvmRuntime(fact) => fact.verdict(),
+            Self::RustRuntime(fact) => fact.verdict(),
             Self::SpringPostCommit {
                 synchronous,
                 after_commit,
@@ -251,6 +259,7 @@ impl Fact {
             Self::Payload(fact) => fact.message(),
             Self::GoService(fact) => fact.message(),
             Self::JvmRuntime(fact) => fact.message(),
+            Self::RustRuntime(fact) => fact.message(),
             Self::SpringPostCommit { .. } => {
                 "The synchronous AFTER_COMMIT callback writes through the already committed transaction. Use a separately intercepted transaction for this write."
             }
