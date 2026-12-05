@@ -2,6 +2,7 @@ use tree_sitter::Node;
 
 use super::web::node_calls::{unparenthesized, BindingWrites, NodeCalls};
 use super::web::string_flow::meaningful_children;
+use super::web::{const_declaration, only_child, previous_statement};
 use super::{descendants, location, text, AgentFinding, Rule};
 
 const FILES: &[&str] = &["node:fs", "fs"];
@@ -82,9 +83,9 @@ fn decode_after_input_limit<'t>(
     }
     let compressed =
         calls.unique_binding(only_child(decoder.child_by_field_name("arguments")?)?)?;
-    let guard = previous(statement)?;
+    let guard = previous_statement(statement)?;
     let guarded = size_guard(guard, source, calls)?;
-    let (binding, read) = const_initializer(previous(guard)?)?;
+    let (binding, read) = const_declaration(previous_statement(guard)?)?;
     if compressed != binding || calls.unique_binding(guarded)? != binding {
         return None;
     }
@@ -138,7 +139,7 @@ fn response_before_file_finish<'t>(
         return None;
     }
     let mut statements = meaningful_children(body);
-    let (binding, open) = const_initializer(statements.next()?)?;
+    let (binding, open) = const_declaration(statements.next()?)?;
     let write = expression_call(statements.next()?)?;
     let status = expression_call(statements.next()?)?;
     let send = expression_call(statements.next()?)?;
@@ -195,30 +196,8 @@ fn response_parameter(handler: Node<'_>) -> Option<Node<'_>> {
     (response.kind() == "identifier").then_some(response)
 }
 
-fn const_initializer(statement: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
-    if statement.kind() != "lexical_declaration"
-        || statement.child_by_field_name("kind")?.kind() != "const"
-    {
-        return None;
-    }
-    let binding = only_child(statement)?;
-    let name = binding.child_by_field_name("name")?;
-    (name.kind() == "identifier").then_some((name, binding.child_by_field_name("value")?))
-}
-
 fn expression_call(statement: Node<'_>) -> Option<Node<'_>> {
     let inner = only_child(statement)?;
     (statement.kind() == "expression_statement" && inner.kind() == "call_expression")
         .then_some(inner)
-}
-
-fn only_child(node: Node<'_>) -> Option<Node<'_>> {
-    let mut parts = meaningful_children(node);
-    let part = parts.next()?;
-    parts.next().is_none().then_some(part)
-}
-
-fn previous(node: Node<'_>) -> Option<Node<'_>> {
-    std::iter::successors(node.prev_named_sibling(), Node::prev_named_sibling)
-        .find(|node| !node.is_extra())
 }

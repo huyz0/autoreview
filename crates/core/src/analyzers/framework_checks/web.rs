@@ -105,6 +105,35 @@ pub(super) fn first_argument(call: Node<'_>) -> Option<Node<'_>> {
     children(call.child_by_field_name("arguments")?).find(|node| node.kind() != "comment")
 }
 
+pub(super) fn only_child(node: Node<'_>) -> Option<Node<'_>> {
+    let mut parts = children(node).filter(|node| !node.is_extra());
+    let part = parts.next()?;
+    parts.next().is_none().then_some(part)
+}
+
+pub(super) fn previous_statement(node: Node<'_>) -> Option<Node<'_>> {
+    std::iter::successors(node.prev_named_sibling(), Node::prev_named_sibling)
+        .find(|node| !node.is_extra())
+}
+
+pub(super) fn const_declaration(statement: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
+    lexical_declaration(statement, "const")
+}
+
+pub(super) fn lexical_declaration<'t>(
+    statement: Node<'t>,
+    kind: &str,
+) -> Option<(Node<'t>, Node<'t>)> {
+    if statement.kind() != "lexical_declaration"
+        || statement.child_by_field_name("kind")?.kind() != kind
+    {
+        return None;
+    }
+    let binding = only_child(statement)?;
+    let name = binding.child_by_field_name("name")?;
+    (name.kind() == "identifier").then_some((name, binding.child_by_field_name("value")?))
+}
+
 pub(super) fn binding_nodes(node: Node<'_>) -> Vec<Node<'_>> {
     let binding = match node.kind() {
         "variable_declarator" | "function_declaration" | "class_declaration" => {

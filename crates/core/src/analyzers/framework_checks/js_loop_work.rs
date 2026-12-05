@@ -3,6 +3,7 @@ use tree_sitter::Node;
 
 use super::web::ambient::{Ambient, Environment};
 use super::web::node_calls::{unparenthesized, BindingWrites, NodeCalls};
+use super::web::only_child;
 use super::web::string_flow::meaningful_children;
 use super::{descendants, location, text, Rule};
 
@@ -207,10 +208,4 @@ fn rebuilds_set<'t>(
 
 fn is_literal_key(node: Node<'_>) -> bool {
     matches!(node.kind(), "string" | "number" | "true" | "false" | "null")
-}
-
-fn only_child(node: Node<'_>) -> Option<Node<'_>> {
-    let mut parts = meaningful_children(node);
-    let part = parts.next()?;
-    parts.next().is_none().then_some(part)
 }

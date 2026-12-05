@@ -3,6 +3,7 @@ use tree_sitter::Node;
 use super::web::ambient::{Ambient, Environment};
 use super::web::node_calls::{literal_property, BindingWrites, NodeCalls};
 use super::web::string_flow::meaningful_children;
+use super::web::{const_declaration, only_child, previous_statement};
 use super::{descendants, location, AgentFinding, Rule};
 
 const STREAM_PROMISES: &[&str] = &["node:stream/promises", "stream/promises"];
@@ -88,13 +89,13 @@ fn early_timeout_clear<'t>(
         return None;
     }
 
-    let clear_statement = previous(result)?;
+    let clear_statement = previous_statement(result)?;
     let clear = expression_statement(clear_statement)?;
     if ambient.name(clear.child_by_field_name("function")?)? != "clearTimeout" {
         return None;
     }
     let handle = only_child(clear.child_by_field_name("arguments")?)?;
-    let (response_name, response_value) = const_binding(previous(clear_statement)?)?;
+    let (response_name, response_value) = const_declaration(previous_statement(clear_statement)?)?;
     if calls.unique_binding(response)? != response_name {
         return None;
     }
@@ -115,12 +116,12 @@ fn early_timeout_clear<'t>(
         return None;
     };
 
-    let timer_statement = previous(previous(clear_statement)?)?;
-    let (handle_name, timer) = const_binding(timer_statement)?;
+    let timer_statement = previous_statement(previous_statement(clear_statement)?)?;
+    let (handle_name, timer) = const_declaration(timer_statement)?;
     if calls.unique_binding(handle)? != handle_name {
         return None;
     }
-    let (controller_name, constructor) = const_binding(previous(timer_statement)?)?;
+    let (controller_name, constructor) = const_declaration(previous_statement(timer_statement)?)?;
     if constructor.kind() != "new_expression"
         || ambient.name(constructor.child_by_field_name("constructor")?)? != "AbortController"
         || calls.unique_binding(controller)? != controller_name
@@ -180,7 +181,7 @@ fn discarded_pipeline_error<'t>(
     {
         return None;
     }
-    let catch = awaited_call(expression_statement(previous(result)?)?)?;
+    let catch = awaited_call(expression_statement(previous_statement(result)?)?)?;
     let (run, "catch") = calls.direct_member_call(catch)? else {
         return None;
     };
@@ -203,17 +204,6 @@ fn empty_arrow_parameters(node: Node<'_>) -> bool {
             .is_some_and(|params| meaningful_children(params).next().is_none())
 }
 
-fn const_binding(statement: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
-    if statement.kind() != "lexical_declaration"
-        || statement.child_by_field_name("kind")?.kind() != "const"
-    {
-        return None;
-    }
-    let declaration = only_child(statement)?;
-    let name = declaration.child_by_field_name("name")?;
-    (name.kind() == "identifier").then_some((name, declaration.child_by_field_name("value")?))
-}
-
 fn expression_statement(statement: Node<'_>) -> Option<Node<'_>> {
     (statement.kind() == "expression_statement").then_some(only_child(statement)?)
 }
@@ -224,15 +214,4 @@ fn awaited_call(expression: Node<'_>) -> Option<Node<'_>> {
     }
     let call = only_child(expression)?;
     (call.kind() == "call_expression").then_some(call)
-}
-
-fn only_child(node: Node<'_>) -> Option<Node<'_>> {
-    let mut parts = meaningful_children(node);
-    let part = parts.next()?;
-    parts.next().is_none().then_some(part)
-}
-
-fn previous(node: Node<'_>) -> Option<Node<'_>> {
-    std::iter::successors(node.prev_named_sibling(), Node::prev_named_sibling)
-        .find(|node| !node.is_extra())
 }

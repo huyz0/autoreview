@@ -3,6 +3,7 @@ use tree_sitter::Node;
 
 use super::web::ambient::{Ambient, Environment};
 use super::web::node_calls::{BindingWrites, NodeCalls};
+use super::web::only_child;
 use super::web::string_flow::meaningful_children;
 use super::{descendants, location, text, Rule};
 
@@ -181,10 +182,4 @@ fn promise_reject_binding(execute: Node<'_>) -> Option<Node<'_>> {
             entry
         };
     (name.kind() == "identifier").then_some(name)
-}
-
-fn only_child(node: Node<'_>) -> Option<Node<'_>> {
-    let mut parts = meaningful_children(node);
-    let part = parts.next()?;
-    parts.next().is_none().then_some(part)
 }

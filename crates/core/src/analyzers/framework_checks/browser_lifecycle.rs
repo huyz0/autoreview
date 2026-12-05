@@ -3,6 +3,7 @@ use tree_sitter::Node;
 use super::web::ambient::{Ambient, Environment};
 use super::web::node_calls::{string_literal, BindingWrites, NodeCalls};
 use super::web::string_flow::meaningful_children;
+use super::web::{lexical_declaration, only_child, previous_statement};
 use super::{descendants, location, AgentFinding, Rule};
 
 pub(super) const OBJECT_URL: Rule = Rule {
@@ -82,7 +83,7 @@ fn overwritten_url<'t>(
     ambient: &Ambient<'_, 't, '_>,
 ) -> Option<[Node<'t>; 2]> {
     let binding = calls.unique_binding(only_child(revoke.child_by_field_name("arguments")?)?)?;
-    let update = previous(cleanup)?;
+    let update = previous_statement(cleanup)?;
     let assignment = only_child(update)?;
     if update.kind() != "expression_statement"
         || assignment.kind() != "assignment_expression"
@@ -94,7 +95,7 @@ fn overwritten_url<'t>(
     if !creates_url(replacement, calls, ambient) {
         return None;
     }
-    let (original_name, original) = declaration(previous(update)?, "let")?;
+    let (original_name, original) = lexical_declaration(previous_statement(update)?, "let")?;
     (original_name == binding && creates_url(original, calls, ambient))
         .then_some([original, replacement])
 }
@@ -125,21 +126,22 @@ fn mismatched_abort_listener<'t>(
     ambient: &Ambient<'_, 't, '_>,
 ) -> Option<[Node<'t>; 2]> {
     inline_abort_listener(remove, source)?;
-    let setup = previous(cleanup)?;
+    let setup = previous_statement(cleanup)?;
     let add = statement_call(setup)?;
     let (target, "addEventListener") = calls.direct_member_call(add)? else {
         return None;
     };
     inline_abort_listener(add, source)?;
-    let signal_declaration = previous(setup)?;
-    let (signal, value) = declaration(signal_declaration, "const")?;
+    let signal_declaration = previous_statement(setup)?;
+    let (signal, value) = lexical_declaration(signal_declaration, "const")?;
     if calls.unique_binding(receiver)? != signal || calls.unique_binding(target)? != signal {
         return None;
     }
     let (controller_ref, "signal") = calls.member(value)? else {
         return None;
     };
-    let (controller, constructor) = declaration(previous(signal_declaration)?, "const")?;
+    let (controller, constructor) =
+        lexical_declaration(previous_statement(signal_declaration)?, "const")?;
     (calls.unique_binding(controller_ref)? == controller
         && constructor.kind() == "new_expression"
         && ambient.name(constructor.child_by_field_name("constructor")?) == Some("AbortController"))
@@ -154,28 +156,6 @@ fn inline_abort_listener(call: Node<'_>, source: &str) -> Option<()> {
     let listener = args.next()?;
     (matches!(listener.kind(), "arrow_function" | "function_expression") && args.next().is_none())
         .then_some(())
-}
-
-fn declaration<'t>(statement: Node<'t>, kind: &str) -> Option<(Node<'t>, Node<'t>)> {
-    if statement.kind() != "lexical_declaration"
-        || statement.child_by_field_name("kind")?.kind() != kind
-    {
-        return None;
-    }
-    let declarator = only_child(statement)?;
-    let name = declarator.child_by_field_name("name")?;
-    (name.kind() == "identifier").then_some((name, declarator.child_by_field_name("value")?))
-}
-
-fn only_child(node: Node<'_>) -> Option<Node<'_>> {
-    let mut parts = meaningful_children(node);
-    let part = parts.next()?;
-    parts.next().is_none().then_some(part)
-}
-
-fn previous(node: Node<'_>) -> Option<Node<'_>> {
-    std::iter::successors(node.prev_named_sibling(), Node::prev_named_sibling)
-        .find(|node| !node.is_extra())
 }
 
 fn statement_call(statement: Node<'_>) -> Option<Node<'_>> {

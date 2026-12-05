@@ -5855,6 +5855,20 @@ while True:
     assert_eq!(hits, [7, 12]);
 }
 
+fn assert_rule_markers(source: &str, findings: &[autoreview_schema::AgentFinding], rules: &[&str]) {
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(line, source)| source.ends_with("// report").then_some(line as u32 + 1))
+        .collect();
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| finding.source.rule_id.as_deref().is_some_and(|id| rules.contains(&id)))
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    assert_eq!(actual, expected, "{findings:#?}");
+}
+
 #[test]
 fn node_stream_checks_resolve_the_file_api_and_local_chunk() {
     let source = r#"
@@ -5885,26 +5899,15 @@ function unrelated(createWriteStream, chunks) {
     for (const chunk of chunks) sink.write(chunk);
 }
 "#;
-    let expected: Vec<_> = source
-        .lines()
-        .enumerate()
-        .filter_map(|(line, source)| source.ends_with("// report").then_some(line as u32 + 1))
-        .collect();
     let findings = scan(&[("streams.ts", source)], &["streams.ts"]);
-    let actual: Vec<_> = findings
-        .iter()
-        .filter(|finding| {
-            matches!(
-                finding.source.rule_id.as_deref(),
-                Some(
-                    "javascript-node-stream-decodes-utf8-per-chunk"
-                        | "javascript-node-file-write-loop-ignores-backpressure"
-                )
-            )
-        })
-        .map(|finding| finding.location.range.start_line)
-        .collect();
-    assert_eq!(actual, expected, "{findings:#?}");
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "javascript-node-stream-decodes-utf8-per-chunk",
+            "javascript-node-file-write-loop-ignores-backpressure",
+        ],
+    );
 }
 
 #[test]
@@ -5952,26 +5955,15 @@ async function custom(transfer: Function, source: Readable, output: Writable) {
     return {ok: true};
 }
 "#;
-    let expected: Vec<_> = source
-        .lines()
-        .enumerate()
-        .filter_map(|(line, source)| source.ends_with("// report").then_some(line as u32 + 1))
-        .collect();
     let findings = scan(&[("async_io.ts", source)], &["async_io.ts"]);
-    let actual: Vec<_> = findings
-        .iter()
-        .filter(|finding| {
-            matches!(
-                finding.source.rule_id.as_deref(),
-                Some(
-                    "javascript-fetch-clears-deadline-before-body-read"
-                        | "javascript-node-pipeline-error-reports-success"
-                )
-            )
-        })
-        .map(|finding| finding.location.range.start_line)
-        .collect();
-    assert_eq!(actual, expected, "{findings:#?}");
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "javascript-fetch-clears-deadline-before-body-read",
+            "javascript-node-pipeline-error-reports-success",
+        ],
+    );
 }
 
 #[test]
@@ -6025,25 +6017,14 @@ function shadowedSet(Set: typeof globalThis.Set, values: string[]) {
 }
 "#;
     let findings = scan(&[("loop-work.ts", source)], &["loop-work.ts"]);
-    let expected: Vec<_> = source
-        .lines()
-        .enumerate()
-        .filter_map(|(line, source)| source.ends_with("// report").then_some(line as u32 + 1))
-        .collect();
-    let actual: Vec<_> = findings
-        .iter()
-        .filter(|finding| {
-            matches!(
-                finding.source.rule_id.as_deref(),
-                Some(
-                    "javascript-node-concat-recopies-growing-buffer"
-                        | "javascript-loop-rebuilds-literal-membership-set"
-                )
-            )
-        })
-        .map(|finding| finding.location.range.start_line)
-        .collect();
-    assert_eq!(actual, expected, "{findings:#?}");
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "javascript-node-concat-recopies-growing-buffer",
+            "javascript-loop-rebuilds-literal-membership-set",
+        ],
+    );
 }
 
 #[test]
@@ -6095,29 +6076,14 @@ function customSignal(AbortController: typeof globalThis.AbortController) {
     signal.removeEventListener('abort', () => observe());
 }
 "#;
-    let expected: Vec<_> = source
-        .lines()
-        .enumerate()
-        .filter_map(|(line, source)| source.ends_with("// report").then_some(line as u32 + 1))
-        .collect();
-    let findings = scan(
-        &[("browser-lifecycle.ts", source)],
-        &["browser-lifecycle.ts"],
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "javascript-object-url-overwritten-before-revocation",
+            "javascript-abort-listener-cleanup-uses-new-callback",
+        ],
     );
-    let actual: Vec<_> = findings
-        .iter()
-        .filter(|finding| {
-            matches!(
-                finding.source.rule_id.as_deref(),
-                Some(
-                    "javascript-object-url-overwritten-before-revocation"
-                        | "javascript-abort-listener-cleanup-uses-new-callback"
-                )
-            )
-        })
-        .map(|finding| finding.location.range.start_line)
-        .collect();
-    assert_eq!(actual, expected, "{findings:#?}");
 }
 
 #[test]
@@ -6157,25 +6123,14 @@ function custom(url: string, queueTimeout: typeof globalThis.setTimeout) {
 }
 "#;
     let findings = scan(&[("node-boundaries.ts", source)], &["node-boundaries.ts"]);
-    let expected: Vec<_> = source
-        .lines()
-        .enumerate()
-        .filter_map(|(line, source)| source.ends_with("// report").then_some(line as u32 + 1))
-        .collect();
-    let actual: Vec<_> = findings
-        .iter()
-        .filter(|finding| {
-            matches!(
-                finding.source.rule_id.as_deref(),
-                Some(
-                    "javascript-node-console-logs-environment-credential"
-                        | "javascript-node-fetch-race-discards-timeout-handle"
-                )
-            )
-        })
-        .map(|finding| finding.location.range.start_line)
-        .collect();
-    assert_eq!(actual, expected, "{findings:#?}");
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "javascript-node-console-logs-environment-credential",
+            "javascript-node-fetch-race-discards-timeout-handle",
+        ],
+    );
     let finding = findings
         .iter()
         .find(|finding| {
@@ -6231,25 +6186,14 @@ function otherWorker(path: string, other: Job) {
 }
 "#;
     let findings = scan(&[("scheduling.ts", source)], &["scheduling.ts"]);
-    let expected: Vec<_> = source
-        .lines()
-        .enumerate()
-        .filter_map(|(line, source)| source.ends_with("// report").then_some(line as u32 + 1))
-        .collect();
-    let actual: Vec<_> = findings
-        .iter()
-        .filter(|finding| {
-            matches!(
-                finding.source.rule_id.as_deref(),
-                Some(
-                    "javascript-p-limit-wraps-started-fetch"
-                        | "javascript-node-exits-before-worker-termination"
-                )
-            )
-        })
-        .map(|finding| finding.location.range.start_line)
-        .collect();
-    assert_eq!(actual, expected, "{findings:#?}");
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "javascript-p-limit-wraps-started-fetch",
+            "javascript-node-exits-before-worker-termination",
+        ],
+    );
 }
 
 #[test]
@@ -6305,23 +6249,12 @@ serve((req, res) => {
 });
 "#;
     let findings = scan(&[("node-io.ts", source)], &["node-io.ts"]);
-    let expected: Vec<_> = source
-        .lines()
-        .enumerate()
-        .filter_map(|(line, source)| source.ends_with("// report").then_some(line as u32 + 1))
-        .collect();
-    let actual: Vec<_> = findings
-        .iter()
-        .filter(|finding| {
-            matches!(
-                finding.source.rule_id.as_deref(),
-                Some(
-                    "javascript-node-compressed-limit-leaves-decoded-output-uncapped"
-                        | "javascript-node-http-success-before-file-write-finishes"
-                )
-            )
-        })
-        .map(|finding| finding.location.range.start_line)
-        .collect();
-    assert_eq!(actual, expected, "{findings:#?}");
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "javascript-node-compressed-limit-leaves-decoded-output-uncapped",
+            "javascript-node-http-success-before-file-write-finishes",
+        ],
+    );
 }

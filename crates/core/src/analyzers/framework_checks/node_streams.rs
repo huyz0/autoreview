@@ -2,6 +2,7 @@ use autoreview_schema::{AgentFinding, Severity};
 use tree_sitter::Node;
 
 use super::web::node_calls::{BindingWrites, NodeCalls};
+use super::web::only_child;
 use super::{children, descendants, location, text, Rule};
 
 const FILESYSTEM: &[&str] = &["node:fs", "fs"];
@@ -177,12 +178,6 @@ fn single_action(body: Node<'_>) -> Option<Node<'_>> {
     } else {
         Some(statement)
     }
-}
-
-fn only_child(node: Node<'_>) -> Option<Node<'_>> {
-    let mut parts = children(node).filter(|node| !node.is_extra());
-    let part = parts.next()?;
-    parts.next().is_none().then_some(part)
 }
 
 fn literal_is(node: Node<'_>, source: &str, value: &str) -> bool {

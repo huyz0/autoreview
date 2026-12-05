@@ -3,6 +3,7 @@ use tree_sitter::Node;
 use super::web::ambient::{Ambient, Environment};
 use super::web::node_calls::{BindingWrites, NodeCalls};
 use super::web::string_flow::meaningful_children;
+use super::web::{const_declaration, only_child, previous_statement};
 use super::{descendants, location, text, AgentFinding, Rule};
 
 const LIMITERS: &[&str] = &["p-limit"];
@@ -115,7 +116,7 @@ fn limits_started_fetch<'t>(
         return None;
     }
     let captured = callback.child_by_field_name("body")?;
-    let (pending, fetch) = const_binding(previous(returned)?)?;
+    let (pending, fetch) = const_declaration(previous_statement(returned)?)?;
     (calls.unique_binding(captured)? == pending
         && fetch.kind() == "call_expression"
         && ambient.name(fetch.child_by_field_name("function")?) == Some("fetch")
@@ -138,7 +139,7 @@ fn exits_during_termination<'t>(
         return None;
     }
 
-    let preceding = previous(statement)?;
+    let preceding = previous_statement(statement)?;
     let discarded = only_child(preceding)?;
     if preceding.kind() != "expression_statement"
         || discarded.kind() != "unary_expression"
@@ -150,7 +151,7 @@ fn exits_during_termination<'t>(
     let (handle, "terminate") = calls.direct_member_call(terminate)? else {
         return None;
     };
-    let (binding, worker) = const_binding(previous(preceding)?)?;
+    let (binding, worker) = const_declaration(previous_statement(preceding)?)?;
     if calls.unique_binding(handle)? != binding
         || meaningful_children(terminate.child_by_field_name("arguments")?)
             .next()
@@ -163,26 +164,4 @@ fn exits_during_termination<'t>(
         return None;
     };
     Some((exit, terminate, worker))
-}
-
-fn const_binding(statement: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
-    if statement.kind() != "lexical_declaration"
-        || statement.child_by_field_name("kind")?.kind() != "const"
-    {
-        return None;
-    }
-    let declaration = only_child(statement)?;
-    let name = declaration.child_by_field_name("name")?;
-    (name.kind() == "identifier").then_some((name, declaration.child_by_field_name("value")?))
-}
-
-fn only_child(node: Node<'_>) -> Option<Node<'_>> {
-    let mut parts = meaningful_children(node);
-    let part = parts.next()?;
-    parts.next().is_none().then_some(part)
-}
-
-fn previous(node: Node<'_>) -> Option<Node<'_>> {
-    std::iter::successors(node.prev_named_sibling(), Node::prev_named_sibling)
-        .find(|node| !node.is_extra())
 }
