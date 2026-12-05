@@ -1,0 +1,18 @@
+import java.nio.charset.StandardCharsets;
+
+public final class NativeResource {
+    public static void main(String[] args) throws Exception {
+        try (var input = NativeResource.class.getClassLoader().getResourceAsStream(args[0])) {
+            if (input == null) {
+                System.out.println("J16 native release is missing the required handler resource");
+                System.exit(2);
+                return;
+            }
+            var contents = new String(input.readAllBytes(), StandardCharsets.UTF_8).strip();
+            if (!contents.equals("fixture-policy")) {
+                throw new AssertionError("replacement native resource is invalid");
+            }
+            System.out.println("J16 handler loaded its required resource");
+        }
+    }
+}

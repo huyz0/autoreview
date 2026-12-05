@@ -1,6 +1,7 @@
 mod database;
 mod dispatch;
 mod go_service;
+mod jvm_deployment;
 mod jvm_runtime;
 mod kotlin_ui;
 mod messaging;
@@ -124,6 +125,8 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &kotlin_ui::COMPOSE_ITEM_STATE,
     &kotlin_ui::COMPOSE_STATE_BUDGET,
     &kotlin_ui::KOIN_SCOPE_CAPTURE,
+    &jvm_deployment::NATIVE_RESOURCE,
+    &jvm_deployment::DURABLE_REPLACEMENT,
 ];
 
 #[derive(Deserialize)]
@@ -144,6 +147,7 @@ pub(super) enum Fact {
     RustRuntime(rust_runtime::RustRuntime),
     RustTransport(rust_transport::RustTransport),
     KotlinUi(kotlin_ui::KotlinUi),
+    JvmDeployment(jvm_deployment::JvmDeployment),
     SpringPostCommit {
         synchronous: Option<bool>,
         after_commit: Option<bool>,
@@ -188,6 +192,7 @@ impl Fact {
             Self::RustRuntime(fact) => fact.rule(),
             Self::RustTransport(fact) => fact.rule(),
             Self::KotlinUi(fact) => fact.rule(),
+            Self::JvmDeployment(fact) => fact.rule(),
             Self::SpringPostCommit { .. } => &POST_COMMIT,
             Self::JpaBulkUpdate { .. } => &STALE_ENTITY,
             Self::KtorReceive { .. } => &KTOR_REPEAT,
@@ -208,6 +213,7 @@ impl Fact {
             Self::RustRuntime(fact) => fact.verdict(),
             Self::RustTransport(fact) => fact.verdict(),
             Self::KotlinUi(fact) => fact.verdict(),
+            Self::JvmDeployment(fact) => fact.verdict(),
             Self::SpringPostCommit {
                 synchronous,
                 after_commit,
@@ -277,6 +283,7 @@ impl Fact {
             Self::RustRuntime(fact) => fact.message(),
             Self::RustTransport(fact) => fact.message(),
             Self::KotlinUi(fact) => fact.message(),
+            Self::JvmDeployment(fact) => fact.message(),
             Self::SpringPostCommit { .. } => {
                 "The synchronous AFTER_COMMIT callback writes through the already committed transaction. Use a separately intercepted transaction for this write."
             }
