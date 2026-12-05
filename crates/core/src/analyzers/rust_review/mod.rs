@@ -37,6 +37,8 @@ mod test_state;
 #[cfg(test)]
 mod test_support;
 mod tls;
+mod tokio_lifecycle;
+mod tower_ready;
 mod truncate_before_validation;
 mod vectored_output;
 mod verification_result;
@@ -85,7 +87,7 @@ impl RustReviewRule {
             "rust-timeout-consumes-join-handle" => {
                 &["reliability.cancellation", "concurrency.task-lifecycle"]
             }
-            "rust-sqlx-pool-write-during-transaction" => &[
+            "rust-sqlx-pool-write-during-transaction" | "rust-sqlx-savepoint-commit-drops-parent-transaction" => &[
                 "persistence.transaction-boundaries",
                 "persistence.data-integrity",
             ],
@@ -100,7 +102,11 @@ impl RustReviewRule {
                 &["resource-limits.decompression"]
             }
             "rust-gzip-drop-hides-finalization-error"
+            | "rust-tokio-buffered-writer-drops-pending-output"
             | "rust-tokio-buffered-shutdown-error-becomes-success" => &["io.finalization"],
+            "rust-tokio-task-tracker-waits-before-close" => &["concurrency.task-lifecycle"],
+            "rust-tokio-mpsc-drain-waits-on-local-permit" => &["concurrency.channel-lifecycle"],
+            "rust-tokio-interval-restarts-before-delayed-tick" => &["concurrency.scheduling"],
             "rust-file-create-truncates-before-utf8-validation" => &["filesystem.data-integrity"],
             "rust-signature-verification-error-becomes-success" => &["cryptography.verification"],
             "rust-read-converts-retryable-error-to-eof"
@@ -110,7 +116,11 @@ impl RustReviewRule {
             | "rust-tcp-read-assumes-complete-fixed-width-field" => &["io.framing"],
             "rust-connect-timeout-leaves-blocking-read-unbounded" => &["io.deadline"],
             "rust-response-read-waits-before-request-eof" => &["io.protocol-lifecycle"],
-            "rust-tokio-select-restarts-read-exact" => &["concurrency.cancellation-safety"],
+            "rust-tokio-select-restarts-read-exact" | "rust-tokio-select-restarts-write-all" => {
+                &["concurrency.cancellation-safety"]
+            }
+            "rust-tokio-select-disabled-branch-spawns-task" => &["concurrency.task-lifecycle"],
+            "rust-tower-calls-clone-after-ready-on-original" => &["reliability.backpressure"],
             "rust-tls-invalid-certificates" | "rust-tls-invalid-hostnames" => &["transport.tls"],
             "rust-reqwest-authorization-header-not-sensitive" => &["secrets.redaction"],
             "rust-rsa-signing-weak-digest" | "rust-weak-digest-for-prehash-signature" => {
@@ -161,6 +171,13 @@ pub(super) fn rules() -> impl Iterator<Item = &'static RustReviewRule> {
         .copied()
         .chain([
             &select_io::RULE,
+            &select_io::WRITE,
+            &select_io::EAGER_SPAWN,
+            &tokio_lifecycle::INTERVAL,
+            &tokio_lifecycle::TRACKER,
+            &tokio_lifecycle::DRAIN,
+            &tokio_lifecycle::BUFFER,
+            &tower_ready::RULE,
             &buffered_input::DISCARD,
             &buffered_input::BYPASS,
             &loop_copies::RULE,
@@ -331,6 +348,8 @@ fn analyze_with_manifest(
             design::check(&mut review, node);
             tasks::check(&mut review, node);
             select_io::check(&mut review, node);
+            tokio_lifecycle::check(&mut review, node);
+            tower_ready::check(&mut review, node);
             buffered_input::check(&mut review, node);
             io_order::check(&mut review, node);
             read_eof::check(&mut review, node);

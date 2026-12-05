@@ -1,4 +1,8 @@
-use std::{ops::Range, path::Path};
+use std::{
+    io::Read,
+    ops::Range,
+    path::{Component, Path},
+};
 
 use autoreview_schema::{
     AgentFinding, AnalysisCoverageIssue, FindingSource, FindingSourceKind, Location, LocationRange,
@@ -6,8 +10,72 @@ use autoreview_schema::{
 };
 
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
+use serde::Deserialize;
 
 use super::ast_grep::{RuleCatalogEntry, RuleDefinition};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct EvidenceSpan {
+    pub path: String,
+    pub line: u32,
+}
+
+impl EvidenceSpan {
+    pub fn valid(&self) -> bool {
+        self.line > 0 && relative_artifact_path(&self.path)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct EvidenceSite {
+    pub id: String,
+    pub at: EvidenceSpan,
+    #[serde(default)]
+    pub related: Vec<EvidenceSpan>,
+}
+
+pub(super) fn relative_artifact_path(path: &str) -> bool {
+    !path.is_empty()
+        && !path.contains(['\\', ':', '\0', '\n', '\r'])
+        && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
+        && Path::new(path)
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)))
+}
+
+pub(super) fn read_revision_artifact(
+    repo: &Path,
+    path: &str,
+    label: &str,
+) -> anyhow::Result<Vec<u8>> {
+    use anyhow::Context;
+
+    const MAX_BYTES: u64 = 8 * 1024 * 1024;
+    anyhow::ensure!(
+        relative_artifact_path(path),
+        "{label} must be a repository-relative path"
+    );
+    let full = repo
+        .join(path)
+        .canonicalize()
+        .with_context(|| format!("{label} is unavailable"))?;
+    anyhow::ensure!(
+        full.starts_with(repo.canonicalize()?),
+        "{label} resolves outside the repository"
+    );
+    anyhow::ensure!(full.is_file(), "{label} must be a regular file");
+    let mut contents = Vec::new();
+    std::fs::File::open(full)?
+        .take(MAX_BYTES + 1)
+        .read_to_end(&mut contents)?;
+    anyhow::ensure!(
+        contents.len() as u64 <= MAX_BYTES,
+        "{label} exceeds the byte budget"
+    );
+    Ok(contents)
+}
 
 pub(super) struct Rule {
     pub id: &'static str,
@@ -154,6 +222,8 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
         &super::spring::GRADLE_ORIGIN,
         &super::spring::ARCHIVE_BUDGET,
         &super::spring::JDBC_BATCH_SENTINEL,
+        &super::rust_performance_evidence::RETAINED_BYTES,
+        &super::rust_performance_evidence::SEQUENTIAL_REQUESTS,
         &super::postgres_migrations::RULE,
         &super::postgres_migrations::REQUIRED_COLUMN,
         &super::locale_catalogs::MISSING_PLACEHOLDER,

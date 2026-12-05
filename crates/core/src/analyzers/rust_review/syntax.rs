@@ -98,6 +98,22 @@ pub(super) fn preceding(node: Node<'_>) -> Option<Node<'_>> {
         .find(|node| !is_comment(*node))
 }
 
+pub(super) fn following(node: Node<'_>) -> Option<Node<'_>> {
+    std::iter::successors(node.next_named_sibling(), |next| next.next_named_sibling())
+        .find(|next| !is_comment(*next))
+}
+
+pub(super) fn direct_block_statement(expression: Node<'_>) -> Option<Node<'_>> {
+    let parent = expression.parent()?;
+    let statement = if parent.kind() == "expression_statement" {
+        parent
+    } else {
+        expression
+    };
+    (statement.parent()?.kind() == "block" && attributes(statement).next().is_none())
+        .then_some(statement)
+}
+
 pub(super) fn try_operand(node: Node<'_>) -> Option<Node<'_>> {
     (node.kind() == "try_expression")
         .then(|| children(node).find(|child| !is_comment(*child)))
@@ -179,6 +195,36 @@ pub(super) fn method_call(call: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
         function.child_by_field_name("value")?,
         function.child_by_field_name("field")?,
     ))
+}
+
+pub(super) fn unit_success<'t>(source: &Source<'t, '_>, value: Node<'t>) -> bool {
+    value.kind() == "call_expression"
+        && value.child_by_field_name("function").is_some_and(|name| {
+            is_standard(
+                source,
+                name,
+                "Ok",
+                &["std::result::Result::Ok", "core::result::Result::Ok"],
+            )
+        })
+        && {
+            let mut args = arguments(value);
+            args.next()
+                .is_some_and(|arg| arg.kind() == "unit_expression")
+                && args.next().is_none()
+        }
+}
+
+pub(super) fn is_standard<'t>(
+    source: &Source<'t, '_>,
+    node: Node<'t>,
+    short: &str,
+    paths: &[&str],
+) -> bool {
+    source
+        .external_path(node)
+        .is_some_and(|path| paths.contains(&path.as_str()))
+        || (source.unshadowed_prelude(node, short) && source.declaration(node).is_none())
 }
 
 fn is_module_boundary(node: Node<'_>) -> bool {
@@ -268,6 +314,57 @@ impl<'tree, 'text> Source<'tree, 'text> {
         is_external: impl Fn(&str) -> bool + Copy,
     ) -> Option<String> {
         let reference = self.path(node)?;
+        self.resolve_path(node, &reference, is_external)
+    }
+
+    pub(super) fn token_path(&self, tokens: &[Node<'tree>]) -> Option<String> {
+        let (absolute, tokens) = match tokens {
+            [root, rest @ ..] if root.kind() == "::" => (true, rest),
+            _ => (false, tokens),
+        };
+        let [first, tail @ ..] = tokens else {
+            return None;
+        };
+        let (segments, remainder) = tail.as_chunks::<2>();
+        if first.kind() != "identifier" || !remainder.is_empty() {
+            return None;
+        }
+        let mut parts = vec![identifier(self.text(*first)).to_owned()];
+        for [separator, segment] in segments {
+            if separator.kind() != "::" || segment.kind() != "identifier" {
+                return None;
+            }
+            parts.push(identifier(self.text(*segment)).to_owned());
+        }
+        self.resolve_path(*first, &Path { absolute, parts }, known_crate)
+    }
+
+    pub(super) fn visible_import(&self, anchor: Node<'tree>, expected: &str) -> bool {
+        for scope in ancestors(anchor) {
+            if let Some(current) = self.scopes.get(&scope.id()) {
+                if current.imports.keys().any(|alias| {
+                    let lookup = Path {
+                        absolute: false,
+                        parts: vec![alias.clone()],
+                    };
+                    self.resolve_path(anchor, &lookup, known_crate).as_deref() == Some(expected)
+                }) {
+                    return true;
+                }
+            }
+            if is_module_boundary(scope) {
+                break;
+            }
+        }
+        false
+    }
+
+    fn resolve_path(
+        &self,
+        node: Node<'tree>,
+        reference: &Path,
+        is_external: impl Fn(&str) -> bool + Copy,
+    ) -> Option<String> {
         let head = reference.parts.first()?;
         if reference.absolute {
             return is_external(head).then(|| reference.parts.join("::"));
@@ -275,7 +372,7 @@ impl<'tree, 'text> Source<'tree, 'text> {
         let mut locals_visible = true;
         for scope_node in ancestors(node) {
             if let Some(result) =
-                self.scope_path(scope_node, node, &reference, locals_visible, is_external)
+                self.scope_path(scope_node, node, reference, locals_visible, is_external)
             {
                 return result;
             }
@@ -457,6 +554,8 @@ fn known_crate(name: &str) -> bool {
             | "core"
             | "alloc"
             | "tokio"
+            | "tokio_util"
+            | "tower"
             | "sqlx"
             | "diesel"
             | "rusqlite"

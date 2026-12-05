@@ -56,6 +56,7 @@ pub mod servlet_descriptor;
 mod sensitive_excerpts;
 pub mod shadow_rules;
 pub mod spring;
+pub mod rust_performance_evidence;
 pub mod spring_actuator;
 mod spring_config;
 pub mod spring_session_policy;
