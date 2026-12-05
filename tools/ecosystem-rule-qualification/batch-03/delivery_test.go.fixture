@@ -1,0 +1,170 @@
+package messageprobe
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/nats-io/nats.go"
+	"github.com/twmb/franz-go/pkg/kgo"
+)
+
+func unique(prefix string) string {
+	return fmt.Sprintf("%s%d", prefix, time.Now().UnixNano())
+}
+
+func kafkaClient(t *testing.T, broker, group, topic string) *kgo.Client {
+	t.Helper()
+	client, err := kgo.NewClient(kgo.SeedBrokers(broker), kgo.ConsumerGroup(group),
+		kgo.ConsumeTopics(topic), kgo.DisableAutoCommit())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return client
+}
+
+func records(ctx context.Context, t *testing.T, client *kgo.Client, count int) []*kgo.Record {
+	t.Helper()
+	result := make([]*kgo.Record, 0, count)
+	for len(result) < count {
+		fetched := client.PollRecords(ctx, count-len(result))
+		if err := fetched.Err(); err != nil {
+			t.Fatal(err)
+		}
+		result = append(result, fetched.Records()...)
+	}
+	return result
+}
+
+func TestKafkaCommitFrontier(t *testing.T) {
+	broker := os.Getenv("KAFKA_PROBE_BROKER")
+	if broker == "" {
+		t.Fatal("KAFKA_PROBE_BROKER is required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	topic := unique("go-delivery-")
+	publisher, err := kgo.NewClient(kgo.SeedBrokers(broker), kgo.AllowAutoTopicCreation())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer publisher.Close()
+	sent := publisher.ProduceSync(ctx,
+		&kgo.Record{Topic: topic, Value: []byte("unfinished")},
+		&kgo.Record{Topic: topic, Value: []byte("finished")},
+		&kgo.Record{Topic: topic, Value: []byte("after")},
+	)
+	if err := sent.FirstErr(); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, skip := range []bool{true, false} {
+		group := unique("frontier-")
+		consumer := kafkaClient(t, broker, group, topic)
+		got := records(ctx, t, consumer, 2)
+		if got[0].Partition != got[1].Partition || string(got[0].Value) != "unfinished" {
+			t.Fatal("fixture requires two ordered records in one partition")
+		}
+		if skip {
+			if err := consumer.CommitRecords(ctx, got[1]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		consumer.Close()
+
+		resumed := kafkaClient(t, broker, group, topic)
+		pending := records(ctx, t, resumed, 1)[0]
+		resumed.Close()
+		want := "unfinished"
+		if skip {
+			want = "after"
+		}
+		if string(pending.Value) != want {
+			t.Fatalf("expected %s on resume, got %s", want, pending.Value)
+		}
+	}
+}
+
+func persist(path string, payload []byte) error {
+	file, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	_, written := file.Write(payload)
+	synced := file.Sync()
+	if err := errors.Join(written, synced, file.Close()); err != nil {
+		return err
+	}
+	parent, err := os.Open(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	return errors.Join(parent.Sync(), parent.Close())
+}
+
+func TestJetStreamAckAfterEffect(t *testing.T) {
+	broker := os.Getenv("NATS_PROBE_BROKER")
+	if broker == "" {
+		t.Fatal("NATS_PROBE_BROKER is required")
+	}
+	conn, err := nats.Connect(broker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	js, err := conn.JetStream()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, premature := range []bool{true, false} {
+		name := unique("effect-")
+		if _, err := js.AddStream(&nats.StreamConfig{Name: name, Subjects: []string{name}, Storage: nats.MemoryStorage}); err != nil {
+			t.Fatal(err)
+		}
+		sub, err := js.PullSubscribe(name, "worker", nats.BindStream(name), nats.ManualAck())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := js.Publish(name, []byte("required")); err != nil {
+			t.Fatal(err)
+		}
+		batch, err := sub.Fetch(1, nats.MaxWait(time.Second))
+		if err != nil || len(batch) != 1 {
+			t.Fatalf("expected one message, got %d and %v", len(batch), err)
+		}
+		path := filepath.Join(t.TempDir(), "effect")
+		if premature {
+			if err := batch[0].AckSync(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.ReadFile(path); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("effect should be absent, got %v", err)
+			}
+		} else {
+			if err := batch[0].Nak(); err != nil {
+				t.Fatal(err)
+			}
+			retry, err := sub.Fetch(1, nats.MaxWait(time.Second))
+			if err != nil || len(retry) != 1 {
+				t.Fatalf("expected the unfinished delivery to be retried, got %d and %v", len(retry), err)
+			}
+			if err := persist(path, retry[0].Data); err != nil {
+				t.Fatal(err)
+			}
+			if err := retry[0].AckSync(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := sub.Fetch(1, nats.MaxWait(250*time.Millisecond)); !errors.Is(err, nats.ErrTimeout) {
+			t.Fatalf("acknowledged delivery must be gone, got %v", err)
+		}
+		if err := js.DeleteStream(name); err != nil {
+			t.Error(err)
+		}
+	}
+}

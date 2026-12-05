@@ -1,0 +1,7 @@
+[package]
+name = "autoreview-kafka-probe"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+rdkafka = "=0.38.0"

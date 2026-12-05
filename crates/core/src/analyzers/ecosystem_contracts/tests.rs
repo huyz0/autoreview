@@ -9,7 +9,7 @@ fn observation(id: &str, fact: Value) -> Value {
     })
 }
 
-fn cases() -> [(Value, &'static str, Value); 12] {
+fn cases() -> [(Value, &'static str, Value); 17] {
     [
         (
             json!({"kind":"spring-post-commit", "synchronous":true,"afterCommit":true,"writeUsesCompletedTransaction":true}),
@@ -70,6 +70,31 @@ fn cases() -> [(Value, &'static str, Value); 12] {
             json!({"kind":"database","contract":"diesel-optimistic-write","optimisticWriteRequired":true,"updateReturnsNoMatchingRow":true,"optionalMapsNoRowToNone":true,"noneIsReportedAsSuccess":true}),
             "noneIsReportedAsSuccess",
             json!(false),
+        ),
+        (
+            json!({"kind":"messaging","contract":"kafka-retry-rewind","sameConsumerPartition":true,"monotonicCommitRequired":true,"failedEarlierOffsetRetried":true,"lastCommittedOffsetBeforeRetry":2,"acceptedRetryOffset":1}),
+            "acceptedRetryOffset",
+            json!(2),
+        ),
+        (
+            json!({"kind":"messaging","contract":"kafka-poll-lease","sameConsumerProfile":true,"measuredBatchWorkMs":1800,"effectivePollLeaseMs":1000,"pollLeaseCausedAssignmentLoss":true}),
+            "effectivePollLeaseMs",
+            json!(10000),
+        ),
+        (
+            json!({"kind":"messaging","contract":"kafka-commit-frontier","client":"go-franz","sameConsumerPartition":true,"completionContractApplies":true,"unfinishedRecordSkipped":true,"contiguousCompletedNextOffset":0,"acceptedCommittedNextOffset":2}),
+            "acceptedCommittedNextOffset",
+            json!(0),
+        ),
+        (
+            json!({"kind":"messaging","contract":"kafka-commit-frontier","client":"rust-rdkafka","sameConsumerPartition":true,"completionContractApplies":true,"unfinishedRecordSkipped":true,"contiguousCompletedNextOffset":0,"acceptedCommittedNextOffset":2}),
+            "acceptedCommittedNextOffset",
+            json!(0),
+        ),
+        (
+            json!({"kind":"messaging","contract":"jetstream-ack","sameDeliveryAndEffect":true,"effectRequiredBeforeAck":true,"ackConfirmed":true,"effectCommittedBeforeAck":false,"durableHandoffBeforeAck":false}),
+            "effectCommittedBeforeAck",
+            json!(true),
         ),
     ]
 }
