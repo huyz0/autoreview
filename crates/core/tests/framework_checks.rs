@@ -5906,3 +5906,70 @@ function unrelated(createWriteStream, chunks) {
         .collect();
     assert_eq!(actual, expected, "{findings:#?}");
 }
+
+#[test]
+fn async_io_checks_follow_the_same_deadline_and_pipeline_result() {
+    let source = r#"
+import { pipeline as transfer } from 'node:stream/promises';
+async function load(url: string) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const response = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    return await response.text(); // report
+}
+async function keepDeadline(url: string) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+        const response = await fetch(url, { signal: controller.signal });
+        return await response.text();
+    } finally {
+        clearTimeout(timer);
+    }
+}
+async function otherTimer(url: string, other: ReturnType<typeof setTimeout>) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const response = await fetch(url, { signal: controller.signal });
+    clearTimeout(other);
+    return await response.text();
+}
+async function run(input: Readable, output: Writable) {
+    await transfer(input, output).catch(() => {}); // report
+    return {ok: true};
+}
+async function checked(input: Readable, output: Writable) {
+    await transfer(input, output);
+    return {ok: true};
+}
+async function recovery(input: Readable, output: Writable) {
+    await transfer(input, output).catch(() => {});
+    return {queued: true};
+}
+async function custom(transfer: Function, source: Readable, output: Writable) {
+    await transfer(source, output).catch(() => {});
+    return {ok: true};
+}
+"#;
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(line, source)| source.ends_with("// report").then_some(line as u32 + 1))
+        .collect();
+    let findings = scan(&[("async_io.ts", source)], &["async_io.ts"]);
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            matches!(
+                finding.source.rule_id.as_deref(),
+                Some(
+                    "javascript-fetch-clears-deadline-before-body-read"
+                        | "javascript-node-pipeline-error-reports-success"
+                )
+            )
+        })
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    assert_eq!(actual, expected, "{findings:#?}");
+}

@@ -3053,3 +3053,9 @@ javascript-node-stream-decodes-utf8-per-chunk: >-
 javascript-node-file-write-loop-ignores-backpressure: >-
   Stop submitting chunks until the stream drains after a false write result,
   or use stream.pipeline to propagate backpressure and errors.
+javascript-fetch-clears-deadline-before-body-read: >-
+  Keep the abort timer active through the response body read and clear it
+  after the body settles. Use finally so failure paths also release the timer.
+javascript-node-pipeline-error-reports-success: >-
+  Preserve the pipeline rejection or return an explicit error outcome before
+  returning success to the caller.

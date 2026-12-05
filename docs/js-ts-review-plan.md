@@ -40,12 +40,12 @@ Existing checks have a catalog entry. Open candidates need the trigger and passi
 | Performance | Small view retains a large allocation | Contract | Track typed-array shared backing storage and verify lifetime and size. Pass a copied range or declared retention. |
 | I/O | Per-chunk UTF-8 decode resets state | Implemented | One-argument Node file read stream registers a direct data listener that forwards or appends the result of standard UTF-8 decoding on the same chunk. Pass stream encoding or a streaming decoder. |
 | I/O | File writes bypass backpressure | Implemented | A fresh Node file writable is immediately used in a synchronous loop over parameter-supplied chunks. The sole write's result is ignored. Pass an observed false result or pipeline. |
-| I/O | Pipeline hides asynchronous failure | Open | Resolve a promise pipeline and a success path reached after its rejected result is converted to success. Pass propagated errors or an explicitly different recovery result. |
+| I/O | Pipeline hides asynchronous failure | Implemented | An awaited Node promise pipeline discards rejection in an empty catch callback before returning a literal success object. Pass a propagated rejection or a distinct recovery result. |
 | I/O | Sync filesystem call on a request hot path | Contract | Resolve the handler and exact sync API. Require workload and event-loop or latency evidence. Pass initialization or approved bounded work. |
 | I/O | Configured byte limit applies before decoding | Open | Resolve the stream or transform and track limit placement before an unbounded decoded consumer. Pass a limit on expanded bytes. |
 | I/O | Writable finishes after successful response | Open | Resolve the same writable and concrete success path. Pass observed completion or an explicit queued-work response. |
 | I/O | Fetch status and repeated response body reads | Existing | Native web checks cover JSON decoding before status validation and repeated consumption of the same response. |
-| I/O | Header budget leaves body read unbounded | Open | Resolve the same fetch signal and response, and prove the deadline ends before consumption. Pass a response lifetime deadline. |
+| I/O | Header budget leaves body read unbounded | Implemented | A local abort timer feeds the same Fetch request. Consecutive statements clear the timer before awaiting the body on that response. Pass cleanup in finally after body consumption. |
 | Security | Disabled TLS peer verification | Existing | Native Node TLS rules cover supported client settings, environment overrides and server TLS minimums. |
 | Security | Filesystem paths or evaluation receive request input | Existing | Native request-sink and Node VM checks resolve applicable input and sink APIs in supported shapes. |
 | Security | Redirect forwards credentials across origins | Contract | Resolve the client, effective callback, origins, and header forwarding. Supply a cross-origin control that strips credentials. |
@@ -69,8 +69,12 @@ Existing checks have a catalog entry. Open candidates need the trigger and passi
 3. Verify applicable grammars with positive fixtures, API lookalikes, passing controls, and actual CLI replay or diff. Keep the new rules in the native catalog and guidance.
 4. Keep unresolved candidates tied to a specific next proof or supplied repository contract. Record exact test and review outcomes before merging.
 
-Node documents both streaming UTF-8 state and the writable backpressure signal. ESLint's generic async and loop checks do not model either file stream contract. [Node string decoders](https://nodejs.org/api/string_decoder.html) · [Node writable write](https://nodejs.org/api/stream.html#writablewritechunk-encoding-callback)
+Node documents streaming UTF-8 state, the writable backpressure signal, and promise pipeline completion. Fetch cancellation remains effective during body reading if the associated signal is aborted. ESLint's generic async and loop checks do not model either file stream contract. [Node string decoders](https://nodejs.org/api/string_decoder.html) · [Node writable write](https://nodejs.org/api/stream.html#writablewritechunk-encoding-callback)
 
 ## Verification log
 
 The first batch added `javascript-node-stream-decodes-utf8-per-chunk` and `javascript-node-file-write-loop-ignores-backpressure`. All 94 framework integration tests passed. JavaScript CLI replay and complete changed-line review found both positives and kept their controls quiet. TypeScript integration tests exercised import aliasing, typed parameters, shadowed APIs and backpressure controls. The catalog and guidance describe both rules. Node 24 runtime fixtures demonstrated split-character decoding and a false write result while a write was still pending.
+
+The second batch extends the existing Fetch status and repeated-read rules with deadline ordering on the same response. It extends Node I/O checks with an explicitly handled pipeline rejection that is erased before returning success. Generic Promise lint checks do not track these completion boundaries. [Fetch cancellation](https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API/Using_Fetch#canceling_a_request) · [Node stream promises](https://nodejs.org/api/stream.html#streams-promises-api)
+
+All 95 framework integration tests passed in the second batch. JavaScript CLI replay and complete changed-line review found both rules on their positive fixtures and kept their controls quiet. Changing only the argument to `clearTimeout` reported the issue at the unchanged Fetch body read. Node 24 runtime fixtures demonstrated cancellation during delayed body reading and propagated a synthetic stream failure in the passing controls.
