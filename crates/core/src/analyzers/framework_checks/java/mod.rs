@@ -11,6 +11,7 @@ mod expression_evaluators;
 mod fixed_size_list;
 mod hibernate;
 mod hierarchy;
+mod http_body;
 mod jca;
 mod jca_data;
 mod jdbc_results;
@@ -73,6 +74,7 @@ pub(super) const EXPRESSION_EVALUATOR_RULES: [&super::Rule; 2] = [
 ];
 pub(super) use fixed_size_list::RULE as FIXED_SIZE_LIST_RULE;
 pub(super) use hibernate::RULE as HIBERNATE_RULE;
+pub(super) use http_body::RULE as HTTP_BODY_OWNERSHIP;
 pub(super) use jca::inspect_kotlin as inspect_kotlin_jca;
 pub(super) use jca::FIXED_PARAMETER_RULES;
 pub(super) use jca::{
@@ -155,6 +157,9 @@ pub(super) fn run_with_cookie_names(
         }
         if source.contains("ByteBuffer") && source.contains("hasRemaining") {
             findings.extend(nio_transfer::findings(&java, types));
+        }
+        if source.contains("ofInputStream") && source.contains("statusCode") {
+            findings.extend(http_body::findings(&java, types));
         }
         if source.contains("asList") {
             findings.extend(fixed_size_list::findings(&java, types));

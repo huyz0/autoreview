@@ -231,6 +231,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::KOTLIN_JDBC_NULL_CHECK,
         &java::KOTLIN_JDBC_REEXECUTION,
         &java::NIO_PARTIAL_WRITE,
+        &java::HTTP_BODY_OWNERSHIP,
         &java::PAGINATION_RULE,
         &java::SERVLET_COOKIE_HTTP_ONLY,
         &java::SERVLET_COOKIE_SECURE,
@@ -867,6 +868,13 @@ fn parse_source(parser: &mut Parser, path: &Path) -> Option<(String, Tree)> {
     let source = std::fs::read_to_string(path).ok()?;
     let tree = parser.parse(&source, None)?;
     (!tree.root_node().has_error()).then_some((source, tree))
+}
+
+fn adjacent_statement<'tree>(
+    node: Node<'tree>,
+    advance: fn(&Node<'tree>) -> Option<Node<'tree>>,
+) -> Option<Node<'tree>> {
+    std::iter::successors(advance(&node), advance).find(|part| !part.is_extra())
 }
 
 pub(super) fn children(node: Node<'_>) -> impl DoubleEndedIterator<Item = Node<'_>> {

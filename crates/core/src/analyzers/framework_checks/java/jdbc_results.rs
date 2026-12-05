@@ -3,7 +3,7 @@ pub(super) mod kotlin;
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::super::Rule;
+use super::super::{adjacent_statement, Rule};
 use super::{bindings, children, descendants, jdk, Hierarchy, Java};
 
 pub(in crate::analyzers::framework_checks) const WRONG_COLUMN: Rule = Rule {
@@ -74,22 +74,24 @@ fn wrong_column<'t>(
         return None;
     }
     let result = typed_receiver(java, types, check, RESULT_SET)?;
-    let intervening = previous(returned)?;
+    let intervening = adjacent_statement(returned, Node::prev_named_sibling)?;
     let later = statement_call(intervening)?;
-    let (binding, first) = local_initializer(previous(intervening)?)?;
+    let (binding, first) =
+        local_initializer(adjacent_statement(intervening, Node::prev_named_sibling)?)?;
     if call_binding(java, selected.child_by_field_name("alternative")?)?.0 != binding
         || !primitive_getter(java.field(first, "name")?)
         || typed_receiver(java, types, first, RESULT_SET)? != result
         || typed_receiver(java, types, later, RESULT_SET)? != result
+        || !column_getter(java.field(later, "name")?)
+        || !distinct_columns(java, only_argument(first)?, only_argument(later)?)?
     {
         return None;
     }
-    if !column_getter(java.field(later, "name")?) {
-        return None;
-    }
-    let left = only_argument(first)?;
-    let right = only_argument(later)?;
-    let distinct = match (left.kind(), right.kind()) {
+    Some((check, first, later))
+}
+
+fn distinct_columns(java: &Java<'_>, left: Node<'_>, right: Node<'_>) -> Option<bool> {
+    Some(match (left.kind(), right.kind()) {
         ("string_literal", "string_literal") => {
             !jdk::literal(java, left)?.eq_ignore_ascii_case(jdk::literal(java, right)?)
         }
@@ -97,8 +99,7 @@ fn wrong_column<'t>(
             java.text(left).parse::<u32>().ok()? != java.text(right).parse::<u32>().ok()?
         }
         _ => false,
-    };
-    distinct.then_some((check, first, later))
+    })
 }
 
 fn reused_statement<'t>(
@@ -113,9 +114,10 @@ fn reused_statement<'t>(
         return None;
     }
     let result = typed_receiver(java, types, read, RESULT_SET)?;
-    let intervening = previous(returned)?;
+    let intervening = adjacent_statement(returned, Node::prev_named_sibling)?;
     let execute = statement_call(intervening)?;
-    let (binding, first) = local_initializer(previous(intervening)?)?;
+    let (binding, first) =
+        local_initializer(adjacent_statement(intervening, Node::prev_named_sibling)?)?;
     if binding != result
         || java.field(first, "name") != Some("executeQuery")
         || !matches!(
@@ -185,11 +187,6 @@ fn statement_call(statement: Node<'_>) -> Option<Node<'_>> {
         _ => return None,
     };
     (value.kind() == "method_invocation").then_some(value)
-}
-
-fn previous(node: Node<'_>) -> Option<Node<'_>> {
-    std::iter::successors(node.prev_named_sibling(), Node::prev_named_sibling)
-        .find(|node| !node.is_extra())
 }
 
 fn args(node: Node<'_>) -> Option<impl Iterator<Item = Node<'_>>> {

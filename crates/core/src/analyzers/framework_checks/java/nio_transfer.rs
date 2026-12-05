@@ -1,7 +1,7 @@
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::super::Rule;
+use super::super::{adjacent_statement, Rule};
 use super::{bindings, children, descendants, jdk, sql, transport, Hierarchy, Java};
 
 pub(in crate::analyzers::framework_checks) const PARTIAL_WRITE: Rule = Rule {
@@ -31,8 +31,12 @@ pub(super) fn findings(java: &Java<'_>, types: &Hierarchy) -> Vec<AgentFinding> 
         .filter_map(|guard| {
             let remaining = sql::unwrap(guard.child_by_field_name("condition")?);
             let buffer = buffer_operation(java, types, remaining, "hasRemaining")?;
-            let write = statement_call(previous(guard)?)?;
-            let flip = statement_call(previous(write.parent()?)?)?;
+            let write_statement = adjacent_statement(guard, Node::prev_named_sibling)?;
+            let write = statement_call(write_statement)?;
+            let flip = statement_call(adjacent_statement(
+                write_statement,
+                Node::prev_named_sibling,
+            )?)?;
             if write.kind() != "method_invocation"
                 || java.field(write, "name") != Some("write")
                 || channel_operand(java, types, write, "java.nio.channels.WritableByteChannel")?
@@ -125,9 +129,4 @@ fn statement_call(statement: Node<'_>) -> Option<Node<'_>> {
     (statement.kind() == "expression_statement")
         .then(|| children(statement).find(|part| !part.is_extra()))
         .flatten()
-}
-
-fn previous(node: Node<'_>) -> Option<Node<'_>> {
-    std::iter::successors(node.prev_named_sibling(), Node::prev_named_sibling)
-        .find(|node| !node.is_extra())
 }

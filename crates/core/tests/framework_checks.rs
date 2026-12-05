@@ -6461,3 +6461,69 @@ class Transfer {
         assert!(related.iter().any(|location| location.range.start_line == expected));
     }
 }
+
+#[test]
+fn httpclient_streaming_body_must_reach_cleanup_on_the_error_path() {
+    let source = r#"
+import java.io.InputStream;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpResponse.BodyHandlers;
+class Download {
+    byte[] direct(HttpClient client, HttpRequest request) throws Exception {
+        HttpResponse<InputStream> response = client.send(request, BodyHandlers.ofInputStream());
+        if (response.statusCode() >= 400) {
+            return null; // report
+        }
+        try (InputStream body = response.body()) {
+            return body.readAllBytes();
+        }
+    }
+
+    byte[] nestedFactory(HttpClient client, HttpRequest request) throws Exception {
+        HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        if (400 <= response.statusCode()) return null; // report
+        try (InputStream body = response.body()) {
+            return body.readAllBytes();
+        }
+    }
+
+    byte[] closeOnError(HttpClient client, HttpRequest request) throws Exception {
+        HttpResponse<InputStream> response = client.send(request, BodyHandlers.ofInputStream());
+        if (response.statusCode() >= 400) {
+            response.body().close();
+            return null;
+        }
+        try (InputStream body = response.body()) {
+            return body.readAllBytes();
+        }
+    }
+
+    byte[] ownBeforeStatus(HttpClient client, HttpRequest request) throws Exception {
+        HttpResponse<InputStream> response = client.send(request, BodyHandlers.ofInputStream());
+        try (InputStream body = response.body()) {
+            if (response.statusCode() >= 400) return null;
+            return body.readAllBytes();
+        }
+    }
+
+    byte[] anotherStatus(HttpClient client, HttpRequest request, HttpResponse<InputStream> other)
+            throws Exception {
+        HttpResponse<InputStream> response = client.send(request, BodyHandlers.ofInputStream());
+        if (other.statusCode() >= 400) return null;
+        try (InputStream body = response.body()) {
+            return body.readAllBytes();
+        }
+    }
+
+    byte[] buffered(HttpClient client, HttpRequest request) throws Exception {
+        HttpResponse<byte[]> response = client.send(request, BodyHandlers.ofByteArray());
+        if (response.statusCode() >= 400) return null;
+        return response.body();
+    }
+}
+"#;
+    let findings = scan(&[("Download.java", source)], &["Download.java"]);
+    assert_rule_markers(source, &findings, &["java-httpclient-status-path-abandons-body"]);
+}

@@ -7,8 +7,8 @@ use super::{
     column_getter, primitive_getter, PREPARED, REEXECUTED, RESULT_SET, STATEMENT, WRONG_COLUMN,
 };
 use crate::analyzers::framework_checks::{
-    descendants,
-    kotlin_syntax::{declared_name, local_call_binding, statements},
+    adjacent_statement, descendants,
+    kotlin_syntax::{call_arguments, declared_name, local_call_binding, statements},
     location, text, Rule,
 };
 
@@ -73,14 +73,9 @@ fn wrong_column<'t>(
     function: Node<'t>,
     types: &JdbcImports<'_>,
 ) -> Option<(Node<'t>, [Node<'t>; 3])> {
-    let check = selected.child_by_field_name("condition")?;
-    let mut branches = statements(selected);
-    if branches.next()? != check || types.source_text(branches.next()?) != "null" {
-        return None;
-    }
-    let alternative = branches.next()?;
+    let (check, alternative) = null_selection(selected, types)?;
     let null_test = types.member_call(check)?;
-    if branches.next().is_some() || null_test.method != "wasNull" || !null_test.args.is_empty() {
+    if null_test.method != "wasNull" || !null_test.args.is_empty() {
         return None;
     }
     let target = types.parameter(function, returned, null_test.receiver, &[RESULT_SET])?;
@@ -98,15 +93,17 @@ fn wrong_column<'t>(
     {
         return None;
     }
-    let [column] = getter.args.as_slice() else {
-        return None;
-    };
-    let [other] = intervening_getter.args.as_slice() else {
-        return None;
-    };
     types
-        .different_columns(*column, *other)
+        .different_columns(&getter.args, &intervening_getter.args)
         .then_some((check, [first, later, target]))
+}
+
+fn null_selection<'t>(selected: Node<'t>, types: &JdbcImports<'_>) -> Option<(Node<'t>, Node<'t>)> {
+    let check = selected.child_by_field_name("condition")?;
+    let mut branches = statements(selected);
+    let (condition, missing, value) = (branches.next()?, branches.next()?, branches.next()?);
+    (condition == check && types.source_text(missing) == "null" && branches.next().is_none())
+        .then_some((check, value))
 }
 
 fn reexecution<'t>(
@@ -260,28 +257,12 @@ impl<'s> JdbcImports<'s> {
     }
 
     fn member_call<'t>(&self, call: Node<'t>) -> Option<MemberCall<'t, 's>> {
-        if call.kind() != "call_expression" {
-            return None;
-        }
-        let mut parts = statements(call);
-        let navigation = parts.next()?;
-        let arguments = parts.next()?;
-        if navigation.kind() != "navigation_expression"
-            || navigation.child(1)?.kind() != "."
-            || arguments.kind() != "value_arguments"
-            || parts.next().is_some()
-        {
+        let (navigation, args) = call_arguments(call)?;
+        if navigation.kind() != "navigation_expression" || navigation.child(1)?.kind() != "." {
             return None;
         }
         let receiver = navigation.named_child(0)?;
         let method = self.source_text(navigation.named_child(1)?);
-        let args = statements(arguments)
-            .map(|arg| {
-                (arg.kind() == "value_argument")
-                    .then(|| only_child(arg))
-                    .flatten()
-            })
-            .collect::<Option<Vec<_>>>()?;
         Some(MemberCall {
             receiver,
             method,
@@ -289,16 +270,19 @@ impl<'s> JdbcImports<'s> {
         })
     }
 
-    fn different_columns(&self, first: Node<'_>, later: Node<'_>) -> bool {
+    fn different_columns(&self, first: &[Node<'_>], later: &[Node<'_>]) -> bool {
+        let ([first], [later]) = (first, later) else {
+            return false;
+        };
         match (first.kind(), later.kind()) {
             ("number_literal", "number_literal") => {
                 let first = self
-                    .source_text(first)
+                    .source_text(*first)
                     .parse::<u32>()
                     .ok()
                     .filter(|column| *column > 0);
                 let later = self
-                    .source_text(later)
+                    .source_text(*later)
                     .parse::<u32>()
                     .ok()
                     .filter(|column| *column > 0);
@@ -313,7 +297,7 @@ impl<'s> JdbcImports<'s> {
                     (!content.is_empty() && !content.contains(['$', '"', '\\', '\n', '\r']))
                         .then_some(content)
                 };
-                matches!((plain(first), plain(later)), (Some(first), Some(later)) if !first.eq_ignore_ascii_case(later))
+                matches!((plain(*first), plain(*later)), (Some(first), Some(later)) if !first.eq_ignore_ascii_case(later))
             }
             _ => false,
         }
@@ -335,8 +319,7 @@ fn call_value(statement: Node<'_>) -> Option<Node<'_>> {
 }
 
 fn previous(node: Node<'_>) -> Option<Node<'_>> {
-    std::iter::successors(node.prev_named_sibling(), Node::prev_named_sibling)
-        .find(|node| !node.is_extra())
+    adjacent_statement(node, Node::prev_named_sibling)
 }
 
 fn only_child(node: Node<'_>) -> Option<Node<'_>> {

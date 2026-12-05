@@ -84,3 +84,25 @@ pub(in crate::analyzers) fn local_call_binding(
         && initializer.kind() == "call_expression")
         .then_some((name, ty, initializer))
 }
+
+pub(in crate::analyzers) fn call_arguments(call: Node<'_>) -> Option<(Node<'_>, Vec<Node<'_>>)> {
+    if call.kind() != "call_expression" {
+        return None;
+    }
+    let mut parts = statements(call);
+    let callee = parts.next()?;
+    let values = parts
+        .next()
+        .filter(|node| node.kind() == "value_arguments")?;
+    if parts.next().is_some() {
+        return None;
+    }
+    let arguments = statements(values)
+        .map(|arg| {
+            let mut values = statements(arg);
+            let value = values.next()?;
+            (arg.kind() == "value_argument" && values.next().is_none()).then_some(value)
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some((callee, arguments))
+}

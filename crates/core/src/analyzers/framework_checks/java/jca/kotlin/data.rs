@@ -1,4 +1,7 @@
 pub(super) use crate::analyzers::framework_checks::kotlin_syntax::local_call_binding as local_binding;
+use crate::analyzers::framework_checks::{
+    adjacent_statement as adjacent, kotlin_syntax::call_arguments as call,
+};
 
 use tree_sitter::Node;
 
@@ -367,39 +370,6 @@ fn only_child(node: Node<'_>) -> Option<Node<'_>> {
 
 pub(super) fn previous(node: Node<'_>) -> Option<Node<'_>> {
     adjacent(node, Node::prev_named_sibling)
-}
-
-fn adjacent<'t>(
-    node: Node<'t>,
-    sibling: impl Fn(&Node<'t>) -> Option<Node<'t>>,
-) -> Option<Node<'t>> {
-    let mut next = sibling(&node)?;
-    while next.is_extra() {
-        next = sibling(&next)?;
-    }
-    Some(next)
-}
-
-fn call(node: Node<'_>) -> Option<(Node<'_>, Vec<Node<'_>>)> {
-    if node.kind() != "call_expression" {
-        return None;
-    }
-    let mut parts = semantic_children(node);
-    let callee = parts.next()?;
-    let arguments = parts
-        .next()
-        .filter(|node| node.kind() == "value_arguments")?;
-    if parts.next().is_some() {
-        return None;
-    }
-    let arguments = semantic_children(arguments)
-        .map(|arg| {
-            (arg.kind() == "value_argument")
-                .then(|| only_child(arg))
-                .flatten()
-        })
-        .collect::<Option<Vec<_>>>()?;
-    Some((callee, arguments))
 }
 
 fn binding(node: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
