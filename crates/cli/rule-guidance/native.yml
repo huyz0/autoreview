@@ -3167,3 +3167,31 @@ rust-bytes-view-retains-over-budget-allocation: >-
 rust-independent-requests-miss-concurrency-budget: >-
   Overlap only the independent requests established by the workload contract,
   while preserving the declared concurrency and rate limits.
+kubernetes-config-change-without-pod-refresh: >-
+  Refresh pods that consume a changed key through an environment variable or subPath mount.
+kubernetes-hpa-release-overwrites-replicas: >-
+  Remove replica writes from the release when the HPA manages the same scalable resource.
+kubernetes-hpa-utilization-loses-resource-request: >-
+  Preserve effective requests for each container the utilization metric measures.
+kubernetes-pdb-blocks-planned-drain: >-
+  Review the effective disruption budget at the workload minimum before draining nodes.
+kubernetes-service-adds-foreign-release-backend: >-
+  Keep the Service selector scoped to the intended release or declare intentional sharing.
+kubernetes-release-changes-immutable-field: >-
+  Preserve the immutable field during in-place upgrades and use the application's migration procedure for replacements.
+kubernetes-gateway-route-loses-reference: >-
+  Check the named listener, permitted namespaces, backend Service port and applicable ReferenceGrants.
+kubernetes-network-policy-adds-reachable-path: >-
+  Review the new connection against all applicable ingress and egress policies.
+helm-default-replaces-explicit-false-or-zero: >-
+  Distinguish an absent value from a supported explicit false or zero in the template.
+helm-supported-override-no-longer-affects-render: >-
+  Preserve the supported key's behavior or document and verify its migration to the new values contract.
+helm-upgrade-replaces-stateful-identity: >-
+  Keep the established resource identity or provide a migration for its storage.
+helm-hook-requires-later-release-config: >-
+  Supply required configuration before the hook runs or use an appropriate later hook phase.
+helm-repeat-render-changes-secret-or-checksum: >-
+  Use a stable source or an intentional rotation step for release values that persist across renders.
+helm-profile-renders-duplicate-resource-identity: >-
+  Render each resource identity once within the same release profile.
