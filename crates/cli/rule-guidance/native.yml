@@ -3111,3 +3111,12 @@ java-httpclient-status-path-abandons-body: >-
 java-completable-future-cancel-closes-active-resource: >-
   Let the supplier own the stream or wait for a producer completion signal
   before closing it. A canceled CompletableFuture can finish before its supplier exits.
+kotlin-timeout-resource-ownership-gap: >-
+  Open and close the resource inside the timeout, or install an outer finally
+  and record the acquired handle there before crossing the timeout boundary.
+kotlin-stateflow-republishes-mutated-list: >-
+  Build the updated list without mutating the published snapshot, then assign
+  the updated list to the flow.
+kotlin-callback-flow-cleans-up-different-listener-owner: >-
+  Keep the registration owner in the callbackFlow scope and remove the same
+  listener from that owner inside awaitClose.

@@ -35,6 +35,7 @@ mod npm_dependency_versions;
 mod jquery_markup;
 mod js_loop_work;
 mod mcp_config;
+mod kotlin_ownership;
 pub(super) mod kotlin_syntax;
 mod node_boundaries;
 mod node_io_boundaries;
@@ -233,6 +234,9 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::NIO_PARTIAL_WRITE,
         &java::HTTP_BODY_OWNERSHIP,
         &java::FUTURE_CLOSE_RULE,
+        &kotlin_ownership::TIMEOUT,
+        &kotlin_ownership::STATE_FLOW,
+        &kotlin_ownership::CALLBACK_FLOW,
         &java::PAGINATION_RULE,
         &java::SERVLET_COOKIE_HTTP_ONLY,
         &java::SERVLET_COOKIE_SECURE,
@@ -614,6 +618,7 @@ fn review_source_checks(
             if language == Language::Kotlin {
                 findings.extend(java::inspect_kotlin_jca(path, source, syntax));
                 findings.extend(java::inspect_kotlin_jdbc(path, source, syntax));
+                findings.extend(kotlin_ownership::inspect(path, source, syntax));
                 findings.extend(gradle_kotlin::inspect(path, source, syntax, &mut sensitive));
             } else if language == Language::Ruby {
                 findings.extend(sdk_credentials::assignment_findings(path, source, syntax, &mut sensitive));

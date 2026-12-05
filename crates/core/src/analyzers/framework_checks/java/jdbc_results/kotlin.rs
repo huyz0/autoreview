@@ -8,7 +8,10 @@ use super::{
 };
 use crate::analyzers::framework_checks::{
     adjacent_statement, descendants,
-    kotlin_syntax::{call_arguments, declared_name, local_call_binding, statements},
+    kotlin_syntax::{
+        call_arguments, declared_name, explicit_imports, imported_name, local_call_binding,
+        statements,
+    },
     location, text, Rule,
 };
 
@@ -163,23 +166,7 @@ struct JdbcImports<'s> {
 
 impl<'s> JdbcImports<'s> {
     fn new(root: Node<'_>, source: &'s str) -> Self {
-        let imports = statements(root)
-            .filter(|node| node.kind() == "import")
-            .filter(|node| {
-                !node
-                    .children(&mut node.walk())
-                    .any(|part| part.kind() == "*")
-            })
-            .filter_map(|node| {
-                let mut parts = statements(node);
-                let name = text(parts.next()?, source);
-                let alias = parts.next().map_or_else(
-                    || name.rsplit('.').next().unwrap_or(name),
-                    |part| text(part, source),
-                );
-                Some((alias.trim_matches('`'), name))
-            })
-            .collect();
+        let imports = explicit_imports(root, source);
         let shadowing_types = descendants(root)
             .filter(|node| {
                 matches!(
@@ -205,19 +192,7 @@ impl<'s> JdbcImports<'s> {
         if node.kind() != "user_type" {
             return None;
         }
-        let name = self.source_text(node);
-        if let Some((prefix, _)) = name.split_once('.') {
-            return (!self.shadowing_types.contains(prefix)
-                && !self.imports.iter().any(|(alias, _)| *alias == prefix))
-            .then_some(name);
-        }
-        let short = name.trim_matches('`');
-        if self.shadowing_types.contains(short) {
-            return None;
-        }
-        let mut matches = self.imports.iter().filter(|(alias, _)| *alias == short);
-        let (_, actual) = matches.next()?;
-        matches.next().is_none().then_some(*actual)
+        imported_name(self.source_text(node), &self.imports, &self.shadowing_types)
     }
 
     fn parameter<'t>(

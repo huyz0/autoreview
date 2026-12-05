@@ -6595,3 +6595,75 @@ class Lines {
         &["java-completable-future-cancel-closes-active-resource"],
     );
 }
+
+#[test]
+fn kotlin_coroutine_ownership_checks_require_the_context_and_same_bindings() {
+    let source = r#"
+import java.beans.PropertyChangeListener
+import java.beans.PropertyChangeSupport
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.collections.MutableList
+import kotlin.io.use
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.withTimeout as deadline
+
+suspend fun read(path: Path): ByteArray {
+    val stream = deadline(1000) { Files.newInputStream(path) } // report
+    return stream.use { it.readBytes() }
+}
+suspend fun readWithin(path: Path): ByteArray {
+    return deadline(1000) { Files.newInputStream(path).use { it.readBytes() } }
+}
+suspend fun noAcquisition(path: Path) {
+    val stream = deadline(0) { Files.newInputStream(path) }
+    stream.close()
+}
+fun add(flow: MutableStateFlow<MutableList<String>>) {
+    val values = flow.value
+    values.add("value")
+    flow.value = values // report
+}
+fun copy(flow: MutableStateFlow<MutableList<String>>) {
+    val values = flow.value.toMutableList()
+    values.add("value")
+    flow.value = values
+}
+fun different(flow: MutableStateFlow<MutableList<String>>, other: MutableStateFlow<MutableList<String>>) {
+    val values = flow.value
+    values.add("value")
+    other.value = values
+}
+fun updates(listener: PropertyChangeListener): Flow<Unit> = callbackFlow {
+    val first = PropertyChangeSupport(Any())
+    val other = PropertyChangeSupport(Any())
+    first.addPropertyChangeListener(listener)
+    awaitClose { other.removePropertyChangeListener(listener) } // report
+}
+fun matching(listener: PropertyChangeListener): Flow<Unit> = callbackFlow {
+    val first = PropertyChangeSupport(Any())
+    val other = PropertyChangeSupport(Any())
+    first.addPropertyChangeListener(listener)
+    awaitClose { first.removePropertyChangeListener(listener) }
+}
+fun alias(listener: PropertyChangeListener): Flow<Unit> = callbackFlow {
+    val first = PropertyChangeSupport(Any())
+    val other = first
+    first.addPropertyChangeListener(listener)
+    awaitClose { other.removePropertyChangeListener(listener) }
+}
+"#;
+    let findings = scan(&[("Ownership.kt", source)], &["Ownership.kt"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "kotlin-timeout-resource-ownership-gap",
+            "kotlin-stateflow-republishes-mutated-list",
+            "kotlin-callback-flow-cleans-up-different-listener-owner",
+        ],
+    );
+}

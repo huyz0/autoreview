@@ -1,6 +1,8 @@
+use std::collections::HashSet;
+
 use tree_sitter::Node;
 
-use super::children;
+use super::{children, descendants, text};
 
 pub(in crate::analyzers) fn statements(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
     children(node).filter(|child| !child.is_extra())
@@ -66,6 +68,13 @@ pub(in crate::analyzers) fn declared_name(node: Node<'_>) -> Option<Node<'_>> {
 pub(in crate::analyzers) fn local_call_binding(
     node: Node<'_>,
 ) -> Option<(Node<'_>, Option<Node<'_>>, Node<'_>)> {
+    let (name, ty, initializer) = local_val(node)?;
+    (initializer.kind() == "call_expression").then_some((name, ty, initializer))
+}
+
+pub(in crate::analyzers) fn local_val(
+    node: Node<'_>,
+) -> Option<(Node<'_>, Option<Node<'_>>, Node<'_>)> {
     if node.kind() != "property_declaration" || node.child(0)?.kind() != "val" {
         return None;
     }
@@ -79,10 +88,58 @@ pub(in crate::analyzers) fn local_call_binding(
         .filter(|node| node.kind() == "identifier")?;
     let ty = declaration.next();
     let initializer = parts.next()?;
-    (declaration.next().is_none()
-        && parts.next().is_none()
-        && initializer.kind() == "call_expression")
-        .then_some((name, ty, initializer))
+    (declaration.next().is_none() && parts.next().is_none()).then_some((name, ty, initializer))
+}
+
+pub(in crate::analyzers) fn explicit_imports<'s>(
+    root: Node<'_>,
+    source: &'s str,
+) -> Vec<(&'s str, &'s str)> {
+    statements(root)
+        .filter(|node| node.kind() == "import")
+        .filter(|node| {
+            !node
+                .children(&mut node.walk())
+                .any(|part| part.kind() == "*")
+        })
+        .filter_map(|node| {
+            let mut parts = statements(node);
+            let name = text(parts.next()?, source);
+            let alias = parts.next().map_or_else(
+                || name.rsplit('.').next().unwrap_or(name),
+                |part| text(part, source),
+            );
+            Some((alias.trim_matches('`'), name))
+        })
+        .collect()
+}
+
+pub(in crate::analyzers) fn imported_name<'s>(
+    name: &'s str,
+    imports: &[(&str, &'s str)],
+    shadowing: &HashSet<&str>,
+) -> Option<&'s str> {
+    if let Some((prefix, _)) = name.split_once('.') {
+        return (!shadowing.contains(prefix) && !imports.iter().any(|(alias, _)| *alias == prefix))
+            .then_some(name);
+    }
+    let short = name.trim_matches('`');
+    if shadowing.contains(short) {
+        return None;
+    }
+    let mut matches = imports.iter().filter(|(alias, _)| *alias == short);
+    let (_, actual) = matches.next()?;
+    matches.next().is_none().then_some(*actual)
+}
+
+pub(in crate::analyzers) fn named_declarations<'s>(
+    root: Node<'_>,
+    source: &'s str,
+) -> HashSet<&'s str> {
+    descendants(root)
+        .filter_map(declared_name)
+        .map(|node| text(node, source).trim_matches('`'))
+        .collect()
 }
 
 pub(in crate::analyzers) fn call_arguments(call: Node<'_>) -> Option<(Node<'_>, Vec<Node<'_>>)> {
