@@ -1,4 +1,5 @@
 mod mpsc;
+mod watch;
 
 use autoreview_schema::Severity;
 use tree_sitter::Node;
@@ -55,6 +56,17 @@ pub(super) const BUFFER: RustReviewRule = RustReviewRule {
     cwe: None,
 };
 
+pub(super) const WATCH: RustReviewRule = RustReviewRule {
+    id: "rust-tokio-watch-send-holds-own-borrow",
+    category: "correctness",
+    severity: Severity::Medium,
+    semantic: false,
+    title: "Tokio watch send waits for its own read guard",
+    message: "The receiver borrow still holds the read lock for this watch channel. Sending on its paired sender needs the write lock, but this task drops the read guard only after the send. End the borrow before sending.",
+    reference: "https://docs.rs/tokio/latest/tokio/sync/watch/struct.Receiver.html#method.borrow",
+    cwe: None,
+};
+
 pub(super) fn check<'t>(review: &mut Review<'t, '_>, node: Node<'t>) {
     let source = &review.source;
     match node.kind() {
@@ -74,6 +86,11 @@ pub(super) fn check<'t>(review: &mut Review<'t, '_>, node: Node<'t>) {
         "try_expression" => {
             if let Some((write, related)) = dropped_buffer(source, node) {
                 review.report_related(&BUFFER, write, &related);
+            }
+        }
+        "call_expression" => {
+            if let Some(related) = watch::held_watch_borrow(source, node) {
+                review.report_related(&WATCH, node, &related);
             }
         }
         _ => {}

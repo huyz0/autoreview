@@ -71,7 +71,7 @@ fn drain_receive<'t>(source: &Source<'t, '_>, drain: Node<'t>) -> Option<Node<'t
     }
 }
 
-fn pair_names(pair: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
+pub(super) fn pair_names(pair: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
     let tuple = pair.child_by_field_name("pattern")?;
     if tuple.kind() != "tuple_pattern" {
         return None;
@@ -90,7 +90,7 @@ fn unwrap_mut_pattern(pattern: Node<'_>) -> Option<Node<'_>> {
     }
 }
 
-fn tuple_receiver<'t>(
+pub(super) fn tuple_receiver<'t>(
     source: &Source<'t, '_>,
     actual: Node<'t>,
     expected: Node<'t>,

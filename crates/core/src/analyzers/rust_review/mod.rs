@@ -177,6 +177,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static RustReviewRule> {
             &tokio_lifecycle::TRACKER,
             &tokio_lifecycle::DRAIN,
             &tokio_lifecycle::BUFFER,
+            &tokio_lifecycle::WATCH,
             &tower_ready::RULE,
             &buffered_input::DISCARD,
             &buffered_input::BYPASS,

@@ -6765,3 +6765,141 @@ class Write {
         &["java-async-channel-write-shares-reused-buffer"],
     );
 }
+
+#[test]
+fn new_framework_contracts_check_the_same_webflux_buffer() {
+    let source = r#"
+import org.springframework.core.io.buffer.DataBufferUtils;
+import org.springframework.core.io.buffer.NettyDataBufferFactory;
+import org.springframework.http.server.reactive.ServerHttpResponse;
+import reactor.core.publisher.Mono;
+class Replies {
+    Mono<Void> early(NettyDataBufferFactory factory, ServerHttpResponse response) {
+        var buffer = factory.allocateBuffer(16);
+        DataBufferUtils.release(buffer);
+        return response.writeWith(Mono.just(buffer)); // report
+    }
+    Mono<Void> reregistered(NettyDataBufferFactory factory, ServerHttpResponse response) {
+        var buffer = factory.allocateBuffer(16);
+        return response.writeWith(Mono.just(buffer));
+    }
+    Mono<Void> distinct(NettyDataBufferFactory factory, ServerHttpResponse response) {
+        var a = factory.allocateBuffer(16);
+        var b = factory.allocateBuffer(16);
+        DataBufferUtils.release(a);
+        return response.writeWith(Mono.just(b));
+    }
+    Mono<Void> unknown(CustomFactory factory, ServerHttpResponse response) {
+        var buffer = factory.allocateBuffer(16);
+        DataBufferUtils.release(buffer);
+        return response.writeWith(Mono.just(buffer));
+    }
+}
+"#;
+    let findings = scan(&[("Replies.java", source)], &["Replies.java"]);
+    assert_rule_markers(source, &findings, &["java-webflux-releases-response-buffer-before-write"]);
+}
+
+#[test]
+fn new_framework_contracts_check_kotlin_flow_effects() {
+    let source = r#"
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+
+fun startup(): MutableSharedFlow<Int> {
+    val events: MutableSharedFlow<Int> = MutableSharedFlow()
+    kotlin.check(events.tryEmit(1)) // report
+    return events
+}
+fun replay(): MutableSharedFlow<Int> {
+    val events: MutableSharedFlow<Int> = MutableSharedFlow(1)
+    kotlin.check(events.tryEmit(1))
+    return events
+}
+fun custom(): CustomFlow {
+    val events = CustomFlow()
+    kotlin.check(events.tryEmit(1))
+    return events
+}
+fun duplicated(value: MutableStateFlow<Int>, path: Path) {
+    value.update { // report
+        Files.writeString(path, "event", StandardOpenOption.APPEND)
+        it + 1
+    }
+}
+fun pure(value: MutableStateFlow<Int>, path: Path) {
+    value.update { it + 1 }
+    Files.writeString(path, "event", StandardOpenOption.APPEND)
+}
+fun unknown(value: OtherStateFlow, path: Path) {
+    value.update {
+        Files.writeString(path, "event", StandardOpenOption.APPEND)
+        it + 1
+    }
+}
+"#;
+    let findings = scan(&[("Effects.kt", source)], &["Effects.kt"]);
+    assert_rule_markers(source, &findings, &["kotlin-shared-flow-confirms-unobserved-startup-event", "kotlin-state-flow-update-repeats-file-append"]);
+}
+
+#[test]
+fn new_framework_contracts_check_go_stream_batch_and_reconcile() {
+    let source = r#"
+package sample
+import (
+    "context"
+    "errors"
+    "time"
+    grpc "google.golang.org/grpc"
+    "github.com/jackc/pgx/v5"
+    ctrl "sigs.k8s.io/controller-runtime"
+)
+func half(ctx context.Context, conn *grpc.ClientConn, desc *grpc.StreamDesc, name string) error {
+    stream, err := conn.NewStream(ctx, desc, name)
+    if err != nil { return err }
+    return stream.CloseSend() // report
+}
+func consume(ctx context.Context, conn *grpc.ClientConn, desc *grpc.StreamDesc, name string, reply any) error {
+    stream, err := conn.NewStream(ctx, desc, name)
+    if err != nil { return err }
+    if err := stream.CloseSend(); err != nil { return err }
+    return stream.RecvMsg(reply)
+}
+func notGRPC(ctx context.Context, conn *CustomConn, desc *grpc.StreamDesc, name string) error {
+    stream, err := conn.NewStream(ctx, desc, name)
+    if err != nil { return err }
+    return stream.CloseSend()
+}
+func busy(ctx context.Context, conn *pgx.Conn, work *pgx.Batch) error {
+    batch := conn.SendBatch(ctx, work)
+    _, err := conn.Exec(ctx, "select 1") // report
+    return errors.Join(err, batch.Close())
+}
+func separable(ctx context.Context, conn *pgx.Conn, work *pgx.Batch) error {
+    batch := conn.SendBatch(ctx, work)
+    if err := batch.Close(); err != nil { return err }
+    _, err := conn.Exec(ctx, "select 1")
+    return err
+}
+func unknown(ctx context.Context, conn *CustomConn, work *pgx.Batch) error {
+    batch := conn.SendBatch(ctx, work)
+    _, err := conn.Exec(ctx, "select 1")
+    return errors.Join(err, batch.Close())
+}
+func (bad Controller) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+    return ctrl.Result{RequeueAfter: time.Second}, errors.New("retry") // report
+}
+func (good Timer) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+    return ctrl.Result{RequeueAfter: time.Second}, nil
+}
+func (unknown Other) Reconcile(ctx context.Context, req MyRequest) (MyResult, error) {
+    return MyResult{RequeueAfter: time.Second}, errors.New("retry")
+}
+"#;
+    let findings = scan(&[("effects.go", source)], &["effects.go"]);
+    assert_rule_markers(source, &findings, &["go-grpc-closes-send-without-terminal-status", "go-pgx-reuses-connection-before-batch-close", "go-controller-runtime-error-overrides-requeue-after"]);
+}

@@ -22,6 +22,7 @@ mod sdk_credentials;
 mod server_exposure;
 mod shared_url;
 mod span;
+pub(super) mod stream_contracts;
 mod sql_format;
 mod template;
 mod tls;
@@ -155,6 +156,7 @@ fn package_findings(
                 findings.extend(reverse_proxy::findings(file, peers));
             }
             findings.extend(grpc::findings(file, peers));
+            findings.extend(stream_contracts::findings(file));
             findings.extend(template::findings(file));
             findings.extend(conditions::findings(file, peers));
             if !incomplete {

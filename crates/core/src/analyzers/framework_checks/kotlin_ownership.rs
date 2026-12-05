@@ -1,7 +1,10 @@
+mod flow;
+
 use std::collections::HashSet;
 
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
+pub(super) use flow::{STARTUP, UPDATE};
 
 use super::{
     adjacent_statement, descendants,
@@ -46,7 +49,8 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
     let timeout = source.contains("withTimeout") && source.contains("java.nio.file.Files");
     let state = source.contains("MutableStateFlow") && source.contains("value");
     let callback = source.contains("callbackFlow") && source.contains("PropertyChangeSupport");
-    if root.has_error() || !(timeout || state || callback) {
+    let ownership = source.contains("MutableSharedFlow") || source.contains("kotlinx.coroutines.flow.update");
+    if root.has_error() || !(timeout || state || callback || ownership) {
         return Vec::new();
     }
     let file = File {
@@ -65,9 +69,12 @@ pub(super) fn inspect(path: &str, source: &str, root: Node<'_>) -> Vec<AgentFind
                     let related = file.republished_list(node)?;
                     (&STATE_FLOW, node, related)
                 }
-                "call_expression" if callback => {
-                    let (anchor, related) = file.callback(node)?;
-                    (&CALLBACK_FLOW, anchor, related)
+                "call_expression" if callback || ownership => {
+                    ownership.then(|| flow::inspect(&file, node)).flatten().or_else(|| {
+                        if !callback { return None; }
+                        let (anchor, related) = file.callback(node)?;
+                        Some((&CALLBACK_FLOW, anchor, related))
+                    })?
                 }
                 _ => return None,
             };

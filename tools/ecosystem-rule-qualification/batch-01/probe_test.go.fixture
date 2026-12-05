@@ -1,0 +1,212 @@
+package probe
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgproto3"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
+	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/types/known/emptypb"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+)
+
+const upload = "/local.Probe/Upload"
+
+var service = grpc.ServiceDesc{
+	ServiceName: "local.Probe",
+	HandlerType: (*interface{})(nil),
+	Streams: []grpc.StreamDesc{{
+		StreamName:    "Upload",
+		ClientStreams: true,
+		Handler: func(_ any, stream grpc.ServerStream) error {
+			if err := stream.RecvMsg(new(emptypb.Empty)); !errors.Is(err, io.EOF) {
+				return status.Error(codes.Internal, "expected half close")
+			}
+			return status.Error(codes.FailedPrecondition, "terminal application failure")
+		},
+	}},
+}
+
+func halfClose(ctx context.Context, conn *grpc.ClientConn) error {
+	stream, err := conn.NewStream(ctx, &service.Streams[0], upload)
+	if err != nil {
+		return err
+	}
+	return stream.CloseSend()
+}
+
+func terminalStatus(ctx context.Context, conn *grpc.ClientConn) error {
+	stream, err := conn.NewStream(ctx, &service.Streams[0], upload)
+	if err != nil {
+		return err
+	}
+	if err := stream.CloseSend(); err != nil {
+		return err
+	}
+	return stream.RecvMsg(new(emptypb.Empty))
+}
+
+func TestTerminalStatus(t *testing.T) {
+	listener := bufconn.Listen(1024 * 1024)
+	server := grpc.NewServer()
+	server.RegisterService(&service, struct{}{})
+	served := make(chan error, 1)
+	go func() { served <- server.Serve(listener) }()
+	t.Cleanup(func() {
+		server.Stop()
+		if err := <-served; err != nil && !errors.Is(err, grpc.ErrServerStopped) {
+			t.Error(err)
+		}
+	})
+
+	conn, err := grpc.NewClient("passthrough:///fixture", grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+			return listener.DialContext(ctx)
+		}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := conn.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := halfClose(ctx, conn); err != nil {
+		t.Fatal(err)
+	}
+	if err := terminalStatus(ctx, conn); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("wanted the server's terminal failure, got %v", err)
+	}
+}
+
+type failingReconciler struct{}
+type delayedReconciler struct{}
+
+var (
+	_ reconcile.Reconciler = failingReconciler{}
+	_ reconcile.Reconciler = delayedReconciler{}
+)
+
+func (failingReconciler) Reconcile(_ context.Context, _ reconcile.Request) (reconcile.Result, error) {
+	return reconcile.Result{RequeueAfter: time.Second}, errors.New("retry failed operation")
+}
+
+func (delayedReconciler) Reconcile(_ context.Context, _ reconcile.Request) (reconcile.Result, error) {
+	return reconcile.Result{RequeueAfter: time.Second}, nil
+}
+
+func openConnection(ctx context.Context, t *testing.T) *pgx.Conn {
+	t.Helper()
+	cfg, err := pgx.ParseConfig("postgres://fixture@localhost/db?sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	cfg.DialFunc = func(_ context.Context, _, _ string) (net.Conn, error) {
+		client, server := net.Pipe()
+		go serveProtocol(t, server)
+		return client, nil
+	}
+	conn, err := pgx.ConnectConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		closeCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		if err := conn.Close(closeCtx); err != nil {
+			t.Error(err)
+		}
+	})
+	return conn
+}
+
+func serveProtocol(t *testing.T, conn net.Conn) {
+	done := func() {
+		if err := conn.Close(); err != nil {
+			t.Error(err)
+		}
+	}
+	defer done()
+	backend := pgproto3.NewBackend(conn, conn)
+	if _, err := backend.ReceiveStartupMessage(); err != nil {
+		t.Error(err)
+		return
+	}
+	backend.Send(&pgproto3.AuthenticationOk{})
+	backend.Send(&pgproto3.ParameterStatus{Name: "server_version", Value: "16.0"})
+	backend.Send(&pgproto3.ParameterStatus{Name: "standard_conforming_strings", Value: "on"})
+	backend.Send(&pgproto3.ParameterStatus{Name: "client_encoding", Value: "UTF8"})
+	backend.Send(&pgproto3.ReadyForQuery{TxStatus: 'I'})
+	if err := backend.Flush(); err != nil {
+		t.Error(err)
+		return
+	}
+	for {
+		message, err := backend.Receive()
+		if errors.Is(err, io.EOF) {
+			return
+		}
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		switch message.(type) {
+		case *pgproto3.Query:
+			backend.Send(&pgproto3.CommandComplete{CommandTag: []byte("SELECT 1")})
+			backend.Send(&pgproto3.ReadyForQuery{TxStatus: 'I'})
+			if err := backend.Flush(); err != nil {
+				t.Error(err)
+				return
+			}
+		case *pgproto3.Terminate:
+			return
+		default:
+			t.Errorf("unexpected message %T", message)
+			return
+		}
+	}
+}
+
+func beforeClose(ctx context.Context, conn *pgx.Conn, operations *pgx.Batch) error {
+	batch := conn.SendBatch(ctx, operations)
+	_, err := conn.Exec(ctx, "select 2")
+	return errors.Join(err, batch.Close())
+}
+
+func afterClose(ctx context.Context, conn *pgx.Conn, operations *pgx.Batch) error {
+	batch := conn.SendBatch(ctx, operations)
+	if err := batch.Close(); err != nil {
+		return err
+	}
+	_, err := conn.Exec(ctx, "select 2")
+	return err
+}
+
+func TestPooledProtocol(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn := openConnection(ctx, t)
+	first := &pgx.Batch{}
+	first.Queue("select 1")
+	if err := beforeClose(ctx, conn, first); err == nil || !strings.Contains(err.Error(), "conn busy") {
+		t.Fatalf("wanted the batch to keep the connection busy, got %v", err)
+	}
+	second := &pgx.Batch{}
+	second.Queue("select 1")
+	if err := afterClose(ctx, conn, second); err != nil {
+		t.Fatal(err)
+	}
+}

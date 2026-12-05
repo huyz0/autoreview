@@ -1,0 +1,122 @@
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, StatusCode},
+    middleware,
+    routing::get,
+};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    thread,
+    time::Duration,
+};
+use tokio::{
+    sync::{oneshot, watch},
+    task::JoinHandle,
+    time::timeout,
+};
+use tower::ServiceExt;
+
+fn watch_send() {
+    let (ready, started) = mpsc::channel();
+    let (done, completed) = mpsc::channel();
+    thread::spawn(move || {
+        let (tx, rx) = watch::channel(0);
+        ready.send(()).unwrap();
+        let current = rx.borrow();
+        tx.send(1).unwrap();
+        drop(current);
+        done.send(()).unwrap();
+    });
+    started.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert_eq!(
+        completed.recv_timeout(Duration::from_millis(50)),
+        Err(mpsc::RecvTimeoutError::Timeout)
+    );
+    let (tx, rx) = watch::channel(0);
+    let current = rx.borrow();
+    drop(current);
+    tx.send(1).unwrap();
+    assert_eq!(*rx.borrow(), 1);
+}
+
+async fn denied() -> StatusCode {
+    StatusCode::UNAUTHORIZED
+}
+
+async fn protected() -> StatusCode {
+    StatusCode::OK
+}
+
+async fn status(router: Router, path: &str) -> StatusCode {
+    router
+        .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
+        .await
+        .unwrap()
+        .status()
+}
+
+async fn route_order() {
+    let late = Router::new()
+        .route("/earlier", get(protected))
+        .route_layer(middleware::from_fn(
+            |_: Request<Body>, _: middleware::Next| denied(),
+        ))
+        .route("/protected", get(protected));
+    assert_eq!(
+        status(late.clone(), "/earlier").await,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(status(late, "/protected").await, StatusCode::OK);
+
+    let protected_first = Router::new()
+        .route("/protected", get(protected))
+        .route_layer(middleware::from_fn(
+            |_: Request<Body>, _: middleware::Next| denied(),
+        ));
+    assert_eq!(
+        status(protected_first, "/protected").await,
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+fn spawn_reader(closed: Arc<AtomicBool>) -> (oneshot::Sender<()>, JoinHandle<bool>) {
+    let (proceed, allowed) = oneshot::channel();
+    let worker = tokio::spawn(async move {
+        allowed.await.unwrap();
+        closed.load(Ordering::SeqCst)
+    });
+    (proceed, worker)
+}
+
+async fn timeout_cleanup() {
+    let closed = Arc::new(AtomicBool::new(false));
+    let (proceed, worker) = spawn_reader(closed.clone());
+    // An owned handle is detached on timeout. A second channel proves the worker can read later.
+    let (observed, assertion) = oneshot::channel();
+    let join = tokio::spawn(async move { observed.send(worker.await.unwrap()).unwrap() });
+    assert!(timeout(Duration::ZERO, join).await.is_err());
+    closed.store(true, Ordering::SeqCst);
+    proceed.send(()).unwrap();
+    assert!(assertion.await.unwrap());
+
+    let closed = Arc::new(AtomicBool::new(false));
+    let (proceed, mut worker) = spawn_reader(closed.clone());
+    assert!(timeout(Duration::ZERO, &mut worker).await.is_err());
+    worker.abort();
+    assert!(worker.await.unwrap_err().is_cancelled());
+    closed.store(true, Ordering::SeqCst);
+    assert!(proceed.send(()).is_err());
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+    watch_send();
+    route_order().await;
+    timeout_cleanup().await;
+    println!("R01 to R03 runtime checks passed");
+}

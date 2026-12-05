@@ -45,6 +45,7 @@ mod transport;
 mod unirest;
 mod trust_callbacks;
 mod xml_factory;
+mod webflux_buffer;
 
 use std::{collections::HashMap, path::Path};
 
@@ -79,6 +80,7 @@ pub(super) use fixed_size_list::RULE as FIXED_SIZE_LIST_RULE;
 pub(super) use future_close::RULE as FUTURE_CLOSE_RULE;
 pub(super) use hibernate::RULE as HIBERNATE_RULE;
 pub(super) use http_body::RULE as HTTP_BODY_OWNERSHIP;
+pub(super) use webflux_buffer::RULE as WEBFLUX_BUFFER_OWNERSHIP;
 pub(super) use jca::inspect_kotlin as inspect_kotlin_jca;
 pub(super) use jca::FIXED_PARAMETER_RULES;
 pub(super) use jca::{
@@ -171,6 +173,7 @@ pub(super) fn run_with_cookie_names(
         if source.contains("ofInputStream") && source.contains("statusCode") {
             findings.extend(http_body::findings(&java, types));
         }
+        findings.extend(webflux_buffer::findings(&java, types));
         if source.contains("supplyAsync") && source.contains("cancel") && source.contains("close") {
             findings.extend(future_close::findings(&java, types));
         }
