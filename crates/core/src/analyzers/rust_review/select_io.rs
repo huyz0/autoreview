@@ -133,7 +133,7 @@ fn restarted_writes<'t>(source: &Source<'t, '_>, tokens: &[Node<'t>]) -> Vec<(No
                 || source.text(*method) != "write_all"
                 || arguments.kind() != "token_tree"
                 || arrow.kind() != "=>"
-                || !known_writer(source, *writer)
+                || !known_io(source, *writer, "tokio::io::BufWriter")
                 || !source.visible_import(*writer, "tokio::io::AsyncWriteExt")
                 || !stable_write_input(source, *arguments)
                 || continued == *body
@@ -180,20 +180,19 @@ fn stable_write_input<'t>(source: &Source<'t, '_>, arguments: Node<'t>) -> bool 
     let [open, value, close] = args.as_slice() else {
         return false;
     };
-    if open.kind() != "(" || close.kind() != ")" {
-        return false;
-    }
     let Some(declaration) = source.declaration(*value) else {
         return false;
     };
-    if declaration.kind() != "parameter"
-        || children(declaration).any(|part| part.kind() == "mutable_specifier")
-    {
-        return false;
-    }
-    let Some(reference) = declaration.child_by_field_name("type") else {
-        return false;
-    };
+    open.kind() == "("
+        && close.kind() == ")"
+        && declaration.kind() == "parameter"
+        && !children(declaration).any(|part| part.kind() == "mutable_specifier")
+        && declaration
+            .child_by_field_name("type")
+            .is_some_and(|reference| immutable_byte_slice(source, reference))
+}
+
+fn immutable_byte_slice<'t>(source: &Source<'t, '_>, reference: Node<'t>) -> bool {
     reference.kind() == "reference_type"
         && reference.child_by_field_name("type").is_some_and(|slice| {
             slice.kind() == "array_type"
@@ -215,7 +214,7 @@ fn read_exact_arm<'t>(source: &Source<'t, '_>, arm: &[Node<'t>]) -> Option<Node<
         && source.text(*method) == "read_exact"
         && arguments.kind() == "token_tree"
         && arrow.kind() == "=>"
-        && known_reader(source, *reader))
+        && known_io(source, *reader, "tokio::io::BufReader"))
     .then_some(*method)
 }
 
@@ -240,32 +239,18 @@ fn containing_loop(node: Node<'_>) -> Option<Node<'_>> {
         })
 }
 
-fn known_reader<'t>(source: &Source<'t, '_>, reader: Node<'t>) -> bool {
-    matches!(
-        io_type(source, reader).as_deref(),
-        Some(
-            "tokio::net::TcpStream"
-                | "tokio::net::UnixStream"
-                | "tokio::fs::File"
-                | "tokio::io::DuplexStream"
-                | "tokio::io::BufReader"
-                | "tokio::io::BufStream"
-        )
-    )
-}
-
-fn known_writer<'t>(source: &Source<'t, '_>, writer: Node<'t>) -> bool {
-    matches!(
-        io_type(source, writer).as_deref(),
-        Some(
-            "tokio::net::TcpStream"
-                | "tokio::net::UnixStream"
-                | "tokio::fs::File"
-                | "tokio::io::DuplexStream"
-                | "tokio::io::BufWriter"
-                | "tokio::io::BufStream"
-        )
-    )
+fn known_io<'t>(source: &Source<'t, '_>, stream: Node<'t>, buffer: &str) -> bool {
+    io_type(source, stream).is_some_and(|ty| {
+        ty == buffer
+            || matches!(
+                ty.as_str(),
+                "tokio::net::TcpStream"
+                    | "tokio::net::UnixStream"
+                    | "tokio::fs::File"
+                    | "tokio::io::DuplexStream"
+                    | "tokio::io::BufStream"
+            )
+    })
 }
 
 fn io_type<'t>(source: &Source<'t, '_>, binding: Node<'t>) -> Option<String> {

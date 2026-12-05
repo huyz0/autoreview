@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 use autoreview_schema::{AgentFinding, Location, LocationRange, Side};
 use serde::Deserialize;
 
-use super::artifact_policy::{read_revision_artifact, relative_artifact_path, Rule};
+use super::artifact_policy::{read_revision_artifact, EvidenceSite, EvidenceSpan, Rule};
 
 pub const TOOL: &str = "autoreview-rust-performance";
 const SETTING: &str = "artifactChecks.rustPerformanceEvidence";
@@ -60,36 +60,20 @@ struct Scope {
 )]
 enum Observation {
     BytesView {
-        site: Site,
+        site: EvidenceSite,
         view_bytes: u64,
         retained_backing_bytes: u64,
         max_retained_bytes: u64,
         view_is_last_backing_owner: bool,
     },
     SequentialRequests {
-        site: Site,
+        site: EvidenceSite,
         request_count: u32,
         peak_in_flight: u32,
         min_in_flight: u32,
         max_allowed_in_flight: u32,
         operations_may_overlap: bool,
     },
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Site {
-    id: String,
-    at: Span,
-    #[serde(default)]
-    related: Vec<Span>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Span {
-    path: String,
-    line: u32,
 }
 
 pub struct Analysis {
@@ -144,47 +128,42 @@ fn evaluate(evidence: &Bundle, changed: &BTreeSet<&str>) -> Result<Analysis> {
             }
             continue;
         };
-        let previous = index_observations(&prior.observations)?;
-        for (key, item) in index_observations(&scope.observations)? {
-            let site = item.site();
-            if !site.touches(changed) {
-                continue;
-            }
-            if let Some(prior) = previous.get(&key) {
-                if item.policy() != prior.policy() {
-                    analysis.warnings.push(format!(
-                        "Rust performance policy changed for {} in workload {}",
-                        item.rule().id,
-                        scope.workload
-                    ));
-                    continue;
-                }
-                if prior.violation().is_some() {
-                    continue;
-                }
-            }
-            let Some(message) = item.violation() else {
-                continue;
-            };
-            let mut finding = item
-                .rule()
-                .finding(&site.at.path, site.at.range(), "", message);
-            if !site.related.is_empty() {
-                finding.related_locations = Some(site.related.iter().map(Span::location).collect());
-            }
-            finding.meta.get_or_insert_with(Default::default).extend([
-                ("evidenceProducer".into(), evidence.producer.as_str().into()),
-                ("evidenceBase".into(), evidence.base.as_str().into()),
-                ("evidenceHead".into(), evidence.head.as_str().into()),
-                ("package".into(), scope.package.as_str().into()),
-                ("target".into(), scope.target.as_str().into()),
-                ("profile".into(), scope.profile.as_str().into()),
-                ("workload".into(), scope.workload.as_str().into()),
-            ]);
-            analysis.findings.push(finding);
-        }
+        compare_scope(evidence, prior, scope, changed, &mut analysis)?;
     }
     Ok(analysis)
+}
+
+fn compare_scope(
+    evidence: &Bundle,
+    before: &Scope,
+    after: &Scope,
+    changed: &BTreeSet<&str>,
+    analysis: &mut Analysis,
+) -> Result<()> {
+    let previous = index_observations(&before.observations)?;
+    for (key, item) in index_observations(&after.observations)? {
+        if !item.site().touches(changed) {
+            continue;
+        }
+        let prior = previous.get(&key);
+        if prior.is_some_and(|prior| prior.policy() != item.policy()) {
+            analysis.warnings.push(format!(
+                "Rust performance policy changed for {} in workload {}",
+                item.rule().id,
+                after.workload
+            ));
+            continue;
+        }
+        if prior.is_some_and(|prior| prior.violation().is_some()) {
+            continue;
+        }
+        if let Some(message) = item.violation() {
+            analysis
+                .findings
+                .push(item.finding(evidence, after, message));
+        }
+    }
+    Ok(())
 }
 
 type ScopeKey<'a> = (&'a str, &'a str, &'a str, &'a str);
@@ -219,7 +198,9 @@ fn index_observations(
     for item in observations {
         let site = item.site();
         anyhow::ensure!(
-            !site.id.trim().is_empty() && site.at.valid() && site.related.iter().all(Span::valid),
+            !site.id.trim().is_empty()
+                && site.at.valid()
+                && site.related.iter().all(EvidenceSpan::valid),
             "invalid Rust performance evidence site"
         );
         anyhow::ensure!(
@@ -245,10 +226,31 @@ impl Observation {
         }
     }
 
-    fn site(&self) -> &Site {
+    fn site(&self) -> &EvidenceSite {
         match self {
             Self::BytesView { site, .. } | Self::SequentialRequests { site, .. } => site,
         }
+    }
+
+    fn finding(&self, evidence: &Bundle, scope: &Scope, message: String) -> AgentFinding {
+        let site = self.site();
+        let mut finding = self
+            .rule()
+            .finding(&site.at.path, site.at.range(), "", message);
+        if !site.related.is_empty() {
+            finding.related_locations =
+                Some(site.related.iter().map(EvidenceSpan::location).collect());
+        }
+        finding.meta.get_or_insert_with(Default::default).extend([
+            ("evidenceProducer".into(), evidence.producer.as_str().into()),
+            ("evidenceBase".into(), evidence.base.as_str().into()),
+            ("evidenceHead".into(), evidence.head.as_str().into()),
+            ("package".into(), scope.package.as_str().into()),
+            ("target".into(), scope.target.as_str().into()),
+            ("profile".into(), scope.profile.as_str().into()),
+            ("workload".into(), scope.workload.as_str().into()),
+        ]);
+        finding
     }
 
     fn policy(&self) -> (u64, u64) {
@@ -300,7 +302,7 @@ impl Observation {
     }
 }
 
-impl Site {
+impl EvidenceSite {
     fn touches(&self, changed: &BTreeSet<&str>) -> bool {
         changed.contains(self.at.path.as_str())
             || self
@@ -310,11 +312,7 @@ impl Site {
     }
 }
 
-impl Span {
-    fn valid(&self) -> bool {
-        self.line > 0 && relative_artifact_path(&self.path)
-    }
-
+impl EvidenceSpan {
     fn range(&self) -> LocationRange {
         LocationRange {
             start_line: self.line,
@@ -361,13 +359,15 @@ mod tests {
 
     #[test]
     fn compares_the_same_workload_and_preserves_related_source() {
-        let bundle: Bundle = serde_json::from_value(json!({
+        let repo = tempfile::tempdir().unwrap();
+        let artifact = "performance.json";
+        let bundle = json!({
             "version": 1, "base": "old", "head": "new", "producer": "fixture-ci",
             "before": [scope(32, 2)], "after": [scope(128, 1)]
-        }))
-        .unwrap();
+        });
+        std::fs::write(repo.path().join(artifact), bundle.to_string()).unwrap();
         let paths = BTreeSet::from(["src/cache_policy.rs", "src/client.rs"]);
-        let result = evaluate(&bundle, &paths).unwrap();
+        let result = compare(repo.path(), artifact, "old", "new", &paths).unwrap();
         assert!(result.warnings.is_empty());
         assert_eq!(result.findings.len(), 2);
         let retained = result
@@ -381,6 +381,8 @@ mod tests {
             "src/cache_policy.rs"
         );
         assert_eq!(retained.meta.as_ref().unwrap()["evidenceHead"], "new");
+        assert!(compare(repo.path(), artifact, "old", "stale", &paths)
+            .is_err_and(|error| error.to_string().contains("revisions do not match")));
     }
 
     #[test]

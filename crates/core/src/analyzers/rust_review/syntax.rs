@@ -103,6 +103,17 @@ pub(super) fn following(node: Node<'_>) -> Option<Node<'_>> {
         .find(|next| !is_comment(*next))
 }
 
+pub(super) fn direct_block_statement(expression: Node<'_>) -> Option<Node<'_>> {
+    let parent = expression.parent()?;
+    let statement = if parent.kind() == "expression_statement" {
+        parent
+    } else {
+        expression
+    };
+    (statement.parent()?.kind() == "block" && attributes(statement).next().is_none())
+        .then_some(statement)
+}
+
 pub(super) fn try_operand(node: Node<'_>) -> Option<Node<'_>> {
     (node.kind() == "try_expression")
         .then(|| children(node).find(|child| !is_comment(*child)))
@@ -314,15 +325,16 @@ impl<'tree, 'text> Source<'tree, 'text> {
         let [first, tail @ ..] = tokens else {
             return None;
         };
-        if first.kind() != "identifier" || tail.len() % 2 != 0 {
+        let (segments, remainder) = tail.as_chunks::<2>();
+        if first.kind() != "identifier" || !remainder.is_empty() {
             return None;
         }
         let mut parts = vec![identifier(self.text(*first)).to_owned()];
-        for segment in tail.chunks_exact(2) {
-            if segment[0].kind() != "::" || segment[1].kind() != "identifier" {
+        for [separator, segment] in segments {
+            if separator.kind() != "::" || segment.kind() != "identifier" {
                 return None;
             }
-            parts.push(identifier(self.text(segment[1])).to_owned());
+            parts.push(identifier(self.text(*segment)).to_owned());
         }
         self.resolve_path(*first, &Path { absolute, parts }, known_crate)
     }

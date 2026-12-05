@@ -123,18 +123,7 @@ fn savepoint_without_parent_commit<'t>(
     if [outer, nested, write, commit, success]
         .into_iter()
         .any(|node| attributes(node).next().is_some())
-        || nested.kind() != "let_declaration"
-        || transaction_pool(source, outer).is_none()
-        || try_operand(outer.child_by_field_name("value")?).is_none()
-    {
-        return None;
-    }
-    let begin = awaited_call(try_operand(nested.child_by_field_name("value")?)?)?;
-    let (parent, method) = method_call(begin)?;
-    if source.text(method) != "begin"
-        || source.local_binding(parent) != Some(outer)
-        || arguments(begin).next().is_some()
-        || !source.visible_import(parent, "sqlx::Acquire")
+        || !checked_savepoint(source, outer, nested)?
         || !savepoint_write(source, write, nested)?
     {
         return None;
@@ -145,6 +134,25 @@ fn savepoint_without_parent_commit<'t>(
         && source.local_binding(bound) == Some(nested)
         && arguments(consume).next().is_none())
     .then_some((success, [outer, nested, write, commit]))
+}
+
+fn checked_savepoint<'t>(
+    source: &Source<'t, '_>,
+    outer: Node<'t>,
+    nested: Node<'t>,
+) -> Option<bool> {
+    if nested.kind() != "let_declaration" || transaction_pool(source, outer).is_none() {
+        return None;
+    }
+    try_operand(outer.child_by_field_name("value")?)?;
+    let begin = awaited_call(try_operand(nested.child_by_field_name("value")?)?)?;
+    let (parent, method) = method_call(begin)?;
+    Some(
+        source.text(method) == "begin"
+            && source.local_binding(parent) == Some(outer)
+            && arguments(begin).next().is_none()
+            && source.visible_import(parent, "sqlx::Acquire"),
+    )
 }
 
 fn savepoint_write<'t>(
@@ -255,10 +263,12 @@ fn transaction_pool<'tree>(
 }
 
 fn declared_type<'tree>(source: &Source<'tree, '_>, declaration: Node<'tree>) -> Option<String> {
-    let mut ty = declaration.child_by_field_name("type")?;
-    if ty.kind() == "reference_type" {
-        ty = ty.child_by_field_name("type")?;
-    }
+    let ty = declaration.child_by_field_name("type")?;
+    let ty = if ty.kind() == "reference_type" {
+        ty.child_by_field_name("type")?
+    } else {
+        ty
+    };
     source.external_path(ty)
 }
 

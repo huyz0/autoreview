@@ -1,25 +1,17 @@
 use std::collections::BTreeSet;
 
-use autoreview_core::analyzers::rust_performance_evidence::{compare, Analysis, TOOL};
-use autoreview_schema::{AgentFinding, AnalysisCoverageIssue};
+use anyhow::Context;
+use autoreview_core::analyzers::rust_performance_evidence::{compare, Analysis};
 
 use super::super::revision::merge_base;
 use super::ReviewRun;
 
-pub(super) fn append_findings(
-    run: &ReviewRun<'_>,
-    findings: &mut Vec<AgentFinding>,
-    warnings: &mut Vec<String>,
-    coverage: &mut Vec<AnalysisCoverageIssue>,
-) {
-    let Some(artifact) = run
+pub(super) fn analyze(run: &ReviewRun<'_>) -> Option<anyhow::Result<Analysis>> {
+    let artifact = run
         .config
         .artifact_checks
         .rust_performance_evidence
-        .as_deref()
-    else {
-        return;
-    };
+        .as_deref()?;
     if run.changed_files.is_empty()
         || run
             .options
@@ -27,26 +19,11 @@ pub(super) fn append_findings(
             .as_ref()
             .is_some_and(|aspects| !aspects.iter().any(|aspect| aspect == "performance"))
     {
-        return;
+        return None;
     }
-    let messages = match compare_revisions(run, artifact) {
-        Ok(analysis) => {
-            findings.extend(analysis.findings);
-            analysis.warnings
-        }
-        Err(error) => vec![format!(
-            "Rust performance evidence could not be compared: {error:#}"
-        )],
-    };
-    for message in messages {
-        super::super::static_review::record_tool_issue(
-            warnings,
-            coverage,
-            TOOL,
-            "coverage_incomplete",
-            message,
-        );
-    }
+    Some(
+        compare_revisions(run, artifact).context("Rust performance evidence could not be compared"),
+    )
 }
 
 fn compare_revisions(run: &ReviewRun<'_>, artifact: &str) -> anyhow::Result<Analysis> {

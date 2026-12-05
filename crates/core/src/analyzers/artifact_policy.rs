@@ -10,8 +10,31 @@ use autoreview_schema::{
 };
 
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
+use serde::Deserialize;
 
 use super::ast_grep::{RuleCatalogEntry, RuleDefinition};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct EvidenceSpan {
+    pub path: String,
+    pub line: u32,
+}
+
+impl EvidenceSpan {
+    pub fn valid(&self) -> bool {
+        self.line > 0 && relative_artifact_path(&self.path)
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct EvidenceSite {
+    pub id: String,
+    pub at: EvidenceSpan,
+    #[serde(default)]
+    pub related: Vec<EvidenceSpan>,
+}
 
 pub(super) fn relative_artifact_path(path: &str) -> bool {
     !path.is_empty()

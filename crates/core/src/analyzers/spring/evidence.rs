@@ -14,7 +14,10 @@ use serde::Deserialize;
 use super::source::Origin;
 use super::{add_related, finding, in_module};
 
-use crate::analyzers::artifact_policy::{read_revision_artifact, relative_artifact_path as relative};
+use crate::analyzers::artifact_policy::{
+    read_revision_artifact, relative_artifact_path as relative, EvidenceSite as Site,
+    EvidenceSpan as Span,
+};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -48,29 +51,13 @@ struct Sarif {
     document: serde_json::Value,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Span {
-    path: String,
-    line: u32,
-}
-
 impl Span {
     fn origin(&self) -> Option<Origin> {
-        (self.line > 0 && relative(&self.path)).then(|| Origin {
+        self.valid().then(|| Origin {
             path: self.path.clone(),
             line: self.line,
         })
     }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Site {
-    id: String,
-    at: Span,
-    #[serde(default)]
-    related: Vec<Span>,
 }
 
 struct Violation<'a> {

@@ -3,7 +3,8 @@ use tree_sitter::Node;
 
 use super::async_shutdown::await_operand;
 use super::syntax::{
-    arguments, attributes, borrowed_binding, method_call, preceding, try_operand, Source,
+    arguments, attributes, borrowed_binding, direct_block_statement, method_call, preceding,
+    try_operand, Source,
 };
 use super::{Review, RustReviewRule};
 
@@ -34,7 +35,10 @@ fn call_on_clone<'t>(source: &Source<'t, '_>, awaited: Node<'t>) -> Option<[Node
         return None;
     }
     let clone = borrowed_binding(source, arguments(call).next()?, true)?;
-    let statement = statement_for(awaited)?;
+    let expression = awaited
+        .parent()
+        .filter(|part| part.kind() == "try_expression");
+    let statement = direct_block_statement(expression.unwrap_or(awaited))?;
     if clone != preceding(statement)? || attributes(clone).next().is_some() {
         return None;
     }
@@ -44,12 +48,20 @@ fn call_on_clone<'t>(source: &Source<'t, '_>, awaited: Node<'t>) -> Option<[Node
         return None;
     }
     let origin = source.declaration(base)?;
+    let ready = readiness_check(source, origin, preceding(clone)?)?;
+    Some([ready, clone])
+}
+
+fn readiness_check<'t>(
+    source: &Source<'t, '_>,
+    origin: Node<'t>,
+    checked: Node<'t>,
+) -> Option<Node<'t>> {
     let ty = origin.child_by_field_name("type")?;
-    if source.external_path(ty).as_deref() != Some("tower::limit::ConcurrencyLimit") {
-        return None;
-    }
-    let checked = preceding(clone)?;
-    if checked.kind() != "expression_statement" || attributes(checked).next().is_some() {
+    if source.external_path(ty).as_deref() != Some("tower::limit::ConcurrencyLimit")
+        || checked.kind() != "expression_statement"
+        || attributes(checked).next().is_some()
+    {
         return None;
     }
     let ready = await_operand(try_operand(checked.named_child(0)?)?)?;
@@ -58,24 +70,7 @@ fn call_on_clone<'t>(source: &Source<'t, '_>, awaited: Node<'t>) -> Option<[Node
         && arguments(ready).next().is_none()
         && source.declaration(receiver) == Some(origin)
         && source.visible_import(receiver, "tower::ServiceExt"))
-    .then_some([ready, clone])
-}
-
-fn statement_for(node: Node<'_>) -> Option<Node<'_>> {
-    let parent = node.parent()?;
-    let expression = if parent.kind() == "try_expression" {
-        parent
-    } else {
-        node
-    };
-    let parent = expression.parent()?;
-    let statement = if parent.kind() == "expression_statement" {
-        parent
-    } else {
-        expression
-    };
-    (statement.parent()?.kind() == "block" && attributes(statement).next().is_none())
-        .then_some(statement)
+    .then_some(ready)
 }
 
 #[cfg(test)]

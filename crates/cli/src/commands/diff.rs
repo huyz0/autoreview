@@ -8,7 +8,10 @@ mod rust_performance;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use autoreview_core::analyzers::{semgrep::LocalConfig as SemgrepConfig, spring};
+use anyhow::Context;
+use autoreview_core::analyzers::{
+    rust_performance_evidence, semgrep::LocalConfig as SemgrepConfig, spring,
+};
 use autoreview_core::{
     assign_fingerprints, collect_diff_facts, discover_manifests, load_config, to_finding,
     DiffFacts, ResolvedRulePack,
@@ -302,8 +305,7 @@ fn run_static_analyzers(run: &ReviewRun<'_>) -> (Vec<Finding>, StaticFindings) {
     go_project::append_findings(run, &mut diff_findings, &mut warnings, &mut coverage);
     go_project::remove_duplicate_findings(&mut findings, &diff_findings, run);
     append_java_nullability_findings(run, &mut diff_findings, &mut warnings);
-    append_spring_findings(run, &mut diff_findings, &mut warnings, &mut coverage);
-    rust_performance::append_findings(run, &mut diff_findings, &mut warnings, &mut coverage);
+    append_evidence_findings(run, &mut diff_findings, &mut warnings, &mut coverage);
     credential_redaction.redact_excerpts(&mut diff_findings);
     findings.retain(|finding| {
         if baseline
@@ -376,7 +378,7 @@ fn run_static_analyzers(run: &ReviewRun<'_>) -> (Vec<Finding>, StaticFindings) {
     )
 }
 
-fn append_spring_findings(
+fn append_evidence_findings(
     run: &ReviewRun<'_>,
     findings: &mut Vec<AgentFinding>,
     warnings: &mut Vec<String>,
@@ -389,17 +391,43 @@ fn append_spring_findings(
         &run.facts.head_ref,
         &run.facts.files,
         &run.config.spring,
+    )
+    .context("Spring analysis failed");
+    append_evidence_result(
+        result.map(|analysis| (analysis.findings, analysis.warnings)),
+        "autoreview-spring",
+        findings,
+        warnings,
+        coverage,
     );
+    if let Some(result) = rust_performance::analyze(run) {
+        append_evidence_result(
+            result.map(|analysis| (analysis.findings, analysis.warnings)),
+            rust_performance_evidence::TOOL,
+            findings,
+            warnings,
+            coverage,
+        );
+    }
+}
+
+fn append_evidence_result(
+    result: anyhow::Result<(Vec<AgentFinding>, Vec<String>)>,
+    tool: &str,
+    findings: &mut Vec<AgentFinding>,
+    warnings: &mut Vec<String>,
+    coverage: &mut Vec<AnalysisCoverageIssue>,
+) {
     let messages = match result {
-        Ok(analysis) => {
-            findings.extend(analysis.findings);
-            analysis.warnings
+        Ok((detected, messages)) => {
+            findings.extend(detected);
+            messages
         }
-        Err(error) => vec![format!("Spring analysis failed: {error:#}")],
+        Err(error) => vec![format!("{error:#}")],
     };
     for message in messages {
         super::static_review::record_tool_issue(
-            warnings, coverage, "autoreview-spring", "coverage_incomplete", message,
+            warnings, coverage, tool, "coverage_incomplete", message,
         );
     }
 }
