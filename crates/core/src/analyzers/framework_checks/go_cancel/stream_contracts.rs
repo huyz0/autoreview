@@ -1,7 +1,9 @@
+mod gin;
 mod group;
 mod http_body;
 mod pgx;
 
+pub(in crate::analyzers::framework_checks) use gin::GIN_COPIED_RESPONSE;
 pub(in crate::analyzers::framework_checks) use group::REENTRANT_GROUP;
 pub(in crate::analyzers::framework_checks) use http_body::RETURNED_BODY;
 pub(in crate::analyzers::framework_checks) use pgx::{PGX_BATCH, PGX_COMMIT_ROLLBACK};
@@ -38,6 +40,7 @@ pub(in crate::analyzers::framework_checks) const REQUEUE_ERROR: Rule = Rule {
 };
 
 pub(super) fn findings(file: &File, peers: &[&File], incomplete: bool) -> Vec<AgentFinding> {
+    let mut found = gin::findings(file);
     let grpc = package_alias(file, GRPC, "grpc");
     let pgx = package_alias(file, PGX, "pgx");
     let ctrl = package_alias(file, CONTROLLER, "ctrl");
@@ -48,10 +51,9 @@ pub(super) fn findings(file: &File, peers: &[&File], incomplete: bool) -> Vec<Ag
         .iter()
         .all(Option::is_none)
     {
-        return Vec::new();
+        return found;
     }
     let builtin_nil = !incomplete && !peers.iter().any(|peer| package_declares_nil(peer));
-    let mut found = Vec::new();
     for function in file.functions() {
         let cx = Function {
             file,

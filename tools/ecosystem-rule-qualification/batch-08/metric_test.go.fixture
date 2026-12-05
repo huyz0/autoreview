@@ -1,0 +1,47 @@
+package probe
+
+import (
+	"context"
+	"fmt"
+	"testing"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/metric"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+)
+
+func TestOpenTelemetryInstrumentCardinality(t *testing.T) {
+	for _, rawID := range []bool{true, false} {
+		ctx := context.Background()
+		reader := sdkmetric.NewManualReader()
+		provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+		counter, err := provider.Meter("probe").Int64Counter("requests")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range 8 {
+			value := fmt.Sprintf("request-%d", i)
+			if !rawID {
+				value = fmt.Sprintf("class-%d", i%2)
+			}
+			counter.Add(ctx, 1, metric.WithAttributes(attribute.String("client", value)))
+		}
+		var snapshot metricdata.ResourceMetrics
+		if err := reader.Collect(ctx, &snapshot); err != nil {
+			t.Fatal(err)
+		}
+		if err := provider.Shutdown(ctx); err != nil {
+			t.Fatal(err)
+		}
+		sum, ok := snapshot.ScopeMetrics[0].Metrics[0].Data.(metricdata.Sum[int64])
+		if !ok {
+			t.Fatal("unexpected metric aggregation")
+		}
+		const budget = 2
+		count := len(sum.DataPoints)
+		if rawID && count <= budget || !rawID && count != budget {
+			t.Fatalf("raw=%v: observed %d series for budget %d", rawID, count, budget)
+		}
+	}
+}

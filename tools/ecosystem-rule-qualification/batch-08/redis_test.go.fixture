@@ -1,0 +1,70 @@
+package probe
+
+import (
+	"context"
+	"errors"
+	"os"
+	"testing"
+
+	"github.com/redis/go-redis/v9"
+)
+
+func TestRedisWatchReadInsideAttempt(t *testing.T) {
+	address := os.Getenv("REDIS_ADDRESS")
+	if address == "" {
+		t.Fatal("REDIS_ADDRESS is required")
+	}
+	ctx := context.Background()
+	db := redis.NewClient(&redis.Options{Addr: address})
+	t.Cleanup(func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	const key = "autoreview:watch-value"
+
+	for _, freshRead := range []bool{false, true} {
+		if err := db.Set(ctx, key, 10, 0).Err(); err != nil {
+			t.Fatal(err)
+		}
+		prior, err := db.Get(ctx, key).Int()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for attempt := range 2 {
+			err = db.Watch(ctx, func(tx *redis.Tx) error {
+				value := prior
+				if freshRead {
+					var readErr error
+					value, readErr = tx.Get(ctx, key).Int()
+					if readErr != nil {
+						return readErr
+					}
+				}
+				if attempt == 0 {
+					if err := db.Set(ctx, key, 50, 0).Err(); err != nil {
+						return err
+					}
+				}
+				_, writeErr := tx.TxPipelined(ctx, func(pipe redis.Pipeliner) error {
+					return pipe.Set(ctx, key, value+1, 0).Err()
+				})
+				return writeErr
+			}, key)
+			if attempt == 0 && !errors.Is(err, redis.TxFailedErr) {
+				t.Fatalf("first attempt should conflict, got %v", err)
+			}
+			if attempt == 1 && err != nil {
+				t.Fatal(err)
+			}
+		}
+		got, err := db.Get(ctx, key).Int()
+		expected := 11
+		if freshRead {
+			expected = 51
+		}
+		if err != nil || got != expected {
+			t.Fatalf("fresh read=%v: got %d, want %d (%v)", freshRead, got, expected, err)
+		}
+	}
+}

@@ -141,3 +141,19 @@ errors and packaging warnings with the producer that emitted them.
 | `kotlin-coercion` | `effectiveCoercionEnabled`, `exactInputMustBeRejected`, `invalidValueCoercedToDomainDefault` and `boundaryAcceptsCoercedDefault` are true. |
 | `serde-untagged` | `sameSupportedPayload` and `variantChangeAltersRequiredInterpretation` are true. The string values `oldVariant` and `newVariant` differ. |
 | `merge-patch-clear` | `sameResourceAndField`, `operationRequiresClearingExistingField`, `serdeOmitsNullField` and `mergePatchPreservesPriorField` are true. |
+
+### Go service contract facts
+
+Go service observations use `"kind": "go-service"`. Resolve the effective
+client, operation, and owning application policy for both sides. Preserve
+protocol errors and SDK results in the independent tool output.
+
+| Contract | Required evidence for a finding |
+| --- | --- |
+| `redis-watch` | `sameWatchedKey`, `retriedConflictedAttempt`, `retryReusesExternalValue` and `committedWriteLosesConcurrentUpdate` are true. |
+| `controller-finalizer` | `sameDeletionAndFinalizer`, `requiredCleanupFailed` and `finalizerRemovalPersisted` are true. `cleanupRecoveredBeforeRemoval` is false. |
+| `controller-cache-index` | `sameResourceAndSelector`, `registeredLocalIndexExists`, `effectiveClientBypassesIndex` and `apiRejectsFieldSelector` are true. |
+| `fiber-lifetime` | `sameRequestBackedData`, `consumerRunsAfterRequestReturns` and `retainedDataChangesOnReuse` are true. `effectiveConfigurationCopiesData` is false. |
+| `sqs-batch` | `sameBatchEntry`, `topLevelErrorIsNil`, `resultReportsFailedEntry` and `failedEntryLosesRetryEligibility` are true. |
+| `s3-multipart` | `sameUploadInBucket`, `partialUploadFailedWithStoredParts` and `effectiveUploaderLeavesPartsOnError` are true. `bucketAbortsWithinCleanupWindow` and `ownerAbortsWithinCleanupWindow` are false. |
+| `metric-cardinality` | `sameInstrumentAndWorkload` and `newAttributeParticipatesInSeriesIdentity` are true. `observedDistinctSeries` exceeds `seriesBudget`. |
