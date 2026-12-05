@@ -6318,3 +6318,71 @@ class Homonym {
         ],
     );
 }
+
+#[test]
+fn kotlin_jdbc_rules_require_explicit_jdbc_types_and_same_bindings() {
+    let source = r#"
+import java.sql.ResultSet as Rows
+import java.sql.PreparedStatement as Query
+fun amount(rows: Rows): Int? {
+    val value = rows.getInt("amount")
+    val label = rows.getString("label")
+    return if (rows.wasNull()) null else value // report
+}
+fun current(rows: Rows): Int? {
+    val value = rows.getInt("amount")
+    return if (rows.wasNull()) null else value
+}
+fun independent(rows: Rows, other: Rows): Int? {
+    val value = rows.getInt("amount")
+    val label = other.getString("label")
+    return if (rows.wasNull()) null else value
+}
+fun sameColumn(rows: Rows): Int? {
+    val value = rows.getInt("amount")
+    val text = rows.getString("AMOUNT")
+    return if (rows.wasNull()) null else value
+}
+fun reexecute(stmt: Query): Boolean {
+    val first = stmt.executeQuery()
+    stmt.executeQuery()
+    return first.next() // report
+}
+fun independent(stmt: Query, other: Query): Boolean {
+    val first: Rows = stmt.executeQuery()
+    other.executeQuery()
+    return first.next()
+}
+fun shadowed(stmt: Query, other: Query): Boolean {
+    val stmt = other
+    val first: Rows = stmt.executeQuery()
+    stmt.executeQuery()
+    return first.next()
+}
+fun Query.executeQuery(useCache: Boolean): Rows = TODO()
+fun extension(stmt: Query): Boolean {
+    val first: Rows = stmt.executeQuery()
+    stmt.executeQuery(true)
+    return first.next()
+}
+interface CustomRows {
+    fun getInt(name: String): Int
+    fun getString(name: String): String
+    fun wasNull(): Boolean
+}
+fun homonym(rows: CustomRows): Int? {
+    val value = rows.getInt("amount")
+    val label = rows.getString("label")
+    return if (rows.wasNull()) null else value
+}
+"#;
+    let findings = scan(&[("Jdbc.kt", source)], &["Jdbc.kt"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "kotlin-jdbc-was-null-checks-later-column",
+            "kotlin-jdbc-statement-reexecution-closes-result",
+        ],
+    );
+}

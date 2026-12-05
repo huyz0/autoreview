@@ -3096,3 +3096,9 @@ java-jdbc-was-null-checks-later-column: >-
 java-jdbc-statement-reexecution-closes-result: >-
   Consume the first cursor before executing the same statement again.
   Use independent statements if two cursors must remain open.
+kotlin-jdbc-was-null-checks-later-column: >-
+  Check wasNull immediately after reading the relevant JDBC column, or
+  read the column as a nullable object.
+kotlin-jdbc-statement-reexecution-closes-result: >-
+  Finish consuming the first result before reexecuting the statement.
+  Use separate statements when both cursors must remain open.

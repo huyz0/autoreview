@@ -85,6 +85,10 @@ pub(super) use jca::{
 pub(super) use jca_data::{
     BLOWFISH_KEY_SIZE_RULE, DIGEST_HEX_RULE, NULL_CIPHER_RULE, RSA_KEY_SIZE_RULE,
 };
+pub(super) use jdbc_results::kotlin::{
+    inspect as inspect_kotlin_jdbc, NULL_CHECK as KOTLIN_JDBC_NULL_CHECK,
+    REEXECUTION as KOTLIN_JDBC_REEXECUTION,
+};
 pub(super) use jdbc_results::{REEXECUTED as JDBC_REEXECUTED, WRONG_COLUMN as JDBC_WRONG_COLUMN};
 pub(super) use jdk_transport::RULES as JDK_TRANSPORT_RULES;
 pub(super) use jjwt::RULES as JJWT_RULES;

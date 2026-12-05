@@ -228,6 +228,8 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::EXECUTOR_SHUTDOWN_RULE,
         &java::JDBC_WRONG_COLUMN,
         &java::JDBC_REEXECUTED,
+        &java::KOTLIN_JDBC_NULL_CHECK,
+        &java::KOTLIN_JDBC_REEXECUTION,
         &java::PAGINATION_RULE,
         &java::SERVLET_COOKIE_HTTP_ONLY,
         &java::SERVLET_COOKIE_SECURE,
@@ -608,6 +610,7 @@ fn review_source_checks(
             }
             if language == Language::Kotlin {
                 findings.extend(java::inspect_kotlin_jca(path, source, syntax));
+                findings.extend(java::inspect_kotlin_jdbc(path, source, syntax));
                 findings.extend(gradle_kotlin::inspect(path, source, syntax, &mut sensitive));
             } else if language == Language::Ruby {
                 findings.extend(sdk_credentials::assignment_findings(path, source, syntax, &mut sensitive));

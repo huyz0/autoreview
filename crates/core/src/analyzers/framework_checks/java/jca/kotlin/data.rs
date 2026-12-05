@@ -1,3 +1,5 @@
+pub(super) use crate::analyzers::framework_checks::kotlin_syntax::local_call_binding as local_binding;
+
 use tree_sitter::Node;
 
 use super::{children, descendants, location, plain_string, text, AgentFinding, Rule};
@@ -403,26 +405,6 @@ fn call(node: Node<'_>) -> Option<(Node<'_>, Vec<Node<'_>>)> {
 fn binding(node: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
     let (name, ty, value) = local_binding(node)?;
     ty.is_none().then_some((name, value))
-}
-
-pub(super) fn local_binding(node: Node<'_>) -> Option<(Node<'_>, Option<Node<'_>>, Node<'_>)> {
-    if node.kind() != "property_declaration" || node.child(0)?.kind() != "val" {
-        return None;
-    }
-    let mut parts = semantic_children(node);
-    let variable = parts
-        .next()
-        .filter(|node| node.kind() == "variable_declaration")?;
-    let mut declaration = semantic_children(variable);
-    let name = declaration
-        .next()
-        .filter(|node| node.kind() == "identifier")?;
-    let ty = declaration.next();
-    let initializer = parts.next()?;
-    (declaration.next().is_none()
-        && parts.next().is_none()
-        && initializer.kind() == "call_expression")
-        .then_some((name, ty, initializer))
 }
 
 fn bit_count(node: Node<'_>, source: &str) -> Option<u32> {

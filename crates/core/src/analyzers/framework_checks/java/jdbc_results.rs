@@ -1,3 +1,5 @@
+pub(super) mod kotlin;
+
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
@@ -82,13 +84,7 @@ fn wrong_column<'t>(
     {
         return None;
     }
-    let later_name = java.field(later, "name")?;
-    if !(primitive_getter(later_name)
-        || matches!(
-            later_name,
-            "getString" | "getBytes" | "getObject" | "getBigDecimal"
-        ))
-    {
+    if !column_getter(java.field(later, "name")?) {
         return None;
     }
     let left = only_argument(first)?;
@@ -160,6 +156,14 @@ fn primitive_getter(name: &str) -> bool {
         name,
         "getBoolean" | "getByte" | "getShort" | "getInt" | "getLong" | "getFloat" | "getDouble"
     )
+}
+
+fn column_getter(name: &str) -> bool {
+    primitive_getter(name)
+        || matches!(
+            name,
+            "getString" | "getBytes" | "getObject" | "getBigDecimal"
+        )
 }
 
 fn local_initializer(statement: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {

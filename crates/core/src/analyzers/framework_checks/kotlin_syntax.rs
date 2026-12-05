@@ -62,3 +62,25 @@ pub(in crate::analyzers) fn declared_name(node: Node<'_>) -> Option<Node<'_>> {
         _ => None,
     }
 }
+
+pub(in crate::analyzers) fn local_call_binding(
+    node: Node<'_>,
+) -> Option<(Node<'_>, Option<Node<'_>>, Node<'_>)> {
+    if node.kind() != "property_declaration" || node.child(0)?.kind() != "val" {
+        return None;
+    }
+    let mut parts = statements(node);
+    let variable = parts
+        .next()
+        .filter(|node| node.kind() == "variable_declaration")?;
+    let mut declaration = statements(variable);
+    let name = declaration
+        .next()
+        .filter(|node| node.kind() == "identifier")?;
+    let ty = declaration.next();
+    let initializer = parts.next()?;
+    (declaration.next().is_none()
+        && parts.next().is_none()
+        && initializer.kind() == "call_expression")
+        .then_some((name, ty, initializer))
+}
