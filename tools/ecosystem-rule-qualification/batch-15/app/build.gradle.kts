@@ -18,6 +18,9 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
+            System.getenv("AUTOREVIEW_ANDROID_FIXTURE_RUNTIME")?.let { runtime ->
+                it.systemProperty("robolectric.dependency.dir", runtime)
+            }
             it.testLogging {
                 showStandardStreams = true
                 events("passed", "failed", "skipped")
