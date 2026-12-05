@@ -3071,3 +3071,9 @@ javascript-object-url-overwritten-before-revocation: >-
 javascript-abort-listener-cleanup-uses-new-callback: >-
   Bind the abort listener once and use the same callback object and capture
   mode to remove it from the same signal.
+javascript-node-console-logs-environment-credential: >-
+  Keep the runtime credential out of console arguments. Provide an opaque
+  diagnostic or a redacted value with only the information operators need.
+javascript-node-fetch-race-discards-timeout-handle: >-
+  Retain and clear the timeout handle when the race settles. To stop the
+  request itself when the deadline expires, use an abort signal.

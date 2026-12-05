@@ -6119,3 +6119,70 @@ function customSignal(AbortController: typeof globalThis.AbortController) {
         .collect();
     assert_eq!(actual, expected, "{findings:#?}");
 }
+
+#[test]
+fn node_boundary_checks_follow_credentials_and_owned_race_timer() {
+    let source = r#"
+import { env as runtime } from 'node:process';
+import { log as report } from 'node:console';
+import { setTimeout as queueTimeout } from 'node:timers';
+function emit() {
+    const credential = runtime.GITHUB_TOKEN;
+    report('provider connected', credential); // report
+    report('provider known', Boolean(credential));
+    report(runtime.LOG_LEVEL);
+}
+function shadow(report: (...args: unknown[]) => void) {
+    report(runtime.GITHUB_TOKEN);
+}
+function other(runtime: Record<string, string>) {
+    report(runtime.GITHUB_TOKEN);
+}
+function download(url: string) {
+    return Promise.race([fetch(url), new Promise((resolve, reject) => {
+        queueTimeout(() => reject(new Error('deadline expired')), 250); // report
+    })]);
+}
+function kept(url: string) {
+    let timer: ReturnType<typeof queueTimeout>;
+    const timeout = new Promise((resolve, reject) => {
+        timer = queueTimeout(() => reject(new Error('deadline expired')), 250);
+    });
+    return Promise.race([fetch(url), timeout]).finally(() => clearTimeout(timer));
+}
+function custom(url: string, queueTimeout: typeof globalThis.setTimeout) {
+    return Promise.race([fetch(url), new Promise((resolve, reject) => {
+        queueTimeout(() => reject(new Error('deadline expired')), 250);
+    })]);
+}
+"#;
+    let findings = scan(&[("node-boundaries.ts", source)], &["node-boundaries.ts"]);
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(line, source)| source.ends_with("// report").then_some(line as u32 + 1))
+        .collect();
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            matches!(
+                finding.source.rule_id.as_deref(),
+                Some(
+                    "javascript-node-console-logs-environment-credential"
+                        | "javascript-node-fetch-race-discards-timeout-handle"
+                )
+            )
+        })
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    assert_eq!(actual, expected, "{findings:#?}");
+    let finding = findings
+        .iter()
+        .find(|finding| {
+            finding.source.rule_id.as_deref()
+                == Some("javascript-node-console-logs-environment-credential")
+        })
+        .unwrap();
+    assert!(!format!("{finding:#?}").contains("provider connected"));
+    assert!(!format!("{finding:#?}").contains("GITHUB_TOKEN"));
+}
