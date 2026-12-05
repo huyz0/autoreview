@@ -95,3 +95,20 @@ are the next offsets to consume.
 | `kafka-poll-lease` | `sameConsumerProfile` and `pollLeaseCausedAssignmentLoss` are true. `measuredBatchWorkMs` is greater than `effectivePollLeaseMs`. |
 | `kafka-commit-frontier` | `client` is `go-franz` or `rust-rdkafka`. `sameConsumerPartition`, `completionContractApplies` and `unfinishedRecordSkipped` are true. `acceptedCommittedNextOffset` exceeds `contiguousCompletedNextOffset`. Resolve the effective commit or store mode. |
 | `jetstream-ack` | `sameDeliveryAndEffect`, `effectRequiredBeforeAck` and `ackConfirmed` are true. `effectCommittedBeforeAck` and `durableHandoffBeforeAck` are false. |
+
+### Transport contract facts
+
+Transport observations use `"kind": "transport"`. Include the effective
+client or server configuration on both sides and the location tied to
+the affected route, RPC, response, stream, or cleanup.
+
+| Contract | Required evidence for a finding |
+| --- | --- |
+| `jaxrs-committed-status` | `sameResponse`, `streamCommittedBeforeFailure` and `replacementStatusRequiredAndAttempted` are true. `replacementStatusReachedClient` is false. |
+| `java-grpc-backpressure` | `sameObserver` and `sendsWhileTransportUnready` are true. `observedPendingMessages` is greater than `pendingMessageBudget`. |
+| `ktor-validation` | `sameClientRequestPolicy` and `wrapperExpectedToMapStatus` are true. `rejectedStatus` is a 4xx or 5xx response. The effective `statusOutcome` is `throws-before-mapping` or `reaches-success`. |
+| `ktor-engine-deadline` | `sameRequestOperation` and `effectiveEngineAndPluginsResolved` are true. `operationEnforcedDeadline` is false and `observedElapsedMs` exceeds `operationDeadlineMs`. |
+| `go-upgraded-connections` | `sameServerAndTrackedConnections`, `shutdownReturnedBeforeCleanup`, `connectionsUpgradedPastServerOwnership` and `upgradedConnectionUsedResourceAfterCleanup` are true. |
+| `go-http-retry-body` | `sameRequestAndBody`, `firstAttemptConsumedBody` and `replayRequiredOriginalPayload` are true. `retryRebuiltOrRewoundBody` is false. |
+| `tower-retry-deadline` | `sameServiceConfiguration` and `retryRestartsInnerTimer` are true. `observedElapsedMs` is greater than `totalDeadlineMs`. |
+| `tonic-remote-deadline` | `sameOutgoingRpc`, `localEndpointTimeoutConfigured` and `remoteDeadlineRequired` are true. `emittedRemoteDeadline` is false. |

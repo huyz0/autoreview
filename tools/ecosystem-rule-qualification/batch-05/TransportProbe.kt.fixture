@@ -1,0 +1,93 @@
+import com.sun.net.httpserver.HttpServer
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.java.Java
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.plugins.ClientRequestException
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpStatusCode
+import java.io.IOException
+import java.net.InetSocketAddress
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.runBlocking
+
+suspend fun validationOrder() {
+    for (validate in listOf(false, true)) {
+        val mock = MockEngine { respond("invalid", HttpStatusCode.BadRequest) }
+        HttpClient(mock) { expectSuccess = validate }.use { client ->
+            var wrapperMapped = false
+            var rejectedEarly = false
+            try {
+                val response = client.get("http://fixture.invalid/probe")
+                check(response.status == HttpStatusCode.BadRequest)
+                wrapperMapped = true
+            } catch (failure: ClientRequestException) {
+                check(failure.response.status == HttpStatusCode.BadRequest)
+                rejectedEarly = true
+            }
+            check(wrapperMapped == !validate && rejectedEarly == validate)
+        }
+    }
+}
+
+suspend fun engineDeadline() {
+    val flushNanos = AtomicLong()
+    val chunkDelayMs = 750L
+    val executor = Executors.newCachedThreadPool()
+    val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    server.executor = executor
+    server.createContext("/chunks") { exchange ->
+        try {
+            exchange.sendResponseHeaders(200, 0)
+            exchange.responseBody.use { body ->
+                body.write('a'.code)
+                flushNanos.set(System.nanoTime())
+                body.flush()
+                Thread.sleep(chunkDelayMs)
+                body.write('b'.code)
+            }
+        } catch (_: IOException) {
+            // The timeout control can close the connection before the second write.
+        } finally {
+            exchange.close()
+        }
+    }
+    server.start()
+    try {
+        val url = "http://127.0.0.1:${server.address.port}/chunks"
+        val socketBudget = 200L
+        HttpClient(Java) {
+            install(HttpTimeout) { socketTimeoutMillis = socketBudget }
+        }.use { client ->
+            val start = System.nanoTime()
+            check(client.get(url).bodyAsText() == "ab")
+            check((System.nanoTime() - start) / 1_000_000 > socketBudget)
+        }
+        HttpClient(CIO) {
+            install(HttpTimeout) { socketTimeoutMillis = socketBudget }
+        }.use { client ->
+            val previousFlush = flushNanos.get()
+            val failure = runCatching { client.get(url).bodyAsText() }.exceptionOrNull()
+            val currentFlush = flushNanos.get()
+            val elapsedSinceFlush = (System.nanoTime() - currentFlush) / 1_000_000
+            check(failure != null && currentFlush > previousFlush && elapsedSinceFlush < chunkDelayMs) {
+                "expected CIO to enforce the streaming socket deadline, observed $failure"
+            }
+        }
+    } finally {
+        server.stop(0)
+        executor.close()
+    }
+}
+
+fun main() {
+    runBlocking {
+        validationOrder()
+        engineDeadline()
+    }
+    println("K16 and K17 runtime checks passed")
+}

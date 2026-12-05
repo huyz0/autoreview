@@ -1,5 +1,6 @@
 mod database;
 mod messaging;
+mod transport;
 
 use serde::Deserialize;
 
@@ -77,6 +78,14 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &messaging::GO_KAFKA_FRONTIER,
     &messaging::RUST_KAFKA_FRONTIER,
     &messaging::GO_JETSTREAM_ACK,
+    &transport::JAXRS_COMMITTED_STATUS,
+    &transport::JAVA_GRPC_BACKPRESSURE,
+    &transport::KTOR_VALIDATION,
+    &transport::KTOR_ENGINE_DEADLINE,
+    &transport::HTTP_UPGRADE_CLEANUP,
+    &transport::HTTP_RETRY_BODY,
+    &transport::TOWER_RETRY_DEADLINE,
+    &transport::TONIC_REMOTE_DEADLINE,
 ];
 
 #[derive(Deserialize)]
@@ -89,6 +98,7 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
 pub(super) enum Fact {
     Database(database::Database),
     Messaging(messaging::Messaging),
+    Transport(transport::Transport),
     SpringPostCommit {
         synchronous: Option<bool>,
         after_commit: Option<bool>,
@@ -125,6 +135,7 @@ impl Fact {
         match self {
             Self::Database(fact) => fact.rule(),
             Self::Messaging(fact) => fact.rule(),
+            Self::Transport(fact) => fact.rule(),
             Self::SpringPostCommit { .. } => &POST_COMMIT,
             Self::JpaBulkUpdate { .. } => &STALE_ENTITY,
             Self::KtorReceive { .. } => &KTOR_REPEAT,
@@ -137,6 +148,7 @@ impl Fact {
         match self {
             Self::Database(fact) => fact.verdict(),
             Self::Messaging(fact) => fact.verdict(),
+            Self::Transport(fact) => fact.verdict(),
             Self::SpringPostCommit {
                 synchronous,
                 after_commit,
@@ -198,6 +210,7 @@ impl Fact {
         match self {
             Self::Database(fact) => fact.message(),
             Self::Messaging(fact) => fact.message(),
+            Self::Transport(fact) => fact.message(),
             Self::SpringPostCommit { .. } => {
                 "The synchronous AFTER_COMMIT callback writes through the already committed transaction. Use a separately intercepted transaction for this write."
             }

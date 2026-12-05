@@ -3261,3 +3261,19 @@ rust-tokio-private-semaphore-acquisition-exceeds-capacity: >-
   Request no more permits than this private semaphore can supply.
 rust-tokio-runtime-block-on-reenters-active-runtime: >-
   Await the operation on the runtime that already drives the current async block.
+java-jaxrs-stream-replaces-committed-http-status: >-
+  Establish the status before the first committed bytes, or use a supported in-stream failure contract.
+java-grpc-unready-stream-exceeds-pending-budget: >-
+  Send from the readiness callback and keep outstanding messages within the declared budget.
+kotlin-ktor-validation-skips-wrapper-status-mapping: >-
+  Align effective response validation with the status handling implemented by the wrapper.
+kotlin-ktor-engine-loses-required-operation-deadline: >-
+  Verify that the engine enforces a deadline on the same request operation.
+go-http-shutdown-cleans-up-with-active-upgrades: >-
+  Close and join upgraded connections before cleaning up dependencies they may still use.
+go-http-retry-reuses-consumed-body: >-
+  Construct a new request body for the retry or use a verified rewind or GetBody procedure.
+rust-tower-retries-exceed-overall-deadline: >-
+  Enforce the declared overall deadline outside the retry layer.
+rust-tonic-local-timeout-omits-required-remote-deadline: >-
+  Set a timeout on the request so the server receives its required remote deadline.

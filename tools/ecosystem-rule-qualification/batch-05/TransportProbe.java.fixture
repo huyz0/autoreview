@@ -1,0 +1,175 @@
+import com.google.protobuf.Empty;
+import io.grpc.MethodDescriptor;
+import io.grpc.ServerServiceDefinition;
+import io.grpc.inprocess.InProcessChannelBuilder;
+import io.grpc.inprocess.InProcessServerBuilder;
+import io.grpc.protobuf.ProtoUtils;
+import io.grpc.stub.ClientCallStreamObserver;
+import io.grpc.stub.ClientCalls;
+import io.grpc.stub.ClientResponseObserver;
+import io.grpc.stub.ServerCallStreamObserver;
+import io.grpc.stub.ServerCalls;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.WebApplicationException;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.StreamingOutput;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.glassfish.jersey.jdkhttp.JdkHttpServerFactory;
+import org.glassfish.jersey.server.ResourceConfig;
+import org.glassfish.jersey.server.ServerProperties;
+
+public final class TransportProbe {
+    private static final int MESSAGES = 8;
+    private static final String SERVICE = "fixture.Transport";
+    private static final Empty EMPTY = Empty.getDefaultInstance();
+    private static final MethodDescriptor<Empty, Empty> METHOD =
+            MethodDescriptor.<Empty, Empty>newBuilder()
+                    .setType(MethodDescriptor.MethodType.SERVER_STREAMING)
+                    .setFullMethodName(MethodDescriptor.generateFullMethodName(SERVICE, "Watch"))
+                    .setRequestMarshaller(ProtoUtils.marshaller(EMPTY))
+                    .setResponseMarshaller(ProtoUtils.marshaller(EMPTY))
+                    .build();
+
+    @Path("/")
+    public static class Responses {
+        static final AtomicBoolean attempted = new AtomicBoolean();
+
+        @GET
+        @Path("late")
+        public Response late() {
+            StreamingOutput stream = output -> {
+                output.write('x');
+                output.flush();
+                attempted.set(true);
+                throw new WebApplicationException(Response.status(503).build());
+            };
+            return Response.ok(stream).build();
+        }
+
+        @GET
+        @Path("early")
+        public Response early() {
+            return Response.status(503).build();
+        }
+    }
+
+    static void check(boolean condition, String message) {
+        if (!condition) {
+            throw new AssertionError(message);
+        }
+    }
+
+    static void committedResponse() throws Exception {
+        var config = new ResourceConfig(Responses.class)
+                .property(ServerProperties.OUTBOUND_CONTENT_LENGTH_BUFFER, 0);
+        var server = JdkHttpServerFactory.createHttpServer(URI.create("http://127.0.0.1:0/"), config);
+        try (var client = HttpClient.newHttpClient()) {
+            String base = "http://127.0.0.1:" + server.getAddress().getPort();
+            var early = client.send(request(base + "/early"), HttpResponse.BodyHandlers.discarding());
+            check(early.statusCode() == 503, "J13 early status change should reach the client");
+            var late = client.send(request(base + "/late"), HttpResponse.BodyHandlers.ofInputStream());
+            try (var stream = late.body()) {
+                check(late.statusCode() == 200 && stream.read() == 'x', "J13 response should already be committed");
+            }
+            long deadline = System.nanoTime() + Duration.ofSeconds(2).toNanos();
+            while (!Responses.attempted.get() && System.nanoTime() < deadline) {
+                Thread.sleep(10);
+            }
+            check(Responses.attempted.get(), "J13 streaming writer must attempt the replacement response");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    static HttpRequest request(String url) {
+        return HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(5)).build();
+    }
+
+    static final class ControlledClient implements ClientResponseObserver<Empty, Empty> {
+        ClientCallStreamObserver<Empty> call;
+        final AtomicInteger received = new AtomicInteger();
+        final CompletableFuture<Void> done = new CompletableFuture<>();
+
+        @Override
+        public void beforeStart(ClientCallStreamObserver<Empty> stream) {
+            call = stream;
+            stream.disableAutoRequestWithInitial(0);
+        }
+
+        @Override
+        public void onNext(Empty value) {
+            received.incrementAndGet();
+        }
+
+        @Override
+        public void onError(Throwable failure) {
+            done.completeExceptionally(failure);
+        }
+
+        @Override
+        public void onCompleted() {
+            done.complete(null);
+        }
+    }
+
+    static void grpcBackpressure(boolean respectsReady) throws Exception {
+        var unreadySends = new AtomicInteger();
+        var sent = new AtomicInteger();
+        var service = ServerServiceDefinition.builder(SERVICE).addMethod(METHOD,
+                ServerCalls.asyncServerStreamingCall((request, observer) -> {
+                    var stream = (ServerCallStreamObserver<Empty>) observer;
+                    if (respectsReady) {
+                        stream.setOnReadyHandler(() -> {
+                            while (stream.isReady() && sent.get() < MESSAGES) {
+                                sent.incrementAndGet();
+                                stream.onNext(EMPTY);
+                            }
+                            if (sent.get() == MESSAGES) {
+                                stream.onCompleted();
+                            }
+                        });
+                    } else {
+                        for (int i = 0; i < MESSAGES; i++) {
+                            if (!stream.isReady()) {
+                                unreadySends.incrementAndGet();
+                            }
+                            sent.incrementAndGet();
+                            stream.onNext(EMPTY);
+                        }
+                        stream.onCompleted();
+                    }
+                })).build();
+        String name = InProcessServerBuilder.generateName();
+        var server = InProcessServerBuilder.forName(name).directExecutor().addService(service).build().start();
+        var channel = InProcessChannelBuilder.forName(name).directExecutor().build();
+        try {
+            var client = new ControlledClient();
+            ClientCalls.asyncServerStreamingCall(channel.newCall(METHOD, io.grpc.CallOptions.DEFAULT), EMPTY, client);
+            int pending = sent.get() - client.received.get();
+            check(respectsReady ? pending == 0 : pending > 2 && unreadySends.get() == MESSAGES,
+                    "J19 unexpected pending messages " + pending);
+            client.call.request(MESSAGES);
+            client.done.get(5, TimeUnit.SECONDS);
+            check(client.received.get() == MESSAGES, "J19 controlled client should receive the full stream");
+        } finally {
+            channel.shutdownNow();
+            server.shutdownNow();
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        committedResponse();
+        grpcBackpressure(false);
+        grpcBackpressure(true);
+        System.out.println("J13 and J19 runtime checks passed");
+    }
+}

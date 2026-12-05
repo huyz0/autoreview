@@ -118,9 +118,54 @@ fn messaging_cases() -> [Qualification; 5] {
     ]
 }
 
+fn transport_cases() -> [(Value, &'static str, Value); 8] {
+    [
+        (
+            json!({"kind":"transport","contract":"jaxrs-committed-status","sameResponse":true,"streamCommittedBeforeFailure":true,"replacementStatusRequiredAndAttempted":true,"replacementStatusReachedClient":false}),
+            "streamCommittedBeforeFailure",
+            json!(false),
+        ),
+        (
+            json!({"kind":"transport","contract":"java-grpc-backpressure","sameObserver":true,"sendsWhileTransportUnready":true,"pendingMessageBudget":2,"observedPendingMessages":8}),
+            "observedPendingMessages",
+            json!(0),
+        ),
+        (
+            json!({"kind":"transport","contract":"ktor-validation","sameClientRequestPolicy":true,"rejectedStatus":400,"wrapperExpectedToMapStatus":true,"statusOutcome":"throws-before-mapping"}),
+            "statusOutcome",
+            json!("mapped-by-wrapper"),
+        ),
+        (
+            json!({"kind":"transport","contract":"ktor-engine-deadline","sameRequestOperation":true,"effectiveEngineAndPluginsResolved":true,"operationDeadlineMs":200,"observedElapsedMs":750,"operationEnforcedDeadline":false}),
+            "operationEnforcedDeadline",
+            json!(true),
+        ),
+        (
+            json!({"kind":"transport","contract":"go-upgraded-connections","sameServerAndTrackedConnections":true,"shutdownReturnedBeforeCleanup":true,"connectionsUpgradedPastServerOwnership":true,"upgradedConnectionUsedResourceAfterCleanup":true}),
+            "upgradedConnectionUsedResourceAfterCleanup",
+            json!(false),
+        ),
+        (
+            json!({"kind":"transport","contract":"go-http-retry-body","sameRequestAndBody":true,"firstAttemptConsumedBody":true,"replayRequiredOriginalPayload":true,"retryRebuiltOrRewoundBody":false}),
+            "retryRebuiltOrRewoundBody",
+            json!(true),
+        ),
+        (
+            json!({"kind":"transport","contract":"tower-retry-deadline","sameServiceConfiguration":true,"retryRestartsInnerTimer":true,"totalDeadlineMs":70,"observedElapsedMs":82}),
+            "observedElapsedMs",
+            json!(61),
+        ),
+        (
+            json!({"kind":"transport","contract":"tonic-remote-deadline","sameOutgoingRpc":true,"localEndpointTimeoutConfigured":true,"remoteDeadlineRequired":true,"emittedRemoteDeadline":false}),
+            "emittedRemoteDeadline",
+            json!(true),
+        ),
+    ]
+}
+
 #[test]
 fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
-    for (fact, control, pass) in cases() {
+    for (fact, control, pass) in cases().chain(transport_cases()) {
         let mut before = fact.clone();
         before[control] = pass;
         let mut evidence = json!({"version":1,"base":"old","head":"new","producer":"ci-fixture", "scopes":[{
