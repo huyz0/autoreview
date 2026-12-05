@@ -90,12 +90,22 @@ pub(super) const NESTED_RUNTIME: RustReviewRule = RustReviewRule {
     cwe: None,
 };
 
+pub(super) fn subcategories(id: &str) -> Option<&'static [&'static str]> {
+    Some(match id {
+        "rust-tokio-task-tracker-waits-before-close" => &["concurrency.task-lifecycle"],
+        "rust-tokio-mpsc-drain-waits-on-local-permit"
+        | "rust-tokio-watch-send-holds-own-borrow" => &["concurrency.channel-lifecycle"],
+        "rust-tokio-interval-restarts-before-delayed-tick"
+        | "rust-tokio-private-semaphore-acquisition-exceeds-capacity"
+        | "rust-tokio-runtime-block-on-reenters-active-runtime" => &["concurrency.scheduling"],
+        _ => return None,
+    })
+}
+
 pub(super) fn check<'t>(review: &mut Review<'t, '_>, node: Node<'t>) {
+    runtime::check(review, node);
     match node.kind() {
         "await_expression" => {
-            if let Some(semaphore) = runtime::exhausted_semaphore(&review.source, node) {
-                review.report_related(&SEMAPHORE, node, &[semaphore]);
-            }
             if let Some(related) = interval_tick(&review.source, node) {
                 review.report_related(&INTERVAL, node, &related);
             }
@@ -114,9 +124,6 @@ pub(super) fn check<'t>(review: &mut Review<'t, '_>, node: Node<'t>) {
             }
         }
         "call_expression" => {
-            if let Some(runtime) = runtime::reentered_runtime(&review.source, node) {
-                review.report_related(&NESTED_RUNTIME, node, &[runtime]);
-            }
             if let Some(related) = watch::held_watch_borrow(&review.source, node) {
                 review.report_related(&WATCH, node, &related);
             }
