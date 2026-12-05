@@ -29,6 +29,7 @@ pub mod go_project;
 pub mod golangci_lint;
 pub mod hugo;
 pub mod kubernetes;
+pub mod kubernetes_release;
 pub mod locale_catalogs;
 mod marked_yaml;
 pub mod mybatis_mapper;

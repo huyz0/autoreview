@@ -443,6 +443,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static Rule> {
     .into_iter()
     .chain(super::go_project::RULES.iter().copied())
     .chain(super::kubernetes::RULES.iter().copied())
+    .chain(super::kubernetes_release::RULES.iter().copied())
     .chain(super::ocaml::RULES)
     .chain(super::bash::RULES)
     .chain(super::templates::DJANGO_RULES)

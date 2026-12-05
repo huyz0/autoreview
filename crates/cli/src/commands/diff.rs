@@ -1,5 +1,6 @@
 mod baseline;
 mod go_project;
+mod kubernetes_release;
 mod model;
 mod react;
 mod results;
@@ -73,7 +74,7 @@ impl ReviewRun<'_> {
                     == Some(autoreview_core::analyzers::archgraph_check::react_projects::RULE_ID)
                 || self.changed_lines.is_none_or(|lines| {
                     lines.contains_finding(finding)
-                        || finding.source.tool == "autoreview-spring"
+                        || matches!(finding.source.tool.as_str(), "autoreview-spring" | autoreview_core::analyzers::kubernetes_release::TOOL)
                             && lines.contains_old_related(finding)
                         || finding.source.rule_id.as_deref()
                             == Some(autoreview_core::WORKFLOW_CONTRACT_RULE_ID)
@@ -409,6 +410,13 @@ fn append_evidence_findings(
             coverage,
         );
     }
+    append_evidence_result(
+        Ok(kubernetes_release::analyze(run)),
+        autoreview_core::analyzers::kubernetes_release::TOOL,
+        findings,
+        warnings,
+        coverage,
+    );
 }
 
 fn append_evidence_result(
