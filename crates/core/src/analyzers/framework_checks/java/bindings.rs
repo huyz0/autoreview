@@ -2,6 +2,15 @@ use tree_sitter::Node;
 
 use super::{children, class_members, containing, descendants, Java};
 
+pub(super) fn is_single_local(binding: Node<'_>, declaration: Node<'_>) -> bool {
+    binding.parent() == Some(declaration)
+        && declaration.kind() == "local_variable_declaration"
+        && children(declaration)
+            .filter(|node| node.kind() == "variable_declarator")
+            .count()
+            == 1
+}
+
 pub(super) fn visible_declaration<'t>(
     java: &Java<'t>,
     receiver: Node<'t>,

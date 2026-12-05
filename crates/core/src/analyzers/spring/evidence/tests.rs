@@ -210,3 +210,115 @@ fn compares_ecosystem_facts_and_preserves_removal_locations() {
         Some("spring-openapi-breaking-contract")
     );
 }
+
+#[test]
+fn jvm_evidence_requires_measured_effects_and_a_comparable_origin_policy() {
+    let scoped = |retry: &str,
+                  archive_bytes: u64,
+                  exact_counts: bool,
+                  origin: &str,
+                  repositories: &[&str]| {
+        json!({"module": "app", "profile": "prod", "ecosystem": {
+            "reactiveRetries": [{
+                "site": {"id": "order-retry", "at": {"path": "app/Orders.java", "line": 9},
+                         "related": [{"path": "app/Write.java", "line": 2}]},
+                "resubscribesWrite": true, "mayRetryAfterEffect": true, "replaySafety": retry
+            }],
+            "archiveBudgets": [{
+                "site": site("shared-archive-limit", "app/Archives.java"),
+                "limitBytes": 1000, "acceptedExpandedBytes": archive_bytes,
+                "withinPerEntryLimits": true
+            }],
+            "jdbcBatches": [{
+                "site": site("insert-batch", "app/Insert.java"),
+                "driver": "test.jdbc:driver", "driverVersion": "1",
+                "successNoInfoObserved": true, "reportsExecutionFailure": true,
+                "requiresExactCounts": exact_counts
+            }],
+            "repositoryOrigins": [{
+                "site": {"id": "runtime-orders", "at": {"path": "app/build.gradle.kts", "line": 2},
+                         "related": [{"path": "app/settings.gradle.kts", "line": 2}]},
+                "component": "example.internal:orders:1.0", "configuration": "runtimeClasspath",
+                "origin": origin, "approvedOrigins": repositories
+            }]
+        }})
+    };
+    let before = scoped("idempotent", 700, true, "internal", &["internal"]);
+    let after = scoped("non-idempotent", 1200, false, "external", &["internal"]);
+    let changed = BTreeSet::from([
+        "app/Write.java",
+        "app/Archives.java",
+        "app/Insert.java",
+        "app/settings.gradle.kts",
+    ]);
+    let (findings, warnings) = evaluate(
+        &bundle(before.clone(), after.clone()),
+        &changed,
+        &SpringReviewConfig::default(),
+    )
+    .unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    let rules = findings
+        .iter()
+        .filter_map(|finding| finding.source.rule_id.as_deref())
+        .collect::<BTreeSet<_>>();
+    assert_eq!(
+        rules,
+        BTreeSet::from([
+            "gradle-internal-dependency-origin-regression",
+            "jvm-archive-extraction-exceeds-aggregate-budget",
+            "jvm-jdbc-batch-success-sentinel-treated-as-failure",
+            "spring-reactor-retry-replays-external-write",
+        ])
+    );
+    for (rule, cause) in [
+        (
+            "gradle-internal-dependency-origin-regression",
+            "app/settings.gradle.kts",
+        ),
+        (
+            "spring-reactor-retry-replays-external-write",
+            "app/Write.java",
+        ),
+    ] {
+        let hit = findings
+            .iter()
+            .find(|f| f.source.rule_id.as_deref() == Some(rule))
+            .unwrap();
+        assert!(hit
+            .related_locations
+            .as_ref()
+            .unwrap()
+            .iter()
+            .any(|loc| loc.path == cause));
+    }
+    let fixed = scoped("unknown", 1000, true, "external", &["external", "internal"]);
+    let (findings, warnings) = evaluate(
+        &bundle(before, fixed),
+        &changed,
+        &SpringReviewConfig::default(),
+    )
+    .unwrap();
+    assert!(findings.is_empty(), "{findings:#?}");
+    assert!(warnings.is_empty(), "{warnings:?}");
+
+    let missing = json!({"module": "app", "profile": "prod", "ecosystem": {}});
+    let (findings, warnings) = evaluate(
+        &bundle(missing, after),
+        &changed,
+        &SpringReviewConfig::default(),
+    )
+    .unwrap();
+    assert!(findings.is_empty(), "{findings:#?}");
+    for collection in [
+        "repositoryOrigins",
+        "archiveBudgets",
+        "jdbcBatches",
+        "reactiveRetries",
+    ] {
+        assert!(
+            warnings.iter().any(|warning| warning.contains(collection)),
+            "{warnings:?}"
+        );
+    }
+}

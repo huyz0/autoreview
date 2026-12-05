@@ -5,14 +5,23 @@ use autoreview_schema::{Side, SpringReviewConfig, SpringRuleFamily};
 use serde::Deserialize;
 
 use super::{comparable, Site, Violation};
+mod jvm_contracts;
+use jvm_contracts::{ArchiveBudget, JdbcBatch, ReactiveRetry, RepositoryOrigin};
+pub(in crate::analyzers) use jvm_contracts::{
+    ARCHIVE_BUDGET, GRADLE_ORIGIN, JDBC_BATCH_SENTINEL, REACTOR_REPLAY,
+};
 
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Ecosystem {
     build: Option<Build>,
+    repository_origins: Option<Vec<RepositoryOrigin>>,
+    archive_budgets: Option<Vec<ArchiveBudget>>,
     reactive: Option<Vec<ReactiveSite>>,
+    reactive_retries: Option<Vec<ReactiveRetry>>,
     clients: Option<Vec<Client>>,
     queries: Option<Vec<Query>>,
+    jdbc_batches: Option<Vec<JdbcBatch>>,
     migrations: Option<Vec<Migration>>,
     kafka: Option<Vec<KafkaListener>>,
     batch: Option<Vec<BatchStep>>,
@@ -183,6 +192,45 @@ impl Ecosystem {
                 ));
             }
         }
+        result.extend(
+            covered(
+                &self.reactive_retries,
+                &prior.reactive_retries,
+                SpringRuleFamily::Reactive,
+                config,
+                "ecosystem.reactiveRetries",
+                missing,
+            )
+            .into_iter()
+            .flatten()
+            .filter_map(ReactiveRetry::violation),
+        );
+        result.extend(
+            covered(
+                &self.archive_budgets,
+                &prior.archive_budgets,
+                SpringRuleFamily::Contracts,
+                config,
+                "ecosystem.archiveBudgets",
+                missing,
+            )
+            .into_iter()
+            .flatten()
+            .filter_map(ArchiveBudget::violation),
+        );
+        result.extend(
+            covered(
+                &self.jdbc_batches,
+                &prior.jdbc_batches,
+                SpringRuleFamily::Persistence,
+                config,
+                "ecosystem.jdbcBatches",
+                missing,
+            )
+            .into_iter()
+            .flatten()
+            .filter_map(JdbcBatch::violation),
+        );
         for client in covered(
             &self.clients,
             &prior.clients,
@@ -314,8 +362,20 @@ impl Ecosystem {
         &'a self,
         before: &'a Self,
         config: &SpringReviewConfig,
+        missing: &mut Vec<&'static str>,
     ) -> Result<Vec<Violation<'a>>> {
         let mut result = Vec::new();
+        let origins = covered(
+            &self.repository_origins,
+            &before.repository_origins,
+            SpringRuleFamily::Dependencies,
+            config,
+            "ecosystem.repositoryOrigins",
+            missing,
+        );
+        if let Some((base, head)) = before.repository_origins.as_ref().zip(origins) {
+            result.extend(jvm_contracts::origin_regressions(base, head)?);
+        }
         if let (true, Some(base), Some(head)) = (
             config.enables(SpringRuleFamily::Persistence),
             &before.migrations,

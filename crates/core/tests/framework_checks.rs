@@ -6262,3 +6262,506 @@ serve((req, res) => {
         ],
     );
 }
+
+#[test]
+fn jdbc_result_rules_require_the_same_result_or_statement() {
+    let source = r#"
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+class Example {
+    Integer read(ResultSet rs) throws SQLException {
+        int amount = rs.getInt("amount");
+        String label = rs.getString("label");
+        return rs.wasNull() ? null : amount; // report
+    }
+    Integer current(ResultSet rs) throws SQLException {
+        int amount = rs.getInt("amount");
+        return rs.wasNull() ? null : amount;
+    }
+    Integer independent(ResultSet rs, ResultSet other) throws SQLException {
+        int amount = rs.getInt("amount");
+        String label = other.getString("label");
+        return rs.wasNull() ? null : amount;
+    }
+    boolean reused(Statement stmt, String query) throws SQLException {
+        ResultSet first = stmt.executeQuery(query);
+        stmt.executeQuery(query);
+        return first.next(); // report
+    }
+    boolean separate(Statement stmt, Statement other, String query) throws SQLException {
+        ResultSet first = stmt.executeQuery(query);
+        other.executeQuery(query);
+        return first.next();
+    }
+    boolean reassignedInArgument(Statement stmt, Statement other, String query) throws SQLException {
+        ResultSet first = stmt.executeQuery((stmt = other).toString());
+        stmt.executeQuery(query);
+        return first.next();
+    }
+    Integer invalidColumn(ResultSet rs) throws SQLException {
+        int amount = rs.getInt(0);
+        String label = rs.getString(1);
+        return rs.wasNull() ? null : amount;
+    }
+}
+class Homonym {
+    interface ResultSet {
+        int getInt(String key);
+        String getString(String key);
+        boolean wasNull();
+    }
+    Integer read(ResultSet rs) {
+        int amount = rs.getInt("amount");
+        String label = rs.getString("label");
+        return rs.wasNull() ? null : amount;
+    }
+}
+"#;
+    let findings = scan(&[("Example.java", source)], &["Example.java"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "java-jdbc-was-null-checks-later-column",
+            "java-jdbc-statement-reexecution-closes-result",
+        ],
+    );
+}
+
+#[test]
+fn kotlin_jdbc_rules_require_explicit_jdbc_types_and_same_bindings() {
+    let source = r#"
+import java.sql.ResultSet as Rows
+import java.sql.PreparedStatement as Query
+fun amount(rows: Rows): Int? {
+    val value = rows.getInt("amount")
+    val label = rows.getString("label")
+    return if (rows.wasNull()) null else value // report
+}
+fun current(rows: Rows): Int? {
+    val value = rows.getInt("amount")
+    return if (rows.wasNull()) null else value
+}
+fun independent(rows: Rows, other: Rows): Int? {
+    val value = rows.getInt("amount")
+    val label = other.getString("label")
+    return if (rows.wasNull()) null else value
+}
+fun sameColumn(rows: Rows): Int? {
+    val value = rows.getInt("amount")
+    val text = rows.getString("AMOUNT")
+    return if (rows.wasNull()) null else value
+}
+fun reexecute(stmt: Query): Boolean {
+    val first = stmt.executeQuery()
+    stmt.executeQuery()
+    return first.next() // report
+}
+fun independent(stmt: Query, other: Query): Boolean {
+    val first: Rows = stmt.executeQuery()
+    other.executeQuery()
+    return first.next()
+}
+fun shadowed(stmt: Query, other: Query): Boolean {
+    val stmt = other
+    val first: Rows = stmt.executeQuery()
+    stmt.executeQuery()
+    return first.next()
+}
+fun Query.executeQuery(useCache: Boolean): Rows = TODO()
+fun extension(stmt: Query): Boolean {
+    val first: Rows = stmt.executeQuery()
+    stmt.executeQuery(true)
+    return first.next()
+}
+interface CustomRows {
+    fun getInt(name: String): Int
+    fun getString(name: String): String
+    fun wasNull(): Boolean
+}
+fun homonym(rows: CustomRows): Int? {
+    val value = rows.getInt("amount")
+    val label = rows.getString("label")
+    return if (rows.wasNull()) null else value
+}
+"#;
+    let findings = scan(&[("Jdbc.kt", source)], &["Jdbc.kt"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "kotlin-jdbc-was-null-checks-later-column",
+            "kotlin-jdbc-statement-reexecution-closes-result",
+        ],
+    );
+}
+
+#[test]
+fn java_nio_partial_write_requires_pending_data_on_the_same_buffer() {
+    let source = r#"
+import java.nio.ByteBuffer;
+import java.nio.channels.ReadableByteChannel;
+import java.nio.channels.WritableByteChannel;
+import java.io.IOException;
+class Transfer {
+    void resupply(ReadableByteChannel in, WritableByteChannel out, ByteBuffer buffer)
+            throws IOException {
+        buffer.flip();
+        out.write(buffer);
+        if (buffer.hasRemaining()) {
+            buffer.clear(); // report
+            in.read(buffer);
+        }
+    }
+
+    void keepPending(ReadableByteChannel in, WritableByteChannel out, ByteBuffer buffer)
+            throws IOException {
+        buffer.flip();
+        out.write(buffer);
+        if (buffer.hasRemaining()) {
+            buffer.compact();
+            in.read(buffer);
+        }
+    }
+
+    void keepOther(ReadableByteChannel in, WritableByteChannel out, ByteBuffer buffer,
+                   ByteBuffer scratch) throws IOException {
+        buffer.flip();
+        out.write(buffer);
+        if (buffer.hasRemaining()) {
+            scratch.clear();
+            in.read(scratch);
+        }
+    }
+
+    void drain(ReadableByteChannel in, WritableByteChannel out, ByteBuffer buffer)
+            throws IOException {
+        buffer.flip();
+        out.write(buffer);
+        if (!buffer.hasRemaining()) {
+            buffer.clear();
+            in.read(buffer);
+        }
+    }
+
+    void unrelated(ReadableByteChannel in, CustomChannel out, ByteBuffer buffer)
+            throws IOException {
+        buffer.flip();
+        out.write(buffer);
+        if (buffer.hasRemaining()) {
+            buffer.clear();
+            in.read(buffer);
+        }
+    }
+    interface CustomChannel {
+        int write(ByteBuffer buffer);
+    }
+}
+"#;
+    let findings = scan(&[("Transfer.java", source)], &["Transfer.java"]);
+    let rules = ["java-nio-clears-buffer-after-partial-write"];
+    assert_rule_markers(source, &findings, &rules);
+    let finding = findings
+        .iter()
+        .find(|finding| finding.source.rule_id.as_deref() == Some(rules[0]))
+        .unwrap();
+    let related = finding.related_locations.as_ref().unwrap();
+    for expected in [9, 10, 11, 13] {
+        assert!(related.iter().any(|location| location.range.start_line == expected));
+    }
+}
+
+#[test]
+fn httpclient_streaming_body_must_reach_cleanup_on_the_error_path() {
+    let source = r#"
+import java.io.InputStream;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpResponse.BodyHandlers;
+class Download {
+    byte[] direct(HttpClient client, HttpRequest request) throws Exception {
+        HttpResponse<InputStream> response = client.send(request, BodyHandlers.ofInputStream());
+        if (response.statusCode() >= 400) {
+            return null; // report
+        }
+        try (InputStream body = response.body()) {
+            return body.readAllBytes();
+        }
+    }
+
+    byte[] nestedFactory(HttpClient client, HttpRequest request) throws Exception {
+        HttpResponse<InputStream> response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        if (400 <= response.statusCode()) return null; // report
+        try (InputStream body = response.body()) {
+            return body.readAllBytes();
+        }
+    }
+
+    byte[] closeOnError(HttpClient client, HttpRequest request) throws Exception {
+        HttpResponse<InputStream> response = client.send(request, BodyHandlers.ofInputStream());
+        if (response.statusCode() >= 400) {
+            response.body().close();
+            return null;
+        }
+        try (InputStream body = response.body()) {
+            return body.readAllBytes();
+        }
+    }
+
+    byte[] ownBeforeStatus(HttpClient client, HttpRequest request) throws Exception {
+        HttpResponse<InputStream> response = client.send(request, BodyHandlers.ofInputStream());
+        try (InputStream body = response.body()) {
+            if (response.statusCode() >= 400) return null;
+            return body.readAllBytes();
+        }
+    }
+
+    byte[] anotherStatus(HttpClient client, HttpRequest request, HttpResponse<InputStream> other)
+            throws Exception {
+        HttpResponse<InputStream> response = client.send(request, BodyHandlers.ofInputStream());
+        if (other.statusCode() >= 400) return null;
+        try (InputStream body = response.body()) {
+            return body.readAllBytes();
+        }
+    }
+
+    byte[] buffered(HttpClient client, HttpRequest request) throws Exception {
+        HttpResponse<byte[]> response = client.send(request, BodyHandlers.ofByteArray());
+        if (response.statusCode() >= 400) return null;
+        return response.body();
+    }
+}
+"#;
+    let findings = scan(&[("Download.java", source)], &["Download.java"]);
+    assert_rule_markers(source, &findings, &["java-httpclient-status-path-abandons-body"]);
+}
+
+#[test]
+fn completable_future_cancel_does_not_end_the_bound_stream_supplier() {
+    let source = r#"
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Stream;
+class Lines {
+    void early(Path path) throws Exception {
+        Stream<String> lines = Files.lines(path);
+        CompletableFuture<Long> result = CompletableFuture.supplyAsync(lines::count);
+        result.cancel(true);
+        lines.close(); // report
+    }
+
+    void earlyInsideScope(Path path) throws Exception {
+        try (Stream<String> lines = Files.lines(path)) {
+            CompletableFuture<Long> result = CompletableFuture.supplyAsync(lines::count);
+            result.cancel(false);
+            lines.close(); // report
+        }
+    }
+
+    void completed(Path path) throws Exception {
+        Stream<String> lines = Files.lines(path);
+        CompletableFuture<Long> result = CompletableFuture.supplyAsync(lines::count);
+        result.join();
+        result.cancel(true);
+        lines.close();
+    }
+
+    void differentFuture(Path path, CompletableFuture<Long> other) throws Exception {
+        Stream<String> lines = Files.lines(path);
+        CompletableFuture<Long> result = CompletableFuture.supplyAsync(lines::count);
+        other.cancel(true);
+        lines.close();
+    }
+
+    void differentResource(Path path, Stream<String> other) throws Exception {
+        Stream<String> lines = Files.lines(path);
+        CompletableFuture<Long> result = CompletableFuture.supplyAsync(other::count);
+        result.cancel(true);
+        lines.close();
+    }
+
+    void directExecutor(Path path) throws Exception {
+        Stream<String> lines = Files.lines(path);
+        CompletableFuture<Long> result = CompletableFuture.supplyAsync(lines::count, Runnable::run);
+        result.cancel(true);
+        lines.close();
+    }
+
+    void inMemory() throws Exception {
+        Stream<String> lines = Stream.of("text");
+        CompletableFuture<Long> result = CompletableFuture.supplyAsync(lines::count);
+        result.cancel(true);
+        lines.close();
+    }
+}
+"#;
+    let findings = scan(&[("Lines.java", source)], &["Lines.java"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &["java-completable-future-cancel-closes-active-resource"],
+    );
+}
+
+#[test]
+fn kotlin_coroutine_ownership_checks_require_the_context_and_same_bindings() {
+    let source = r#"
+import java.beans.PropertyChangeListener
+import java.beans.PropertyChangeSupport
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.collections.MutableList
+import kotlin.io.use
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.withTimeout as deadline
+
+suspend fun read(path: Path): ByteArray {
+    val stream = deadline(1000) { Files.newInputStream(path) } // report
+    return stream.use { it.readBytes() }
+}
+suspend fun readWithin(path: Path): ByteArray {
+    return deadline(1000) { Files.newInputStream(path).use { it.readBytes() } }
+}
+suspend fun noAcquisition(path: Path) {
+    val stream = deadline(0) { Files.newInputStream(path) }
+    stream.close()
+}
+fun add(flow: MutableStateFlow<MutableList<String>>) {
+    val values = flow.value
+    values.add("value")
+    flow.value = values // report
+}
+fun copy(flow: MutableStateFlow<MutableList<String>>) {
+    val values = flow.value.toMutableList()
+    values.add("value")
+    flow.value = values
+}
+fun different(flow: MutableStateFlow<MutableList<String>>, other: MutableStateFlow<MutableList<String>>) {
+    val values = flow.value
+    values.add("value")
+    other.value = values
+}
+fun updates(listener: PropertyChangeListener): Flow<Unit> = callbackFlow {
+    val first = PropertyChangeSupport(Any())
+    val other = PropertyChangeSupport(Any())
+    first.addPropertyChangeListener(listener)
+    awaitClose { other.removePropertyChangeListener(listener) } // report
+}
+fun matching(listener: PropertyChangeListener): Flow<Unit> = callbackFlow {
+    val first = PropertyChangeSupport(Any())
+    val other = PropertyChangeSupport(Any())
+    first.addPropertyChangeListener(listener)
+    awaitClose { first.removePropertyChangeListener(listener) }
+}
+fun alias(listener: PropertyChangeListener): Flow<Unit> = callbackFlow {
+    val first = PropertyChangeSupport(Any())
+    val other = first
+    first.addPropertyChangeListener(listener)
+    awaitClose { other.removePropertyChangeListener(listener) }
+}
+"#;
+    let findings = scan(&[("Ownership.kt", source)], &["Ownership.kt"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &[
+            "kotlin-timeout-resource-ownership-gap",
+            "kotlin-stateflow-republishes-mutated-list",
+            "kotlin-callback-flow-cleans-up-different-listener-owner",
+        ],
+    );
+}
+
+#[test]
+fn java_decompression_checks_which_side_of_the_decoder_is_bounded() {
+    let source = r#"
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.InflaterInputStream;
+class Decode {
+    byte[] gzip(InputStream wire, int encodedCap) throws Exception {
+        try (GZIPInputStream decoded = new GZIPInputStream(new ByteArrayInputStream(wire.readNBytes(encodedCap)))) {
+            return decoded.readAllBytes(); // report
+        }
+    }
+    byte[] deflate(InputStream wire) throws Exception {
+        try (InflaterInputStream decoded = new InflaterInputStream(new ByteArrayInputStream(wire.readNBytes(2048)))) {
+            return decoded.readAllBytes(); // report
+        }
+    }
+    byte[] bounded(InputStream wire, int encodedCap, int decodedCap) throws Exception {
+        try (GZIPInputStream decoded = new GZIPInputStream(new ByteArrayInputStream(wire.readNBytes(encodedCap)))) {
+            return decoded.readNBytes(decodedCap);
+        }
+    }
+    byte[] distinct(InputStream wire, InputStream other) throws Exception {
+        try (GZIPInputStream decoded = new GZIPInputStream(new ByteArrayInputStream(wire.readNBytes(2048)))) {
+            return other.readAllBytes();
+        }
+    }
+    byte[] limitedToEmpty(InputStream wire) throws Exception {
+        try (GZIPInputStream decoded = new GZIPInputStream(new ByteArrayInputStream(wire.readNBytes(0)))) {
+            return decoded.readAllBytes();
+        }
+    }
+}
+"#;
+    let findings = scan(&[("Decode.java", source)], &["Decode.java"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &["java-encoded-input-limit-leaves-decoded-bytes-uncapped"],
+    );
+}
+
+#[test]
+fn java_async_write_keeps_the_submitted_buffer_view_live_until_completion() {
+    let source = r#"
+import java.nio.ByteBuffer;
+import java.nio.channels.AsynchronousFileChannel;
+import java.util.concurrent.Future;
+class Write {
+    void partial(AsynchronousFileChannel file, ByteBuffer buffer) {
+        Future<Integer> pending = file.write(buffer.slice(), 0L);
+        if (!pending.isDone()) {
+            buffer.put((byte) 1); // report
+        }
+    }
+    void duplicate(AsynchronousFileChannel file, ByteBuffer buffer) {
+        Future<Integer> pending = file.write(buffer.asReadOnlyBuffer(), 0L);
+        if (!pending.isDone()) buffer.put((byte) 1); // report
+    }
+    void separate(AsynchronousFileChannel file, ByteBuffer buffer, ByteBuffer other) {
+        Future<Integer> pending = file.write(other.slice(), 0L);
+        if (!pending.isDone()) {
+            buffer.put((byte) 1);
+        }
+    }
+    void completed(AsynchronousFileChannel file, ByteBuffer buffer) {
+        Future<Integer> pending = file.write(buffer.slice(), 0L);
+        if (pending.isDone()) {
+            buffer.put((byte) 1);
+        }
+    }
+    void clearIsNotWrite(AsynchronousFileChannel file, ByteBuffer buffer) {
+        Future<Integer> pending = file.write(buffer.slice(), 0L);
+        if (!pending.isDone()) {
+            buffer.clear();
+        }
+    }
+}
+"#;
+    let findings = scan(&[("Write.java", source)], &["Write.java"]);
+    assert_rule_markers(
+        source,
+        &findings,
+        &["java-async-channel-write-shares-reused-buffer"],
+    );
+}

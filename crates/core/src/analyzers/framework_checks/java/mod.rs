@@ -5,20 +5,25 @@ mod commons_net;
 mod smtp_session;
 mod conditions;
 mod constructor;
+mod decompression;
 mod digest;
 mod executor_shutdown;
 mod expression_evaluators;
 mod fixed_size_list;
+mod future_close;
 mod hibernate;
 mod hierarchy;
+mod http_body;
 mod jca;
 mod jca_data;
+mod jdbc_results;
 mod jdk;
 mod jdk_transport;
 mod jjwt;
 mod jsse;
 mod ldap;
 mod mongodb;
+mod nio_transfer;
 mod nullability;
 mod otel;
 pub use nullability::run as run_nullability_regressions;
@@ -61,6 +66,7 @@ pub(super) use commons_net::RULES as COMMONS_NET_RULES;
 pub(super) use smtp_session::RULE as SMTP_SESSION_RULE;
 pub(super) use conditions::{ASSIGNED_CONDITION_RULE, CONSTANT_CONDITION_RULE, SELF_COMPARISON_RULE};
 pub(super) use constructor::RULE as CONSTRUCTOR_RULE;
+pub(super) use decompression::RULE as DECOMPRESSION_RULE;
 pub(super) use regex::RULE as REGEX_PARAMETER_RULE;
 pub(super) use digest::{PASSWORD_MD5 as SPRING_PASSWORD_MD5_RULE, RULE as WEAK_HASH_RULE};
 pub(super) use digest::digest_224_findings;
@@ -70,7 +76,9 @@ pub(super) const EXPRESSION_EVALUATOR_RULES: [&super::Rule; 2] = [
     &expression_evaluators::EL_RULE,
 ];
 pub(super) use fixed_size_list::RULE as FIXED_SIZE_LIST_RULE;
+pub(super) use future_close::RULE as FUTURE_CLOSE_RULE;
 pub(super) use hibernate::RULE as HIBERNATE_RULE;
+pub(super) use http_body::RULE as HTTP_BODY_OWNERSHIP;
 pub(super) use jca::inspect_kotlin as inspect_kotlin_jca;
 pub(super) use jca::FIXED_PARAMETER_RULES;
 pub(super) use jca::{
@@ -84,6 +92,11 @@ pub(super) use jca::{
 pub(super) use jca_data::{
     BLOWFISH_KEY_SIZE_RULE, DIGEST_HEX_RULE, NULL_CIPHER_RULE, RSA_KEY_SIZE_RULE,
 };
+pub(super) use jdbc_results::kotlin::{
+    inspect as inspect_kotlin_jdbc, NULL_CHECK as KOTLIN_JDBC_NULL_CHECK,
+    REEXECUTION as KOTLIN_JDBC_REEXECUTION,
+};
+pub(super) use jdbc_results::{REEXECUTED as JDBC_REEXECUTED, WRONG_COLUMN as JDBC_WRONG_COLUMN};
 pub(super) use jdk_transport::RULES as JDK_TRANSPORT_RULES;
 pub(super) use jjwt::RULES as JJWT_RULES;
 pub(super) use jsse::{LEGACY_PROTOCOLS_RULE, UNSAFE_RENEGOTIATION_RULE};
@@ -92,6 +105,7 @@ pub(super) use ldap::{
     EMPTY_SIMPLE_PASSWORD as JNDI_EMPTY_SIMPLE_PASSWORD, RULE as JNDI_CONSTRUCTED_FILTER_RULE,
 };
 pub(super) use mongodb::RULE as MONGODB_NOSQLI_RULE;
+pub(super) use nio_transfer::{ACTIVE_VIEW as NIO_ACTIVE_VIEW, PARTIAL_WRITE as NIO_PARTIAL_WRITE};
 pub(super) use otel::RULE as OTEL_RULE;
 pub(super) use pagination::RULE as PAGINATION_RULE;
 pub(super) use posix_permissions::RULE as POSIX_PERMISSIONS_RULE;
@@ -141,6 +155,24 @@ pub(super) fn run_with_cookie_names(
         findings.extend(sdk_credentials::findings(&java, types, sensitive));
         if let (Some(queries), Some(coverage)) = (&mut queries, coverage.as_deref_mut()) {
             findings.extend(queries.findings(&java, types, coverage));
+        }
+        if source.contains("ResultSet") && (source.contains("wasNull") || source.contains("executeQuery")) {
+            findings.extend(jdbc_results::findings(&java, types));
+        }
+        if source.contains("ByteBuffer") && source.contains("hasRemaining") {
+            findings.extend(nio_transfer::findings(&java, types));
+        }
+        if source.contains("AsynchronousFileChannel") && source.contains("isDone") {
+            findings.extend(nio_transfer::async_findings(&java, types));
+        }
+        if source.contains("readAllBytes") && source.contains("readNBytes") {
+            findings.extend(decompression::findings(&java, types));
+        }
+        if source.contains("ofInputStream") && source.contains("statusCode") {
+            findings.extend(http_body::findings(&java, types));
+        }
+        if source.contains("supplyAsync") && source.contains("cancel") && source.contains("close") {
+            findings.extend(future_close::findings(&java, types));
         }
         if source.contains("asList") {
             findings.extend(fixed_size_list::findings(&java, types));
@@ -341,6 +373,22 @@ impl<'a> Java<'a> {
 
     fn location(&self, node: Node<'_>) -> autoreview_schema::Location {
         location(self.path, node, self.source)
+    }
+
+    fn parsed_nodes(&self, kind: &'static str) -> impl Iterator<Item = Node<'a>> {
+        std::iter::once(self.root)
+            .filter(|root| !root.has_error())
+            .flat_map(descendants)
+            .filter(move |node| node.kind() == kind)
+    }
+
+    fn finding(
+        &self,
+        rule: &super::Rule,
+        anchor: Node<'a>,
+        evidence: impl IntoIterator<Item = Node<'a>>,
+    ) -> AgentFinding {
+        rule.finding_at(self.path, self.source, anchor, evidence)
     }
 }
 

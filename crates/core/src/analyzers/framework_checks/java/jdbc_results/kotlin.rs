@@ -1,0 +1,288 @@
+use std::collections::HashSet;
+
+use autoreview_schema::AgentFinding;
+use tree_sitter::Node;
+
+use super::{
+    column_getter, primitive_getter, PREPARED, REEXECUTED, RESULT_SET, STATEMENT, WRONG_COLUMN,
+};
+use crate::analyzers::framework_checks::{
+    adjacent_statement, descendants,
+    kotlin_syntax::{
+        call_arguments, declared_name, explicit_imports, imported_name, local_call_binding,
+        same_identifier, statements,
+    },
+    only_statement, text, Rule,
+};
+
+pub(in crate::analyzers::framework_checks) const NULL_CHECK: Rule = Rule {
+    id: "kotlin-jdbc-was-null-checks-later-column",
+    ..WRONG_COLUMN
+};
+
+pub(in crate::analyzers::framework_checks) const REEXECUTION: Rule = Rule {
+    id: "kotlin-jdbc-statement-reexecution-closes-result",
+    ..REEXECUTED
+};
+
+pub(in crate::analyzers::framework_checks) fn inspect(
+    path: &str,
+    source: &str,
+    root: Node<'_>,
+) -> Vec<AgentFinding> {
+    if root.has_error() || !(source.contains("wasNull") || source.contains("executeQuery")) {
+        return Vec::new();
+    }
+    let types = JdbcImports::new(root, source);
+    descendants(root)
+        .filter(|node| node.kind() == "return_expression")
+        .filter_map(|returned| {
+            let block = returned.parent()?;
+            if block.kind() != "block" {
+                return None;
+            }
+            let function = block.parent()?.parent()?;
+            if function.kind() != "function_declaration" {
+                return None;
+            }
+            let value = only_statement(returned)?;
+            let (rule, anchor, evidence) = match value.kind() {
+                "if_expression" => {
+                    let (check, evidence) = wrong_column(value, returned, function, &types)?;
+                    (&NULL_CHECK, check, evidence)
+                }
+                "call_expression" => {
+                    let evidence = reexecution(value, returned, function, &types)?;
+                    (&REEXECUTION, value, evidence)
+                }
+                _ => return None,
+            };
+            Some(rule.finding_at(path, source, anchor, evidence))
+        })
+        .collect()
+}
+
+fn wrong_column<'t>(
+    selected: Node<'t>,
+    returned: Node<'t>,
+    function: Node<'t>,
+    types: &JdbcImports<'_>,
+) -> Option<(Node<'t>, [Node<'t>; 3])> {
+    let (check, alternative) = null_selection(selected, types)?;
+    let null_test = types.member_call(check)?;
+    if null_test.method != "wasNull" || !null_test.args.is_empty() {
+        return None;
+    }
+    let target = types.parameter(function, returned, null_test.receiver, &[RESULT_SET])?;
+
+    let intervening = previous(returned)?;
+    let later = call_value(intervening)?;
+    let (saved, _, first) = local_call_binding(previous(intervening)?)?;
+    let getter = types.member_call(first)?;
+    let intervening_getter = types.member_call(later)?;
+    if !types.matches_identifier(alternative, saved)
+        || !primitive_getter(getter.method)
+        || !column_getter(intervening_getter.method)
+        || !types.matches_identifier(getter.receiver, target)
+        || !types.matches_identifier(intervening_getter.receiver, target)
+    {
+        return None;
+    }
+    types
+        .different_columns(&getter.args, &intervening_getter.args)
+        .then_some((check, [first, later, target]))
+}
+
+fn null_selection<'t>(selected: Node<'t>, types: &JdbcImports<'_>) -> Option<(Node<'t>, Node<'t>)> {
+    let check = selected.child_by_field_name("condition")?;
+    let mut branches = statements(selected);
+    let (condition, missing, value) = (branches.next()?, branches.next()?, branches.next()?);
+    (condition == check && types.source_text(missing) == "null" && branches.next().is_none())
+        .then_some((check, value))
+}
+
+fn reexecution<'t>(
+    read: Node<'t>,
+    returned: Node<'t>,
+    function: Node<'t>,
+    types: &JdbcImports<'_>,
+) -> Option<[Node<'t>; 3]> {
+    let consume = types.member_call(read)?;
+    if !match consume.args.as_slice() {
+        [] => consume.method == "next",
+        [column] => {
+            column_getter(consume.method)
+                && matches!(column.kind(), "number_literal" | "string_literal")
+        }
+        _ => false,
+    } {
+        return None;
+    }
+    let intervening = previous(returned)?;
+    let execute = call_value(intervening)?;
+    let (result, annotation, first) = local_call_binding(previous(intervening)?)?;
+    if !types.matches_identifier(consume.receiver, result)
+        || annotation.is_some_and(|node| types.qualified_type(node) != Some(RESULT_SET))
+    {
+        return None;
+    }
+    let initial = types.member_call(first)?;
+    let execute_again = types.member_call(execute)?;
+    if initial.method != "executeQuery"
+        || !matches!(
+            execute_again.method,
+            "execute" | "executeQuery" | "executeUpdate" | "executeLargeUpdate"
+        )
+        || !types.matches_identifier(execute_again.receiver, initial.receiver)
+    {
+        return None;
+    }
+    [STATEMENT, PREPARED].into_iter().find_map(|api| {
+        let stmt = types.parameter(function, returned, initial.receiver, &[api])?;
+        [initial.args.as_slice(), execute_again.args.as_slice()]
+            .into_iter()
+            .all(|args| match args {
+                [] => api == PREPARED,
+                [sql] => sql.kind() == "string_literal",
+                _ => false,
+            })
+            .then_some([first, execute, stmt])
+    })
+}
+
+struct JdbcImports<'s> {
+    source: &'s str,
+    imports: Vec<(&'s str, &'s str)>,
+    shadowing_types: HashSet<&'s str>,
+}
+
+impl<'s> JdbcImports<'s> {
+    fn new(root: Node<'_>, source: &'s str) -> Self {
+        let imports = explicit_imports(root, source);
+        let shadowing_types = descendants(root)
+            .filter(|node| {
+                matches!(
+                    node.kind(),
+                    "class_declaration" | "object_declaration" | "type_alias" | "type_parameter"
+                )
+            })
+            .filter_map(declared_name)
+            .map(|node| text(node, source).trim_matches('`'))
+            .collect();
+        Self {
+            source,
+            imports,
+            shadowing_types,
+        }
+    }
+
+    fn source_text(&self, node: Node<'_>) -> &'s str {
+        text(node, self.source)
+    }
+
+    fn qualified_type(&self, node: Node<'_>) -> Option<&'s str> {
+        if node.kind() != "user_type" {
+            return None;
+        }
+        imported_name(self.source_text(node), &self.imports, &self.shadowing_types)
+    }
+
+    fn parameter<'t>(
+        &self,
+        function: Node<'t>,
+        position: Node<'t>,
+        candidate: Node<'t>,
+        accepted: &[&str],
+    ) -> Option<Node<'t>> {
+        if candidate.kind() != "identifier" {
+            return None;
+        }
+        let shadowed = std::iter::successors(previous(position), |node| previous(*node))
+            .flat_map(descendants)
+            .filter_map(declared_name)
+            .any(|local| self.matches_identifier(local, candidate));
+        if shadowed {
+            return None;
+        }
+        let parameters =
+            statements(function).find(|node| node.kind() == "function_value_parameters")?;
+        statements(parameters)
+            .filter(|node| node.kind() == "parameter")
+            .find_map(|param| {
+                let mut parts = statements(param);
+                let name = parts.next()?;
+                let declared = self.qualified_type(parts.next()?)?;
+                (self.matches_identifier(candidate, name) && accepted.contains(&declared))
+                    .then_some(name)
+            })
+    }
+
+    fn matches_identifier(&self, left: Node<'_>, right: Node<'_>) -> bool {
+        same_identifier(self.source, left, right)
+    }
+
+    fn member_call<'t>(&self, call: Node<'t>) -> Option<MemberCall<'t, 's>> {
+        let (navigation, args) = call_arguments(call)?;
+        if navigation.kind() != "navigation_expression" || navigation.child(1)?.kind() != "." {
+            return None;
+        }
+        let receiver = navigation.named_child(0)?;
+        let method = self.source_text(navigation.named_child(1)?);
+        Some(MemberCall {
+            receiver,
+            method,
+            args,
+        })
+    }
+
+    fn different_columns(&self, first: &[Node<'_>], later: &[Node<'_>]) -> bool {
+        let ([first], [later]) = (first, later) else {
+            return false;
+        };
+        match (first.kind(), later.kind()) {
+            ("number_literal", "number_literal") => {
+                let first = self
+                    .source_text(*first)
+                    .parse::<u32>()
+                    .ok()
+                    .filter(|column| *column > 0);
+                let later = self
+                    .source_text(*later)
+                    .parse::<u32>()
+                    .ok()
+                    .filter(|column| *column > 0);
+                matches!((first, later), (Some(first), Some(later)) if first != later)
+            }
+            ("string_literal", "string_literal") => {
+                let plain = |node| {
+                    let content = self
+                        .source_text(node)
+                        .strip_prefix('"')?
+                        .strip_suffix('"')?;
+                    (!content.is_empty() && !content.contains(['$', '"', '\\', '\n', '\r']))
+                        .then_some(content)
+                };
+                matches!((plain(*first), plain(*later)), (Some(first), Some(later)) if !first.eq_ignore_ascii_case(later))
+            }
+            _ => false,
+        }
+    }
+}
+
+struct MemberCall<'t, 's> {
+    receiver: Node<'t>,
+    method: &'s str,
+    args: Vec<Node<'t>>,
+}
+
+fn call_value(statement: Node<'_>) -> Option<Node<'_>> {
+    match statement.kind() {
+        "call_expression" => Some(statement),
+        "property_declaration" => local_call_binding(statement).map(|(_, _, value)| value),
+        _ => None,
+    }
+}
+
+fn previous(node: Node<'_>) -> Option<Node<'_>> {
+    adjacent_statement(node, Node::prev_named_sibling)
+}

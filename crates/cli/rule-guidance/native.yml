@@ -3090,3 +3090,51 @@ javascript-node-compressed-limit-leaves-decoded-output-uncapped: >-
 javascript-node-http-success-before-file-write-finishes: >-
   Await successful completion of the file stream and handle its errors before
   sending a response that represents a completed write.
+java-jdbc-was-null-checks-later-column: >-
+  Read wasNull immediately after the getter for the value whose SQL null
+  state matters, or read the column as a nullable object.
+java-jdbc-statement-reexecution-closes-result: >-
+  Consume the first cursor before executing the same statement again.
+  Use independent statements if two cursors must remain open.
+kotlin-jdbc-was-null-checks-later-column: >-
+  Check wasNull immediately after reading the relevant JDBC column, or
+  read the column as a nullable object.
+kotlin-jdbc-statement-reexecution-closes-result: >-
+  Finish consuming the first result before reexecuting the statement.
+  Use separate statements when both cursors must remain open.
+java-nio-clears-buffer-after-partial-write: >-
+  Keep the remaining bytes until the channel accepts them. Drain the buffer
+  before clearing it or compact it to retain pending bytes before the next read.
+java-async-channel-write-shares-reused-buffer: >-
+  Give the write its own copy of the bytes or wait for completion before
+  mutating the storage shared with the submitted buffer view.
+java-encoded-input-limit-leaves-decoded-bytes-uncapped: >-
+  Enforce a limit on decoded bytes after the decoder and reject inputs that
+  exceed that limit before returning or accumulating the full output.
+java-httpclient-status-path-abandons-body: >-
+  Acquire the streaming response body in a try-with-resources block and check
+  the status inside it, so early returns close the body too.
+java-completable-future-cancel-closes-active-resource: >-
+  Let the supplier own the stream or wait for a producer completion signal
+  before closing it. A canceled CompletableFuture can finish before its supplier exits.
+kotlin-timeout-resource-ownership-gap: >-
+  Open and close the resource inside the timeout, or install an outer finally
+  and record the acquired handle there before crossing the timeout boundary.
+kotlin-stateflow-republishes-mutated-list: >-
+  Build the updated list without mutating the published snapshot, then assign
+  the updated list to the flow.
+kotlin-callback-flow-cleans-up-different-listener-owner: >-
+  Keep the registration owner in the callbackFlow scope and remove the same
+  listener from that owner inside awaitClose.
+spring-reactor-retry-replays-external-write: >-
+  Limit retry to work that can safely be repeated, or protect the external write
+  with a contract that makes retries idempotent.
+gradle-internal-dependency-origin-regression: >-
+  Resolve the internal component from an approved origin. Check effective
+  repository selection and content filters for the affected configuration.
+jvm-archive-extraction-exceeds-aggregate-budget: >-
+  Count all expanded bytes against the declared extraction budget across its
+  entries, and stop accepting output once the shared limit is reached.
+jvm-jdbc-batch-success-sentinel-treated-as-failure: >-
+  Handle SUCCESS_NO_INFO as success with an unknown affected-row count. Report
+  indeterminate counts separately when the application requires exact counts.

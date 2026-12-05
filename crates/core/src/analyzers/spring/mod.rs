@@ -16,6 +16,8 @@ use autoreview_schema::{
 use crate::FileChange;
 use source::Origin;
 
+pub(super) use evidence::{ARCHIVE_BUDGET, GRADLE_ORIGIN, JDBC_BATCH_SENTINEL, REACTOR_REPLAY};
+
 const MAX_BLOB: u64 = 1024 * 1024;
 const MAX_TOTAL: u64 = 16 * MAX_BLOB;
 

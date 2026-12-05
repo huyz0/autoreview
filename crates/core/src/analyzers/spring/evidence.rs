@@ -1,4 +1,5 @@
 mod ecosystem;
+pub(in crate::analyzers) use ecosystem::{ARCHIVE_BUDGET, GRADLE_ORIGIN, JDBC_BATCH_SENTINEL, REACTOR_REPLAY};
 mod jvm;
 #[cfg(test)]
 mod tests;
@@ -258,7 +259,7 @@ fn evaluate(
                         .map(Violation::key),
                 );
                 next_violations.extend(ecosystem.violations(prior, config, &mut missing));
-                next_violations.extend(ecosystem.regressions(prior, config)?);
+                next_violations.extend(ecosystem.regressions(prior, config, &mut missing)?);
             } else {
                 warnings.push(format!(
                     "module {module}, profile {profile}: no baseline ecosystem facts"

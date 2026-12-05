@@ -35,6 +35,7 @@ mod npm_dependency_versions;
 mod jquery_markup;
 mod js_loop_work;
 mod mcp_config;
+mod kotlin_ownership;
 pub(super) mod kotlin_syntax;
 mod node_boundaries;
 mod node_io_boundaries;
@@ -226,6 +227,18 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::OTEL_RULE,
         &java::CONSTRUCTOR_RULE,
         &java::EXECUTOR_SHUTDOWN_RULE,
+        &java::JDBC_WRONG_COLUMN,
+        &java::JDBC_REEXECUTED,
+        &java::KOTLIN_JDBC_NULL_CHECK,
+        &java::KOTLIN_JDBC_REEXECUTION,
+        &java::NIO_PARTIAL_WRITE,
+        &java::NIO_ACTIVE_VIEW,
+        &java::DECOMPRESSION_RULE,
+        &java::HTTP_BODY_OWNERSHIP,
+        &java::FUTURE_CLOSE_RULE,
+        &kotlin_ownership::TIMEOUT,
+        &kotlin_ownership::STATE_FLOW,
+        &kotlin_ownership::CALLBACK_FLOW,
         &java::PAGINATION_RULE,
         &java::SERVLET_COOKIE_HTTP_ONLY,
         &java::SERVLET_COOKIE_SECURE,
@@ -606,6 +619,8 @@ fn review_source_checks(
             }
             if language == Language::Kotlin {
                 findings.extend(java::inspect_kotlin_jca(path, source, syntax));
+                findings.extend(java::inspect_kotlin_jdbc(path, source, syntax));
+                findings.extend(kotlin_ownership::inspect(path, source, syntax));
                 findings.extend(gradle_kotlin::inspect(path, source, syntax, &mut sensitive));
             } else if language == Language::Ruby {
                 findings.extend(sdk_credentials::assignment_findings(path, source, syntax, &mut sensitive));
@@ -774,6 +789,19 @@ struct Rule {
 }
 
 impl Rule {
+    fn finding_at<'tree>(
+        &self,
+        path: &str,
+        source: &str,
+        anchor: Node<'tree>,
+        evidence: impl IntoIterator<Item = Node<'tree>>,
+    ) -> AgentFinding {
+        self.finding(
+            location(path, anchor, source),
+            evidence.into_iter().map(|node| location(path, node, source)).collect(),
+        )
+    }
+
     fn metadata(&self) -> std::collections::HashMap<String, serde_json::Value> {
         super::artifact_policy::rule_metadata(self.reference, self.subcategories)
     }
@@ -861,6 +889,19 @@ fn parse_source(parser: &mut Parser, path: &Path) -> Option<(String, Tree)> {
     let source = std::fs::read_to_string(path).ok()?;
     let tree = parser.parse(&source, None)?;
     (!tree.root_node().has_error()).then_some((source, tree))
+}
+
+fn adjacent_statement<'tree>(
+    node: Node<'tree>,
+    advance: fn(&Node<'tree>) -> Option<Node<'tree>>,
+) -> Option<Node<'tree>> {
+    std::iter::successors(advance(&node), advance).find(|part| !part.is_extra())
+}
+
+fn only_statement(node: Node<'_>) -> Option<Node<'_>> {
+    let mut children = children(node).filter(|node| !node.is_extra());
+    let first = children.next()?;
+    children.next().is_none().then_some(first)
 }
 
 pub(super) fn children(node: Node<'_>) -> impl DoubleEndedIterator<Item = Node<'_>> {
