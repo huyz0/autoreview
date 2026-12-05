@@ -3077,3 +3077,9 @@ javascript-node-console-logs-environment-credential: >-
 javascript-node-fetch-race-discards-timeout-handle: >-
   Retain and clear the timeout handle when the race settles. To stop the
   request itself when the deadline expires, use an abort signal.
+javascript-p-limit-wraps-started-fetch: >-
+  Construct the Fetch request inside the callback passed to p-limit so it
+  starts only after the limiter grants a slot.
+javascript-node-exits-before-worker-termination: >-
+  Await worker termination before calling process.exit, or allow the
+  process to exit naturally once cleanup completes.

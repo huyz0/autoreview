@@ -6186,3 +6186,68 @@ function custom(url: string, queueTimeout: typeof globalThis.setTimeout) {
     assert!(!format!("{finding:#?}").contains("provider connected"));
     assert!(!format!("{finding:#?}").contains("GITHUB_TOKEN"));
 }
+
+#[test]
+fn async_scheduling_checks_prove_the_limiter_and_forced_exit_apis() {
+    let source = r#"
+import cap from 'p-limit';
+import { Worker as Job } from 'node:worker_threads';
+import { exit as stop } from 'node:process';
+const gate = cap(2);
+function eager(url: string) {
+    const request = fetch(url);
+    return gate(() => request); // report
+}
+function deferred(url: string) {
+    return gate(() => fetch(url));
+}
+function shadowed(url: string, gate: (fn: Function) => unknown) {
+    const request = fetch(url);
+    return gate(() => request);
+}
+function different(url: string, other: Promise<Response>) {
+    const request = fetch(url);
+    return gate(() => other);
+}
+function forced(path: string) {
+    const worker = new Job(path);
+    void worker.terminate();
+    stop(0); // report
+}
+async function settled(path: string) {
+    const worker = new Job(path);
+    await worker.terminate();
+    stop(0);
+}
+function shadowedExit(path: string, stop: (code: number) => void) {
+    const worker = new Job(path);
+    void worker.terminate();
+    stop(0);
+}
+function otherWorker(path: string, other: Job) {
+    const worker = new Job(path);
+    void other.terminate();
+    stop(0);
+}
+"#;
+    let findings = scan(&[("scheduling.ts", source)], &["scheduling.ts"]);
+    let expected: Vec<_> = source
+        .lines()
+        .enumerate()
+        .filter_map(|(line, source)| source.ends_with("// report").then_some(line as u32 + 1))
+        .collect();
+    let actual: Vec<_> = findings
+        .iter()
+        .filter(|finding| {
+            matches!(
+                finding.source.rule_id.as_deref(),
+                Some(
+                    "javascript-p-limit-wraps-started-fetch"
+                        | "javascript-node-exits-before-worker-termination"
+                )
+            )
+        })
+        .map(|finding| finding.location.range.start_line)
+        .collect();
+    assert_eq!(actual, expected, "{findings:#?}");
+}
