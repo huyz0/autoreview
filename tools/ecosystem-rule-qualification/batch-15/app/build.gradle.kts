@@ -5,6 +5,7 @@ plugins {
 android {
     namespace = "probe"
     compileSdk = 36
+    buildToolsVersion = "36.0.0"
     defaultConfig {
         applicationId = "local.autoreview.androidprobe"
         minSdk = 23
@@ -32,7 +33,7 @@ dependencies {
     implementation("com.google.dagger:hilt-android:2.57.2")
     annotationProcessor("com.google.dagger:hilt-android-compiler:2.57.2")
 
-    testImplementation("androidx.room:room-runtime:2.8.4")
+    implementation("androidx.room:room-runtime:2.8.4")
     testAnnotationProcessor("androidx.room:room-compiler:2.8.4")
     testImplementation("androidx.test:core:1.7.0")
     testImplementation("androidx.work:work-testing:2.11.0")

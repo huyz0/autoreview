@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   android-contracts:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -26,7 +26,9 @@ jobs:
         with:
           gradle-version: '8.13'
           cache-read-only: true
-      - name: Install the Android SDK platform
-        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Verify the installed Android SDK
+        run: |
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/aapt2"
       - name: Compile, lint, and verify lifecycle outcomes
         run: sh tools/ecosystem-rule-qualification/batch-15/run-android.sh
