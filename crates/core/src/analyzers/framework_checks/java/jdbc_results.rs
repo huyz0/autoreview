@@ -96,7 +96,9 @@ fn distinct_columns(java: &Java<'_>, left: Node<'_>, right: Node<'_>) -> Option<
             !jdk::literal(java, left)?.eq_ignore_ascii_case(jdk::literal(java, right)?)
         }
         ("decimal_integer_literal", "decimal_integer_literal") => {
-            java.text(left).parse::<u32>().ok()? != java.text(right).parse::<u32>().ok()?
+            let left = java.text(left).parse::<i32>().ok()?;
+            let right = java.text(right).parse::<i32>().ok()?;
+            left > 0 && right > 0 && left != right
         }
         _ => false,
     })
@@ -128,9 +130,21 @@ fn reused_statement<'t>(
         return None;
     }
     [STATEMENT, PREPARED].into_iter().find_map(|api| {
-        (typed_receiver(java, types, first, api)? == typed_receiver(java, types, execute, api)?)
-            .then_some((first, execute))
+        (stable_query_arguments(first, api)?
+            && typed_receiver(java, types, first, api)?
+                == typed_receiver(java, types, execute, api)?)
+        .then_some((first, execute))
     })
+}
+
+fn stable_query_arguments(call: Node<'_>, api: &str) -> Option<bool> {
+    let mut input = args(call)?;
+    // Arguments of the first invocation can reassign its receiver before the second invocation.
+    let direct = match input.next() {
+        None => api == PREPARED,
+        Some(value) => matches!(value.kind(), "identifier" | "string_literal"),
+    };
+    Some(direct && input.next().is_none())
 }
 
 fn typed_receiver<'t>(
@@ -143,7 +157,11 @@ fn typed_receiver<'t>(
         return None;
     }
     let (binding, ty) = call_binding(java, call.child_by_field_name("object")?)?;
-    jdk::type_name_is(java, types, ty, qualified).then_some(binding)
+    let is_field = binding
+        .parent()?
+        .parent()
+        .is_some_and(|node| node.kind() == "field_declaration");
+    (!is_field && jdk::type_name_is(java, types, ty, qualified)).then_some(binding)
 }
 
 fn call_binding<'t>(java: &Java<'t>, reference: Node<'t>) -> Option<(Node<'t>, Node<'t>)> {

@@ -16,6 +16,48 @@ use autoreview_schema::{
 use crate::FileChange;
 use source::Origin;
 
+use super::artifact_policy::Rule as EvidenceRule;
+
+pub(super) const REACTOR_REPLAY: EvidenceRule = EvidenceRule {
+    id: "spring-reactor-retry-replays-external-write",
+    category: "correctness",
+    subcategory: "persistence.data-integrity",
+    tool: "autoreview-spring",
+    title: "Reactor retry can replay a non-idempotent external write",
+    reference: "https://projectreactor.io/docs/core/release/reference/coreFeatures/error-handling.html#_retrying",
+    enabled_by: "spring.evidenceFile",
+};
+
+pub(super) const GRADLE_ORIGIN: EvidenceRule = EvidenceRule {
+    id: "gradle-internal-dependency-origin-regression",
+    category: "security",
+    subcategory: "supply-chain.dependency-resolution",
+    tool: "autoreview-spring",
+    title: "Internal Gradle dependency resolves from an unapproved origin",
+    reference: "https://docs.gradle.org/current/userguide/filtering_repository_content.html",
+    enabled_by: "spring.evidenceFile",
+};
+
+pub(super) const ARCHIVE_BUDGET: EvidenceRule = EvidenceRule {
+    id: "jvm-archive-extraction-exceeds-aggregate-budget",
+    category: "security",
+    subcategory: "resource-limits.decompression",
+    tool: "autoreview-spring",
+    title: "Archive extraction accepts more than its declared aggregate budget",
+    reference: "https://commons.apache.org/proper/commons-compress/examples.html#Statistics",
+    enabled_by: "spring.evidenceFile",
+};
+
+pub(super) const JDBC_BATCH_SENTINEL: EvidenceRule = EvidenceRule {
+    id: "jvm-jdbc-batch-success-sentinel-treated-as-failure",
+    category: "correctness",
+    subcategory: "persistence.data-integrity",
+    tool: "autoreview-spring",
+    title: "JDBC batch success without a row count is treated as execution failure",
+    reference: "https://docs.oracle.com/en/java/javase/21/docs/api/java.sql/java/sql/Statement.html#SUCCESS_NO_INFO",
+    enabled_by: "spring.evidenceFile",
+};
+
 const MAX_BLOB: u64 = 1024 * 1024;
 const MAX_TOTAL: u64 = 16 * MAX_BLOB;
 

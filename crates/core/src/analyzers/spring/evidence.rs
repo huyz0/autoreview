@@ -258,7 +258,7 @@ fn evaluate(
                         .map(Violation::key),
                 );
                 next_violations.extend(ecosystem.violations(prior, config, &mut missing));
-                next_violations.extend(ecosystem.regressions(prior, config)?);
+                next_violations.extend(ecosystem.regressions(prior, config, &mut missing)?);
             } else {
                 warnings.push(format!(
                     "module {module}, profile {profile}: no baseline ecosystem facts"

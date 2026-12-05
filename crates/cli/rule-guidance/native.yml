@@ -3126,3 +3126,15 @@ kotlin-stateflow-republishes-mutated-list: >-
 kotlin-callback-flow-cleans-up-different-listener-owner: >-
   Keep the registration owner in the callbackFlow scope and remove the same
   listener from that owner inside awaitClose.
+spring-reactor-retry-replays-external-write: >-
+  Limit retry to work that can safely be repeated, or protect the external write
+  with a contract that makes retries idempotent.
+gradle-internal-dependency-origin-regression: >-
+  Resolve the internal component from an approved origin. Check effective
+  repository selection and content filters for the affected configuration.
+jvm-archive-extraction-exceeds-aggregate-budget: >-
+  Count all expanded bytes against the declared extraction budget across its
+  entries, and stop accepting output once the shared limit is reached.
+jvm-jdbc-batch-success-sentinel-treated-as-failure: >-
+  Handle SUCCESS_NO_INFO as success with an unknown affected-row count. Report
+  indeterminate counts separately when the application requires exact counts.

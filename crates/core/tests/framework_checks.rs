@@ -6294,6 +6294,16 @@ class Example {
         other.executeQuery(query);
         return first.next();
     }
+    boolean reassignedInArgument(Statement stmt, Statement other, String query) throws SQLException {
+        ResultSet first = stmt.executeQuery((stmt = other).toString());
+        stmt.executeQuery(query);
+        return first.next();
+    }
+    Integer invalidColumn(ResultSet rs) throws SQLException {
+        int amount = rs.getInt(0);
+        String label = rs.getString(1);
+        return rs.wasNull() ? null : amount;
+    }
 }
 class Homonym {
     interface ResultSet {

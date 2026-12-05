@@ -5,14 +5,19 @@ use autoreview_schema::{Side, SpringReviewConfig, SpringRuleFamily};
 use serde::Deserialize;
 
 use super::{comparable, Site, Violation};
+use super::super::{ARCHIVE_BUDGET, GRADLE_ORIGIN, JDBC_BATCH_SENTINEL, REACTOR_REPLAY};
 
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Ecosystem {
     build: Option<Build>,
+    repository_origins: Option<Vec<RepositoryOrigin>>,
+    archive_budgets: Option<Vec<ArchiveBudget>>,
     reactive: Option<Vec<ReactiveSite>>,
+    reactive_retries: Option<Vec<ReactiveRetry>>,
     clients: Option<Vec<Client>>,
     queries: Option<Vec<Query>>,
+    jdbc_batches: Option<Vec<JdbcBatch>>,
     migrations: Option<Vec<Migration>>,
     kafka: Option<Vec<KafkaListener>>,
     batch: Option<Vec<BatchStep>>,
@@ -32,11 +37,58 @@ struct Build {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RepositoryOrigin {
+    site: Site,
+    component: String,
+    configuration: String,
+    origin: String,
+    approved_origins: BTreeSet<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ArchiveBudget {
+    site: Site,
+    limit_bytes: u64,
+    accepted_expanded_bytes: u64,
+    within_per_entry_limits: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct JdbcBatch {
+    site: Site,
+    driver: String,
+    driver_version: String,
+    success_no_info_observed: bool,
+    reports_execution_failure: bool,
+    requires_exact_counts: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ReactiveSite {
     site: Site,
     blocking: bool,
     scheduler: Scheduler,
     subscription_owner: Option<SubscriptionOwner>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ReactiveRetry {
+    site: Site,
+    resubscribes_write: bool,
+    may_retry_after_effect: bool,
+    replay_safety: ReplaySafety,
+}
+
+#[derive(Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+enum ReplaySafety {
+    Idempotent,
+    NonIdempotent,
+    Unknown,
 }
 
 #[derive(Deserialize, PartialEq, Eq)]
@@ -183,6 +235,72 @@ impl Ecosystem {
                 ));
             }
         }
+        for retry in covered(
+            &self.reactive_retries,
+            &prior.reactive_retries,
+            SpringRuleFamily::Reactive,
+            config,
+            "ecosystem.reactiveRetries",
+            missing,
+        )
+        .into_iter()
+        .flatten()
+        {
+            if retry.resubscribes_write
+                && retry.may_retry_after_effect
+                && retry.replay_safety == ReplaySafety::NonIdempotent
+            {
+                result.push(retry.site.violation(
+                    REACTOR_REPLAY.id,
+                    REACTOR_REPLAY.category,
+                    "The resolved retry can resubscribe after this non-idempotent external write has already taken effect.",
+                ));
+            }
+        }
+        for budget in covered(
+            &self.archive_budgets,
+            &prior.archive_budgets,
+            SpringRuleFamily::Contracts,
+            config,
+            "ecosystem.archiveBudgets",
+            missing,
+        )
+        .into_iter()
+        .flatten()
+        {
+            if budget.limit_bytes > 0
+                && budget.accepted_expanded_bytes > budget.limit_bytes
+                && budget.within_per_entry_limits
+            {
+                result.push(budget.site.violation(
+                    ARCHIVE_BUDGET.id,
+                    ARCHIVE_BUDGET.category,
+                    "The extraction accepted more expanded bytes than its declared aggregate limit although each entry stayed within the per-entry limits.",
+                ));
+            }
+        }
+        for batch in covered(
+            &self.jdbc_batches,
+            &prior.jdbc_batches,
+            SpringRuleFamily::Persistence,
+            config,
+            "ecosystem.jdbcBatches",
+            missing,
+        )
+        .into_iter()
+        .flatten()
+        {
+            if !batch.driver.trim().is_empty() && !batch.driver_version.trim().is_empty()
+                && batch.success_no_info_observed && batch.reports_execution_failure
+                && !batch.requires_exact_counts
+            {
+                result.push(batch.site.violation(
+                    JDBC_BATCH_SENTINEL.id,
+                    JDBC_BATCH_SENTINEL.category,
+                    "This application reports execution failure for an observed successful JDBC batch operation whose driver could not provide an exact row count.",
+                ));
+            }
+        }
         for client in covered(
             &self.clients,
             &prior.clients,
@@ -314,8 +432,31 @@ impl Ecosystem {
         &'a self,
         before: &'a Self,
         config: &SpringReviewConfig,
+        missing: &mut Vec<&'static str>,
     ) -> Result<Vec<Violation<'a>>> {
         let mut result = Vec::new();
+        if let (Some(head), Some(base)) = (
+            covered(
+                &self.repository_origins,
+                &before.repository_origins,
+                SpringRuleFamily::Dependencies,
+                config,
+                "ecosystem.repositoryOrigins",
+                missing,
+            ),
+            &before.repository_origins,
+        ) {
+            let base = index(base.iter().map(|origin| (&origin.site, origin)))?;
+            for (site, now) in index(head.iter().map(|origin| (&origin.site, origin)))?.values() {
+                if base.get(site.id.as_str()).is_some_and(|(_, prior)| now.regresses(prior)) {
+                    result.push(site.violation(
+                        GRADLE_ORIGIN.id,
+                        GRADLE_ORIGIN.category,
+                        "This resolved internal component moved from an approved repository to a different origin outside its declared policy.",
+                    ));
+                }
+            }
+        }
         if let (true, Some(base), Some(head)) = (
             config.enables(SpringRuleFamily::Persistence),
             &before.migrations,
@@ -373,6 +514,21 @@ impl Ecosystem {
             }
         }
         Ok(result)
+    }
+}
+
+impl RepositoryOrigin {
+    fn regresses(&self, prior: &Self) -> bool {
+        !self.component.is_empty()
+            && !self.configuration.is_empty()
+            && !self.origin.is_empty()
+            && !prior.origin.is_empty()
+            && self.component == prior.component
+            && self.configuration == prior.configuration
+            && self.approved_origins == prior.approved_origins
+            && self.origin != prior.origin
+            && self.approved_origins.contains(&prior.origin)
+            && !self.approved_origins.contains(&self.origin)
     }
 }
 
