@@ -1087,6 +1087,13 @@ also produces a coverage issue.
 oasdiff warnings that need a compatibility judgment appear as coverage issues.
 Use `--require-complete` to make those issues fail the review.
 
+### Check revision-bound ecosystem contracts
+
+Supply `.autoreview/ecosystem-contracts.json` from a CI job that resolves the
+effective facts for the review merge base and head. Set
+`artifactChecks.ecosystemContractsEvidence` for a custom path. The available
+facts and attribution format are documented in [Ecosystem contract evidence](ecosystem-contract-evidence.md).
+
 ## Inspect a rule that uses model confirmation
 
 A rule marked `semantic: true` can send a deterministic finding to the

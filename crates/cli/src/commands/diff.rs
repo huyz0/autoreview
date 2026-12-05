@@ -1,5 +1,6 @@
 mod baseline;
 mod go_project;
+mod ecosystem_contracts;
 mod kubernetes_release;
 mod model;
 mod react;
@@ -74,7 +75,7 @@ impl ReviewRun<'_> {
                     == Some(autoreview_core::analyzers::archgraph_check::react_projects::RULE_ID)
                 || self.changed_lines.is_none_or(|lines| {
                     lines.contains_finding(finding)
-                        || matches!(finding.source.tool.as_str(), "autoreview-spring" | autoreview_core::analyzers::kubernetes_release::TOOL)
+                        || matches!(finding.source.tool.as_str(), "autoreview-spring" | autoreview_core::analyzers::kubernetes_release::TOOL | autoreview_core::analyzers::ecosystem_contracts::TOOL)
                             && lines.contains_old_related(finding)
                         || finding.source.rule_id.as_deref()
                             == Some(autoreview_core::WORKFLOW_CONTRACT_RULE_ID)
@@ -319,6 +320,7 @@ fn run_static_analyzers(run: &ReviewRun<'_>) -> (Vec<Finding>, StaticFindings) {
         }
     });
     diff_findings.retain(|finding| run.in_scope(finding));
+    ecosystem_contracts::prefer_resource_timeout(&mut findings, &diff_findings);
     spring::prefer_typed_findings(&mut findings, &diff_findings);
     let snapshot_count = findings.len();
     findings.extend(diff_findings);
@@ -417,6 +419,9 @@ fn append_evidence_findings(
         warnings,
         coverage,
     );
+    if let Some(result) = ecosystem_contracts::analyze(run) {
+        append_evidence_result(result, autoreview_core::analyzers::ecosystem_contracts::TOOL, findings, warnings, coverage);
+    }
 }
 
 fn append_evidence_result(

@@ -1,0 +1,156 @@
+import io.netty.buffer.PooledByteBufAllocator;
+import io.netty.util.IllegalReferenceCountException;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import org.hibernate.cfg.Configuration;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.io.buffer.DataBufferUtils;
+import org.springframework.core.io.buffer.NettyDataBufferFactory;
+import org.springframework.http.server.reactive.ServerHttpResponse;
+import org.springframework.mock.http.server.reactive.MockServerHttpResponse;
+import org.springframework.orm.jpa.EntityManagerFactoryUtils;
+import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.EnableTransactionManagement;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionTemplate;
+import reactor.core.publisher.Mono;
+
+public final class Probe {
+    @Entity(name = "Item")
+    @Table(name = "items")
+    public static class Item {
+        @Id int id;
+        @Column(name = "item_value") int value;
+
+        public Item() {}
+
+        Item(int id, int value) {
+            this.id = id;
+            this.value = value;
+        }
+    }
+
+    record Saved(int id, boolean independent) {}
+
+    static class Listener {
+        private final EntityManagerFactory factory;
+        private final TransactionTemplate independent;
+
+        Listener(EntityManagerFactory factory, JpaTransactionManager manager) {
+            this.factory = factory;
+            this.independent = new TransactionTemplate(manager);
+            this.independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        }
+
+        @TransactionalEventListener
+        public void writeAfterCommit(Saved event) {
+            if (event.independent()) {
+                independent.executeWithoutResult(status -> increment(event.id()));
+            } else {
+                increment(event.id());
+            }
+        }
+
+        private void increment(int id) {
+            var entityManager = EntityManagerFactoryUtils.getTransactionalEntityManager(factory);
+            entityManager.find(Item.class, id).value++;
+        }
+    }
+
+    @EnableTransactionManagement
+    static class Listeners {
+        @Bean
+        Listener listener(EntityManagerFactory factory, JpaTransactionManager manager) {
+            return new Listener(factory, manager);
+        }
+    }
+
+    static void check(boolean condition, String message) {
+        if (!condition) {
+            throw new AssertionError(message);
+        }
+    }
+
+    static void transactionAndBulkUpdate() {
+        try (var factory = new Configuration()
+                .addAnnotatedClass(Item.class)
+                .setProperty("jakarta.persistence.jdbc.url", "jdbc:h2:mem:ecosystem;DB_CLOSE_DELAY=-1")
+                .setProperty("jakarta.persistence.jdbc.driver", "org.h2.Driver")
+                .setProperty("hibernate.hbm2ddl.auto", "create-drop")
+                .buildSessionFactory();
+             var application = new AnnotationConfigApplicationContext()) {
+            var manager = new JpaTransactionManager(factory);
+            var transaction = new TransactionTemplate(manager);
+            application.registerBean("entityManagerFactory", EntityManagerFactory.class, () -> factory);
+            application.registerBean("transactionManager", JpaTransactionManager.class, () -> manager);
+            application.register(Listeners.class);
+            application.refresh();
+
+            transaction.executeWithoutResult(status -> {
+                var em = EntityManagerFactoryUtils.getTransactionalEntityManager(factory);
+                em.persist(new Item(1, 10));
+                em.persist(new Item(2, 10));
+            });
+            transaction.executeWithoutResult(status -> application.publishEvent(new Saved(1, false)));
+            transaction.executeWithoutResult(status -> application.publishEvent(new Saved(2, true)));
+            transaction.executeWithoutResult(status -> {
+                var em = EntityManagerFactoryUtils.getTransactionalEntityManager(factory);
+                check(em.find(Item.class, 1).value == 10, "J01 completed transaction should lose the write");
+                check(em.find(Item.class, 2).value == 11, "J01 independent transaction should commit");
+            });
+
+            transaction.executeWithoutResult(status -> {
+                var em = EntityManagerFactoryUtils.getTransactionalEntityManager(factory);
+                var item = em.find(Item.class, 1);
+                int updated = em.createQuery("update Item set value = 20 where id = 1").executeUpdate();
+                check(updated == 1 && item.value == 10, "J03 managed instance should still be stale");
+                em.refresh(item);
+                check(item.value == 20, "J03 refresh should observe the bulk update");
+            });
+        }
+    }
+
+    static Mono<Void> early(NettyDataBufferFactory factory, ServerHttpResponse response) {
+        var buffer = factory.allocateBuffer(16);
+        DataBufferUtils.release(buffer);
+        return response.writeWith(Mono.just(buffer));
+    }
+
+    static Mono<Void> retained(NettyDataBufferFactory factory, ServerHttpResponse response) {
+        var buffer = factory.allocateBuffer(16);
+        return response.writeWith(Mono.just(buffer));
+    }
+
+    static MockServerHttpResponse response() {
+        var response = new MockServerHttpResponse();
+        response.setWriteHandler(body -> body.doOnNext(buffer -> {
+            try {
+                buffer.write((byte) 1);
+            } finally {
+                DataBufferUtils.release(buffer);
+            }
+        }).then());
+        return response;
+    }
+
+    static void webflux() {
+        var factory = new NettyDataBufferFactory(PooledByteBufAllocator.DEFAULT);
+        try {
+            early(factory, response()).block();
+            throw new AssertionError("J02 reusing the released buffer should fail");
+        } catch (IllegalReferenceCountException expected) {
+            retained(factory, response()).block();
+        }
+    }
+
+    public static void main(String[] args) {
+        transactionAndBulkUpdate();
+        webflux();
+        System.out.println("J01 to J03 runtime checks passed");
+    }
+}

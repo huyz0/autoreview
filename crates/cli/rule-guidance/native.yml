@@ -3195,3 +3195,27 @@ helm-repeat-render-changes-secret-or-checksum: >-
   Use a stable source or an intentional rotation step for release values that persist across renders.
 helm-profile-renders-duplicate-resource-identity: >-
   Render each resource identity once within the same release profile.
+go-grpc-closes-send-without-terminal-status: >-
+  Receive and observe final RPC status before treating this locally owned stream as successful.
+go-controller-runtime-error-overrides-requeue-after: >-
+  Return a nil error with RequeueAfter when the requested delay is the outcome. Handle failed reconciliations through the controller's error policy.
+go-pgx-reuses-connection-before-batch-close: >-
+  Finish consuming and close this batch before issuing another command on its connection.
+java-webflux-releases-response-buffer-before-write: >-
+  Transfer an owned reference to WebFlux. Release this buffer only if the producer retains responsibility for it.
+kotlin-shared-flow-confirms-unobserved-startup-event: >-
+  Start the collector first or use a replay policy that preserves the required startup event.
+kotlin-state-flow-update-repeats-file-append: >-
+  Keep the update transformation pure and perform the append through a separate effect owner.
+rust-tokio-watch-send-holds-own-borrow: >-
+  Drop the watch read guard before sending on the paired sender.
+java-spring-post-commit-write-reuses-completed-transaction: >-
+  Give the post-commit write an independent intercepted transaction and the correct transaction manager.
+java-jpa-bulk-update-leaves-read-entity-stale: >-
+  Refresh the entity or read it in a fresh persistence context after the bulk update.
+kotlin-ktor-receives-one-shot-body-twice: >-
+  Reuse the first received value or enable an effective body cache for the requested receive types.
+rust-axum-protected-route-added-after-layer: >-
+  Register the protected route before its required route layer or add equivalent protection.
+rust-tokio-timeout-cleans-up-resource-with-worker-active: >-
+  Retain the worker handle and confirm completion before cleaning up the shared resource.

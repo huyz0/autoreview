@@ -1,0 +1,108 @@
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.server.application.call
+import io.ktor.server.application.install
+import io.ktor.server.plugins.doublereceive.DoubleReceive
+import io.ktor.server.request.RequestAlreadyConsumedException
+import io.ktor.server.request.receiveText
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.post
+import io.ktor.server.routing.routing
+import io.ktor.server.testing.testApplication
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardOpenOption
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+
+fun startup(): MutableSharedFlow<Int> {
+    val events: MutableSharedFlow<Int> = MutableSharedFlow()
+    kotlin.check(events.tryEmit(1))
+    return events
+}
+
+fun startupWithReplay(): MutableSharedFlow<Int> {
+    val events: MutableSharedFlow<Int> = MutableSharedFlow(replay = 1)
+    kotlin.check(events.tryEmit(1))
+    return events
+}
+
+fun updateAndAppend(
+    flow: MutableStateFlow<Int>,
+    path: Path,
+    attempts: AtomicInteger,
+    barrier: CyclicBarrier,
+) {
+    flow.update {
+        Files.writeString(path, "increment\n", StandardOpenOption.APPEND)
+        if (attempts.incrementAndGet() <= 2) barrier.await(5, TimeUnit.SECONDS)
+        it + 1
+    }
+}
+
+fun updateBeforeAppend(flow: MutableStateFlow<Int>, path: Path) {
+    flow.update { it + 1 }
+    Files.writeString(path, "increment\n", StandardOpenOption.APPEND)
+}
+
+fun main() {
+    runBlocking {
+        check(startup().replayCache.isEmpty())
+        check(withTimeout(5_000) { startupWithReplay().first() } == 1)
+
+        val file = Files.createTempFile("state-flow", ".txt")
+        try {
+            val flow = MutableStateFlow(0)
+            val attempts = AtomicInteger()
+            val barrier = CyclicBarrier(2)
+            val first = async(Dispatchers.IO) { updateAndAppend(flow, file, attempts, barrier) }
+            val second = async(Dispatchers.IO) { updateAndAppend(flow, file, attempts, barrier) }
+            first.await()
+            second.await()
+            check(flow.value == 2 && attempts.get() == 3)
+            check(Files.readAllLines(file).size == 3)
+
+            Files.writeString(file, "")
+            val safe = MutableStateFlow(0)
+            val third = async(Dispatchers.IO) { updateBeforeAppend(safe, file) }
+            val fourth = async(Dispatchers.IO) { updateBeforeAppend(safe, file) }
+            third.await()
+            fourth.await()
+            check(safe.value == 2 && Files.readAllLines(file).size == 2)
+        } finally {
+            Files.deleteIfExists(file)
+        }
+    }
+
+    for (cached in listOf(false, true)) {
+        testApplication {
+            application {
+                if (cached) install(DoubleReceive)
+                routing {
+                    post("/") {
+                        val initial = call.receiveText()
+                        val repeated = try {
+                            call.receiveText()
+                        } catch (_: RequestAlreadyConsumedException) {
+                            "already consumed"
+                        }
+                        call.respondText("$initial/$repeated")
+                    }
+                }
+            }
+            val expected = if (cached) "body/body" else "body/already consumed"
+            check(client.post("/") { setBody("body") }.bodyAsText() == expected)
+        }
+    }
+    println("K01 to K03 runtime checks passed")
+}

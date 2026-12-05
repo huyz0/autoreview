@@ -1,0 +1,67 @@
+# Ecosystem contract evidence
+
+AutoReview selects source rules from resolved API identities and local control flow. For rules that depend on effective configuration, transaction boundaries, route ordering, or worker ownership, supply the conclusions of the build or CI job that established those facts. The scanner reads the artifact and compares revisions. The standard build, lint, validation, and test jobs run independently.
+
+Write evidence to `.autoreview/ecosystem-contracts.json` after checking out the review head. For a custom repository-relative path, set `artifactChecks.ecosystemContractsEvidence` in `.autoreview/config.yaml`. If the configured path is unavailable or the artifact is invalid, the review reports partial coverage. Use a CI-controlled producer and materialize its output after checkout.
+
+```json
+{
+  "version": 1,
+  "base": "<full Git merge base>",
+  "head": "<full reviewed Git commit>",
+  "producer": "ci:effective-ktor-config",
+  "scopes": [
+    {
+      "module": "gateway",
+      "profile": "production",
+      "before": [
+        {
+          "site": {
+            "id": "upload-request",
+            "at": { "path": "src/Upload.kt", "line": 33 },
+            "related": [{ "path": "config/receive.yaml", "line": 8 }]
+          },
+          "frameworkVersion": "3.3.3",
+          "fact": {
+            "kind": "ktor-receive",
+            "sameServerCall": true,
+            "firstReceiveConsumesBody": true,
+            "secondReceiveReadsBody": true,
+            "effectiveBodyCacheSupportsRepeat": true
+          }
+        }
+      ],
+      "after": [
+        {
+          "site": {
+            "id": "upload-request",
+            "at": { "path": "src/Upload.kt", "line": 33 }
+          },
+          "frameworkVersion": "3.3.3",
+          "fact": {
+            "kind": "ktor-receive",
+            "sameServerCall": true,
+            "firstReceiveConsumesBody": true,
+            "secondReceiveReadsBody": true,
+            "effectiveBodyCacheSupportsRepeat": false
+          }
+        }
+      ]
+    }
+  ]
+}
+```
+
+Use the same module, profile, and stable site ID on both sides. Include the real source location and related locations on each side, including deleted configuration on the base side. Include existing applicable sites in the baseline so an omitted baseline observation represents a new site. The schema has an 8 MiB limit.
+
+Set an unproved field or an unrecognized framework version to `null`. A missing fact that can affect the verdict yields partial coverage. A known passing control is sufficient when it makes the unsafe combination impossible. A changed framework version also requires comparable evidence before AutoReview can attribute a regression. Findings carry the producer, module, profile, framework version, and Git revisions.
+
+| Fact kind | Required evidence for a finding |
+| --- | --- |
+| `spring-post-commit` | `synchronous`, `afterCommit`, and `writeUsesCompletedTransaction` are true. Resolve the effective transaction manager and propagation at the write. |
+| `jpa-bulk-update` | `bulkTargetsLoadedRowAndReadField` and `sameManagedEntityReadAfterUpdate` are true. `entityRefreshedBeforeRead` is false. An effective clear and reload or a new persistence context makes the same-managed-entity predicate false. |
+| `ktor-receive` | `sameServerCall`, `firstReceiveConsumesBody`, and `secondReceiveReadsBody` are true. `effectiveBodyCacheSupportsRepeat` is false for the active plugin and the requested types. |
+| `axum-route-layer` | `sameRouter` and `requiresLayer` are true. Numeric `routeOrder` exceeds `layerOrder`. `equivalentProtectionApplied` is false. Record the route's actual protection requirement from application policy. |
+| `tokio-resource-timeout` | `timeoutOwnsJoinHandle`, `cleanupOnTimeout`, and `workerCanUseSameResource` are true. `workerStoppedBeforeCleanup` is false. Anchor the observation on the timeout and include the cleanup and worker locations. |
+
+The local source rules and the evidence rules are listed in the [ecosystem coverage ledger](ecosystem-rule-roadmap.md).

@@ -34,6 +34,8 @@ pub struct ArtifactChecksConfig {
     pub go_review: Vec<GoReviewContext>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rust_performance_evidence: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ecosystem_contracts_evidence: Option<String>,
     #[serde(default)]
     pub dockerfile_image_digests: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

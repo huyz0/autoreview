@@ -119,6 +119,8 @@ fn builtin_guidance(rule_id: &str) -> anyhow::Result<RuleGuidance> {
         "call-sequence" => settings.push("A local call-sequence rule can define the initiating call and which later calls or guards satisfy the requirement."),
         "artifact" if fields.enabled_by.as_deref().is_some_and(|value| value.starts_with("artifactChecks.goReview")) =>
             settings.push("Go build contexts are discovered automatically. Set artifactChecks.goReview in .autoreview/config.yaml to override the build contexts. See docs/go-review.md for setup."),
+        "artifact" if fields.enabled_by.as_deref() == Some("artifactChecks.ecosystemContractsEvidence") =>
+            settings.push("Reads .autoreview/ecosystem-contracts.json when present. Use artifactChecks.ecosystemContractsEvidence for a custom path. See docs/ecosystem-contract-evidence.md."),
         "artifact" | "framework" if fields.enabled_by.as_deref().is_some_and(|value| value.starts_with("artifactChecks.")) =>
             settings.push("Set the artifactChecks option in .autoreview/config.yaml. See docs/rule-settings.md for examples."),
         "framework" | "rust" => settings.push("This check runs as part of built-in analysis for supported files. Pack configuration has no parameter for this check."),

@@ -105,7 +105,8 @@ impl RustReviewRule {
             | "rust-tokio-buffered-writer-drops-pending-output"
             | "rust-tokio-buffered-shutdown-error-becomes-success" => &["io.finalization"],
             "rust-tokio-task-tracker-waits-before-close" => &["concurrency.task-lifecycle"],
-            "rust-tokio-mpsc-drain-waits-on-local-permit" => &["concurrency.channel-lifecycle"],
+            "rust-tokio-mpsc-drain-waits-on-local-permit"
+            | "rust-tokio-watch-send-holds-own-borrow" => &["concurrency.channel-lifecycle"],
             "rust-tokio-interval-restarts-before-delayed-tick" => &["concurrency.scheduling"],
             "rust-file-create-truncates-before-utf8-validation" => &["filesystem.data-integrity"],
             "rust-signature-verification-error-becomes-success" => &["cryptography.verification"],
@@ -177,6 +178,7 @@ pub(super) fn rules() -> impl Iterator<Item = &'static RustReviewRule> {
             &tokio_lifecycle::TRACKER,
             &tokio_lifecycle::DRAIN,
             &tokio_lifecycle::BUFFER,
+            &tokio_lifecycle::WATCH,
             &tower_ready::RULE,
             &buffered_input::DISCARD,
             &buffered_input::BYPASS,
