@@ -58,8 +58,9 @@ public class RoomInvalidationProbeTest {
     private void checkInstances(Context app, ExecutorService executor, boolean multiInstance) throws Exception {
         String dbName = "room-invalidation-" + multiInstance;
         app.deleteDatabase(dbName);
-        try (var observed = build(app, executor, dbName, multiInstance);
-             var writer = build(app, executor, dbName, multiInstance)) {
+        var observed = build(app, executor, dbName, multiInstance);
+        var writer = build(app, executor, dbName, multiInstance);
+        try {
             observed.getOpenHelper().getWritableDatabase();
             writer.getOpenHelper().getWritableDatabase();
             // Deliver asynchronous service bindings before making the observed write.
@@ -77,6 +78,8 @@ public class RoomInvalidationProbeTest {
             System.out.println("K09 multiInstanceInvalidation=" + multiInstance
                     + " externalWriteObserved=" + (changed.getCount() == 0));
         } finally {
+            writer.close();
+            observed.close();
             app.deleteDatabase(dbName);
         }
     }
