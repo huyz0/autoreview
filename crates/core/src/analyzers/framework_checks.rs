@@ -230,6 +230,7 @@ fn rules() -> impl Iterator<Item = &'static Rule> {
         &java::JDBC_REEXECUTED,
         &java::KOTLIN_JDBC_NULL_CHECK,
         &java::KOTLIN_JDBC_REEXECUTION,
+        &java::NIO_PARTIAL_WRITE,
         &java::PAGINATION_RULE,
         &java::SERVLET_COOKIE_HTTP_ONLY,
         &java::SERVLET_COOKIE_SECURE,

@@ -20,6 +20,7 @@ mod jjwt;
 mod jsse;
 mod ldap;
 mod mongodb;
+mod nio_transfer;
 mod nullability;
 mod otel;
 pub use nullability::run as run_nullability_regressions;
@@ -98,6 +99,7 @@ pub(super) use ldap::{
     EMPTY_SIMPLE_PASSWORD as JNDI_EMPTY_SIMPLE_PASSWORD, RULE as JNDI_CONSTRUCTED_FILTER_RULE,
 };
 pub(super) use mongodb::RULE as MONGODB_NOSQLI_RULE;
+pub(super) use nio_transfer::PARTIAL_WRITE as NIO_PARTIAL_WRITE;
 pub(super) use otel::RULE as OTEL_RULE;
 pub(super) use pagination::RULE as PAGINATION_RULE;
 pub(super) use posix_permissions::RULE as POSIX_PERMISSIONS_RULE;
@@ -150,6 +152,9 @@ pub(super) fn run_with_cookie_names(
         }
         if source.contains("ResultSet") && (source.contains("wasNull") || source.contains("executeQuery")) {
             findings.extend(jdbc_results::findings(&java, types));
+        }
+        if source.contains("ByteBuffer") && source.contains("hasRemaining") {
+            findings.extend(nio_transfer::findings(&java, types));
         }
         if source.contains("asList") {
             findings.extend(fixed_size_list::findings(&java, types));

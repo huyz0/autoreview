@@ -3102,3 +3102,6 @@ kotlin-jdbc-was-null-checks-later-column: >-
 kotlin-jdbc-statement-reexecution-closes-result: >-
   Finish consuming the first result before reexecuting the statement.
   Use separate statements when both cursors must remain open.
+java-nio-clears-buffer-after-partial-write: >-
+  Keep the remaining bytes until the channel accepts them. Drain the buffer
+  before clearing it or compact it to retain pending bytes before the next read.

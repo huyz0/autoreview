@@ -6386,3 +6386,78 @@ fun homonym(rows: CustomRows): Int? {
         ],
     );
 }
+
+#[test]
+fn java_nio_partial_write_requires_pending_data_on_the_same_buffer() {
+    let source = r#"
+import java.nio.ByteBuffer;
+import java.nio.channels.ReadableByteChannel;
+import java.nio.channels.WritableByteChannel;
+import java.io.IOException;
+class Transfer {
+    void resupply(ReadableByteChannel in, WritableByteChannel out, ByteBuffer buffer)
+            throws IOException {
+        buffer.flip();
+        out.write(buffer);
+        if (buffer.hasRemaining()) {
+            buffer.clear(); // report
+            in.read(buffer);
+        }
+    }
+
+    void keepPending(ReadableByteChannel in, WritableByteChannel out, ByteBuffer buffer)
+            throws IOException {
+        buffer.flip();
+        out.write(buffer);
+        if (buffer.hasRemaining()) {
+            buffer.compact();
+            in.read(buffer);
+        }
+    }
+
+    void keepOther(ReadableByteChannel in, WritableByteChannel out, ByteBuffer buffer,
+                   ByteBuffer scratch) throws IOException {
+        buffer.flip();
+        out.write(buffer);
+        if (buffer.hasRemaining()) {
+            scratch.clear();
+            in.read(scratch);
+        }
+    }
+
+    void drain(ReadableByteChannel in, WritableByteChannel out, ByteBuffer buffer)
+            throws IOException {
+        buffer.flip();
+        out.write(buffer);
+        if (!buffer.hasRemaining()) {
+            buffer.clear();
+            in.read(buffer);
+        }
+    }
+
+    void unrelated(ReadableByteChannel in, CustomChannel out, ByteBuffer buffer)
+            throws IOException {
+        buffer.flip();
+        out.write(buffer);
+        if (buffer.hasRemaining()) {
+            buffer.clear();
+            in.read(buffer);
+        }
+    }
+    interface CustomChannel {
+        int write(ByteBuffer buffer);
+    }
+}
+"#;
+    let findings = scan(&[("Transfer.java", source)], &["Transfer.java"]);
+    let rules = ["java-nio-clears-buffer-after-partial-write"];
+    assert_rule_markers(source, &findings, &rules);
+    let finding = findings
+        .iter()
+        .find(|finding| finding.source.rule_id.as_deref() == Some(rules[0]))
+        .unwrap();
+    let related = finding.related_locations.as_ref().unwrap();
+    for expected in [9, 10, 11, 13] {
+        assert!(related.iter().any(|location| location.range.start_line == expected));
+    }
+}
