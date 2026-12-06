@@ -134,6 +134,43 @@ fn resource_timeout_evidence_replaces_only_the_matching_detachment_finding() {
     assert!(timeouts.contains(&("rust-timeout-consumes-join-handle", 7)));
 }
 
+#[test]
+fn ecosystem_contract_findings_and_gaps_follow_selected_aspect() {
+    let repo = init_repo(&[("workload.txt", "base\n")]);
+    repo.commit(&[("workload.txt", "head\n")], "Change the workload profile");
+    let observation = |id: &str, version: &str, fact: Value| json!({
+        "site":{"id":id,"at":{"path":"workload.txt","line":1}},
+        "frameworkVersion":version,"fact":fact,
+    });
+    let evidence = json!({
+        "version":1,"base":sha(repo.path(),"HEAD~1"),"head":sha(repo.path(),"HEAD"),
+        "producer":"ci:client-budget",
+        "scopes":[{"module":"gateway","profile":"default","before":[],"after":[
+            observation("client","0.12.28",json!({"kind":"client-boundary",
+                "contract":"reqwest-connection-budget","sameTargetTransportAndRequestWorkload":true,
+                "clientLifetimeChangeCausesExtraConnections":true,"connectionBudget":1,
+                "observedOpenedConnections":4})),
+            observation("stream","3.3.3",json!({"kind":"ktor-receive","sameServerCall":true,
+                "firstReceiveConsumesBody":true,"secondReceiveReadsBody":true,
+                "effectiveBodyCacheSupportsRepeat":null}))
+        ]}]
+    });
+    let artifact_dir = repo.path().join(".autoreview");
+    std::fs::create_dir_all(&artifact_dir).unwrap();
+    std::fs::write(artifact_dir.join("ecosystem-contracts.json"), evidence.to_string()).unwrap();
+
+    let performance = review_aspects(repo.path(), true, "performance");
+    assert_eq!(performance.findings.len(), 1);
+    assert_eq!(performance.findings[0].source.rule_id.as_deref(),
+        Some("rust-reqwest-client-lifetime-exceeds-connection-budget"));
+    assert!(performance.analysis_coverage.is_empty());
+
+    let correctness = review(repo.path(), false);
+    assert!(correctness.findings.is_empty());
+    assert_eq!(correctness.analysis_coverage.len(), 1);
+    assert!(correctness.analysis_coverage[0].detail.contains("kotlin-ktor-receives-one-shot-body-twice"));
+}
+
 fn sha(repo: &Path, reference: &str) -> String {
     let output = std::process::Command::new("git")
         .args(["rev-parse", reference])
@@ -145,6 +182,10 @@ fn sha(repo: &Path, reference: &str) -> String {
 }
 
 fn review(repo: &Path, require_complete: bool) -> ReviewReport {
+    review_aspects(repo, require_complete, "correctness")
+}
+
+fn review_aspects(repo: &Path, require_complete: bool, aspects: &str) -> ReviewReport {
     let scratch = tempfile::tempdir().unwrap();
     let report = scratch.path().join("report.json");
     let mut command = Command::cargo_bin("autoreview").unwrap();
@@ -158,7 +199,7 @@ fn review(repo: &Path, require_complete: bool) -> ReviewReport {
             "--static-only",
             "--changed-lines",
             "--aspects",
-            "correctness",
+            aspects,
             "--report-json",
         ])
         .arg(&report);

@@ -1,5 +1,6 @@
 mod android_lifecycle;
 mod boundaries;
+mod client_boundary;
 mod completion_boundary;
 mod concurrency_boundary;
 mod database;
@@ -120,6 +121,10 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &completion_boundary::STALE_STATE_REPLAY,
     &completion_boundary::HTTP_FLUSH_CAPABILITY,
     &completion_boundary::CHANNEL_WORKER_BOUND,
+    &client_boundary::AVRO_READER_INTERPRETATION,
+    &client_boundary::RESTORED_COMPOSE_ACTION,
+    &client_boundary::GRPC_REPEATED_EFFECT,
+    &client_boundary::REQWEST_CONNECTION_BUDGET,
 ];
 
 #[derive(Deserialize)]

@@ -11,7 +11,7 @@ pub(super) fn analyze(
     run: &ReviewRun<'_>,
 ) -> Option<anyhow::Result<(Vec<AgentFinding>, Vec<String>)>> {
     if run.facts.files.is_empty()
-        || !["correctness", "security"]
+        || !["correctness", "security", "performance"]
             .into_iter()
             .any(|category| wants(run, category))
     {
@@ -31,13 +31,16 @@ pub(super) fn analyze(
                 .then_some(DEFAULT_ARTIFACT)
         })?;
     Some(compare_revisions(run, artifact).map(|analysis| {
+        let findings = analysis.findings.into_iter()
+            .filter(|finding| wants(run, &finding.category))
+            .collect();
         let gaps = analysis
             .gaps
             .into_iter()
             .filter(|gap| wants(run, gap.category))
             .map(|gap| gap.message)
             .collect();
-        (analysis.findings, gaps)
+        (findings, gaps)
     }))
 }
 

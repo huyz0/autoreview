@@ -1,0 +1,53 @@
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.time.Instant;
+import org.apache.avro.Schema;
+import org.apache.avro.SchemaCompatibility;
+import org.apache.avro.data.TimeConversions;
+import org.apache.avro.generic.GenericData;
+import org.apache.avro.generic.GenericDatumReader;
+import org.apache.avro.generic.GenericDatumWriter;
+import org.apache.avro.generic.GenericRecord;
+import org.apache.avro.io.DecoderFactory;
+import org.apache.avro.io.EncoderFactory;
+
+public final class AvroInterpretation {
+    public static void main(String[] args) throws IOException {
+        verify(false);
+        verify(true);
+    }
+
+    private static void verify(boolean writesMicros) throws IOException {
+        var data = new GenericData();
+        data.addLogicalTypeConversion(new TimeConversions.TimestampMillisConversion());
+        data.addLogicalTypeConversion(new TimeConversions.TimestampMicrosConversion());
+        Schema reader = schema("timestamp-millis");
+        Schema writer = schema(writesMicros ? "timestamp-micros" : "timestamp-millis");
+        var compatibility = SchemaCompatibility.checkReaderWriterCompatibility(reader, writer);
+        if (compatibility.getType() != SchemaCompatibility.SchemaCompatibilityType.COMPATIBLE) {
+            throw new AssertionError(compatibility);
+        }
+        var input = Instant.ofEpochSecond(10);
+        var record = new GenericData.Record(writer);
+        record.put("recordedAt", input);
+        var output = new ByteArrayOutputStream();
+        var encoder = EncoderFactory.get().binaryEncoder(output, null);
+        new GenericDatumWriter<GenericRecord>(writer, data).write(record, encoder);
+        encoder.flush();
+        var decoder = DecoderFactory.get().binaryDecoder(output.toByteArray(), null);
+        var decoded = new GenericDatumReader<GenericRecord>(writer, reader, data).read(null, decoder);
+        var observed = (Instant) decoded.get("recordedAt");
+        var expected = writesMicros ? Instant.ofEpochSecond(10_000) : input;
+        if (!expected.equals(observed)) throw new AssertionError(observed);
+        System.out.printf("J24 writesMicros=%s schemaCompatible=true expectedSeconds=%d observedSeconds=%d%n",
+                writesMicros, input.getEpochSecond(), observed.getEpochSecond());
+    }
+
+    private static Schema schema(String logicalType) {
+        return new Schema.Parser().parse("""
+                {"type":"record","name":"Event","fields":[
+                    {"name":"recordedAt","type":{"type":"long","logicalType":"%s"}}
+                ]}
+                """.formatted(logicalType));
+    }
+}
