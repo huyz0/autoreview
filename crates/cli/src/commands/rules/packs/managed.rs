@@ -24,7 +24,7 @@ pub fn git_source(repo: &Path, source: &str, explicit: bool) -> Option<String> {
         return Some(source.to_owned());
     }
     let local = repo.join(source);
-    if local.is_dir() && (source.ends_with(".git") || local.join(".git").exists() && (explicit || !local.join("rulepack.yaml").is_file())) {
+    if is_local_git_source(&local, explicit) {
         return local.canonicalize().ok().and_then(|path| path.into_os_string().into_string().ok());
     }
     let (owner, name) = source.split_once('/')?;
@@ -34,6 +34,16 @@ pub fn git_source(repo: &Path, source: &str, explicit: bool) -> Option<String> {
             && part.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
     };
     (!local.exists() && slug(owner) && slug(name)).then(|| format!("https://github.com/{source}"))
+}
+
+fn is_local_git_source(path: &Path, explicit: bool) -> bool {
+    if !path.is_dir() {
+        return false;
+    }
+    if path.extension().is_some_and(|extension| extension == "git") {
+        return true;
+    }
+    path.join(".git").exists() && (explicit || !path.join("rulepack.yaml").is_file())
 }
 
 pub fn find(repo: &Path, source: &str, reference: Option<&str>) -> anyhow::Result<()> {

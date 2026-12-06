@@ -156,22 +156,23 @@ fn mine_conventions(
     min_consistency: f64,
 ) -> Vec<CallPairConvention> {
     let mut seen_paths = HashSet::new();
-    let files = roots.iter().flat_map(|root| {
-        let mut paths = source_files(root, extensions);
-        paths.sort();
-        paths.into_iter().map(|path| (*root, path))
-    });
+    let files = roots
+        .iter()
+        .flat_map(|root| {
+            let mut paths = source_files(root, extensions);
+            paths.sort();
+            paths.into_iter().map(|path| (*root, path))
+        })
+        .filter(|(_, path)| seen_paths.insert(path.clone()))
+        .filter_map(|(root, path)| {
+            let content = std::fs::read_to_string(&path).ok()?;
+            Some((root, path, content))
+        });
     let mut occurrences_of: HashMap<String, usize> = HashMap::new();
     let mut co_occurrences: HashMap<(String, String), usize> = HashMap::new();
     let mut example_location: HashMap<(String, String), String> = HashMap::new();
 
-    for (repo_root, path) in files {
-        if !seen_paths.insert(path.clone()) {
-            continue;
-        }
-        let Ok(content) = std::fs::read_to_string(&path) else {
-            continue;
-        };
+    for (repo_root, path, content) in files {
         let sites = call_sites_in_file(&content);
         let rel_path = path
             .strip_prefix(repo_root)
@@ -182,15 +183,12 @@ fn mine_conventions(
         for (i, site) in sites.iter().enumerate() {
             *occurrences_of.entry(site.name.clone()).or_insert(0) += 1;
 
-            let mut seen_partners: std::collections::HashSet<&str> =
-                std::collections::HashSet::new();
-            for other in &sites[i + 1..] {
-                if other.line > site.line + WINDOW_LINES {
-                    break;
-                }
-                if other.name == site.name || !seen_partners.insert(other.name.as_str()) {
-                    continue;
-                }
+            let mut seen_partners = HashSet::new();
+            let partners = sites[i + 1..]
+                .iter()
+                .take_while(|other| other.line <= site.line + WINDOW_LINES)
+                .filter(|other| other.name != site.name && seen_partners.insert(other.name.as_str()));
+            for other in partners {
                 let key = (site.name.clone(), other.name.clone());
                 *co_occurrences.entry(key.clone()).or_insert(0) += 1;
                 example_location
