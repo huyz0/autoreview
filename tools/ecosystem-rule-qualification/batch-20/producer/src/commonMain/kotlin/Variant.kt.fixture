@@ -1,0 +1,3 @@
+package probe.variants
+
+fun releasedValue(): String = "supported fixture value"
