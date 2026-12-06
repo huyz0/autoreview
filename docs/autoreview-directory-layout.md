@@ -15,7 +15,8 @@ live](#where-history-and-reports-actually-live) at the bottom.
 .autoreview/
 ├── config.yaml                          # main config
 ├── architecture.yaml                    # layer/import rules
-├── rulepacks.yaml                       # registered external rule packs
+├── rulepacks.yaml                       # local and legacy Git pack registrations
+├── rulepacks.lock.yaml                  # commit-pinned Git pack registrations
 ├── replay.yaml                          # labelled Git cases and optional merge policy
 ├── spec.md                              # optional acceptance-criteria spec
 ├── context/                             # free-form docs fed to specialists
@@ -112,13 +113,10 @@ architecture:
 
 ## `rulepacks.yaml`
 
-Registers external rule packs — third-party rule bundles this repo points
-autoreview at without forking the binary. Managed via `autoreview rules
-packs add <source>` / `validate <path>` / `refresh` / (no subcommand) to
-list; see
-[`crates/core/src/rule_packs/mod.rs`](../crates/core/src/rule_packs/mod.rs)
-for the full resolution model (local paths vs. git URLs, `trust: full` vs.
-`shadow`).
+Registers local packs and legacy Git sources. Use `rules packs add <path>`
+for local packs and `rules packs refresh` for existing Git registrations.
+Both registration files accept `trust: full` and `trust: shadow`. Shadow
+packs run during review and their findings appear as suppressed.
 
 ```yaml
 packs:
@@ -133,6 +131,43 @@ packs:
       ref: v1.2.0
     trust: shadow
 ```
+
+## `rulepacks.lock.yaml`
+
+AutoReview manages this file for packs installed from Git. Commit it so
+local reviews and CI use the same commits. A source can be a Git URL or
+`owner/repo` shorthand for GitHub. Use your normal Git credentials for
+private repositories.
+
+```sh
+autoreview rules packs find your-org/rule-packs
+autoreview rules packs add your-org/rule-packs --pack go-review --ref v1.0.0
+autoreview rules packs list
+autoreview rules packs install
+autoreview rules packs check
+autoreview rules packs update go-review
+autoreview rules packs remove go-review
+```
+
+Put `rulepack.yaml` at the source root or at the root of each pack under
+`packs/`. Give each pack a unique manifest ID and publish a Git tag for
+each release. Use `--pack` repeatedly or `--all` to select multiple packs
+in scripts. In a terminal, `add` offers a picker when several packs are
+available. `--ref` accepts a tag, branch, or commit. Omitting it tracks the
+source's default branch on explicit update.
+
+`install` restores the commits in the lockfile. `install --offline`
+requires the snapshots to be cached already. `check` reports changed
+refs without changing the lockfile. `update` validates the new versions
+and writes their commits. Revert the lockfile and run `install` to restore
+a prior revision. If a Git host can no longer supply a locked commit,
+restore it from a populated cache or publish the commit again.
+
+To adopt an existing Git registration, record its URL, ref, and trust,
+remove the old registration with `rules packs remove <id>`, and re-add
+the pack from the same source and ref. Pass `--shadow` to preserve shadow
+trust. Git sources outside the root or `packs/` layout can continue to
+use the legacy registration.
 
 ## `replay.yaml`
 
@@ -306,7 +341,8 @@ URL), under the OS cache dir (`~/.cache/autoreview/<fingerprint>/` on Linux):
 ├── index.db          # SQLite history store
 ├── events/            # append-only per-host event log (storage.sync)
 ├── runs/<runId>/      # report.json / report.md / report.sarif / index.md per run
-└── rulepacks/<hash>/  # git-source rule pack clones (shared across repos)
+├── rulepacks/<hash>/  # legacy Git rule pack clones
+└── managed-rulepacks/<hash>/  # commit-pinned pack snapshots shared across repos
 ```
 
 This split is deliberate: `.autoreview/` is the part meant to be reviewed and

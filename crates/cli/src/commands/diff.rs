@@ -201,12 +201,10 @@ fn load_registered_packs(
     facts: &DiffFacts,
     config: &AutoreviewConfig,
 ) -> (Vec<ResolvedRulePack>, Vec<String>) {
-    let mut configured = match autoreview_core::load_rule_packs_config(
-        &autoreview_core::rule_packs_config_path(repo),
-    ) {
+    let mut configured = match autoreview_core::rule_packs::managed::load_project_packs(repo) {
         Ok(configured) => configured,
         Err(err) => {
-            let warning = format!("failed to parse .autoreview/rulepacks.yaml: {err}");
+            let warning = format!("failed to load rule pack registrations: {err:#}");
             println!("  [warn] {warning}");
             return (Vec::new(), vec![warning]);
         }

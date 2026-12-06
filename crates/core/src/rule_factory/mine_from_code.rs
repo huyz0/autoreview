@@ -55,7 +55,7 @@
 //! the same file-walking/call-site-extraction primitives instead, each
 //! doing its own aggregation shaped for its own caller.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 /// How many lines after a call to `A` count as "nearby" when checking for
@@ -137,14 +137,42 @@ pub fn mine_call_pair_conventions(
     min_occurrences: usize,
     min_consistency: f64,
 ) -> Vec<CallPairConvention> {
+    mine_conventions(&[repo_root], SOURCE_EXTENSIONS, min_occurrences, min_consistency)
+}
+
+/// Mines Go conventions across local checkouts, counting each source path once.
+pub fn mine_go_call_pair_conventions(
+    roots: &[&Path],
+    min_occurrences: usize,
+    min_consistency: f64,
+) -> Vec<CallPairConvention> {
+    mine_conventions(roots, &["go"], min_occurrences, min_consistency)
+}
+
+fn mine_conventions(
+    roots: &[&Path],
+    extensions: &[&str],
+    min_occurrences: usize,
+    min_consistency: f64,
+) -> Vec<CallPairConvention> {
+    let mut seen_paths = HashSet::new();
+    let files = roots
+        .iter()
+        .flat_map(|root| {
+            let mut paths = source_files(root, extensions);
+            paths.sort();
+            paths.into_iter().map(|path| (*root, path))
+        })
+        .filter(|(_, path)| seen_paths.insert(path.clone()))
+        .filter_map(|(root, path)| {
+            let content = std::fs::read_to_string(&path).ok()?;
+            Some((root, path, content))
+        });
     let mut occurrences_of: HashMap<String, usize> = HashMap::new();
     let mut co_occurrences: HashMap<(String, String), usize> = HashMap::new();
     let mut example_location: HashMap<(String, String), String> = HashMap::new();
 
-    for path in source_files(repo_root, SOURCE_EXTENSIONS) {
-        let Ok(content) = std::fs::read_to_string(&path) else {
-            continue;
-        };
+    for (repo_root, path, content) in files {
         let sites = call_sites_in_file(&content);
         let rel_path = path
             .strip_prefix(repo_root)
@@ -155,15 +183,12 @@ pub fn mine_call_pair_conventions(
         for (i, site) in sites.iter().enumerate() {
             *occurrences_of.entry(site.name.clone()).or_insert(0) += 1;
 
-            let mut seen_partners: std::collections::HashSet<&str> =
-                std::collections::HashSet::new();
-            for other in &sites[i + 1..] {
-                if other.line > site.line + WINDOW_LINES {
-                    break;
-                }
-                if other.name == site.name || !seen_partners.insert(other.name.as_str()) {
-                    continue;
-                }
+            let mut seen_partners = HashSet::new();
+            let partners = sites[i + 1..]
+                .iter()
+                .take_while(|other| other.line <= site.line + WINDOW_LINES)
+                .filter(|other| other.name != site.name && seen_partners.insert(other.name.as_str()));
+            for other in partners {
                 let key = (site.name.clone(), other.name.clone());
                 *co_occurrences.entry(key.clone()).or_insert(0) += 1;
                 example_location
@@ -201,6 +226,8 @@ pub fn mine_call_pair_conventions(
             .partial_cmp(&x.consistency)
             .unwrap_or(std::cmp::Ordering::Equal)
             .then_with(|| y.occurrences_of_a.cmp(&x.occurrences_of_a))
+            .then_with(|| x.call_a.cmp(&y.call_a))
+            .then_with(|| x.call_b.cmp(&y.call_b))
     });
     conventions
 }
@@ -324,8 +351,11 @@ fn collect_source_files(dir: &Path, extensions: &[&str], out: &mut Vec<PathBuf>)
         return;
     };
     for entry in entries.filter_map(|e| e.ok()) {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
         let path = entry.path();
-        if path.is_dir() {
+        if kind.is_dir() {
             if path
                 .file_name()
                 .and_then(|n| n.to_str())
@@ -335,8 +365,8 @@ fn collect_source_files(dir: &Path, extensions: &[&str], out: &mut Vec<PathBuf>)
                 continue;
             }
             collect_source_files(&path, extensions, out);
-        } else if path
-            .extension()
+        } else if kind.is_file()
+            && path.extension()
             .and_then(|e| e.to_str())
             .is_some_and(|ext| extensions.contains(&ext))
             && !is_test_file(&path)

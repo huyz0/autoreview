@@ -6360,3 +6360,251 @@ const generatedArray = [<Row key={1} />, <Row key={1} />];
         }
     }
 }
+
+#[test]
+fn managed_rule_packs_restore_pins_and_update_atomically() {
+    let pattern = "id: managed-test-println\nlanguage: Go\ncategory: correctness\nseverity: warning\nmessage: no println\nrule:\n  pattern: println($$$ARGS)\n";
+    let upstream = init_repo(&[
+        ("rulepack.yaml", "id: root-pack\nversion: '1'\n"),
+        ("packs/go/rulepack.yaml", "id: go-pack\nversion: '1'\n"),
+        ("packs/go/rule.yml", pattern),
+        ("packs/other/rulepack.yaml", "id: other-pack\nversion: '1'\n"),
+    ]);
+    let first = current_commit(upstream.path());
+    let source = upstream.path().to_string_lossy();
+    let repo = init_repo_with_diff(
+        &[("main.go", "package main\nfunc main() {}\n")],
+        &[("main.go", "package main\nfunc main() { println(\"debug\") }\n")],
+        "add printable code",
+    );
+    let first_cache = tempfile::tempdir().unwrap();
+    let fresh_cache = tempfile::tempdir().unwrap();
+    let cli = |cache: &std::path::Path| {
+        let mut command = Command::cargo_bin("autoreview").unwrap();
+        command.current_dir(repo.path()).env("XDG_CACHE_HOME", cache)
+            .env("HOME", cache).env("LOCALAPPDATA", cache);
+        command
+    };
+
+    run_git(upstream.path(), &["tag", "v1"]);
+    cli(first_cache.path()).args(["rules", "packs", "find", &source, "--ref", "v1"])
+        .assert().success().stdout(predicate::str::contains("go-pack"));
+    cli(first_cache.path()).args(["rules", "packs", "add", &source, "--ref", "main"])
+        .assert().failure().stderr(predicate::str::contains("Available packs:"));
+    cli(first_cache.path()).args(["rules", "packs", "add", &source, "--ref", "main", "--all", "--shadow"])
+        .assert().success();
+    let lockfile = repo.path().join(".autoreview/rulepacks.lock.yaml");
+    let locked = std::fs::read_to_string(&lockfile).unwrap();
+    assert_eq!(locked.matches(&first).count(), 3);
+    assert!(locked.contains("trust: shadow"));
+
+    upstream.commit(&[("packs/go/rule.yml", "id: invalid\n")], "publish invalid pack");
+    let invalid = current_commit(upstream.path());
+    cli(first_cache.path()).args(["rules", "packs", "check"])
+        .assert().success().stdout(predicate::str::contains(&invalid));
+    cli(first_cache.path()).args(["rules", "packs", "update"])
+        .assert().failure().stderr(predicate::str::contains("validation problem"));
+    assert_eq!(std::fs::read_to_string(&lockfile).unwrap(), locked);
+
+    cli(fresh_cache.path()).args(["rules", "packs", "install", "--offline"])
+        .assert().failure().stderr(predicate::str::contains("offline cache"));
+    cli(fresh_cache.path()).args(["rules", "packs", "install"]).assert().success();
+    cli(fresh_cache.path()).args(["rules", "packs", "install", "--offline"]).assert().success();
+    cli(fresh_cache.path()).args(["rules", "packs", "list"])
+        .assert().success().stdout(predicate::str::contains(&first));
+
+    if ast_grep_available() {
+        let result = cli(fresh_cache.path()).args([
+            "diff", "--base", "main~1", "--head", "main", "--static-only"
+        ]).assert().success();
+        let stdout = String::from_utf8_lossy(&result.get_output().stdout);
+        let report: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(report_path_from_stdout(&stdout)).unwrap()).unwrap();
+        assert!(report["suppressed"].as_array().unwrap().iter().any(|finding| {
+            finding["finding"]["source"]["ruleId"] == "managed-test-println"
+                && finding["reason"] == "shadow-rule-pack"
+        }), "{report}");
+    }
+
+    upstream.commit(
+        &[
+            ("packs/go/rule.yml", pattern),
+            ("packs/go/rulepack.yaml", "id: go-pack\nversion: '2'\n"),
+        ],
+        "publish corrected pack",
+    );
+    let second = current_commit(upstream.path());
+    cli(fresh_cache.path()).args(["rules", "packs", "update", "go-pack"]).assert().success();
+    let updated = std::fs::read_to_string(&lockfile).unwrap();
+    assert_eq!(updated.matches(&second).count(), 1);
+    assert_eq!(updated.matches(&first).count(), 2);
+    cli(fresh_cache.path()).args(["rules", "packs", "remove", "go-pack"]).assert().success();
+    assert!(!std::fs::read_to_string(&lockfile).unwrap().contains("id: go-pack"));
+}
+
+#[test]
+fn managed_rule_packs_are_resolved_by_replay() {
+    let before_source = "package main\nimport \"os\"\nfunc move(a, b string) { os.Rename(a, b) }\n";
+    let after_source =
+        "package main\nimport \"os\"\nfunc move(a, b string) error { return os.Rename(a, b) }\n";
+    let repo = init_repo(&[("move.go", before_source)]);
+    let before = current_commit(repo.path());
+    repo.commit(&[("move.go", after_source)], "check rename error");
+    let after = current_commit(repo.path());
+    let upstream = init_repo(&[
+        ("rulepack.yaml", "id: managed-replay\nversion: '1'\n"),
+        ("rule.yml", "id: managed-rename\nlanguage: Go\ncategory: correctness\nseverity: warning\nkind: call-sequence\nmessage: Check the error.\ncontract:\n  mode: must-use\n  import: os\n  methods: [Rename]\n"),
+    ]);
+    let cache = tempfile::tempdir().unwrap();
+    let cli = || {
+        let mut command = Command::cargo_bin("autoreview").unwrap();
+        command.current_dir(repo.path()).env("XDG_CACHE_HOME", cache.path())
+            .env("HOME", cache.path()).env("LOCALAPPDATA", cache.path());
+        command
+    };
+    cli().args([
+        "rules", "packs", "add", &upstream.path().to_string_lossy(),
+        "--ref", &current_commit(upstream.path()),
+    ]).assert().success();
+    upstream.commit(&[("rule.yml", "id: invalid\n")], "break upstream rule");
+    let suite = serde_json::json!({"cases": [{
+        "name": "managed",
+        "rule": {"tool": "autoreview-dataflow", "id": "managed-rename"},
+        "before": {"commit": before, "path": "move.go", "lines": [3]},
+        "after": {"commit": after, "path": "move.go", "lines": []}
+    }]});
+    std::fs::write(repo.path().join("suite.json"), suite.to_string()).unwrap();
+    let result = cli().args(["rules", "replay", "--suite", "suite.json"]).assert().success();
+    let report: serde_json::Value = serde_json::from_slice(&result.get_output().stdout).unwrap();
+    assert_eq!(report["rules"][0]["truePositives"], 1);
+    assert_eq!(report["customRuleSnapshots"][0]["packId"], "managed-replay");
+}
+
+#[cfg(unix)]
+#[test]
+fn managed_rule_packs_reject_symlinks_without_registering_any_pack() {
+    let repo = init_repo(&[("README.md", "review target")]);
+    let upstream = init_repo(&[
+        ("packs/first/rulepack.yaml", "id: first\nversion: '1'\n"),
+        ("packs/second/rulepack.yaml", "id: second\nversion: '1'\n"),
+    ]);
+    std::os::unix::fs::symlink("../../outside.yml", upstream.path().join("packs/second/rule.yml"))
+        .unwrap();
+    upstream.commit(&[("outside.yml", "id: outside\n")], "add a symlink");
+    let cache = tempfile::tempdir().unwrap();
+    Command::cargo_bin("autoreview")
+        .unwrap()
+        .current_dir(repo.path())
+        .env("XDG_CACHE_HOME", cache.path())
+        .env("HOME", cache.path())
+        .args(["rules", "packs", "add", &upstream.path().to_string_lossy(), "--all"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("managed packs require regular files"));
+    assert!(!repo.path().join(".autoreview/rulepacks.lock.yaml").exists());
+}
+
+#[test]
+fn rules_packs_build_scans_multiple_checkouts_and_writes_an_unregistered_draft() {
+    let paired_calls = "package sample\nfunc exercise(a interface { BeginWork(); EndWork() }) {\n    a.BeginWork()\n    a.EndWork()\n\n    a.BeginWork()\n    a.EndWork()\n\n    a.BeginWork()\n    a.EndWork()\n}\n";
+    let first = init_repo(&[("first.go", paired_calls)]);
+    let second = init_repo(&[("second.go", paired_calls)]);
+    let output = first.path().join("generated");
+    let command = || {
+        let mut command = Command::cargo_bin("autoreview").unwrap();
+        command.current_dir(first.path());
+        command
+    };
+    command()
+        .args(["rules", "packs", "build", "--scan"])
+        .arg(first.path())
+        .arg("--scan")
+        .arg(first.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("No Go call pairs"));
+    let scan = || {
+        let mut command = command();
+        command.args(["rules", "packs", "build", "--scan"])
+            .arg(first.path())
+            .arg("--scan")
+            .arg(second.path());
+        command
+    };
+    scan().assert().success().stdout(predicate::str::contains("BeginWork:EndWork  6/6"));
+    scan().args(["--pair", "BeginWork:Missing", "--id", "team"])
+        .arg("--output").arg(&output).assert().failure()
+        .stderr(predicate::str::contains("did not meet the evidence threshold"));
+    assert!(!output.exists());
+    let build = || {
+        let mut command = scan();
+        command.args(["--pair", "BeginWork:EndWork", "--id", "team", "--version", "1.2.3"])
+            .arg("--output").arg(&output);
+        command
+    };
+    build().assert().success();
+    let manifest = std::fs::read_to_string(output.join("rulepack.yaml")).unwrap();
+    assert!(manifest.contains("1.2.3"), "{manifest}");
+    assert!(output.join("team-go-BeginWork-EndWork.yaml").is_file());
+    assert!(output.join("scan-evidence.json").is_file());
+    assert!(!first.path().join(".autoreview/rulepacks.yaml").exists());
+    assert!(!first.path().join(".autoreview/rulepacks.lock.yaml").exists());
+    build().assert().failure().stderr(predicate::str::contains("already exists"));
+    command().args(["rules", "packs", "validate"]).arg(&output).assert().success();
+
+    command().args(["rules", "packs", "add", "--shadow"]).arg(&output).assert().success();
+    first.commit(
+        &[("missing.go", "package sample\nfunc missing(a interface { BeginWork() }) {\n    a.BeginWork()\n    return\n}\n")],
+        "omit the companion call",
+    );
+    let result = command()
+        .args(["diff", "--base", "main~1", "--head", "main", "--static-only"])
+        .assert().success();
+    let stdout = String::from_utf8_lossy(&result.get_output().stdout);
+    let report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(report_path_from_stdout(&stdout)).unwrap()).unwrap();
+    assert!(
+        report["suppressed"].as_array().unwrap().iter().any(|finding| {
+            finding["finding"]["source"]["ruleId"] == "team-go-BeginWork-EndWork"
+                && finding["reason"] == "shadow-rule-pack"
+        }),
+        "{report}"
+    );
+}
+
+#[test]
+fn rules_packs_add_rule_validates_and_preserves_existing_files() {
+    let repo = init_repo(&[
+        ("pack/rulepack.yaml", "id: team\nversion: '1'\n"),
+        ("pack/nested/existing.yml", "id: existing\nlanguage: Go\nrule: {pattern: original()}\n"),
+        ("pack/occupied.yaml", "id: different\nlanguage: Go\nrule: {pattern: original()}\n"),
+    ]);
+    let source = repo.path().join("proposal.yaml");
+    let command = || {
+        let mut cmd = Command::cargo_bin("autoreview").unwrap();
+        cmd.current_dir(repo.path()).args(["rules", "packs", "add-rule", "pack", "proposal.yaml"]);
+        cmd
+    };
+    let proposal = |id: &str| format!("id: {id}\nlanguage: Go\nrule: {{pattern: proposed()}}\n");
+    std::fs::write(&source, proposal("new-rule")).unwrap();
+    command().assert().success().stdout(predicate::str::contains("Added rule 'new-rule'"));
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join("pack/new-rule.yaml")).unwrap(),
+        proposal("new-rule")
+    );
+    command().assert().failure().stderr(predicate::str::contains("duplicate id 'new-rule'"));
+
+    std::fs::write(&source, proposal("existing")).unwrap();
+    command().assert().failure().stderr(predicate::str::contains("duplicate id 'existing'"));
+    assert!(!repo.path().join("pack/existing.yaml").exists());
+
+    std::fs::write(&source, proposal("occupied")).unwrap();
+    command().assert().failure().stderr(predicate::str::contains("without replacing an existing file"));
+    assert!(std::fs::read_to_string(repo.path().join("pack/occupied.yaml")).unwrap().contains("id: different"));
+
+    std::fs::write(&source, "id: invalid\nlanguage: Go\n").unwrap();
+    command().assert().failure().stderr(predicate::str::contains("missing a `rule:` block"));
+    assert!(!repo.path().join("pack/invalid.yaml").exists());
+    Command::cargo_bin("autoreview").unwrap().current_dir(repo.path())
+        .args(["rules", "packs", "validate", "pack"]).assert().success();
+}

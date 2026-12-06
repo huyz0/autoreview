@@ -348,16 +348,63 @@ enum RulesAction {
 
 #[derive(Subcommand)]
 enum PacksAction {
-    /// Register a new external rule pack. `source` is a local filesystem
-    /// path (relative to the repo root) or a git URL — the pack's id comes
-    /// from its own rulepack.yaml, not a flag, since resolving the source
-    /// is what proves it's a real pack before anything gets written to
-    /// .autoreview/rulepacks.yaml.
+    /// Install a rule pack from a local path or Git source.
     Add {
         source: String,
-        /// Run the pack in shadow mode instead of surfacing findings
+        #[arg(long = "ref")]
+        reference: Option<String>,
+        #[arg(long = "pack", conflicts_with = "all")]
+        packs: Vec<String>,
+        #[arg(long)]
+        all: bool,
+        /// Run the pack in shadow mode instead of surfacing findings.
         #[arg(long)]
         shadow: bool,
+    },
+    /// Add a rule YAML file to a local pack directory.
+    AddRule {
+        pack: std::path::PathBuf,
+        rule: std::path::PathBuf,
+    },
+    /// Scan local Go repositories and build a draft from selected call pairs.
+    Build {
+        /// Local checkout to scan. Repeat to combine evidence. Defaults to the current repo.
+        #[arg(long)]
+        scan: Vec<std::path::PathBuf>,
+        /// Observed pair such as Lock:Unlock. Repeat to include more rules.
+        #[arg(long, requires_all = ["id", "output"])]
+        pair: Vec<String>,
+        /// ID for the generated pack.
+        #[arg(long, requires = "pair")]
+        id: Option<String>,
+        /// New directory for the generated pack.
+        #[arg(long, requires = "pair")]
+        output: Option<std::path::PathBuf>,
+        /// Version for the generated pack.
+        #[arg(long, default_value = "0.1.0")]
+        version: String,
+    },
+    /// Browse rule packs in a Git source.
+    Find {
+        source: String,
+        #[arg(long = "ref")]
+        reference: Option<String>,
+    },
+    /// List registered rule packs.
+    List,
+    /// Restore packs at the exact commits in the lockfile.
+    Install {
+        #[arg(long)]
+        offline: bool,
+    },
+    /// Check whether managed packs have updates.
+    Check { ids: Vec<String> },
+    /// Validate and lock updates for managed packs.
+    Update { ids: Vec<String> },
+    /// Remove rule pack registrations.
+    Remove {
+        #[arg(required = true)]
+        ids: Vec<String>,
     },
     /// Checks a rule pack directory is well-formed (readable rulepack.yaml,
     /// every rule file valid for its own kind, no duplicate ids) — doesn't
@@ -602,9 +649,29 @@ fn run_rules(repo: &std::path::Path, action: RulesAction) -> anyhow::Result<()> 
 }
 
 fn run_packs(repo: &std::path::Path, action: Option<PacksAction>) -> anyhow::Result<()> {
+    use commands::rules::packs::{build, managed};
     match action {
-        None => run_rules_packs(repo),
-        Some(PacksAction::Add { source, shadow }) => run_rules_packs_add(repo, &source, shadow),
+        None | Some(PacksAction::List) => run_rules_packs(repo),
+        Some(PacksAction::Add { source, reference, packs, all, shadow }) => {
+            match managed::git_source(repo, &source, reference.is_some() || !packs.is_empty() || all) {
+                Some(url) => managed::add(repo, &url, reference.as_deref(), &packs, all, shadow),
+                None if reference.is_none() && packs.is_empty() && !all => {
+                    run_rules_packs_add(repo, &source, shadow)
+                }
+                None => anyhow::bail!("--ref, --pack and --all require a Git source"),
+            }
+        }
+        Some(PacksAction::AddRule { pack, rule }) => commands::rules::packs::add_rule(&pack, &rule),
+        Some(PacksAction::Build { scan, pair, id, output, version }) => {
+            build::run(
+                repo, &scan, &pair, id.as_deref().zip(output.as_deref()), &version,
+            )
+        }
+        Some(PacksAction::Find { source, reference }) => managed::find(repo, &source, reference.as_deref()),
+        Some(PacksAction::Install { offline }) => managed::install(repo, offline),
+        Some(PacksAction::Check { ids }) => managed::change(repo, &ids, false),
+        Some(PacksAction::Update { ids }) => managed::change(repo, &ids, true),
+        Some(PacksAction::Remove { ids }) => managed::remove(repo, &ids),
         Some(PacksAction::Validate { path }) => {
             run_rules_packs_validate(std::path::Path::new(&path))
         }

@@ -15,9 +15,12 @@
 //! `.autoreview/rules/shadow/` rule would (`diff.rs` reads
 //! `ResolvedRulePack::trust` to apply this).
 
+pub mod managed;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use anyhow::Context;
 use sha2::{Digest, Sha256};
 
 use autoreview_schema::{
@@ -40,7 +43,8 @@ pub(crate) const MANIFEST_FILE_NAME: &str = "rulepack.yaml";
 pub fn load_rule_packs_config(path: &Path) -> anyhow::Result<Vec<RulePackConfig>> {
     match std::fs::read_to_string(path) {
         Ok(contents) => {
-            let file: RulePacksFile = serde_yaml::from_str(&contents)?;
+            let file: RulePacksFile = serde_yaml::from_str(&contents)
+                .with_context(|| format!("parsing {}", path.display()))?;
             Ok(file.packs)
         }
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
@@ -204,6 +208,11 @@ pub fn resolve_rule_pack_source(
     pack: &RulePackConfig,
 ) -> anyhow::Result<ResolvedRulePack> {
     let local_path = match &pack.source {
+        RulePackSourceConfig::Locked { url, commit, path } => {
+            managed::cached_pack(cache_root, url, commit, path).map_err(|error| {
+                anyhow::anyhow!("pack '{}' at {commit}: {error:#}. Run autoreview rules packs install", pack.id)
+            })?
+        }
         RulePackSourceConfig::Local { path } => resolve_local_source(repo_root, path)?,
         RulePackSourceConfig::Git {
             url,
@@ -319,7 +328,7 @@ pub fn refresh_git_rule_packs(
                 r#ref,
                 subpath,
             } => Some((pack, url, r#ref, subpath)),
-            RulePackSourceConfig::Local { .. } => None,
+            RulePackSourceConfig::Local { .. } | RulePackSourceConfig::Locked { .. } => None,
         })
         .map(|(pack, url, r#ref, subpath)| {
             (
@@ -373,6 +382,7 @@ pub fn discover_pack_source(
     source: &RulePackSourceConfig,
 ) -> anyhow::Result<(String, PathBuf)> {
     let local_path = match source {
+        RulePackSourceConfig::Locked { url, commit, path } => managed::cached_pack(cache_root, url, commit, path)?,
         RulePackSourceConfig::Local { path } => resolve_local_source(repo_root, path)?,
         RulePackSourceConfig::Git {
             url,
@@ -395,7 +405,7 @@ pub fn save_rule_packs_config(path: &Path, file: &RulePacksFile) -> anyhow::Resu
         std::fs::create_dir_all(parent)?;
     }
     let yaml = serde_yaml::to_string(file)?;
-    std::fs::write(path, yaml)?;
+    managed::atomic_write(path, &yaml)?;
     Ok(())
 }
 

@@ -44,8 +44,7 @@ pub(super) fn freeze_custom_rules(repo: &Path, suite: &Suite) -> anyhow::Result<
             _directory: None,
         });
     }
-    let config = autoreview_core::rule_packs_config_path(repo);
-    let configured = match autoreview_core::load_rule_packs_config(&config)
+    let configured = match autoreview_core::rule_packs::managed::load_project_packs(repo)
         .context("failed to load replay rule packs")
     {
         Ok(configured) => configured,

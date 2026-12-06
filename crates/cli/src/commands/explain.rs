@@ -128,10 +128,8 @@ fn print_rule_definition(repo_root: &Path, tool: &str, rule_id: &str) {
         return;
     }
 
-    let configured_packs = autoreview_core::load_rule_packs_config(
-        &autoreview_core::rule_packs_config_path(repo_root),
-    )
-    .unwrap_or_default();
+    let configured_packs = autoreview_core::rule_packs::managed::load_project_packs(repo_root)
+        .unwrap_or_default();
     let rule_packs_cache_root = autoreview_core::default_rule_packs_cache_root();
     let registered_packs: Vec<_> =
         autoreview_core::resolve_rule_packs(repo_root, &rule_packs_cache_root, &configured_packs)
