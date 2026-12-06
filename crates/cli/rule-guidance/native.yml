@@ -3380,3 +3380,11 @@ go-http-response-wrapper-blocks-required-stream-flush: >-
   Preserve the effective flush operation through the response wrapper and verify streaming delivery from the client's side.
 rust-tokio-bounded-channel-spawns-work-over-budget: >-
   Apply a separate bound to active worker admission and replay the same input and channel capacity.
+java-avro-compatible-schema-changes-legacy-reader-meaning: >-
+  Replay the value against the supported deployed reader and compare its domain interpretation alongside the schema compatibility result.
+kotlin-compose-restoration-replays-consumed-action: >-
+  Persist consumption or restore durable state without re-triggering the already completed action.
+go-grpc-retry-duplicates-required-single-effect: >-
+  Verify the same operation key across attempts and deduplicate the effect after a commit followed by a retryable response failure.
+rust-reqwest-client-lifetime-exceeds-connection-budget: >-
+  Reuse a configured client and compare the number of actual connections across the same requests and target transport settings.

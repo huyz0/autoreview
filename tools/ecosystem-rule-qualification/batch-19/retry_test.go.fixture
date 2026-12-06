@@ -1,0 +1,99 @@
+package probe
+
+import (
+	"context"
+	"net"
+	"sync"
+	"testing"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	pb "google.golang.org/grpc/interop/grpc_testing"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
+	"google.golang.org/grpc/test/bufconn"
+)
+
+type operationServer struct {
+	pb.UnimplementedTestServiceServer
+	mu          sync.Mutex
+	deduplicate bool
+	committed   map[string]bool
+	attempts    int
+	effects     int
+}
+
+func (server *operationServer) EmptyCall(ctx context.Context, _ *pb.Empty) (*pb.Empty, error) {
+	keys := metadata.ValueFromIncomingContext(ctx, "operation-id")
+	if len(keys) != 1 || keys[0] == "" {
+		return nil, status.Error(codes.InvalidArgument, "missing operation key")
+	}
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	server.attempts++
+	if !server.deduplicate || !server.committed[keys[0]] {
+		server.effects++
+		server.committed[keys[0]] = true
+	}
+	if server.attempts == 1 {
+		return nil, status.Error(codes.Unavailable, "first response fails after the effect commits")
+	}
+	return &pb.Empty{}, nil
+}
+
+func TestRetryFollowsCommittedEffect(t *testing.T) {
+	for _, deduplicate := range []bool{false, true} {
+		verifyRetry(t, deduplicate)
+	}
+}
+
+func verifyRetry(t *testing.T, deduplicate bool) {
+	t.Helper()
+	listener := bufconn.Listen(64 * 1024)
+	server := grpc.NewServer()
+	implementation := &operationServer{deduplicate: deduplicate, committed: make(map[string]bool)}
+	pb.RegisterTestServiceServer(server, implementation)
+	served := make(chan error, 1)
+	go func() { served <- server.Serve(listener) }()
+	t.Cleanup(func() {
+		server.Stop()
+		if err := <-served; err != nil && err != grpc.ErrServerStopped {
+			t.Error(err)
+		}
+	})
+
+	const retryConfig = `{"methodConfig":[{"name":[{"service":"grpc.testing.TestService","method":"EmptyCall"}],"retryPolicy":{"maxAttempts":2,"initialBackoff":"0.005s","maxBackoff":"0.005s","backoffMultiplier":1,"retryableStatusCodes":["UNAVAILABLE"]}}]}`
+	client, err := grpc.NewClient("passthrough:///runtime-probe",
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+			return listener.DialContext(ctx)
+		}),
+		grpc.WithDefaultServiceConfig(retryConfig),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := client.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	ctx = metadata.AppendToOutgoingContext(ctx, "operation-id", "stable-key")
+	if _, err := pb.NewTestServiceClient(client).EmptyCall(ctx, &pb.Empty{}); err != nil {
+		t.Fatal(err)
+	}
+	implementation.mu.Lock()
+	defer implementation.mu.Unlock()
+	wantEffects := 2
+	if deduplicate {
+		wantEffects = 1
+	}
+	if implementation.attempts != 2 || implementation.effects != wantEffects {
+		t.Fatalf("attempts=%d effects=%d", implementation.attempts, implementation.effects)
+	}
+	t.Logf("G23 deduplicate=%t attempts=2 committedEffects=%d", deduplicate, implementation.effects)
+}

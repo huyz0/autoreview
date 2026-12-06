@@ -476,6 +476,31 @@ fn completion_boundary_cases() -> [Qualification; 4] {
     ]
 }
 
+fn client_boundary_cases() -> [Qualification; 4] {
+    [
+        (
+            json!({"kind":"client-boundary","contract":"avro-reader-interpretation","sameSupportedPayloadAndDeployedReader":true,"configuredSchemaCompatibilityPasses":true,"interpretationRequiredByConsumer":true,"deployedReaderObservesChangedMeaning":true}),
+            "deployedReaderObservesChangedMeaning",
+            json!(false),
+        ),
+        (
+            json!({"kind":"client-boundary","contract":"restored-compose-action","sameRestoredUiAndActionIdentity":true,"originalActionCompletedBeforeSave":true,"actionRequiresSingleExecution":true,"restoredStateCausesSecondExecution":true}),
+            "restoredStateCausesSecondExecution",
+            json!(false),
+        ),
+        (
+            json!({"kind":"client-boundary","contract":"grpc-repeated-effect","sameRpcOperationAcrossAttempts":true,"effectRequiresSingleExecution":true,"firstEffectCommitsBeforeResponseFailure":true,"retryCommitsSameEffectAgain":true}),
+            "retryCommitsSameEffectAgain",
+            json!(false),
+        ),
+        (
+            json!({"kind":"client-boundary","contract":"reqwest-connection-budget","sameTargetTransportAndRequestWorkload":true,"clientLifetimeChangeCausesExtraConnections":true,"connectionBudget":1,"observedOpenedConnections":4}),
+            "observedOpenedConnections",
+            json!(1),
+        ),
+    ]
+}
+
 #[test]
 fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
     for (fact, control, pass) in cases()
@@ -493,6 +518,7 @@ fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
         .chain(operation_cases())
         .chain(concurrency_boundary_cases())
         .chain(completion_boundary_cases())
+        .chain(client_boundary_cases())
     {
         let mut before = fact.clone();
         before[control] = pass;

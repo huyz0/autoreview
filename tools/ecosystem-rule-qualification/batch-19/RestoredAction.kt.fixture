@@ -1,0 +1,78 @@
+import androidx.compose.runtime.AbstractApplier
+import androidx.compose.runtime.Composition
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MonotonicFrameClock
+import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.LocalSaveableStateRegistry
+import androidx.compose.runtime.saveable.SaveableStateRegistry
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+
+private object FrameClock : MonotonicFrameClock {
+    override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R = onFrame(System.nanoTime())
+}
+
+private class EmptyApplier : AbstractApplier<Unit>(Unit) {
+    override fun onClear() = Unit
+    override fun insertTopDown(index: Int, instance: Unit) = Unit
+    override fun insertBottomUp(index: Int, instance: Unit) = Unit
+    override fun remove(index: Int, count: Int) = Unit
+    override fun move(from: Int, to: Int, count: Int) = Unit
+}
+
+private suspend fun replayComposition(
+    registry: SaveableStateRegistry,
+    consumeAction: Boolean,
+    document: () -> String,
+    performAction: () -> Unit,
+): Map<String, List<Any?>> = coroutineScope {
+    val recomposer = Recomposer(coroutineContext + FrameClock)
+    val runner = launch(FrameClock, start = CoroutineStart.UNDISPATCHED) {
+        recomposer.runRecomposeAndApplyChanges()
+    }
+    val composition = Composition(EmptyApplier(), recomposer)
+    try {
+        val ready = CompletableDeferred<String>()
+        composition.setContent {
+            CompositionLocalProvider(LocalSaveableStateRegistry provides registry) {
+                val restoredDocument = rememberSaveable(init = document)
+                var pending by rememberSaveable { mutableStateOf(true) }
+                LaunchedEffect(Unit) {
+                    if (pending) {
+                        performAction()
+                        if (consumeAction) pending = false
+                    }
+                    ready.complete(restoredDocument)
+                }
+            }
+        }
+        check(withTimeout(5_000) { ready.await() } == "draft-17")
+        registry.performSave()
+    } finally {
+        composition.dispose()
+        recomposer.close()
+        runner.join()
+    }
+}
+
+fun main() = runBlocking {
+    for (consumeAction in listOf(false, true)) {
+        var actions = 0
+        val before = SaveableStateRegistry(restoredValues = null, canBeSaved = { true })
+        val saved = replayComposition(before, consumeAction, { "draft-17" }) { actions++ }
+        check(actions == 1)
+        val after = SaveableStateRegistry(restoredValues = saved, canBeSaved = { true })
+        replayComposition(after, consumeAction, { error("the draft should restore") }) { actions++ }
+        check(actions == if (consumeAction) 1 else 2)
+        println("K24 consumedStateSaved=$consumeAction actionsAcrossRecreation=$actions")
+    }
+}

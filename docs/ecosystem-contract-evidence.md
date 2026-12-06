@@ -281,3 +281,15 @@ declared outcome.
 | `stale-state-replay` | `sameStateStreamAndDecision`, `decisionRequiresCurrentState`, `resubscriptionReplaysSupersededValue` and `decisionActsOnReplayBeforeRefresh` are true. Match the generation used by the decision to the actual resubscription. |
 | `http-flush-capability` | `sameStreamingRouteAndClientContract`, `effectiveWrapperHidesFlushCapability`, `firstEventMissesRequiredDeliveryWindow` and `preservingFlushMeetsSameWindow` are true. Reproduce both paths with the same server, client, first event and delivery window. |
 | `channel-worker-bound` | `sameWorkerWorkload`, `channelRetainsEffectiveCapacity` and `consumerSpawnsOverlappingWorkAfterReceive` are true. `observedPeakActiveWorkers` exceeds `activeWorkerLimit`. Measure running work independently of the queue size. |
+
+### Client boundary facts
+
+Use `"kind": "client-boundary"`. Match each deployed reader, restored action,
+retried operation or connection workload to the relevant versions and profile.
+
+| Contract | Required evidence for a finding |
+| --- | --- |
+| `avro-reader-interpretation` | `sameSupportedPayloadAndDeployedReader`, `configuredSchemaCompatibilityPasses`, `interpretationRequiredByConsumer` and `deployedReaderObservesChangedMeaning` are true. Record the configured compatibility result and replay the same logical value against the deployed reader. |
+| `restored-compose-action` | `sameRestoredUiAndActionIdentity`, `originalActionCompletedBeforeSave`, `actionRequiresSingleExecution` and `restoredStateCausesSecondExecution` are true. Verify that recreation restores the same durable UI state and the same action identity. |
+| `grpc-repeated-effect` | `sameRpcOperationAcrossAttempts`, `effectRequiresSingleExecution`, `firstEffectCommitsBeforeResponseFailure` and `retryCommitsSameEffectAgain` are true. Match server outcomes for attempts of the same logical operation. |
+| `reqwest-connection-budget` | `sameTargetTransportAndRequestWorkload` and `clientLifetimeChangeCausesExtraConnections` are true. `observedOpenedConnections` exceeds `connectionBudget`. This performance comparison requires the same protocol, target, proxy and request workload. |

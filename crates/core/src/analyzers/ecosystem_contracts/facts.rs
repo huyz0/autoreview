@@ -1,4 +1,5 @@
 mod android_lifecycle;
+mod client_boundary;
 mod completion_boundary;
 mod concurrency_boundary;
 mod database;
@@ -118,6 +119,10 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &completion_boundary::STALE_STATE_REPLAY,
     &completion_boundary::HTTP_FLUSH_CAPABILITY,
     &completion_boundary::CHANNEL_WORKER_BOUND,
+    &client_boundary::AVRO_READER_INTERPRETATION,
+    &client_boundary::RESTORED_COMPOSE_ACTION,
+    &client_boundary::GRPC_REPEATED_EFFECT,
+    &client_boundary::REQWEST_CONNECTION_BUDGET,
 ];
 
 #[derive(Deserialize)]
@@ -220,6 +225,7 @@ pub(super) enum RuntimeFact {
     Operation(operation::Operation),
     ConcurrencyBoundary(concurrency_boundary::ConcurrencyBoundary),
     CompletionBoundary(completion_boundary::CompletionBoundary),
+    ClientBoundary(client_boundary::ClientBoundary),
 }
 
 impl RuntimeFact {
@@ -236,6 +242,7 @@ impl RuntimeFact {
             Self::Operation(fact) => fact.rule(),
             Self::ConcurrencyBoundary(fact) => fact.rule(),
             Self::CompletionBoundary(fact) => fact.rule(),
+            Self::ClientBoundary(fact) => fact.rule(),
         }
     }
 
@@ -252,6 +259,7 @@ impl RuntimeFact {
             Self::Operation(fact) => fact.verdict(),
             Self::ConcurrencyBoundary(fact) => fact.verdict(),
             Self::CompletionBoundary(fact) => fact.verdict(),
+            Self::ClientBoundary(fact) => fact.verdict(),
         }
     }
 
@@ -268,6 +276,7 @@ impl RuntimeFact {
             Self::Operation(fact) => fact.message(),
             Self::ConcurrencyBoundary(fact) => fact.message(),
             Self::CompletionBoundary(fact) => fact.message(),
+            Self::ClientBoundary(fact) => fact.message(),
         }
     }
 }
