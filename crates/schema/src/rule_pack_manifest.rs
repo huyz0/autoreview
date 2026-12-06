@@ -49,6 +49,13 @@ pub enum RulePackTrust {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum RulePackSourceConfig {
+    /// Internal representation populated from the project lockfile.
+    #[serde(skip)]
+    Locked {
+        url: String,
+        commit: String,
+        path: String,
+    },
     Local {
         path: String,
     },

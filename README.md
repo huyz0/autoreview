@@ -296,9 +296,15 @@ doesn't mean recompiling. Point autoreview at a shared or third-party rule
 pack without forking anything:
 
 ```
-autoreview rules packs add https://github.com/your-org/rule-pack
+autoreview rules packs find your-org/rule-packs
+autoreview rules packs add your-org/rule-packs --pack go-review --ref v1.0.0
 autoreview rules packs validate ../rule-pack-in-progress
 ```
+
+Commit `.autoreview/rulepacks.lock.yaml` and run `autoreview rules packs
+install` before reviewing in a fresh checkout or in CI. See the [rule pack
+configuration guide](docs/autoreview-directory-layout.md#rulepackslockyaml)
+for discovery, updates, and existing registrations.
 
 autoreview can also learn rules from your own history. `rules mine` reads
 recurring patterns in what specialists have flagged; several opt-in flags
@@ -322,6 +328,38 @@ not surfaced) until they've proven themselves against real feedback.
 autoreview rules mine
 autoreview rules review
 ```
+
+### Build a draft pack from existing code
+
+Run `autoreview rules packs build` to preview recurring Go method pairs in
+the current checkout. Repeat `--scan` to combine evidence from local
+checkouts, then select the pairs to turn into draft rules.
+
+```sh
+autoreview rules packs build --scan ../service-a --scan ../service-b
+autoreview rules packs build --scan ../service-a --scan ../service-b \
+  --pair Start:Stop --id service-conventions --output ./service-conventions
+autoreview rules packs validate ./service-conventions
+```
+
+The draft includes a manifest, call-sequence rules, and scan counts. The
+miner counts method names found near each other in Go source. The draft
+rules flag explicit returns where a companion call is missing. Review the
+scope and test the rules on representative code before trying the pack
+with `rules packs add --shadow ./service-conventions`.
+
+### Add a rule to a pack
+
+```sh
+autoreview rules packs add-rule ./service-conventions ./new-rule.yaml
+```
+
+The command validates the YAML, checks for duplicate rule IDs, and saves a
+copy as `<rule-id>.yaml` in the pack directory. For a Git-distributed pack,
+run it in the source checkout and commit the change. Consumers tracking
+that branch can run `autoreview rules packs update <pack-id>`. Consumers
+pinned to a release tag can remove the registration and re-add it with
+`--ref <new-tag>`.
 
 ### Draft a rule from one finding
 

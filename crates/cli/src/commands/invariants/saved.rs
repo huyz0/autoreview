@@ -159,8 +159,7 @@ pub(super) struct GeneratedDraft {
 pub(super) fn generated_drafts(repo: &Path) -> anyhow::Result<Vec<GeneratedDraft>> {
     let root = repo.canonicalize()?;
     let configured =
-        autoreview_core::load_rule_packs_config(&autoreview_core::rule_packs_config_path(repo))
-            .unwrap_or_default();
+        autoreview_core::rule_packs::managed::load_project_packs(repo).unwrap_or_default();
     let mut drafts = Vec::new();
     for dir in children(&root, &root.join(".autoreview/rules/drafts"))? {
         let files = [
@@ -241,8 +240,7 @@ pub(in crate::commands) fn saved_candidates(repo: &Path) -> anyhow::Result<Vec<S
     let root = repo.canonicalize()?;
     let mut drafts = None;
     let packs =
-        autoreview_core::load_rule_packs_config(&autoreview_core::rule_packs_config_path(&root))
-            .unwrap_or_default();
+        autoreview_core::rule_packs::managed::load_project_packs(&root).unwrap_or_default();
     let mut candidates = Vec::new();
     for dir in children(&root, &root.join(".autoreview/invariant-drafts"))? {
         let id = name(&dir)?;

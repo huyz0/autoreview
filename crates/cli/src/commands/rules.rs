@@ -19,7 +19,7 @@
 //! mining source (see `run_rules_mine_code`'s own docs) — a discovery
 //! prototype, not yet integrated into the draft/bench/shadow pipeline.
 
-mod packs;
+pub(crate) mod packs;
 mod review;
 
 pub(super) use packs::validate_rule_file;
@@ -59,10 +59,8 @@ pub(super) fn cheap_model_for(
 fn resolved_packs_for_mining(
     repo_root: &std::path::Path,
 ) -> Vec<autoreview_core::ResolvedRulePack> {
-    let configured = autoreview_core::load_rule_packs_config(
-        &autoreview_core::rule_packs_config_path(repo_root),
-    )
-    .unwrap_or_default();
+    let configured = autoreview_core::rule_packs::managed::load_project_packs(repo_root)
+        .unwrap_or_default();
     let cache_root = autoreview_core::default_rule_packs_cache_root();
     autoreview_core::resolve_rule_packs(repo_root, &cache_root, &configured)
         .into_iter()
@@ -420,8 +418,8 @@ pub fn run_rules_mine_linter_config(repo_root: &std::path::Path) -> anyhow::Resu
     Ok(())
 }
 
-const CODE_MINE_MIN_OCCURRENCES: usize = 5;
-const CODE_MINE_MIN_CONSISTENCY: f64 = 0.9;
+pub(super) const CODE_MINE_MIN_OCCURRENCES: usize = 5;
+pub(super) const CODE_MINE_MIN_CONSISTENCY: f64 = 0.9;
 
 /// `autoreview rules mine --from-code` — a third mining source, and a
 /// genuinely different kind of one: not clustering pre-existing labeled

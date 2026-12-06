@@ -1,3 +1,6 @@
+pub mod build;
+pub mod managed;
+
 use anyhow::Context;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
@@ -72,14 +75,19 @@ fn count_rule_kinds(pack_root: &Path) -> RuleKindCounts {
     counts
 }
 
-/// Lists every pack registered in `.autoreview/rulepacks.yaml`: id, source
+/// Lists managed and legacy registrations, including their source and cache status.
+/// Legacy packs also show the source
 /// resolution status, and a rule-kind breakdown for packs that resolved
 /// successfully. A pack that failed to resolve is listed with its error —
 /// same information `diff`'s own `[warn]` line shows, surfaced here on
 /// demand instead of only in review output.
 pub fn run_rules_packs(repo_root: &std::path::Path) -> anyhow::Result<()> {
     let config_path = autoreview_core::rule_packs_config_path(repo_root);
-    let configured = autoreview_core::load_rule_packs_config(&config_path)?;
+    let mut configured = autoreview_core::rule_packs::managed::load_project_packs(repo_root)?;
+    let has_managed = managed::list(repo_root, &mut configured)?;
+    if configured.is_empty() && has_managed {
+        return Ok(());
+    }
     if configured.is_empty() {
         println!(
             "No rule packs registered ({} not found or empty).",
@@ -113,50 +121,26 @@ pub fn run_rules_packs(repo_root: &std::path::Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Recognizes a `kind: git` source by shape — anything else is treated as
-/// a `kind: local` filesystem path. Deliberately simple (no network probe,
-/// no `git ls-remote` check): the same shorthand `git clone` itself
-/// accepts, so a user who'd type it into `git clone <source>` can type the
-/// same thing here.
-fn looks_like_git_source(source: &str) -> bool {
-    source.starts_with("http://")
-        || source.starts_with("https://")
-        || source.starts_with("git@")
-        || source.ends_with(".git")
-}
-
-/// `autoreview rules packs add <source>` — registers a new external rule
-/// pack in `.autoreview/rulepacks.yaml`. `source` is either a local
-/// filesystem path (relative to `repo_root`) or a git URL/shorthand
-/// (`looks_like_git_source`); the pack's own id comes from its
-/// `rulepack.yaml`, not from an extra flag — resolving the source is what
-/// proves it's a real, valid pack before anything gets written.
 pub fn run_rules_packs_add(
-    repo_root: &std::path::Path,
+    repo_root: &Path,
     source: &str,
     shadow: bool,
 ) -> anyhow::Result<()> {
-    let source_config = if looks_like_git_source(source) {
-        autoreview_schema::RulePackSourceConfig::Git {
-            url: source.to_string(),
-            r#ref: None,
-            subpath: None,
-        }
-    } else {
-        autoreview_schema::RulePackSourceConfig::Local {
-            path: source.to_string(),
-        }
-    };
+    use autoreview_core::rule_packs::managed::{load_project_packs, lock_project};
 
+    let _lock = lock_project(repo_root)?;
+    let source_config = autoreview_schema::RulePackSourceConfig::Local {
+        path: source.to_string(),
+    };
     let cache_root = autoreview_core::default_rule_packs_cache_root();
     let (id, local_path) =
         autoreview_core::discover_pack_source(repo_root, &cache_root, &source_config)?;
-
     let config_path = autoreview_core::rule_packs_config_path(repo_root);
-    let mut configured = autoreview_core::load_rule_packs_config(&config_path)?;
-    if let Some(existing) = configured.iter().find(|p| p.id == id) {
-        anyhow::bail!("a pack with id '{id}' is already registered (source: {:?}) — remove it from {} first if you meant to replace it", existing.source, config_path.display());
+    let registered = load_project_packs(repo_root)?;
+    if registered.iter().any(|pack| pack.id == id) {
+        anyhow::bail!("a pack with id '{id}' is already registered");
     }
+    let mut configured = autoreview_core::load_rule_packs_config(&config_path)?;
 
     let trust = if shadow {
         autoreview_schema::RulePackTrust::Shadow
@@ -168,7 +152,7 @@ pub fn run_rules_packs_add(
         local_path,
         trust,
     };
-    autoreview_core::rule_packs::check_new_rule_pack(repo_root, &cache_root, &configured, &pack)?;
+    autoreview_core::rule_packs::check_new_rule_pack(repo_root, &cache_root, &registered, &pack)?;
     configured.push(autoreview_schema::RulePackConfig {
         id: id.clone(),
         source: source_config,
@@ -304,6 +288,40 @@ impl PackValidation {
 /// its own declared `kind`, with no duplicate ids within the pack. Doesn't
 /// touch `.autoreview/rulepacks.yaml` at all — purely a local check.
 pub fn run_rules_packs_validate(pack_path: &std::path::Path) -> anyhow::Result<()> {
+    let (manifest, checks) = validate_pack(pack_path)?;
+    let PackValidation { counts, errors, .. } = checks;
+    let description = if manifest.description.is_empty() {
+        String::new()
+    } else {
+        format!(" — {}", manifest.description)
+    };
+    println!("Pack '{}' (version {}){description}", manifest.id, manifest.version);
+    println!(
+        "  {} pattern, {} taint, {} threshold, {} call-sequence rule(s)",
+        counts.pattern, counts.taint, counts.threshold, counts.call_sequence
+    );
+    if errors.is_empty() {
+        println!("  no problems found.");
+        return Ok(());
+    }
+    println!("  {} problem(s):", errors.len());
+    for error in &errors {
+        println!("    - {error}");
+    }
+    report_validation_errors(pack_path, &errors)
+}
+
+fn report_validation_errors(pack_path: &Path, errors: &[String]) -> anyhow::Result<()> {
+    if errors.is_empty() {
+        return Ok(());
+    }
+    anyhow::bail!(
+        "{} validation problem(s) found in {}:\n{}",
+        errors.len(), pack_path.display(), errors.join("\n")
+    )
+}
+
+fn validate_pack(pack_path: &Path) -> anyhow::Result<(autoreview_schema::RulePackManifest, PackValidation)> {
     if !pack_path.is_dir() {
         anyhow::bail!("'{}' is not a directory", pack_path.display());
     }
@@ -321,37 +339,49 @@ pub fn run_rules_packs_validate(pack_path: &std::path::Path) -> anyhow::Result<(
     visit_rule_files(pack_path, &mut |path, contents| {
         checks.check(path, contents)
     });
-    let PackValidation { counts, errors, .. } = checks;
+    Ok((manifest, checks))
+}
 
-    let description = if manifest.description.is_empty() {
-        String::new()
-    } else {
-        format!(" — {}", manifest.description)
-    };
-    println!(
-        "Pack '{}' (version {}){description}",
-        manifest.id, manifest.version
-    );
-    println!(
-        "  {} pattern, {} taint, {} threshold, {} call-sequence rule(s)",
-        counts.pattern, counts.taint, counts.threshold, counts.call_sequence
-    );
+/// Add an authored rule to a pack's editable source directory.
+pub fn add_rule(pack_path: &Path, rule_path: &Path) -> anyhow::Result<()> {
+    use std::io::Write;
 
-    if errors.is_empty() {
-        println!("  no problems found.");
-        Ok(())
-    } else {
-        println!("  {} problem(s):", errors.len());
-        for err in &errors {
-            println!("    - {err}");
-        }
-        anyhow::bail!(
-            "{} validation problem(s) found in {}:\n{}",
-            errors.len(),
-            pack_path.display(),
-            errors.join("\n")
+    let pack_path = pack_path
+        .canonicalize()
+        .with_context(|| format!("open pack {}", pack_path.display()))?;
+    let cache_root = autoreview_core::default_rule_packs_cache_root();
+    if let Ok(root) = cache_root.canonicalize() {
+        anyhow::ensure!(
+            !pack_path.starts_with(root.join("managed-rulepacks"))
+                && !pack_path.starts_with(root.join("rulepacks")),
+            "edit the source checkout for a Git pack, then update the installed pack"
         );
     }
+
+    let contents = std::fs::read_to_string(rule_path)
+        .with_context(|| format!("read rule {}", rule_path.display()))?;
+    let (rule_id, _) = validate_rule_file(&contents)
+        .with_context(|| format!("validate rule {}", rule_path.display()))?;
+    autoreview_core::rule_factory::validate_rule_path_id(&rule_id)?;
+    let destination = pack_path.join(format!("{rule_id}.yaml"));
+    anyhow::ensure!(
+        !destination.file_name().is_some_and(|name| name.eq_ignore_ascii_case("rulepack.yaml")),
+        "rule ID '{rule_id}' would overwrite the pack manifest"
+    );
+
+    let (manifest, checks) = validate_pack(&pack_path)?;
+    report_validation_errors(&pack_path, &checks.errors)?;
+    if let Some(existing) = checks.seen_ids.get(&rule_id) {
+        anyhow::bail!("duplicate id '{rule_id}' already declared in {}", existing.display());
+    }
+
+    let mut temporary = tempfile::NamedTempFile::new_in(&pack_path)?;
+    temporary.write_all(contents.as_bytes())?;
+    temporary.as_file().sync_all()?;
+    temporary.persist_noclobber(&destination)
+        .with_context(|| format!("add rule at {} without replacing an existing file", destination.display()))?;
+    println!("Added rule '{rule_id}' to pack '{}' at {}.", manifest.id, destination.display());
+    Ok(())
 }
 
 /// `autoreview rules packs refresh` — forces a fresh fetch for every
