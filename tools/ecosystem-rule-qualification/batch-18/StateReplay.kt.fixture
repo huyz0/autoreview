@@ -1,0 +1,47 @@
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+
+@OptIn(ExperimentalCoroutinesApi::class)
+private fun verify(resetReplay: Boolean) = runTest {
+    var latestGeneration = 1
+    val selected = flow {
+        delay(100)
+        emit(latestGeneration)
+    }.stateIn(
+        backgroundScope,
+        SharingStarted.WhileSubscribed(replayExpirationMillis = if (resetReplay) 0 else Long.MAX_VALUE),
+        null,
+    )
+
+    val initial = async { selected.filterNotNull().first() }
+    runCurrent()
+    advanceTimeBy(100)
+    runCurrent()
+    check(initial.await() == 1)
+    runCurrent()
+
+    latestGeneration = 2
+    val decision = async { selected.filterNotNull().first() }
+    runCurrent()
+    val actedBeforeRefresh = decision.isCompleted
+    advanceTimeBy(100)
+    runCurrent()
+    val actedOnGeneration = decision.await()
+    check(actedBeforeRefresh == !resetReplay)
+    check(actedOnGeneration == if (resetReplay) 2 else 1)
+    println("K21 resetReplay=$resetReplay actedBeforeRefresh=$actedBeforeRefresh actedOnGeneration=$actedOnGeneration")
+}
+
+fun main() {
+    verify(resetReplay = false)
+    verify(resetReplay = true)
+}

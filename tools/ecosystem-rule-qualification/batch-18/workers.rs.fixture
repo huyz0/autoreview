@@ -1,0 +1,49 @@
+#![cfg(test)]
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+use tokio::sync::mpsc;
+use tokio::task::JoinSet;
+
+async fn peak_active(bounded: bool) -> usize {
+    let (send, mut receive) = mpsc::channel(1);
+    let sender = tokio::spawn(async move {
+        for job in 0..4 {
+            send.send(job).await.unwrap();
+        }
+    });
+    let active = Arc::new(AtomicUsize::new(0));
+    let peak = Arc::new(AtomicUsize::new(0));
+    let mut workers = JoinSet::new();
+    while let Some(_job) = receive.recv().await {
+        if bounded && workers.len() >= 2 {
+            workers.join_next().await.unwrap().unwrap();
+        }
+        let active = Arc::clone(&active);
+        let peak = Arc::clone(&peak);
+        workers.spawn(async move {
+            let running = active.fetch_add(1, Ordering::Relaxed) + 1;
+            peak.fetch_max(running, Ordering::Relaxed);
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            active.fetch_sub(1, Ordering::Relaxed);
+        });
+    }
+    sender.await.unwrap();
+    while let Some(result) = workers.join_next().await {
+        result.unwrap();
+    }
+    assert_eq!(active.load(Ordering::Relaxed), 0);
+    peak.load(Ordering::Relaxed)
+}
+
+#[tokio::test(start_paused = true)]
+async fn queued_items_and_running_workers_have_separate_limits() {
+    let unbounded = peak_active(false).await;
+    let bounded = peak_active(true).await;
+    assert_eq!(unbounded, 4);
+    assert_eq!(bounded, 2);
+    println!(
+        "R23 channelCapacity=1 workerBudget=2 unboundedPeak={unbounded} boundedPeak={bounded}"
+    );
+}

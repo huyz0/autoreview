@@ -1,0 +1,86 @@
+package probe
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+)
+
+type opaqueWriter struct{ http.ResponseWriter }
+
+type streamingWriter struct{ http.ResponseWriter }
+
+func (writer streamingWriter) Unwrap() http.ResponseWriter { return writer.ResponseWriter }
+
+func TestStreamingFlushThroughMiddleware(t *testing.T) {
+	for _, preservesFlush := range []bool{false, true} {
+		checkStreamingFlush(t, preservesFlush)
+	}
+}
+
+func checkStreamingFlush(t *testing.T, preservesFlush bool) {
+	t.Helper()
+	finished := make(chan struct{})
+	flushResult := make(chan error, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		var wrapper http.ResponseWriter = opaqueWriter{w}
+		if preservesFlush {
+			wrapper = streamingWriter{w}
+		}
+		_, err := fmt.Fprintln(wrapper, "event")
+		if err == nil {
+			err = http.NewResponseController(wrapper).Flush()
+		}
+		flushResult <- err
+		<-finished
+	}))
+	defer server.Close()
+	defer close(finished)
+
+	received := make(chan error, 1)
+	go func() {
+		received <- readEvent(server.Client(), server.URL)
+	}()
+	select {
+	case err := <-flushResult:
+		if (preservesFlush && err != nil) || (!preservesFlush && !errors.Is(err, http.ErrNotSupported)) {
+			t.Fatalf("preservesFlush=%t unexpected flush result: %v", preservesFlush, err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("handler did not attempt a flush")
+	}
+
+	delivered := false
+	select {
+	case err := <-received:
+		if err != nil {
+			t.Fatal(err)
+		}
+		delivered = true
+	case <-time.After(time.Second):
+	}
+	if delivered != preservesFlush {
+		t.Fatalf("preservesFlush=%t deliveredBeforeHandlerReturn=%t", preservesFlush, delivered)
+	}
+	t.Logf("G24 preservesFlush=%t deliveredWithinOneSecond=%t", preservesFlush, delivered)
+}
+
+func readEvent(client *http.Client, url string) (err error) {
+	response, err := client.Get(url)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, response.Body.Close()) }()
+	var event [6]byte
+	if _, err := io.ReadFull(response.Body, event[:]); err != nil {
+		return err
+	}
+	if string(event[:]) != "event\n" {
+		return fmt.Errorf("unexpected event: %q", event)
+	}
+	return nil
+}

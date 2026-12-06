@@ -3372,3 +3372,11 @@ go-sync-pool-reuse-overwrites-escaping-bytes: >-
   Return independently owned bytes or keep the pooled backing storage checked out for the caller's entire use.
 rust-tokio-interval-catch-up-exceeds-workload-budget: >-
   Reproduce the workload's delay using its effective missed-tick policy and check the immediate catch-up count against the declared limit.
+java-spring-test-rollback-hides-required-commit-effect: >-
+  Exercise the required effect with a real test commit and assert its outcome after the transaction completes.
+kotlin-state-in-replay-drives-stale-resubscription-decision: >-
+  Expire the superseded replay or gate the decision on data from the current subscription and verify the same lifecycle transition.
+go-http-response-wrapper-blocks-required-stream-flush: >-
+  Preserve the effective flush operation through the response wrapper and verify streaming delivery from the client's side.
+rust-tokio-bounded-channel-spawns-work-over-budget: >-
+  Apply a separate bound to active worker admission and replay the same input and channel capacity.
