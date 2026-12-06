@@ -451,6 +451,31 @@ fn concurrency_boundary_cases() -> [Qualification; 4] {
     ]
 }
 
+fn completion_boundary_cases() -> [Qualification; 4] {
+    [
+        (
+            json!({"kind":"completion-boundary","contract":"spring-transactional-test","samePassingTestAndEffect":true,"testRequiresCommitTimeEffect":true,"effectiveTestTransactionRollsBack":true,"requiredCommitEffectWasExercised":false,"commitControlObservesRequiredEffect":true}),
+            "requiredCommitEffectWasExercised",
+            json!(true),
+        ),
+        (
+            json!({"kind":"completion-boundary","contract":"stale-state-replay","sameStateStreamAndDecision":true,"decisionRequiresCurrentState":true,"resubscriptionReplaysSupersededValue":true,"decisionActsOnReplayBeforeRefresh":true}),
+            "decisionActsOnReplayBeforeRefresh",
+            json!(false),
+        ),
+        (
+            json!({"kind":"completion-boundary","contract":"http-flush-capability","sameStreamingRouteAndClientContract":true,"effectiveWrapperHidesFlushCapability":true,"firstEventMissesRequiredDeliveryWindow":true,"preservingFlushMeetsSameWindow":true}),
+            "firstEventMissesRequiredDeliveryWindow",
+            json!(false),
+        ),
+        (
+            json!({"kind":"completion-boundary","contract":"channel-worker-bound","sameWorkerWorkload":true,"channelRetainsEffectiveCapacity":true,"consumerSpawnsOverlappingWorkAfterReceive":true,"activeWorkerLimit":2,"observedPeakActiveWorkers":4}),
+            "observedPeakActiveWorkers",
+            json!(2),
+        ),
+    ]
+}
+
 #[test]
 fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
     for (fact, control, pass) in cases()
@@ -467,6 +492,7 @@ fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
         .chain(android_lifecycle_cases())
         .chain(operation_cases())
         .chain(concurrency_boundary_cases())
+        .chain(completion_boundary_cases())
     {
         let mut before = fact.clone();
         before[control] = pass;

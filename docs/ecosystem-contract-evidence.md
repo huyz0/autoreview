@@ -268,3 +268,16 @@ ownership boundaries as related locations.
 | `undelivered-channel-resource` | `sameCleanupRequiredResource`, `channelAcceptedOwnership`, `cancelledBeforeReceiverClaimedResource` and `resourceStillOpenAfterDeliveryTerminates` are true. Verify any undelivered callback and other effective cleanup before concluding the resource remains open. |
 | `pool-buffer-escape` | `callerRequiresStableBytes`, `callerRetainsSliceAfterPut`, `sameBackingBufferReissued` and `laterCheckoutChangesRetainedBytes` are true. Match the later checkout to the same backing allocation. |
 | `interval-catch-up` | `sameJobAndDelayProfile` is true. `observedImmediateCatchUpTicks` exceeds `catchUpTickLimit` under the effective missed-tick behavior. Observe ticks available immediately after the delay. |
+
+### Completion boundary facts
+
+Use `"kind": "completion-boundary"`. Attach the test configuration,
+subscription policy, wrapper, or worker-admission logic that controls the
+declared outcome.
+
+| Contract | Required evidence for a finding |
+| --- | --- |
+| `spring-transactional-test` | `samePassingTestAndEffect`, `testRequiresCommitTimeEffect`, `effectiveTestTransactionRollsBack` and `commitControlObservesRequiredEffect` are true. `requiredCommitEffectWasExercised` is false. Verify the effective transaction behavior and a committing control for the same requirement. |
+| `stale-state-replay` | `sameStateStreamAndDecision`, `decisionRequiresCurrentState`, `resubscriptionReplaysSupersededValue` and `decisionActsOnReplayBeforeRefresh` are true. Match the generation used by the decision to the actual resubscription. |
+| `http-flush-capability` | `sameStreamingRouteAndClientContract`, `effectiveWrapperHidesFlushCapability`, `firstEventMissesRequiredDeliveryWindow` and `preservingFlushMeetsSameWindow` are true. Reproduce both paths with the same server, client, first event and delivery window. |
+| `channel-worker-bound` | `sameWorkerWorkload`, `channelRetainsEffectiveCapacity` and `consumerSpawnsOverlappingWorkAfterReceive` are true. `observedPeakActiveWorkers` exceeds `activeWorkerLimit`. Measure running work independently of the queue size. |
