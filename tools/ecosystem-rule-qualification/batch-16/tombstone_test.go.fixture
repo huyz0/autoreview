@@ -1,0 +1,56 @@
+package probe
+
+import (
+	"testing"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/tools/cache"
+)
+
+func TestDeletionTombstone(t *testing.T) {
+	object := &metav1.PartialObjectMetadata{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "test", Name: "worker"},
+	}
+	known := cache.NewStore(cache.MetaNamespaceKeyFunc)
+	if err := known.Add(object); err != nil {
+		t.Fatal(err)
+	}
+	fifo := cache.NewDeltaFIFOWithOptions(cache.DeltaFIFOOptions{KnownObjects: known})
+	if err := fifo.Replace(nil, "2"); err != nil {
+		t.Fatal(err)
+	}
+	var tombstone cache.DeletedFinalStateUnknown
+	if _, err := fifo.Pop(func(value any, _ bool) error {
+		delta := value.(cache.Deltas).Newest()
+		if delta == nil || delta.Type != cache.Deleted {
+			t.Fatalf("unexpected delta: %#v", delta)
+		}
+		var ok bool
+		tombstone, ok = delta.Object.(cache.DeletedFinalStateUnknown)
+		if !ok || tombstone.Key != "test/worker" {
+			t.Fatalf("unexpected deletion object: %#v", delta.Object)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, supportsTombstone := range []bool{false, true} {
+		dependentState := map[string]struct{}{"test/worker": {}}
+		deleteEvent(tombstone, dependentState, supportsTombstone)
+		_, remains := dependentState[tombstone.Key]
+		if remains == supportsTombstone {
+			t.Fatalf("supportsTombstone=%t remaining=%t", supportsTombstone, remains)
+		}
+		t.Logf("G21 tombstone=true supportsTombstone=%t dependentStateRemains=%t", supportsTombstone, remains)
+	}
+}
+
+func deleteEvent(event any, state map[string]struct{}, supportsTombstone bool) {
+	keyOf := cache.MetaNamespaceKeyFunc
+	if supportsTombstone {
+		keyOf = cache.DeletionHandlingMetaNamespaceKeyFunc
+	}
+	if key, err := keyOf(event); err == nil {
+		delete(state, key)
+	}
+}
