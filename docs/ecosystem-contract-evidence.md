@@ -255,3 +255,16 @@ handler, or dispatch site as a related location.
 | `room-migration-invariant` | `migrationPathSupported`, `schemaValidationPassed` and `sameLegacyDataAndRequiredInvariant` are true. `migratedDataSatisfiesRequiredInvariant` is false. Use a database from the supported legacy version and verify current-reader values after Room opens it. |
 | `informer-tombstone` | `sameDeletedObjectAndDependentState`, `effectiveHandlerReceivesTombstone`, `handlerRejectsTombstoneBeforeCleanup` and `requiredDependentStateRemains` are true. Match the tombstone's key to the dependent state subject to the cleanup contract. |
 | `tower-readiness-identity` | `sameRequestAndReadinessContract`, `requestDispatchedAcrossResolvedBoundary`, `pollReadyAndCallUseDistinctInstances` and `requestFailsForMissingReadiness` are true. `calledInstanceAcquiredReadiness` is false. This comparison requires a resolved dispatch boundary. The native `rust-tower-calls-clone-after-ready-on-original` rule covers the immediate typed clone. |
+
+### Concurrency boundary facts
+
+Use `"kind": "concurrency-boundary"`. Resolve the same workload, resource,
+buffer, or scheduler on both revisions. Attach the effective settings or
+ownership boundaries as related locations.
+
+| Contract | Required evidence for a finding |
+| --- | --- |
+| `reactor-group-starvation` | `sameRequiredInputAndGrouping` and `groupBackpressurePreventsRequiredCompletion` are true. `effectiveActiveGroupLimit` is below `distinctGroupsInRequiredInput`. The probe must establish group backpressure as the completion failure. |
+| `undelivered-channel-resource` | `sameCleanupRequiredResource`, `channelAcceptedOwnership`, `cancelledBeforeReceiverClaimedResource` and `resourceStillOpenAfterDeliveryTerminates` are true. Verify any undelivered callback and other effective cleanup before concluding the resource remains open. |
+| `pool-buffer-escape` | `callerRequiresStableBytes`, `callerRetainsSliceAfterPut`, `sameBackingBufferReissued` and `laterCheckoutChangesRetainedBytes` are true. Match the later checkout to the same backing allocation. |
+| `interval-catch-up` | `sameJobAndDelayProfile` is true. `observedImmediateCatchUpTicks` exceeds `catchUpTickLimit` under the effective missed-tick behavior. Observe ticks available immediately after the delay. |

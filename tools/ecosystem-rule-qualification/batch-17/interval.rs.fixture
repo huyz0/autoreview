@@ -1,0 +1,31 @@
+#![cfg(test)]
+
+use std::future::ready;
+use std::time::Duration;
+use tokio::time::{self, MissedTickBehavior};
+
+async fn count_due_ticks(behavior: MissedTickBehavior) -> u32 {
+    let mut interval = time::interval(Duration::from_millis(100));
+    interval.set_missed_tick_behavior(behavior);
+    interval.tick().await;
+    time::advance(Duration::from_millis(550)).await;
+
+    let mut due = 0;
+    loop {
+        tokio::select! {
+            biased;
+            _ = interval.tick() => due += 1,
+            () = ready(()) => return due,
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn effective_policy_controls_overdue_catch_up() {
+    let burst = count_due_ticks(MissedTickBehavior::Burst).await;
+    let skip = count_due_ticks(MissedTickBehavior::Skip).await;
+    assert_eq!(burst, 5);
+    assert_eq!(skip, 1);
+    println!("R21 Burst dueTicks={burst} permittedTicks=1");
+    println!("R21 Skip dueTicks={skip} permittedTicks=1");
+}

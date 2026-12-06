@@ -1,0 +1,31 @@
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.TimeoutException;
+import reactor.core.publisher.Flux;
+
+public final class ReactorGrouping {
+    private static final List<String> INPUT = List.of(
+            "alpha", "air", "aim", "beta", "cat", "ball", "apple", "bat", "dog", "ace");
+
+    public static void main(String[] args) {
+        verify(1, false);
+        verify(4, true);
+    }
+
+    private static void verify(int activeGroups, boolean expectCompletion) {
+        boolean completed;
+        try {
+            var collected = Flux.fromIterable(INPUT)
+                    .groupBy(word -> word.charAt(0), 5)
+                    .flatMap(group -> group, activeGroups)
+                    .timeout(Duration.ofSeconds(1))
+                    .collectList().block();
+            completed = collected != null && collected.size() == INPUT.size() && collected.containsAll(INPUT);
+        } catch (RuntimeException error) {
+            if (!(error.getCause() instanceof TimeoutException)) throw error;
+            completed = false;
+        }
+        if (completed != expectCompletion) throw new AssertionError("Unexpected grouping outcome");
+        System.out.printf("J22 activeGroups=%d allInputsDelivered=%s%n", activeGroups, completed);
+    }
+}

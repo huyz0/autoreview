@@ -3364,3 +3364,11 @@ go-informer-deletion-tombstone-skips-required-cleanup: >-
   Resolve deletion identities on both direct events and cache tombstones, then prove that each path cleans up the same dependent state.
 rust-tower-forwarded-call-loses-service-readiness: >-
   Forward the ready service instance through the resolved dispatch boundary, or acquire readiness on the instance handling the call.
+java-reactor-bounded-group-consumption-stalls: >-
+  Verify the group-drain behavior at the effective prefetch and active-group limit using the same required input sequence.
+kotlin-channel-cancellation-leaves-undelivered-resource-open: >-
+  Give the channel an undelivered-element cleanup callback or prove another owner releases the accepted resource on cancellation.
+go-sync-pool-reuse-overwrites-escaping-bytes: >-
+  Return independently owned bytes or keep the pooled backing storage checked out for the caller's entire use.
+rust-tokio-interval-catch-up-exceeds-workload-budget: >-
+  Reproduce the workload's delay using its effective missed-tick policy and check the immediate catch-up count against the declared limit.

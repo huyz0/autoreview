@@ -1,4 +1,5 @@
 mod android_lifecycle;
+mod concurrency_boundary;
 mod database;
 mod dispatch;
 mod go_service;
@@ -23,6 +24,23 @@ use lifecycle::LifecycleFact;
 pub(super) use lifecycle::RESOURCE_TIMEOUT;
 
 const CONFIG: &str = "artifactChecks.ecosystemContractsEvidence";
+
+const fn correctness_rule(
+    id: &'static str,
+    title: &'static str,
+    subcategory: &'static str,
+    reference: &'static str,
+) -> Rule {
+    Rule {
+        id,
+        title,
+        subcategory,
+        reference,
+        category: "correctness",
+        tool: TOOL,
+        enabled_by: CONFIG,
+    }
+}
 
 pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &lifecycle::POST_COMMIT,
@@ -91,6 +109,10 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &operation::ROOM_MIGRATION_INVARIANT,
     &operation::INFORMER_TOMBSTONE,
     &operation::TOWER_READINESS_IDENTITY,
+    &concurrency_boundary::REACTOR_GROUP_STARVATION,
+    &concurrency_boundary::UNDELIVERED_CHANNEL_RESOURCE,
+    &concurrency_boundary::POOL_BUFFER_ESCAPE,
+    &concurrency_boundary::INTERVAL_CATCH_UP,
 ];
 
 #[derive(Deserialize)]
@@ -191,6 +213,7 @@ pub(super) enum RuntimeFact {
     KotlinNative(kotlin_native::KotlinNative),
     AndroidLifecycle(android_lifecycle::AndroidLifecycle),
     Operation(operation::Operation),
+    ConcurrencyBoundary(concurrency_boundary::ConcurrencyBoundary),
 }
 
 impl RuntimeFact {
@@ -205,6 +228,7 @@ impl RuntimeFact {
             Self::KotlinNative(fact) => fact.rule(),
             Self::AndroidLifecycle(fact) => fact.rule(),
             Self::Operation(fact) => fact.rule(),
+            Self::ConcurrencyBoundary(fact) => fact.rule(),
         }
     }
 
@@ -219,6 +243,7 @@ impl RuntimeFact {
             Self::KotlinNative(fact) => fact.verdict(),
             Self::AndroidLifecycle(fact) => fact.verdict(),
             Self::Operation(fact) => fact.verdict(),
+            Self::ConcurrencyBoundary(fact) => fact.verdict(),
         }
     }
 
@@ -233,6 +258,7 @@ impl RuntimeFact {
             Self::KotlinNative(fact) => fact.message(),
             Self::AndroidLifecycle(fact) => fact.message(),
             Self::Operation(fact) => fact.message(),
+            Self::ConcurrencyBoundary(fact) => fact.message(),
         }
     }
 }

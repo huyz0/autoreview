@@ -1,0 +1,50 @@
+package probe
+
+import (
+	"runtime"
+	"runtime/debug"
+	"sync"
+	"testing"
+)
+
+func exposedBytes(pool *sync.Pool, makeCopy bool) []byte {
+	buffer := pool.Get().(*[5]byte)
+	copy(buffer[:], "first")
+	output := buffer[:]
+	if makeCopy {
+		output = append([]byte(nil), output...)
+	}
+	pool.Put(buffer)
+	return output
+}
+
+func TestPoolReuse(t *testing.T) {
+	// A single P and a disabled GC keep the original release in the pool's
+	// private slot for this pinned Go runtime.
+	processors := runtime.GOMAXPROCS(1)
+	defer runtime.GOMAXPROCS(processors)
+	percent := debug.SetGCPercent(-1)
+	defer debug.SetGCPercent(percent)
+
+	for _, makeCopy := range []bool{false, true} {
+		var allocations int
+		pool := &sync.Pool{New: func() any {
+			allocations++
+			return new([5]byte)
+		}}
+		output := exposedBytes(pool, makeCopy)
+		if string(output) != "first" {
+			t.Fatal("the caller should initially see the first result")
+		}
+		borrowed := pool.Get().(*[5]byte)
+		if allocations != 1 {
+			t.Fatal("the second checkout must reuse the original backing buffer")
+		}
+		copy(borrowed[:], "other")
+		stable := string(output) == "first"
+		if stable != makeCopy {
+			t.Fatalf("makeCopy=%t stable=%t", makeCopy, stable)
+		}
+		t.Logf("G22 makeCopy=%t reusedBackingBuffer=true callerValue=%s", makeCopy, output)
+	}
+}

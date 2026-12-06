@@ -1,0 +1,7 @@
+[package]
+name = "autoreview-timer-qualification"
+version = "0.1.0"
+edition = "2024"
+
+[dev-dependencies]
+tokio = { version = "=1.54.1", features = ["macros", "rt", "test-util", "time"] }
