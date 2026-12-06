@@ -401,6 +401,31 @@ fn android_lifecycle_cases() -> [Qualification; 3] {
     ]
 }
 
+fn operation_cases() -> [Qualification; 4] {
+    [
+        (
+            json!({"kind":"operation","contract":"spring-rollback-retry","sameTransactionAsFailedAttempt":true,"transactionRollbackOnlyAtRetry":true,"retriedWriteRequiredToCommit":true,"outerCompletionRollsBackRetriedWrite":true}),
+            "transactionRollbackOnlyAtRetry",
+            json!(false),
+        ),
+        (
+            json!({"kind":"operation","contract":"room-migration-invariant","migrationPathSupported":true,"schemaValidationPassed":true,"sameLegacyDataAndRequiredInvariant":true,"migratedDataSatisfiesRequiredInvariant":false}),
+            "migratedDataSatisfiesRequiredInvariant",
+            json!(true),
+        ),
+        (
+            json!({"kind":"operation","contract":"informer-tombstone","sameDeletedObjectAndDependentState":true,"effectiveHandlerReceivesTombstone":true,"handlerRejectsTombstoneBeforeCleanup":true,"requiredDependentStateRemains":true}),
+            "handlerRejectsTombstoneBeforeCleanup",
+            json!(false),
+        ),
+        (
+            json!({"kind":"operation","contract":"tower-readiness-identity","sameRequestAndReadinessContract":true,"requestDispatchedAcrossResolvedBoundary":true,"pollReadyAndCallUseDistinctInstances":true,"calledInstanceAcquiredReadiness":false,"requestFailsForMissingReadiness":true}),
+            "pollReadyAndCallUseDistinctInstances",
+            json!(false),
+        ),
+    ]
+}
+
 #[test]
 fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
     for (fact, control, pass) in cases()
@@ -415,6 +440,7 @@ fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
         .chain(jvm_deployment_cases())
         .chain(kotlin_native_case())
         .chain(android_lifecycle_cases())
+        .chain(operation_cases())
     {
         let mut before = fact.clone();
         before[control] = pass;

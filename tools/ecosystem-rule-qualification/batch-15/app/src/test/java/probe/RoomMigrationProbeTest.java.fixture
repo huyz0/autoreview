@@ -1,0 +1,88 @@
+package probe;
+
+import android.content.Context;
+import androidx.annotation.NonNull;
+import androidx.room.Dao;
+import androidx.room.Database;
+import androidx.room.Entity;
+import androidx.room.Insert;
+import androidx.room.PrimaryKey;
+import androidx.room.Query;
+import androidx.room.Room;
+import androidx.room.RoomDatabase;
+import androidx.room.migration.Migration;
+import androidx.sqlite.db.SupportSQLiteDatabase;
+import androidx.test.core.app.ApplicationProvider;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+
+import static org.junit.Assert.assertEquals;
+
+@Config(sdk = 35)
+@RunWith(RobolectricTestRunner.class)
+public class RoomMigrationProbeTest {
+    private static final long LEGACY_SECONDS = 1_700_000_000L;
+
+    @Entity(tableName = "events")
+    public static class Event {
+        @PrimaryKey public int id;
+        public long recordedAt;
+        public Event(int id, long recordedAt) {
+            this.id = id;
+            this.recordedAt = recordedAt;
+        }
+    }
+
+    @Dao public interface Events {
+        @Insert void put(Event event);
+        @Query("SELECT recordedAt FROM events WHERE id = :id") long recordedAt(int id);
+    }
+
+    @Database(entities = Event.class, version = 1, exportSchema = false)
+    public abstract static class LegacyStore extends RoomDatabase {
+        public abstract Events events();
+    }
+
+    @Database(entities = Event.class, version = 2, exportSchema = false)
+    public abstract static class CurrentStore extends RoomDatabase {
+        public abstract Events events();
+    }
+
+    @Test public void aValidatedMigrationCanStillBreakRecordedTime() {
+        assertEquals(LEGACY_SECONDS, migratedValue(false));
+        assertEquals(LEGACY_SECONDS * 1000, migratedValue(true));
+    }
+
+    private static long migratedValue(boolean convertUnits) {
+        Context app = ApplicationProvider.getApplicationContext();
+        String name = "room-migration-" + convertUnits;
+        app.deleteDatabase(name);
+        try {
+            var legacy = Room.databaseBuilder(app, LegacyStore.class, name)
+                    .allowMainThreadQueries().build();
+            try {
+                legacy.events().put(new Event(1, LEGACY_SECONDS));
+            } finally {
+                legacy.close();
+            }
+            var migration = new Migration(1, 2) {
+                @Override public void migrate(@NonNull SupportSQLiteDatabase db) {
+                    if (convertUnits) db.execSQL("UPDATE events SET recordedAt = recordedAt * 1000");
+                }
+            };
+            var current = Room.databaseBuilder(app, CurrentStore.class, name)
+                    .addMigrations(migration).allowMainThreadQueries().build();
+            try {
+                long observed = current.events().recordedAt(1);
+                System.out.println("K23 convertUnits=" + convertUnits + " schemaValidated=true recordedAt=" + observed);
+                return observed;
+            } finally {
+                current.close();
+            }
+        } finally {
+            app.deleteDatabase(name);
+        }
+    }
+}

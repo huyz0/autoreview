@@ -3356,3 +3356,11 @@ kotlin-room-observer-misses-required-external-write: >-
   Observe the actual Room invalidation path for the same database file and an external write required by the observer.
 kotlin-hilt-retained-wrapper-keeps-destroyed-activity: >-
   Verify identity of the retained wrapper and the destroyed activity across a real recreation boundary.
+java-spring-retry-reuses-rollback-only-transaction: >-
+  Use a fresh transaction for each required retry and verify that the retried write commits after the same fault.
+kotlin-room-schema-valid-migration-breaks-data-invariant: >-
+  Verify the required values after upgrading a real legacy database, and transform the stored representation in the migration.
+go-informer-deletion-tombstone-skips-required-cleanup: >-
+  Resolve deletion identities on both direct events and cache tombstones, then prove that each path cleans up the same dependent state.
+rust-tower-forwarded-call-loses-service-readiness: >-
+  Forward the ready service instance through the resolved dispatch boundary, or acquire readiness on the instance handling the call.

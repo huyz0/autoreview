@@ -1,0 +1,31 @@
+#![cfg(test)]
+
+use std::convert::Infallible;
+use std::future::ready;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use tower::limit::ConcurrencyLimit;
+use tower::{Service, ServiceExt, service_fn};
+
+fn dispatch<S: Service<i32>>(service: &mut S) -> S::Future {
+    Service::call(service, 7)
+}
+
+#[tokio::test]
+async fn readiness_belongs_to_the_called_instance() {
+    let inner = service_fn(|request| ready(Ok::<_, Infallible>(request)));
+    let mut original = ConcurrencyLimit::new(inner, 1);
+    original.ready().await.unwrap();
+
+    let mut unready_clone = original.clone();
+    let panic = catch_unwind(AssertUnwindSafe(|| drop(dispatch(&mut unready_clone))))
+        .expect_err("the clone did not acquire readiness");
+    let message = panic
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| panic.downcast_ref::<String>().map(String::as_str));
+    assert!(message.is_some_and(|message| message.contains("poll_ready")));
+    println!("R22 sameInstance=false requestCompleted=false");
+
+    assert_eq!(dispatch(&mut original).await.unwrap(), 7);
+    println!("R22 sameInstance=true requestCompleted=true");
+}

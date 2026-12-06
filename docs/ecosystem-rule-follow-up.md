@@ -1,0 +1,39 @@
+# Additional ecosystem contract qualification
+
+This ledger tracks 20 candidates beyond the [first 80 rules](ecosystem-rule-roadmap.md). Each fixture compares a regression and a passing control in the same resolved version and environment. The evidence replay omits one deciding fact to verify partial coverage. Run standard builds, linters, validators and runtime probes in independent jobs. Attribute diagnostics they own and retain only the additional consequence AutoReview can prove. The [evidence format](ecosystem-contract-evidence.md) binds observations to the effective profile and reviewed revisions.
+
+| Candidate | Contract | Deciding proof and passing control | Status |
+| --- | --- | --- | --- |
+| J21 | Spring retry in rollback-only transaction | Compare transaction identity at retry and the committed row. A fresh transaction per attempt commits the same write after the same failure. | Batch 16 · `java-spring-retry-reuses-rollback-only-transaction` |
+| J22 | Reactor `groupBy` stalls under bounded consumption | A controlled input opens more groups than downstream subscribes to and stalls. A consuming configuration completes the same input. | Pending |
+| J23 | Rollback-only Spring test misses a required commit effect | The passing test never observes the application's required commit outcome. A control that commits exercises and asserts it. | Pending |
+| J24 | Avro reader interpretation changes despite compatibility | Pinned compatibility accepts the contract change. The deployed old reader observes a different meaning for a supported value. A compatible mapping preserves it. | Pending |
+| J25 | Virtual-thread fan-out exceeds a downstream budget | At the same workload the new fan-out exceeds the declared admission or wait budget. Bounded admission meets it. | Pending |
+| K21 | `stateIn` replay drives a stale decision | Resubscription sees an old value and acts on it before a current value arrives. A freshness gate or effective reset policy prevents the action. | Pending |
+| K22 | Channel cancellation retains an undelivered resource | The same resource was accepted and remains unclaimed after cancellation. Its configured undelivered handler releases it in the passing control. | Pending |
+| K23 | Room migration breaks a stored invariant despite schema validation | Both migrations pass Room's schema validation. The compatible migration converts legacy time units so the version-two reader gets the required value. | Batch 16 · `kotlin-room-schema-valid-migration-breaks-data-invariant` |
+| K24 | Compose restored state repeats a one-shot action | Recreation replays a consumed action. A passing control restores the durable state and keeps the action consumed. | Pending |
+| K25 | Kotlin Multiplatform publication loses a supported consumer variant | A pinned supported consumer resolves from a released repository. A passing artifact exposes the required target variant and behavior. | Pending |
+| G21 | Informer deletion tombstone misses cleanup | The actual cache emits a tombstone for the required object. A handler that recognizes the tombstone performs the required cleanup. | Batch 16 · `go-informer-deletion-tombstone-skips-required-cleanup` |
+| G22 | Pooled buffer reuse overwrites an escaping slice | A subsequent checkout mutates the same backing array while a reader still owns the slice. A copied or separately owned result stays stable. | Pending |
+| G23 | gRPC retry repeats a committed effect | The first server attempt commits, then its response fails, and the retry repeats the effect. Stable deduplication preserves one effect. | Pending |
+| G24 | HTTP middleware wrapper loses streaming flush | Flush is missing through the effective wrapper, and the client observes the first event too late. Preserving the capability meets the declared budget. | Pending |
+| G25 | Compressed-byte limit leaves decoded route input over budget | A real request stays under the wire cap and exceeds the decoded budget. A reachable decoded cap rejects it. Compare with the existing decompression rule at the resolved site. | Pending |
+| R21 | Tokio missed ticks breach a catch-up policy | A paused-clock delay sends more catch-up ticks than the workload contract permits. The passing policy satisfies the same replay. | Pending |
+| R22 | Tower polls one service and calls another | The same request reaches an instance that did not acquire readiness and fails. Poll and call the same instance in the passing control. | Batch 16 · `rust-tower-forwarded-call-loses-service-readiness` |
+| R23 | Bounded Tokio channel feeds unbounded spawned work | Channel occupancy stays bounded but in-flight work breaches the workload budget. Bounded workers meet it. | Pending |
+| R24 | reqwest client lifetime defeats connection reuse | Identical traffic exceeds the connection or handshake budget. A shared client meets it under the same server configuration. | Pending |
+| R25 | Shutdown completes before the telemetry exporter drains | The service reports successful shutdown with accepted records pending. A bounded drain in the proper order exports them. | Pending |
+
+## Batch 16 qualification
+
+[Reproduction and pinned dependencies](../tools/ecosystem-rule-qualification/batch-16/README.md) · [Operation evidence](ecosystem-contract-evidence.md#operation-contract-facts)
+
+| Candidate | Pinned standard checks and overlap | Regression and passing outcomes | Unresolved input |
+| --- | --- | --- | --- |
+| J21 | OpenJDK 21.0.13 with `-Xlint:all -Werror`, Spring JDBC 6.2.12, H2 2.3.232. Both paths compile. Spring owns `UnexpectedRollbackException`. The AutoReview comparison identifies the failed-attempt transaction still bound to the retry and the missing required commit. | A participating attempt marks the outer transaction rollback-only. The retry shares the bound resource, completes the write call and leaves zero rows after rollback. A fresh attempt survives the same transient fault and leaves one committed row. | The retry's transaction rollback-only state is unavailable. |
+| K23 | Room 2.8.4, Android Gradle Plugin 8.13.2, Gradle 8.13, Robolectric 4.16.1 on Android API 35. Android compile and lint pass. Room validates the schema and the declared upgrade path. | Both version-two opens pass validation. The seeded `1700000000` seconds are returned unchanged in the regression. The migration converts the same record and the current reader obtains `1700000000000` milliseconds. | Whether the migrated value satisfies the required invariant is unavailable. |
+| G21 | Go 1.27.4, client-go 0.32.1 and golangci-lint 2.15.0 with errcheck, govet and Staticcheck. Vet, lints and the race-enabled fixture pass. The cache owns tombstone generation. | A relist emits `DeletedFinalStateUnknown` for the known key. The plain metadata key function rejects it and the dependent entry remains. The tombstone-aware function resolves the same key and removes the entry. | The effective delete handler's treatment of the tombstone is unavailable. |
+| R22 | Rust and Clippy 1.100.1 with `-D warnings`, Tower 0.5.3, Tokio 1.54.1. Both paths compile. `rust-tower-calls-clone-after-ready-on-original` owns the adjacent typed source case. The new rule requires a resolved dispatch boundary. | The same helper receives an unready clone and Tower rejects its call for lack of readiness. Forwarding the original ready instance through that helper completes the same request. | The identity relationship between the ready and called instances is unavailable. |
+
+[Room compile, migration, and lint job](https://github.com/huyz0/autoreview/actions/runs/47620201547/job/145989330573)

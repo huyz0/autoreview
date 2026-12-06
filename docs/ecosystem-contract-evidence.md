@@ -241,3 +241,17 @@ database and table, or the same retained component and recreated activity.
 | `workmanager-completion` | `sameWorkAndRequiredResult`, `workmanagerReportsSuccess`, `requiredCallbackPendingAtSuccess` and `requiredCallbackFailedAfterSuccess` are true. `verifiedDurableHandoffBeforeSuccess` is false. |
 | `room-invalidation` | `sameDatabaseFileAndObservedTable`, `writeFromSeparateLiveDatabaseInstance`, `requiredObservationDependsOnExternalWrite` and `verifiedObservationMissingUnderDeclaredWindow` are true. `effectivePathInvalidatesObserverAfterExternalWrite` is false. |
 | `hilt-retained-activity` | `sameRetainedComponentAndWrapper`, `effectiveWrapperScopeOutlivesActivity`, `originalActivityDestroyedAfterRecreation` and `wrapperStillReachesDestroyedActivity` are true. |
+
+### Operation contract facts
+
+Use `"kind": "operation"` for the revision-bound effects in the
+[follow-up ledger](ecosystem-rule-follow-up.md). Anchor each observation on the
+operation that changed. Include the controlling transaction, migration,
+handler, or dispatch site as a related location.
+
+| Contract | Required evidence for a finding |
+| --- | --- |
+| `spring-rollback-retry` | `sameTransactionAsFailedAttempt`, `transactionRollbackOnlyAtRetry`, `retriedWriteRequiredToCommit` and `outerCompletionRollsBackRetriedWrite` are true. Resolve bound transaction identity, including propagation across intervening calls. |
+| `room-migration-invariant` | `migrationPathSupported`, `schemaValidationPassed` and `sameLegacyDataAndRequiredInvariant` are true. `migratedDataSatisfiesRequiredInvariant` is false. Use a database from the supported legacy version and verify current-reader values after Room opens it. |
+| `informer-tombstone` | `sameDeletedObjectAndDependentState`, `effectiveHandlerReceivesTombstone`, `handlerRejectsTombstoneBeforeCleanup` and `requiredDependentStateRemains` are true. Match the tombstone's key to the dependent state subject to the cleanup contract. |
+| `tower-readiness-identity` | `sameRequestAndReadinessContract`, `requestDispatchedAcrossResolvedBoundary`, `pollReadyAndCallUseDistinctInstances` and `requestFailsForMissingReadiness` are true. `calledInstanceAcquiredReadiness` is false. This comparison requires a resolved dispatch boundary. The native `rust-tower-calls-clone-after-ready-on-original` rule covers the immediate typed clone. |

@@ -8,6 +8,7 @@ mod kotlin_native;
 mod kotlin_ui;
 mod lifecycle;
 mod messaging;
+mod operation;
 mod payload;
 mod rust_runtime;
 mod rust_transport;
@@ -86,6 +87,10 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &android_lifecycle::WORKMANAGER_COMPLETION,
     &android_lifecycle::ROOM_INVALIDATION,
     &android_lifecycle::HILT_RETAINED_ACTIVITY,
+    &operation::SPRING_ROLLBACK_RETRY,
+    &operation::ROOM_MIGRATION_INVARIANT,
+    &operation::INFORMER_TOMBSTONE,
+    &operation::TOWER_READINESS_IDENTITY,
 ];
 
 #[derive(Deserialize)]
@@ -185,6 +190,7 @@ pub(super) enum RuntimeFact {
     JvmDeployment(jvm_deployment::JvmDeployment),
     KotlinNative(kotlin_native::KotlinNative),
     AndroidLifecycle(android_lifecycle::AndroidLifecycle),
+    Operation(operation::Operation),
 }
 
 impl RuntimeFact {
@@ -198,6 +204,7 @@ impl RuntimeFact {
             Self::JvmDeployment(fact) => fact.rule(),
             Self::KotlinNative(fact) => fact.rule(),
             Self::AndroidLifecycle(fact) => fact.rule(),
+            Self::Operation(fact) => fact.rule(),
         }
     }
 
@@ -211,6 +218,7 @@ impl RuntimeFact {
             Self::JvmDeployment(fact) => fact.verdict(),
             Self::KotlinNative(fact) => fact.verdict(),
             Self::AndroidLifecycle(fact) => fact.verdict(),
+            Self::Operation(fact) => fact.verdict(),
         }
     }
 
@@ -224,6 +232,7 @@ impl RuntimeFact {
             Self::JvmDeployment(fact) => fact.message(),
             Self::KotlinNative(fact) => fact.message(),
             Self::AndroidLifecycle(fact) => fact.message(),
+            Self::Operation(fact) => fact.message(),
         }
     }
 }
