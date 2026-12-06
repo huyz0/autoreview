@@ -1,0 +1,63 @@
+#![cfg(test)]
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+
+use opentelemetry::trace::{Span, Tracer, TracerProvider};
+use opentelemetry_sdk::error::OTelSdkResult;
+use opentelemetry_sdk::trace::{
+    BatchConfigBuilder, BatchSpanProcessor, SdkTracerProvider, SpanData, SpanExporter,
+};
+
+#[derive(Debug, Clone, Default)]
+struct CountingExporter(Arc<AtomicUsize>);
+
+impl SpanExporter for CountingExporter {
+    async fn export(&self, batch: Vec<SpanData>) -> OTelSdkResult {
+        self.0.fetch_add(batch.len(), Ordering::SeqCst);
+        Ok(())
+    }
+}
+
+fn exported_at_shutdown_report(drain_first: bool) -> usize {
+    let exporter = CountingExporter::default();
+    let config = BatchConfigBuilder::default()
+        .with_scheduled_delay(Duration::from_secs(3600))
+        .build();
+    let processor = BatchSpanProcessor::builder(exporter.clone())
+        .with_batch_config(config)
+        .build();
+    let provider = SdkTracerProvider::builder()
+        .with_span_processor(processor)
+        .build();
+    let tracer = provider.tracer("shutdown-probe");
+    let mut span = tracer.start("accepted-span");
+    assert!(span.is_recording());
+    span.end();
+
+    if drain_first {
+        provider
+            .shutdown_with_timeout(Duration::from_secs(2))
+            .unwrap();
+    }
+    let exported_when_reported = exporter.0.load(Ordering::SeqCst);
+    if !drain_first {
+        provider
+            .shutdown_with_timeout(Duration::from_secs(2))
+            .unwrap();
+    }
+    assert_eq!(exporter.0.load(Ordering::SeqCst), 1);
+    exported_when_reported
+}
+
+#[test]
+fn shutdown_outcome_depends_on_waiting_for_the_exporter() {
+    let pending = exported_at_shutdown_report(false);
+    let drained = exported_at_shutdown_report(true);
+    assert_eq!(pending, 0);
+    assert_eq!(drained, 1);
+    println!(
+        "R25 accepted=1 exportedAtPrematureReport={pending} exportedAtDrainedReport={drained}"
+    );
+}

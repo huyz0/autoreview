@@ -3388,3 +3388,9 @@ go-grpc-retry-duplicates-required-single-effect: >-
   Verify the same operation key across attempts and deduplicate the effect after a commit followed by a retryable response failure.
 rust-reqwest-client-lifetime-exceeds-connection-budget: >-
   Reuse a configured client and compare the number of actual connections across the same requests and target transport settings.
+java-virtual-thread-fan-out-exceeds-downstream-budget: >-
+  Bound outstanding calls at downstream admission and measure the same workload against its declared outstanding-request budget.
+go-http-wire-guard-leaves-decoded-route-over-budget: >-
+  Enforce a decoded-byte budget in the effective route and verify rejection while the same request still fits the wire-byte limit.
+rust-telemetry-shutdown-reports-success-with-pending-exports: >-
+  Wait for the bounded exporter drain and verify its required delivery outcome before reporting shutdown complete.

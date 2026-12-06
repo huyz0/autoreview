@@ -3,6 +3,7 @@ mod client_boundary;
 mod completion_boundary;
 mod concurrency_boundary;
 mod database;
+mod deployment_boundary;
 mod dispatch;
 mod go_service;
 mod jvm_deployment;
@@ -123,6 +124,9 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &client_boundary::RESTORED_COMPOSE_ACTION,
     &client_boundary::GRPC_REPEATED_EFFECT,
     &client_boundary::REQWEST_CONNECTION_BUDGET,
+    &deployment_boundary::VIRTUAL_THREAD_FAN_OUT,
+    &deployment_boundary::DECODED_ROUTE_BUDGET,
+    &deployment_boundary::TELEMETRY_EXPORT_DRAIN,
 ];
 
 #[derive(Deserialize)]
@@ -226,6 +230,7 @@ pub(super) enum RuntimeFact {
     ConcurrencyBoundary(concurrency_boundary::ConcurrencyBoundary),
     CompletionBoundary(completion_boundary::CompletionBoundary),
     ClientBoundary(client_boundary::ClientBoundary),
+    DeploymentBoundary(deployment_boundary::DeploymentBoundary),
 }
 
 impl RuntimeFact {
@@ -243,6 +248,7 @@ impl RuntimeFact {
             Self::ConcurrencyBoundary(fact) => fact.rule(),
             Self::CompletionBoundary(fact) => fact.rule(),
             Self::ClientBoundary(fact) => fact.rule(),
+            Self::DeploymentBoundary(fact) => fact.rule(),
         }
     }
 
@@ -260,6 +266,7 @@ impl RuntimeFact {
             Self::ConcurrencyBoundary(fact) => fact.verdict(),
             Self::CompletionBoundary(fact) => fact.verdict(),
             Self::ClientBoundary(fact) => fact.verdict(),
+            Self::DeploymentBoundary(fact) => fact.verdict(),
         }
     }
 
@@ -277,6 +284,7 @@ impl RuntimeFact {
             Self::ConcurrencyBoundary(fact) => fact.message(),
             Self::CompletionBoundary(fact) => fact.message(),
             Self::ClientBoundary(fact) => fact.message(),
+            Self::DeploymentBoundary(fact) => fact.message(),
         }
     }
 }
