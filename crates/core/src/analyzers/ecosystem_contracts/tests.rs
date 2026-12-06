@@ -426,6 +426,31 @@ fn operation_cases() -> [Qualification; 4] {
     ]
 }
 
+fn concurrency_boundary_cases() -> [Qualification; 4] {
+    [
+        (
+            json!({"kind":"concurrency-boundary","contract":"reactor-group-starvation","sameRequiredInputAndGrouping":true,"effectiveActiveGroupLimit":1,"distinctGroupsInRequiredInput":4,"groupBackpressurePreventsRequiredCompletion":true}),
+            "effectiveActiveGroupLimit",
+            json!(4),
+        ),
+        (
+            json!({"kind":"concurrency-boundary","contract":"undelivered-channel-resource","sameCleanupRequiredResource":true,"channelAcceptedOwnership":true,"cancelledBeforeReceiverClaimedResource":true,"resourceStillOpenAfterDeliveryTerminates":true}),
+            "resourceStillOpenAfterDeliveryTerminates",
+            json!(false),
+        ),
+        (
+            json!({"kind":"concurrency-boundary","contract":"pool-buffer-escape","callerRequiresStableBytes":true,"callerRetainsSliceAfterPut":true,"sameBackingBufferReissued":true,"laterCheckoutChangesRetainedBytes":true}),
+            "laterCheckoutChangesRetainedBytes",
+            json!(false),
+        ),
+        (
+            json!({"kind":"concurrency-boundary","contract":"interval-catch-up","sameJobAndDelayProfile":true,"catchUpTickLimit":1,"observedImmediateCatchUpTicks":5}),
+            "observedImmediateCatchUpTicks",
+            json!(1),
+        ),
+    ]
+}
+
 #[test]
 fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
     for (fact, control, pass) in cases()
@@ -441,6 +466,7 @@ fn each_rule_compares_a_regression_and_reports_an_unresolved_fact() {
         .chain(kotlin_native_case())
         .chain(android_lifecycle_cases())
         .chain(operation_cases())
+        .chain(concurrency_boundary_cases())
     {
         let mut before = fact.clone();
         before[control] = pass;

@@ -1,49 +1,32 @@
 use serde::Deserialize;
 
-use super::{CONFIG, TOOL, every};
+use super::{correctness_rule, every};
 use crate::analyzers::artifact_policy::Rule;
 
-pub(super) const SPRING_ROLLBACK_RETRY: Rule = rule(
+pub(super) const SPRING_ROLLBACK_RETRY: Rule = correctness_rule(
     "java-spring-retry-reuses-rollback-only-transaction",
     "Spring retries a required write in the rollback-only transaction",
     "persistence.transaction-boundary",
     "https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/tx-propagation.html",
 );
-pub(super) const ROOM_MIGRATION_INVARIANT: Rule = rule(
+pub(super) const ROOM_MIGRATION_INVARIANT: Rule = correctness_rule(
     "kotlin-room-schema-valid-migration-breaks-data-invariant",
     "A schema-valid Room migration breaks a required data invariant",
     "persistence.data-integrity",
     "https://developer.android.com/training/data-storage/room/migrating-db-versions",
 );
-pub(super) const INFORMER_TOMBSTONE: Rule = rule(
+pub(super) const INFORMER_TOMBSTONE: Rule = correctness_rule(
     "go-informer-deletion-tombstone-skips-required-cleanup",
     "An informer deletion tombstone skips required cleanup",
     "resource.lifecycle",
     "https://pkg.go.dev/k8s.io/client-go/tools/cache#DeletedFinalStateUnknown",
 );
-pub(super) const TOWER_READINESS_IDENTITY: Rule = rule(
+pub(super) const TOWER_READINESS_IDENTITY: Rule = correctness_rule(
     "rust-tower-forwarded-call-loses-service-readiness",
     "A forwarded Tower call reaches an instance without readiness",
     "async.backpressure",
     "https://docs.rs/tower/0.5.3/tower/trait.Service.html#be-careful-when-cloning-inner-services",
 );
-
-const fn rule(
-    id: &'static str,
-    title: &'static str,
-    subcategory: &'static str,
-    reference: &'static str,
-) -> Rule {
-    Rule {
-        id,
-        title,
-        subcategory,
-        reference,
-        category: "correctness",
-        tool: TOOL,
-        enabled_by: CONFIG,
-    }
-}
 
 #[derive(Deserialize)]
 #[serde(

@@ -1,0 +1,31 @@
+import java.io.Closeable
+import kotlinx.coroutines.channels.Channel
+
+private class Resource : Closeable {
+    var closed = false
+        private set
+
+    override fun close() {
+        check(!closed)
+        closed = true
+    }
+}
+
+fun main() {
+    for (releaseUndelivered in listOf(false, true)) {
+        val resource = Resource()
+        val channel = Channel<Resource>(
+            capacity = 1,
+            onUndeliveredElement = if (releaseUndelivered) Resource::close else null,
+        )
+        try {
+            check(channel.trySend(resource).isSuccess)
+            channel.cancel()
+            check(channel.tryReceive().isClosed)
+            check(resource.closed == releaseUndelivered)
+            println("K22 releaseUndelivered=$releaseUndelivered accepted=true closed=${resource.closed}")
+        } finally {
+            if (!resource.closed) resource.close()
+        }
+    }
+}
