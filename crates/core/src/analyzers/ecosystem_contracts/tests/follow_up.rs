@@ -6,6 +6,7 @@ pub(super) fn cases() -> impl Iterator<Item = Qualification> {
         .chain(concurrency_boundary_cases())
         .chain(completion_boundary_cases())
         .chain(client_boundary_cases())
+        .chain(deployment_boundary_cases())
 }
 
 fn operation_cases() -> [Qualification; 4] {
@@ -103,6 +104,26 @@ fn client_boundary_cases() -> [Qualification; 4] {
         (
             json!({"kind":"client-boundary","contract":"reqwest-connection-budget","sameTargetTransportAndRequestWorkload":true,"clientLifetimeChangeCausesExtraConnections":true,"connectionBudget":1,"observedOpenedConnections":4}),
             "observedOpenedConnections",
+            json!(1),
+        ),
+    ]
+}
+
+fn deployment_boundary_cases() -> [Qualification; 3] {
+    [
+        (
+            json!({"kind":"deployment-boundary","contract":"virtual-thread-fan-out","sameWorkloadAndDownstreamPool":true,"virtualThreadFanOutCausesExtraOutstandingRequests":true,"downstreamOutstandingRequestBudget":4,"observedPeakOutstandingRequests":8}),
+            "observedPeakOutstandingRequests",
+            json!(4),
+        ),
+        (
+            json!({"kind":"deployment-boundary","contract":"decoded-route-budget","wireGuardReachesSameResolvedRoute":true,"decoderRunsAcrossMiddlewareBoundary":true,"routeAcceptsMeasuredDecodedPayload":true,"wireBytes":58,"wireByteLimit":1024,"decodedBytes":8203,"decodedByteBudget":4096}),
+            "routeAcceptsMeasuredDecodedPayload",
+            json!(false),
+        ),
+        (
+            json!({"kind":"deployment-boundary","contract":"telemetry-export-drain","sameExporterAndAcceptedRecordBatch":true,"shutdownContractRequiresExport":true,"applicationReportsShutdownComplete":true,"verifiedExportedRecordsAtReport":0,"requiredExportCount":1}),
+            "verifiedExportedRecordsAtReport",
             json!(1),
         ),
     ]

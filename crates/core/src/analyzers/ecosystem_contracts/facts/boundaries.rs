@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use super::{client_boundary, completion_boundary, concurrency_boundary, operation};
+use super::{client_boundary, completion_boundary, concurrency_boundary, deployment_boundary, operation};
 use crate::analyzers::artifact_policy::Rule;
 
 #[derive(Deserialize)]
@@ -15,6 +15,7 @@ pub(in crate::analyzers::ecosystem_contracts) enum BoundaryFact {
     ConcurrencyBoundary(concurrency_boundary::ConcurrencyBoundary),
     CompletionBoundary(completion_boundary::CompletionBoundary),
     ClientBoundary(client_boundary::ClientBoundary),
+    DeploymentBoundary(deployment_boundary::DeploymentBoundary),
 }
 
 impl BoundaryFact {
@@ -24,6 +25,7 @@ impl BoundaryFact {
             Self::ConcurrencyBoundary(fact) => fact.rule(),
             Self::CompletionBoundary(fact) => fact.rule(),
             Self::ClientBoundary(fact) => fact.rule(),
+            Self::DeploymentBoundary(fact) => fact.rule(),
         }
     }
 
@@ -33,6 +35,7 @@ impl BoundaryFact {
             Self::ConcurrencyBoundary(fact) => fact.verdict(),
             Self::CompletionBoundary(fact) => fact.verdict(),
             Self::ClientBoundary(fact) => fact.verdict(),
+            Self::DeploymentBoundary(fact) => fact.verdict(),
         }
     }
 
@@ -42,6 +45,7 @@ impl BoundaryFact {
             Self::ConcurrencyBoundary(fact) => fact.message(),
             Self::CompletionBoundary(fact) => fact.message(),
             Self::ClientBoundary(fact) => fact.message(),
+            Self::DeploymentBoundary(fact) => fact.message(),
         }
     }
 }

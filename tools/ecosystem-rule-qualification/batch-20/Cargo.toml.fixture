@@ -1,0 +1,8 @@
+[package]
+name = "autoreview-telemetry-shutdown-qualification"
+version = "0.1.0"
+edition = "2024"
+
+[dev-dependencies]
+opentelemetry = { version = "=0.31.0", default-features = false, features = ["trace"] }
+opentelemetry_sdk = { version = "=0.31.0", default-features = false, features = ["trace"] }

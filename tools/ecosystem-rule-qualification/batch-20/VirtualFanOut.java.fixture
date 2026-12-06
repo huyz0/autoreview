@@ -1,0 +1,67 @@
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+public final class VirtualFanOut {
+    private static final int REQUESTS = 8;
+    private static final int OUTSTANDING_LIMIT = 4;
+
+    public static void main(String[] args) throws Exception {
+        verify(false);
+        verify(true);
+    }
+
+    private static void verify(boolean boundedAdmission) throws Exception {
+        var downstream = new Semaphore(2);
+        var admission = new Semaphore(boundedAdmission ? OUTSTANDING_LIMIT : REQUESTS);
+        var admitted = new CountDownLatch(boundedAdmission ? OUTSTANDING_LIMIT : REQUESTS);
+        var finish = new CountDownLatch(1);
+        var outstanding = new AtomicInteger();
+        var peak = new AtomicInteger();
+        var completed = new AtomicInteger();
+        var executor = Executors.newVirtualThreadPerTaskExecutor();
+        try {
+            for (int request = 0; request < REQUESTS; request++) {
+                executor.execute(() -> submit(admission, downstream, admitted, finish,
+                        outstanding, peak, completed));
+            }
+            if (!admitted.await(5, TimeUnit.SECONDS)) {
+                throw new AssertionError("expected downstream requests did not arrive");
+            }
+        } finally {
+            finish.countDown();
+            executor.close();
+        }
+        int expected = boundedAdmission ? OUTSTANDING_LIMIT : REQUESTS;
+        if (peak.get() != expected || completed.get() != REQUESTS) {
+            throw new AssertionError("unexpected downstream peak or lost requests");
+        }
+        System.out.printf("J25 boundedAdmission=%s peakOutstanding=%d budget=%d completed=%d%n",
+                boundedAdmission, peak.get(), OUTSTANDING_LIMIT, completed.get());
+    }
+
+    private static void submit(Semaphore admission, Semaphore downstream, CountDownLatch admitted,
+            CountDownLatch finish, AtomicInteger outstanding, AtomicInteger peak, AtomicInteger completed) {
+        if (!Thread.currentThread().isVirtual()) throw new AssertionError("expected virtual worker");
+        admission.acquireUninterruptibly();
+        try {
+            peak.accumulateAndGet(outstanding.incrementAndGet(), Math::max);
+            admitted.countDown();
+            downstream.acquireUninterruptibly();
+            try {
+                finish.await();
+                completed.incrementAndGet();
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                throw new AssertionError(error);
+            } finally {
+                downstream.release();
+            }
+        } finally {
+            outstanding.decrementAndGet();
+            admission.release();
+        }
+    }
+}

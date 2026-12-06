@@ -4,6 +4,7 @@ mod client_boundary;
 mod completion_boundary;
 mod concurrency_boundary;
 mod database;
+mod deployment_boundary;
 mod dispatch;
 mod go_service;
 mod jvm_deployment;
@@ -125,6 +126,9 @@ pub(in crate::analyzers) const RULES: &[&Rule] = &[
     &client_boundary::RESTORED_COMPOSE_ACTION,
     &client_boundary::GRPC_REPEATED_EFFECT,
     &client_boundary::REQWEST_CONNECTION_BUDGET,
+    &deployment_boundary::VIRTUAL_THREAD_FAN_OUT,
+    &deployment_boundary::DECODED_ROUTE_BUDGET,
+    &deployment_boundary::TELEMETRY_EXPORT_DRAIN,
 ];
 
 #[derive(Deserialize)]

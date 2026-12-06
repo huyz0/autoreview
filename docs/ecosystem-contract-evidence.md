@@ -64,7 +64,7 @@ Set an unproved field or an unrecognized framework version to `null`. A missing 
 | `axum-route-layer` | `sameRouter` and `requiresLayer` are true. Numeric `routeOrder` exceeds `layerOrder`. `equivalentProtectionApplied` is false. Record the route's actual protection requirement from application policy. |
 | `tokio-resource-timeout` | `timeoutOwnsJoinHandle`, `cleanupOnTimeout`, and `workerCanUseSameResource` are true. `workerStoppedBeforeCleanup` is false. Anchor the observation on the timeout and include the cleanup and worker locations. |
 
-The local source rules and the evidence rules are listed in the [ecosystem coverage ledger](ecosystem-rule-roadmap.md).
+The rule ledgers record source coverage, evidence coverage and standard-tool ownership. [Original ecosystem ledger](ecosystem-rule-roadmap.md) · [Follow-up qualification ledger](ecosystem-rule-follow-up.md)
 
 ### Database contract facts
 
@@ -293,3 +293,14 @@ retried operation or connection workload to the relevant versions and profile.
 | `restored-compose-action` | `sameRestoredUiAndActionIdentity`, `originalActionCompletedBeforeSave`, `actionRequiresSingleExecution` and `restoredStateCausesSecondExecution` are true. Verify that recreation restores the same durable UI state and the same action identity. |
 | `grpc-repeated-effect` | `sameRpcOperationAcrossAttempts`, `effectRequiresSingleExecution`, `firstEffectCommitsBeforeResponseFailure` and `retryCommitsSameEffectAgain` are true. Match server outcomes for attempts of the same logical operation. |
 | `reqwest-connection-budget` | `sameTargetTransportAndRequestWorkload` and `clientLifetimeChangeCausesExtraConnections` are true. `observedOpenedConnections` exceeds `connectionBudget`. This performance comparison requires the same protocol, target, proxy and request workload. |
+
+### Deployment boundary facts
+
+Use `"kind": "deployment-boundary"`. Resolve the downstream resource, HTTP
+route, or exporter and its required budget in the active deployment profile.
+
+| Contract | Required evidence for a finding |
+| --- | --- |
+| `virtual-thread-fan-out` | `sameWorkloadAndDownstreamPool` and `virtualThreadFanOutCausesExtraOutstandingRequests` are true. `observedPeakOutstandingRequests` exceeds `downstreamOutstandingRequestBudget`. Measure downstream active and waiting requests at the same admission boundary. |
+| `decoded-route-budget` | `wireGuardReachesSameResolvedRoute`, `decoderRunsAcrossMiddlewareBoundary` and `routeAcceptsMeasuredDecodedPayload` are true. `wireBytes` is at or below `wireByteLimit`, and `decodedBytes` exceeds `decodedByteBudget`. The existing Go source rule covers direct supported copies. This evidence comparison follows the effective guard into the separate decoder consumer. |
+| `telemetry-export-drain` | `sameExporterAndAcceptedRecordBatch`, `shutdownContractRequiresExport` and `applicationReportsShutdownComplete` are true. `verifiedExportedRecordsAtReport` is below `requiredExportCount` at that lifecycle boundary. |

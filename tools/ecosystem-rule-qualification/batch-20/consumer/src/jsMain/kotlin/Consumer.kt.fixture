@@ -1,0 +1,5 @@
+package probe.consumer
+
+import probe.variants.releasedValue
+
+val observedRelease: String = releasedValue()
