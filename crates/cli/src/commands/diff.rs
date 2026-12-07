@@ -1,4 +1,5 @@
 mod baseline;
+mod config;
 mod go_project;
 mod ecosystem_contracts;
 mod kubernetes_release;
@@ -15,7 +16,7 @@ use autoreview_core::analyzers::{
     rust_performance_evidence, semgrep::LocalConfig as SemgrepConfig, spring,
 };
 use autoreview_core::{
-    assign_fingerprints, collect_diff_facts, discover_manifests, load_config, to_finding,
+    assign_fingerprints, collect_diff_facts, discover_manifests, to_finding,
     DiffFacts, ResolvedRulePack,
 };
 use autoreview_schema::{
@@ -142,7 +143,8 @@ fn run_diff_at_revisions(
     base: &str,
     head: &str,
 ) -> anyhow::Result<()> {
-    let config = load_config(&options.repo_root.join(".autoreview/config.yaml"))?;
+    let bare = config::is_bare(&options.repo_root)?;
+    let config = config::load(&options.repo_root, head, bare)?;
     let external_context = autoreview_core::collect_external_context(options.context_dir.as_deref(), &options.context_files)?;
     let repo = options.repo_root.to_string_lossy();
     let facts = collect_diff_facts(&repo, base, head, Some(&config.triage.sensitive_paths))?;
@@ -154,11 +156,12 @@ fn run_diff_at_revisions(
     print_header(options, &facts);
     let changed_files: Vec<_> = facts.files.iter().map(|f| f.path.clone()).collect();
     let (packs, pack_warnings) = load_registered_packs(&options.repo_root, &facts, &config);
+    let config_root = if bare { snapshot.path() } else { options.repo_root.as_path() };
     let semgrep = config
         .artifact_checks
         .semgrep_config
         .as_deref()
-        .map(|path| SemgrepConfig::load(&options.repo_root, path));
+        .map(|path| SemgrepConfig::load(config_root, path));
     let run = ReviewRun {
         options,
         config: &config,

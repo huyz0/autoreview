@@ -194,6 +194,12 @@ Findings print to the terminal and get written as JSON, Markdown, and SARIF
 under a machine-local cache directory (the exact path is printed at the end
 of the run). Source files are read from the selected head commit in a temporary
 checkout. Repository-local settings and rule registrations come from your checkout.
+For a bare repository, run `autoreview diff` from the Git directory with explicit
+`--base` and `--head` refs. Review policy comes from `.autoreview/config.yaml`
+at the selected head commit when present. Agent, history location, and sync
+settings come from a local config in the bare repository directory or use
+defaults. Other repository-local files, such as rule registrations, still
+come from the input repository directory.
 For a review without model calls, pass `--static-only`. Add `--changed-lines`
 to keep deterministic findings whose primary or related location overlaps
 added or modified lines. By default, deterministic checks report across touched
