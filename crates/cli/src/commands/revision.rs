@@ -297,6 +297,12 @@ pub(super) fn checkout_snapshot(repo_root: &Path, head: &str) -> anyhow::Result<
 }
 
 pub(super) fn git_path_value(repo_root: &Path, args: &[&str]) -> anyhow::Result<String> {
+    Ok(String::from_utf8(git_bytes(repo_root, args)?)?
+        .trim_end_matches(['\r', '\n'])
+        .to_owned())
+}
+
+pub(super) fn git_bytes(repo_root: &Path, args: &[&str]) -> anyhow::Result<Vec<u8>> {
     let output = Command::new("git")
         .args(args)
         .current_dir(repo_root)
@@ -307,9 +313,7 @@ pub(super) fn git_path_value(repo_root: &Path, args: &[&str]) -> anyhow::Result<
         args.join(" "),
         String::from_utf8_lossy(&output.stderr).trim()
     );
-    Ok(String::from_utf8(output.stdout)?
-        .trim_end_matches(['\r', '\n'])
-        .to_owned())
+    Ok(output.stdout)
 }
 
 fn snapshot_git() -> Command {

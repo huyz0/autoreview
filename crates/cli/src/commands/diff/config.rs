@@ -4,7 +4,7 @@ use anyhow::Context;
 use autoreview_core::load_config;
 use autoreview_schema::AutoreviewConfig;
 
-use super::super::revision::git_path_value;
+use super::super::revision::{git_bytes, git_path_value};
 
 const CONFIG_PATH: &str = ".autoreview/config.yaml";
 
@@ -32,9 +32,9 @@ pub(super) fn load(repo: &Path, head: &str, bare: bool) -> anyhow::Result<Autore
         matches!(mode, "100644" | "100755"),
         "{source} must be a regular file"
     );
-    let yaml = git_path_value(repo, &["cat-file", "blob", blob])?;
+    let yaml = git_bytes(repo, &["cat-file", "blob", blob])?;
     let mut config: AutoreviewConfig =
-        serde_yaml::from_str(&yaml).with_context(|| format!("parse {source}"))?;
+        serde_yaml::from_slice(&yaml).with_context(|| format!("parse {source}"))?;
 
     // The reviewed commit can choose review policy. Host settings may use
     // credentials, launch configured tools, or publish review history.
