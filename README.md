@@ -459,6 +459,8 @@ autoreview invariants --file invariants.json show INVARIANT_ID
 autoreview invariants list --status shadow
 ```
 
+Use `autoreview rules mine --from-linter-config` to inspect linter evidence while refining a candidate. For flat ESLint configs, the report shows literal declarations with line numbers and scope in source order. Check the actual matching blocks and overrides before binding a rule. [Discovery benchmark](benchmarks/discovery/README.md)
+
 ### External review context
 
 Keep selected Jira tickets, Confluence decisions, and relevant PRs in a local

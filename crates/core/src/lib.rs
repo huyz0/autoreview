@@ -90,7 +90,8 @@ pub use rule_factory::bench::{
     run_bench, BenchReport, BenchVerdict, FpSmokeResult, SelfTestResult,
 };
 pub use rule_factory::config_gap_report::{
-    compare_linter_configs_to_rule_catalog, ConfigGapReport, DisabledMatch, LinterCheckStatus,
+    compare_linter_configs_to_rule_catalog, ConfigGapReport, DisabledMatch, FlatEslintRule,
+    LinterCheckStatus,
 };
 pub use rule_factory::draft::{draft_candidate, DraftOutcome};
 pub use rule_factory::existing_rules::{
