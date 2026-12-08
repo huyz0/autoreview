@@ -31,12 +31,17 @@
 //! dedup gate in `existing_rules.rs`, which reuses the strict bar because
 //! it silently drops candidates rather than just listing them).
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
+use autoreview_langsupport::Language;
 use serde::Deserialize;
 
 use crate::report::dedupe::title_similarity;
 use crate::rule_factory::existing_rules::ExistingRuleSummary;
+
+mod eslint_flat;
+pub use eslint_flat::FlatEslintRule;
 
 const GAP_REPORT_SIMILARITY_THRESHOLD: f64 = 0.15;
 
@@ -59,6 +64,9 @@ pub struct ConfigGapReport {
     pub config_path: PathBuf,
     pub disabled_matches: Vec<DisabledMatch>,
     pub uncovered_checks: Vec<String>,
+    /// Static declarations for flat config files, whose effective rules depend
+    /// on matching files, overrides and presets.
+    pub flat_eslint: Option<Vec<FlatEslintRule>>,
 }
 
 fn normalize_for_matching(s: &str) -> String {
@@ -118,6 +126,7 @@ fn build_report(
         config_path: config_path.to_path_buf(),
         disabled_matches,
         uncovered_checks,
+        flat_eslint: None,
     }
 }
 
@@ -175,9 +184,8 @@ fn parse_golangci_config(yaml: &str) -> Vec<LinterCheckStatus> {
 /// A rule's configured severity in ESLint's own shape: a bare string/
 /// number (`"error"`, `"off"`, `2`, `0`), or a 2-element array whose
 /// first element is that same severity (`["error", {...options}]`).
-/// `.eslintrc.js`/`.cjs` (executable JS, not data) are out of scope —
-/// this project has no JS runtime to evaluate one, stated plainly rather
-/// than silently under-delivering.
+/// Legacy executable configs stay out of scope. Flat configs have a
+/// separate static declaration reader.
 #[derive(Debug, Deserialize)]
 #[serde(untagged)]
 enum EslintSeverity {
@@ -296,8 +304,8 @@ type LinterConfigCandidate = (
 );
 
 /// Locates and parses whichever supported linter config files exist
-/// under `repo_root`, returning one `ConfigGapReport` per file found —
-/// a repo with no such files at all gets an empty `Vec`, not an error.
+/// under `repo_root`, returning each legacy comparison with recognized
+/// checks and any supported flat ESLint file with its static declarations.
 pub fn compare_linter_configs_to_rule_catalog(
     repo_root: &Path,
     existing: &[ExistingRuleSummary],
@@ -318,6 +326,7 @@ pub fn compare_linter_configs_to_rule_catalog(
         ("checkstyle.xml", "checkstyle", parse_checkstyle_config),
         ("config/detekt/detekt.yml", "detekt", parse_detekt_config),
         ("detekt.yml", "detekt", parse_detekt_config),
+        ("etc/detekt/configuration.yml", "detekt", parse_detekt_config),
     ];
 
     for (rel_path, tool, parse) in candidates {
@@ -331,12 +340,96 @@ pub fn compare_linter_configs_to_rule_catalog(
         }
         reports.push(build_report(tool, &config_path, &checks, existing));
     }
+    const MAX_FLAT_CONFIG_BYTES: u64 = 256 * 1024;
+    for (filename, language) in [
+        ("eslint.config.js", Language::JavaScript),
+        ("eslint.config.mjs", Language::JavaScript),
+        ("eslint.config.cjs", Language::JavaScript),
+        ("eslint.config.ts", Language::TypeScript),
+        ("eslint.config.mts", Language::TypeScript),
+        ("eslint.config.cts", Language::TypeScript),
+    ] {
+        let path = repo_root.join(filename);
+        if !path.symlink_metadata().is_ok_and(|meta| meta.is_file() && meta.len() <= MAX_FLAT_CONFIG_BYTES) {
+            continue;
+        }
+        let Ok(file) = std::fs::File::open(&path) else { continue; };
+        let mut contents = String::new();
+        if file.take(MAX_FLAT_CONFIG_BYTES + 1).read_to_string(&mut contents).is_err()
+            || contents.len() as u64 > MAX_FLAT_CONFIG_BYTES
+        {
+            continue;
+        }
+        let mut report = build_report("eslint", &path, &[], existing);
+        report.flat_eslint = Some(eslint_flat::read_declarations(&contents, language));
+        reports.push(report);
+    }
     reports
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn flat_eslint_is_reported_from_source_without_flattening_scoped_overrides() {
+        let repo = tempfile::tempdir().unwrap();
+        let config = repo.path().join("eslint.config.mjs");
+        std::fs::write(&config, r#"
+import { defineConfig } from 'eslint/config';
+const example = [{ rules: { 'unexported-example': 'error' } }];
+throw new Error('AutoReview must never execute this config');
+
+export default defineConfig([
+  { files: ['src/**/*.ts'], ignores: ['src/ui/Status.ts'], rules: {
+    'no-restricted-imports': ['error', { paths: ['@example/status'] }],
+  } },
+  { files: ['src/**/*.test.ts'], rules: { 'no-restricted-imports': 'off' } },
+  { rules: { 'computed-severity': getSeverity() } },
+]);
+"#).unwrap();
+        let reports = compare_linter_configs_to_rule_catalog(
+            repo.path(), &[rule("no-restricted-imports")],
+        );
+        assert_eq!(reports.len(), 1);
+        assert_eq!(reports[0].config_path, config);
+        assert!(reports[0].disabled_matches.is_empty());
+        assert!(reports[0].uncovered_checks.is_empty());
+        let rules = reports[0].flat_eslint.as_deref().unwrap();
+        assert_eq!(rules.len(), 2);
+        assert_eq!(rules[0], FlatEslintRule {
+            name: "no-restricted-imports".into(), severity: "error", line: 8,
+            files: Some("['src/**/*.ts']".into()), ignores: Some("['src/ui/Status.ts']".into()), base_path: None,
+        });
+        assert_eq!(rules[1].name, rules[0].name);
+        assert_eq!(rules[1].severity, "off");
+        assert_eq!(rules[1].files.as_deref(), Some("['src/**/*.test.ts']"));
+    }
+
+    #[test]
+    fn flat_eslint_reads_commonjs_and_does_not_treat_an_unrelated_wrapper_as_eslint() {
+        let commonjs = "module.exports = [{ basePath: 'packages', rules: { semi: [2], quotes: [, 'warn'] } }];";
+        let declarations = eslint_flat::read_declarations(commonjs, Language::JavaScript);
+        assert_eq!(declarations.len(), 1);
+        assert_eq!(declarations[0].name, "semi");
+        assert_eq!(declarations[0].severity, "error");
+        assert_eq!(declarations[0].base_path.as_deref(), Some("'packages'"));
+
+        let unrelated = "import { defineConfig } from 'unrelated'; export default defineConfig([{ rules: { semi: 'error' } }]);";
+        assert!(eslint_flat::read_declarations(unrelated, Language::JavaScript).is_empty());
+    }
+
+    #[test]
+    fn detekt_configuration_in_etc_appears_in_the_report() {
+        let repo = tempfile::tempdir().unwrap();
+        let config = repo.path().join("etc/detekt/configuration.yml");
+        std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+        std::fs::write(&config, "style:\n  ForbiddenComment:\n    active: true\n").unwrap();
+        let reports = compare_linter_configs_to_rule_catalog(repo.path(), &[]);
+        assert_eq!(reports.len(), 1);
+        assert_eq!(reports[0].config_path, config);
+        assert_eq!(reports[0].uncovered_checks, ["ForbiddenComment"]);
+    }
 
     fn rule(id: &str) -> ExistingRuleSummary {
         ExistingRuleSummary {

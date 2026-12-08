@@ -378,21 +378,39 @@ pub fn run_rules_mine_bitbucket_comments(repo_root: &std::path::Path) -> anyhow:
 }
 
 /// `autoreview rules mine --from-linter-config` — compares whatever
-/// linter config the repo already has (`.golangci.yml`/`.eslintrc.*`/
-/// checkstyle/detekt) against autoreview's own rule catalog (see
-/// `rule_factory::config_gap_report`'s own module docs). Report only,
+/// data config the repo already has against autoreview's own rule catalog
+/// and inventories literal declarations from flat ESLint files. Report only,
 /// same "prototype — inspect only" posture `--from-code` already has —
 /// no seed files, no draft attempt.
 pub fn run_rules_mine_linter_config(repo_root: &std::path::Path) -> anyhow::Result<()> {
     let existing = load_existing_rule_summaries(&resolved_packs_for_mining(repo_root));
     let reports = autoreview_core::compare_linter_configs_to_rule_catalog(repo_root, &existing);
     if reports.is_empty() {
-        println!("No .golangci.yml/.eslintrc.*/checkstyle/detekt config found under this repo — nothing to compare.");
+        println!("No supported golangci-lint, ESLint, Checkstyle, or Detekt config found with comparable declarations.");
         return Ok(());
     }
 
     for report in &reports {
         println!("{} ({}):", report.tool, report.config_path.display());
+        if let Some(declarations) = &report.flat_eslint {
+            println!("  Static declarations in source order. Presets, global ignores, and effective overrides are unresolved.");
+            if declarations.is_empty() {
+                println!("    No supported literal declarations found.");
+            }
+            for rule in declarations {
+                print!("    line {}: {:?} = {}", rule.line, rule.name, rule.severity);
+                for (key, scope) in [
+                    ("basePath", rule.base_path.as_deref()), ("files", rule.files.as_deref()), ("ignores", rule.ignores.as_deref()),
+                ] {
+                    if let Some(scope) = scope {
+                        print!(" {key}={scope:?}");
+                    }
+                }
+                println!();
+            }
+            println!();
+            continue;
+        }
         if report.disabled_matches.is_empty() {
             println!("  No disabled checks matched an existing autoreview rule.");
         } else {

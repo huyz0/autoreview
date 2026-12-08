@@ -49,3 +49,16 @@ For ambiguous cases, ask what failure the rule is meant to prevent. Requiring a 
 ## Review coverage before reporting
 
 Look for gaps by component and by category. Check representative entry points and the boundaries they cross, including asynchronous work, persisted state, deployment, and other runtimes when present. Use the [invariant patterns guide](invariant-patterns.md) to choose the next source and a failure case to inspect. A category can stay empty after this check. Report unread sources or areas as gaps, and report candidate counts without aiming for a quota.
+
+## Verify the candidate with a second read
+
+1. Write down its trigger, required outcome, and a valid change that the rule would allow.
+2. Follow the boundary from the declaration to its consumers, a relevant test, or the configuration that applies it. Check that each citation supports the version, scope, or exception it is cited for.
+3. Look for a separate prerequisite, alternate error branch, exemption, local override, or superseding decision. Merge duplicates that would flag the same change for the same reason. Record unresolved conflicts as coverage gaps.
+4. State what the verifier can see. For example, a schema freshness check can bind the committed schema to generated output. Consumer compatibility requires separate evidence.
+
+For a multi-step workflow, read who can produce each state and who may act on it. If validation may finish before an explicit publication decision, cite the validation outcome and the publication gate. A validated draft awaiting approval is a valid case the verifier must accept. For nearby API calls, inspect control flow and the receiver. A discard call in an early return and a publish call in the success path provide no evidence for a required call pair.
+
+For flat ESLint configuration, read a rule's declaration and its containing `files` and `ignores` together. Check whether later matching blocks or imported presets affect the same rule. Record a scoped static declaration as evidence and leave runtime resolution open when the required inputs are unavailable. A rule disabled in tests can still be enabled in application code.
+
+The [synthetic discovery benchmark](../../../../benchmarks/discovery/README.md) includes expected candidates, valid exceptions, and false-positive traps.
