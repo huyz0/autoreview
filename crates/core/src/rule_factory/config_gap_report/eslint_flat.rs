@@ -13,6 +13,8 @@ pub struct FlatEslintRule {
     pub base_path: Option<String>,
 }
 
+const MAX_SCOPE_BYTES: usize = 512;
+
 pub(super) fn read_declarations(source: &str, language: Language) -> Vec<FlatEslintRule> {
     let Some(tree) = parser_for(language).and_then(|mut parser| parser.parse(source, None)) else {
         return Vec::new();
@@ -147,47 +149,43 @@ fn read_blocks(node: Node<'_>, source: &str, depth: usize, out: &mut Vec<FlatEsl
                 read_blocks(child, source, depth + 1, out);
             }
         }
-        "object" => {
-            let Some(rules) =
-                property(node, "rules", source).filter(|rules| rules.kind() == "object")
-            else {
-                return;
-            };
-            let scope = |key| {
-                property(node, key, source)
-                    .and_then(|value| text(value, source))
-                    .map(str::to_owned)
-            };
-            let (files, ignores, base_path) = (scope("files"), scope("ignores"), scope("basePath"));
-            let mut cursor = rules.walk();
-            for pair in rules
-                .named_children(&mut cursor)
-                .filter(|child| child.kind() == "pair")
-            {
-                let Some(key) = pair.child_by_field_name("key") else {
-                    continue;
-                };
-                let Some(name) = key_text(key, source) else {
-                    continue;
-                };
-                let Some(value) = pair.child_by_field_name("value") else {
-                    continue;
-                };
-                let Some(severity) = literal_severity(value, source) else {
-                    continue;
-                };
-                out.push(FlatEslintRule {
-                    name: name.to_owned(),
-                    severity,
-                    line: key.start_position().row + 1,
-                    files: files.clone(),
-                    ignores: ignores.clone(),
-                    base_path: base_path.clone(),
-                });
-            }
-        }
+        "object" => read_rule_block(node, source, out),
         _ => {}
     }
+}
+
+fn read_rule_block(node: Node<'_>, source: &str, out: &mut Vec<FlatEslintRule>) {
+    let Some(rules) = property(node, "rules", source).filter(|rules| rules.kind() == "object")
+    else {
+        return;
+    };
+    let scope = |key| {
+        let expression = text(property(node, key, source)?, source)?;
+        let display = if expression.len() <= MAX_SCOPE_BYTES {
+            expression
+        } else {
+            "<see source for long scope expression>"
+        };
+        Some(display.to_owned())
+    };
+    let (files, ignores, base_path) = (scope("files"), scope("ignores"), scope("basePath"));
+    let mut cursor = rules.walk();
+    out.extend(rules.named_children(&mut cursor).filter_map(|pair| {
+        if pair.kind() != "pair" {
+            return None;
+        }
+        let key = pair.child_by_field_name("key")?;
+        let name = key_text(key, source)?;
+        let severity = literal_severity(pair.child_by_field_name("value")?, source)?;
+        Some(FlatEslintRule {
+            name: name.to_owned(),
+            severity,
+            line: key.start_position().row + 1,
+            files: files.clone(),
+            ignores: ignores.clone(),
+            base_path: base_path.clone(),
+        })
+    }));
 }
 
 fn literal_severity(node: Node<'_>, source: &str) -> Option<&'static str> {

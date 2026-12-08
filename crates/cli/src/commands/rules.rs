@@ -393,22 +393,7 @@ pub fn run_rules_mine_linter_config(repo_root: &std::path::Path) -> anyhow::Resu
     for report in &reports {
         println!("{} ({}):", report.tool, report.config_path.display());
         if let Some(declarations) = &report.flat_eslint {
-            println!("  Static declarations in source order. Presets, global ignores, and effective overrides are unresolved.");
-            if declarations.is_empty() {
-                println!("    No supported literal declarations found.");
-            }
-            for rule in declarations {
-                print!("    line {}: {:?} = {}", rule.line, rule.name, rule.severity);
-                for (key, scope) in [
-                    ("basePath", rule.base_path.as_deref()), ("files", rule.files.as_deref()), ("ignores", rule.ignores.as_deref()),
-                ] {
-                    if let Some(scope) = scope {
-                        print!(" {key}={scope:?}");
-                    }
-                }
-                println!();
-            }
-            println!();
+            print_flat_eslint_declarations(declarations);
             continue;
         }
         if report.disabled_matches.is_empty() {
@@ -434,6 +419,26 @@ pub fn run_rules_mine_linter_config(repo_root: &std::path::Path) -> anyhow::Resu
         println!();
     }
     Ok(())
+}
+
+fn print_flat_eslint_declarations(declarations: &[autoreview_core::FlatEslintRule]) {
+    println!("  Static declarations in source order. Presets, global ignores, and effective overrides are unresolved.");
+    if declarations.is_empty() {
+        println!("    No supported literal declarations found.");
+    }
+    for rule in declarations {
+        print!("    line {}: {:?} = {}", rule.line, rule.name, rule.severity);
+        let scopes = [
+            ("basePath", rule.base_path.as_deref()),
+            ("files", rule.files.as_deref()),
+            ("ignores", rule.ignores.as_deref()),
+        ];
+        for (key, scope) in scopes.into_iter().filter_map(|(key, scope)| Some((key, scope?))) {
+            print!(" {key}={scope:?}");
+        }
+        println!();
+    }
+    println!();
 }
 
 pub(super) const CODE_MINE_MIN_OCCURRENCES: usize = 5;

@@ -420,6 +420,15 @@ export default defineConfig([
     }
 
     #[test]
+    fn flat_eslint_keeps_large_scope_explicit_without_repeating_the_source() {
+        let glob = "nested/".repeat(120);
+        let config = format!("export default [{{ files: ['{glob}**/*.ts'], rules: {{ semi: 'error' }} }}];");
+        let declarations = eslint_flat::read_declarations(&config, Language::JavaScript);
+        assert_eq!(declarations.len(), 1);
+        assert_eq!(declarations[0].files.as_deref(), Some("<see source for long scope expression>"));
+    }
+
+    #[test]
     fn detekt_configuration_in_etc_appears_in_the_report() {
         let repo = tempfile::tempdir().unwrap();
         let config = repo.path().join("etc/detekt/configuration.yml");
