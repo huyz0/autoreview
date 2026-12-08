@@ -262,37 +262,40 @@ fn parse_checkstyle_config(xml: &str) -> Vec<LinterCheckStatus> {
         .collect()
 }
 
-// --- detekt (detekt.yml / config/detekt/detekt.yml) ---
+// --- Detekt ---
 
-#[derive(Debug, Default, Deserialize)]
-struct DetektRuleConfig {
-    #[serde(default = "default_true")]
-    active: bool,
-}
-
-fn default_true() -> bool {
-    true
-}
-
-/// detekt's config nests `<ruleSet>: {<ruleName>: {active: bool, ...}}`
-/// — flattened here to plain check names (the rule set name isn't
-/// carried through, since autoreview's own rule ids don't encode a
-/// detekt rule-set concept to match against either).
+/// Read explicit rule declarations alongside global settings and rule-set
+/// metadata. Keep plain rule names for comparison with AutoReview IDs.
 fn parse_detekt_config(yaml: &str) -> Vec<LinterCheckStatus> {
-    let Ok(top): Result<
-        std::collections::HashMap<String, std::collections::HashMap<String, DetektRuleConfig>>,
-        _,
-    > = serde_yaml::from_str(yaml) else {
+    let Ok(top) = serde_yaml::from_str::<serde_yaml::Mapping>(yaml) else {
         return Vec::new();
     };
-    top.into_values()
-        .flat_map(|rules| {
-            rules.into_iter().map(|(name, cfg)| LinterCheckStatus {
-                name,
-                enabled: cfg.active,
+    top.iter()
+        .filter_map(|(section, options)| {
+            if matches!(section.as_str()?, "build" | "config" | "processors" | "console-reports" | "output-reports" | "<<") {
+                return None;
+            }
+            let rules = options.as_mapping()?;
+            Some((rules, detekt_active(rules)?))
+        })
+        .flat_map(|(rules, ruleset_active)| {
+            rules.iter().filter_map(move |(name, options)| {
+                let name = name.as_str()?;
+                if matches!(name, "active" | "includes" | "excludes" | "severity" | "autoCorrect" | "<<") {
+                    return None;
+                }
+                let rule_active = detekt_active(options.as_mapping()?)?;
+                Some(LinterCheckStatus {
+                    name: name.to_owned(),
+                    enabled: ruleset_active && rule_active,
+                })
             })
         })
         .collect()
+}
+
+fn detekt_active(options: &serde_yaml::Mapping) -> Option<bool> {
+    options.get("active").map_or(Some(true), serde_yaml::Value::as_bool)
 }
 
 /// `(relative config path, tool label, parser)` — one entry per
@@ -326,6 +329,7 @@ pub fn compare_linter_configs_to_rule_catalog(
         ("checkstyle.xml", "checkstyle", parse_checkstyle_config),
         ("config/detekt/detekt.yml", "detekt", parse_detekt_config),
         ("detekt.yml", "detekt", parse_detekt_config),
+        ("detekt/config.yml", "detekt", parse_detekt_config),
         ("etc/detekt/configuration.yml", "detekt", parse_detekt_config),
     ];
 
@@ -434,6 +438,65 @@ export default defineConfig([
         let config = repo.path().join("etc/detekt/configuration.yml");
         std::fs::create_dir_all(config.parent().unwrap()).unwrap();
         std::fs::write(&config, "style:\n  ForbiddenComment:\n    active: true\n").unwrap();
+        let reports = compare_linter_configs_to_rule_catalog(repo.path(), &[]);
+        assert_eq!(reports.len(), 1);
+        assert_eq!(reports[0].config_path, config);
+        assert_eq!(reports[0].uncovered_checks, ["ForbiddenComment"]);
+    }
+
+    #[test]
+    fn detekt_reads_mixed_configs_without_reporting_metadata_as_rules() {
+        let repo = tempfile::tempdir().unwrap();
+        let config = repo.path().join("etc/detekt/configuration.yml");
+        std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+        std::fs::write(&config, r#"
+build:
+  maxIssues: 0
+  weights: {style: 1}
+config:
+  validation: true
+  warningsAsErrors: false
+processors:
+  active: true
+  exclude: [ExampleProcessor]
+console-reports:
+  active: true
+  exclude: [ExampleReport]
+output-reports:
+  active: true
+  output: {destination: example.xml}
+style:
+  active: true
+  excludes: "**/test/**"
+  ForbiddenComment: {active: true}
+  MagicNumber: {active: false}
+  InvalidRule: {active: maybe}
+  UnrelatedSetting: false
+complexity:
+  active: false
+  TooManyFunctions: {active: true}
+custom:
+  DemoCustomRule: {}
+"#).unwrap();
+        let reports = compare_linter_configs_to_rule_catalog(
+            repo.path(), &[rule("MagicNumber"), rule("TooManyFunctions")],
+        );
+        assert_eq!(reports.len(), 1);
+        let mut uncovered = reports[0].uncovered_checks.clone();
+        uncovered.sort();
+        assert_eq!(uncovered, ["DemoCustomRule", "ForbiddenComment"]);
+        let mut disabled: Vec<_> = reports[0].disabled_matches.iter()
+            .map(|entry| entry.linter_check.as_str()).collect();
+        disabled.sort_unstable();
+        assert_eq!(disabled, ["MagicNumber", "TooManyFunctions"]);
+    }
+
+    #[test]
+    fn detekt_finds_config_inside_the_root_detekt_directory() {
+        let repo = tempfile::tempdir().unwrap();
+        let config = repo.path().join("detekt/config.yml");
+        std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+        std::fs::write(&config, "style:\n  ForbiddenComment: { active: true }\n").unwrap();
         let reports = compare_linter_configs_to_rule_catalog(repo.path(), &[]);
         assert_eq!(reports.len(), 1);
         assert_eq!(reports[0].config_path, config);
