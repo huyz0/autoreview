@@ -3,6 +3,52 @@ language: Kotlin
 category: correctness
 severity: warning
 message: "This test has no recognized assertion or verification call. Check that the test verifies the intended behavior, including any checks made by helpers."
+utils:
+  kotest-imported-name:
+    all:
+      - pattern: $ASSERTION_NAME
+      - inside:
+          kind: source_file
+          stopBy: end
+          has:
+            kind: import_header
+            stopBy: end
+            regex: '^import\s+io\.kotest\.(?:matchers|assertions\.throwables)\.[\w.*]+$'
+            any:
+              - has:
+                  kind: wildcard_import
+              - has:
+                  kind: identifier
+                  has:
+                    kind: simple_identifier
+                    pattern: $ASSERTION_NAME
+                    not:
+                      precedes:
+                        kind: simple_identifier
+                        stopBy: end
+  kotest-matcher-name:
+    kind: simple_identifier
+    regex: '^should(?:Not)?(?:Be|Contain|Have|Equal|StartWith|EndWith|Match)[A-Za-z0-9]*$'
+    matches: kotest-imported-name
+  kotest-assertion:
+    any:
+      - kind: infix_expression
+        has:
+          nthChild: 2
+          matches: kotest-matcher-name
+      - kind: call_expression
+        has:
+          nthChild: 1
+          any:
+            - matches: kotest-matcher-name
+            - kind: simple_identifier
+              regex: '^(?:shouldThrow(?:Any|Exactly|Unit)?|shouldNotThrow(?:Any|Unit)?)$'
+              matches: kotest-imported-name
+            - kind: navigation_expression
+              has:
+                kind: navigation_suffix
+                has:
+                  matches: kotest-matcher-name
 rule:
   all:
     - kind: function_declaration
@@ -22,6 +68,10 @@ rule:
           stopBy: end
           kind: call_expression
           regex: '^(?:[\w.]+\.)?(assert\w*|verify|fail)\('
+    - not:
+        has:
+          stopBy: end
+          matches: kotest-assertion
     - not:
         all:
           - inside:
