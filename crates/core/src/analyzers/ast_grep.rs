@@ -964,6 +964,117 @@ func run(ctx context.Context, w worker) error {
     }
 
     #[test]
+    fn recognises_kotest_assertions_and_keeps_reporting_unchecked_tests() {
+        if !ast_grep_available() {
+            eprintln!("skipping: ast-grep not on PATH");
+            return;
+        }
+        let fixtures = [
+            (
+                "InfixTest.kt",
+                "import org.junit.jupiter.api.Test\nimport io.kotest.matchers.shouldBe\n\n@Test\nfun validatesValue() { actual() shouldBe 42 }\n",
+            ),
+            (
+                "CollectionTest.kt",
+                r#"import org.junit.jupiter.api.Test
+import io.kotest.matchers.collections.*
+
+@Test
+fun validatesOrder() {
+    actual() shouldContainExactlyInAnyOrder listOf(1, 2)
+}
+"#,
+            ),
+            (
+                "DotTest.kt",
+                "import org.junit.jupiter.api.Test\nimport io.kotest.matchers.collections.shouldHaveSize\n\n@Test\nfun validatesSize() { actual().shouldHaveSize(1) }\n",
+            ),
+            (
+                "ThrowableTest.kt",
+                r#"import org.junit.jupiter.api.Test
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.throwables.shouldNotThrowAny
+
+@Test
+fun validatesFailure() {
+    shouldThrow<IllegalArgumentException> { actual() }
+}
+
+@Test
+fun validatesSuccess() {
+    shouldNotThrowAny { actual() }
+}
+"#,
+            ),
+            (
+                "GroupedTest.kt",
+                r#"import org.junit.jupiter.api.Test
+import io.kotest.assertions.assertSoftly
+import io.kotest.matchers.shouldBe
+
+@Test
+fun validatesGroup() {
+    assertSoftly {
+        actual() shouldBe 42
+    }
+}
+"#,
+            ),
+            (
+                "UnusedImportTest.kt",
+                "import org.junit.jupiter.api.Test\nimport io.kotest.matchers.shouldBe\n\n@Test\nfun noAssertion() { actual() }\n",
+            ),
+            (
+                "EmptyGroupTest.kt",
+                "import org.junit.jupiter.api.Test\nimport io.kotest.assertions.assertSoftly\nimport io.kotest.matchers.shouldBe\n\n@Test\nfun noAssertion() { assertSoftly { actual() } }\n",
+            ),
+            (
+                "LookalikeTest.kt",
+                "import org.junit.jupiter.api.Test\n\ninfix fun Int.shouldBe(other: Int) = Unit\n\n@Test\nfun noAssertion() { 1 shouldBe 42 }\n",
+            ),
+            (
+                "UnrelatedImportTest.kt",
+                r#"import org.junit.jupiter.api.Test
+import io.kotest.matchers.collections.shouldHaveSize
+
+infix fun Int.shouldBe(other: Int) = Unit
+
+@Test
+fun noAssertion() { 1 shouldBe 42 }
+"#,
+            ),
+            (
+                "OperandTest.kt",
+                "import org.junit.jupiter.api.Test\nimport io.kotest.matchers.shouldBe\n\n@Test\nfun noAssertion() { val shouldBe = 1; shouldBe plus 2 }\n",
+            ),
+        ];
+        let dir = write_repo(&fixtures);
+        let paths = fixtures
+            .iter()
+            .map(|(path, _)| path.to_string())
+            .collect::<Vec<_>>();
+        let findings = run_ast_grep(dir.path(), &paths, &[]).unwrap();
+        let mut paths = findings
+            .iter()
+            .filter(|finding| {
+                finding.source.rule_id.as_deref() == Some("kotlin-test-without-assertions")
+            })
+            .map(|finding| finding.location.path.as_str())
+            .collect::<Vec<_>>();
+        paths.sort_unstable();
+        assert_eq!(
+            paths,
+            [
+                "EmptyGroupTest.kt",
+                "LookalikeTest.kt",
+                "OperandTest.kt",
+                "UnrelatedImportTest.kt",
+                "UnusedImportTest.kt"
+            ]
+        );
+    }
+
+    #[test]
     fn finds_a_real_empty_error_check_in_go() {
         if !ast_grep_available() {
             eprintln!("skipping: ast-grep not on PATH");
