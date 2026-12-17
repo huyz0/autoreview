@@ -155,8 +155,10 @@ jobs:
 
       # Same reasoning as golangci-lint above, for the ast-grep-dependent
       # pattern-rule tests (rule_pack_conformance.rs and friends).
+      # Pinned so a new ast-grep release cannot turn main red without a
+      # code change; bump it deliberately with the rule fixes it needs.
       - name: Install ast-grep
-        run: cargo install ast-grep --locked
+        run: cargo install ast-grep --version 0.51.4 --locked
 
       - name: Install Node for checker tests
         uses: actions/setup-node@v4
