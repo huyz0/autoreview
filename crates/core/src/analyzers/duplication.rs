@@ -22,6 +22,22 @@ const MIN_DUPLICATE_LINES: usize = 5;
 /// skipped even if they technically repeat — mostly whitespace/punctuation.
 const MIN_MEANINGFUL_CHARS: usize = 40;
 
+/// Configuration and data formats repeat the same keys by design: CI jobs
+/// share setup steps, rule files share metadata shapes. "Extract a shared
+/// function" is not advice that applies to them.
+const DATA_FORMAT_EXTENSIONS: &[&str] = &["yml", "yaml", "json", "jsonc", "json5", "toml"];
+
+fn is_data_format(path: &str) -> bool {
+    std::path::Path::new(path)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            DATA_FORMAT_EXTENSIONS
+                .iter()
+                .any(|known| extension.eq_ignore_ascii_case(known))
+        })
+}
+
 fn normalized_window(lines: &[&str]) -> Vec<String> {
     lines.iter().map(|l| l.trim().to_string()).collect()
 }
@@ -93,6 +109,7 @@ pub fn run_duplication_check(
 ) -> Vec<AgentFinding> {
     changed_files
         .iter()
+        .filter(|path| !is_data_format(path))
         .filter_map(|path| {
             let full_path = repo_root.join(path);
             std::fs::read_to_string(&full_path)
@@ -187,6 +204,7 @@ pub fn run_cross_file_duplication_check(
 ) -> Vec<AgentFinding> {
     let files: Vec<(String, String)> = changed_files
         .iter()
+        .filter(|path| !is_data_format(path))
         .filter_map(|path| {
             let full_path = repo_root.join(path);
             std::fs::read_to_string(&full_path)
@@ -360,6 +378,20 @@ mod tests {
         let findings =
             run_cross_file_duplication_check(dir.path(), &["a.rs".to_string(), "b.rs".to_string()]);
         assert_eq!(findings.len(), 1);
+    }
+
+    #[test]
+    fn skips_configuration_and_data_formats() {
+        let dir = tempfile::tempdir().unwrap();
+        let step = "      - name: Install Rust\n        uses: dtolnay/rust-toolchain@stable\n      - name: Cache cargo\n        uses: Swatinem/rust-cache@v2\n      - name: Checkout sources\n        uses: actions/checkout@v4\n";
+        let workflow = format!("jobs:\n  test:\n    steps:\n{step}  lint:\n    steps:\n{step}");
+        std::fs::create_dir_all(dir.path().join(".github/workflows")).unwrap();
+        std::fs::write(dir.path().join(".github/workflows/ci.yml"), &workflow).unwrap();
+        std::fs::write(dir.path().join("copy.YAML"), &workflow).unwrap();
+        assert_eq!(detect_duplication_in_file("ci.yml", &workflow).len(), 1, "the fixture does repeat a block");
+        let paths = [".github/workflows/ci.yml".to_string(), "copy.YAML".to_string()];
+        assert!(run_duplication_check(dir.path(), &paths).is_empty());
+        assert!(run_cross_file_duplication_check(dir.path(), &paths).is_empty());
     }
 
     #[test]
