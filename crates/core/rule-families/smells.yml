@@ -73,7 +73,15 @@ redundant-boolean-branches:
     Java: {}
     JavaScript: {}
     TypeScript: {}
-    CSharp: {}
+    CSharp:
+      rule:
+        any:
+          - pattern:
+              context: 'class C { bool F() { return $COND ? true : false; } }'
+              selector: conditional_expression
+          - pattern:
+              context: 'class C { bool F() { return $COND ? false : true; } }'
+              selector: conditional_expression
     Python:
       rule:
         any:
