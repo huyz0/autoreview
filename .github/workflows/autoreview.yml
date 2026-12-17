@@ -1,0 +1,57 @@
+name: Autoreview
+
+# Reviews each pull request with the autoreview built from that pull
+# request, using only the deterministic analyzers (no model credentials in
+# CI). --changed-lines keeps findings to the lines the PR touched. The
+# report is uploaded so a run can be inspected without rebuilding.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: autoreview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  autoreview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Pattern rules need ast-grep. Same pin as the CI test job.
+      - name: Install ast-grep
+        run: cargo install ast-grep --version 0.51.4 --locked
+
+      - name: Build autoreview
+        run: cargo build --release --locked -p autoreview-cli
+
+      - name: Review this pull request
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/autoreview"
+          target/release/autoreview diff \
+            --base "origin/$BASE_REF" \
+            --head HEAD \
+            --static-only \
+            --changed-lines \
+            --report-json "$RUNNER_TEMP/autoreview/report.json"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: autoreview-report
+          path: ${{ runner.temp }}/autoreview/
+          retention-days: 14
