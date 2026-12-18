@@ -969,9 +969,18 @@ fn assert_jvm_dependency_coverage(
                 && issue["path"] == path),
         "{report}"
     );
-    // The gap is in an unchanged imported file, so it is listed but the
-    // review of the change itself is complete.
-    assert_eq!(report["summary"]["gate"]["passed"], true, "{report}");
+    // The gap is in an unchanged imported file, so it is listed but is not
+    // a warning, and the review of the change itself is complete. Without
+    // ast-grep (the macOS job) the gate still fails on that missing tool.
+    assert!(
+        !report["analyzerWarnings"]
+            .as_array()
+            .is_some_and(|warnings| warnings.iter().any(|warning| warning.as_str().unwrap().contains(path))),
+        "{report}"
+    );
+    if ast_grep_available() {
+        assert_eq!(report["summary"]["gate"]["passed"], true, "{report}");
+    }
     let suite = serde_json::json!({"cases": [{"name":"unavailable helper", "rule":{"tool":"autoreview-dataflow","id":"npe-risk-from-helper-return"},
         "before":{"commit":base,"path":"Main.java","lines":[]}, "after":{"commit":head,"path":"Main.java","lines":[]}}]});
     std::fs::write(repo.path().join("suite.json"), suite.to_string()).unwrap();
