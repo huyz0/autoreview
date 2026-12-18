@@ -1096,7 +1096,7 @@ fn cross_file(
     findings.extend(dataflow.findings);
     // The report keeps every gap for tools. People read one warning per
     // file, since a single function can trip every call-sequence rule.
-    // Gaps in unchanged imported files are advisory: shown, but not
+    // Gaps in files the diff did not change are advisory: shown, but not
     // warnings, so they don't fail the review gate.
     for issue in autoreview_core::group_coverage_by_file(dataflow.coverage.clone()) {
         let location = issue.path.as_deref().unwrap_or("dataflow");
