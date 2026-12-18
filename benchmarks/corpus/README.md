@@ -1,0 +1,148 @@
+# Accuracy corpus
+
+This corpus measures how often Autoreview's static rules are right on real
+code. It extends the 33 pinned replay manifests in `benchmarks/` with 227
+labelled cases from 43 permissively licensed projects, and adds the tools
+that found and scored them. The manifests reference upstream commits and do
+not copy source.
+
+The results below are from one labelling pass by one reviewer (Claude, on
+2026-12-17). The sample is large enough to show where the rules stand. It is
+not large enough for a precise per-rule estimate, and most rules have only
+one or two cases. Treat a rule's numbers as a signal to look closer, not as a
+verdict.
+
+## What is in it
+
+| Source | Cases | What it measures |
+| --- | ---: | --- |
+| Fix pairs from rule-keyed history search | 35 fixes, 9 controls | Recall: did the rule flag a defect a developer later fixed? |
+| Seeded sample of whole-repository findings | 183 files | Precision: is a reported finding a real defect of the rule's class? |
+| Full static review of 486 fix commits | not labelled | Noise: what a reviewer of each pull request would have been shown |
+
+`labels.yaml` holds the fix pairs. Every candidate that was read and rejected
+is listed under `dropped` with a reason; 107 of the 146 were rejected from the
+subject line and changed-line summary alone, and say so.
+`snapshot-labels.yaml` holds the sampled findings. Each entry lists the lines
+the rule reported in the file and the subset that are true positives, with a
+one-line rationale. `build.py` turns both files into
+`manifests/<owner>--<name>.yaml`, which `autoreview rules replay` reads.
+`results.json` is the output of the last `score.py` run.
+
+A finding counts as a true positive when it points at a real defect of the
+class the rule describes and a maintainer would reasonably accept a fix.
+Deliberate, commented code; test fixtures that are meant to be insecure; and
+cases where the claim is technically true but harmless (a constant regular
+expression compiled in a five-row test table) count as false positives. Every
+other finding of the same rule in a labelled file counts too, because replay
+scores whole files.
+
+## Results
+
+Static mode, Autoreview at `d7c62e1`, ast-grep 0.51.4. Replay scored 215
+cases. Eight were excluded because analysis was incomplete or a file did not
+parse; four snapshot files were skipped because the sampled commit itself
+changed them.
+
+| | Value |
+| --- | ---: |
+| Labelled defect lines the rules flagged on real fixes | 15 of 52 (29%) |
+| Sampled whole-repository findings that are real defects | 17 of 262 (6%) |
+| Precision over all scored findings | 32 of 291 (11%) |
+| Sampled findings that are in test files | 88 of 183 files |
+
+Rules with at least one true positive:
+
+| Rule | TP | FP | FN |
+| --- | ---: | ---: | ---: |
+| go-resource-not-closed | 8 | 1 | 12 |
+| java-resource-not-closed | 3 | 18 | 15 |
+| kotlin-resource-not-closed | 1 | 6 | 9 |
+| go-unclosed-http-response-body | 1 | 5 | 1 |
+| java-print-stack-trace | 2 | 2 | 0 |
+| go-defer-in-loop | 2 | 2 | 0 |
+| java-equals-without-hashcode | 2 | 1 | 0 |
+| ts-tautological-assertion | 2 | 0 | 0 |
+| kotlin-equals-without-hashcode | 1 | 3 | 0 |
+| java-empty-catch-block | 1 | 4 | 0 |
+| javascript-loose-equality | 1 | 4 | 0 |
+| go-sql-rows-not-closed | 1 | 1 | 0 |
+| go-walk-ignored-callback-error, go-discarded-context-cancel, go-http-server-without-timeouts, java-logged-exception-without-stacktrace, kotlin-inclusive-size-index-loop, ts-discarded-promise-combinator, provider-literal-credential-assignment | 1 each | 0 | 0 |
+
+The other 93 sampled rules had no true positive in their sample. Per-family
+and per-rule rows, including recall where it has a denominator, are in
+`results.json`.
+
+### What the misses and false positives have in common
+
+- **Resource rules miss non-standard closers.** Most recall misses are
+  closeable types the rules do not model: xorm sessions, temp-file-backed
+  buffers, Skia images, okio sources, RocksDB iterators, `CloseableHttpClient`.
+  The Java rule also reports `ByteArrayOutputStream` and wrappers around
+  caller-owned streams, which hold nothing.
+- **Tests dominate.** About half the sampled findings, and three quarters of
+  the findings introduced by the 486 fix commits, are in test files. The
+  `*-test-without-assertions` rules fire on tests that assert through helpers
+  or callbacks. Every sampled security finding in a test was a deliberate
+  fixture (self-signed TLS, fake credentials).
+- **Vendored and minified files are reviewed.** `vendor/` trees and
+  `*.min.js` bundles produced findings in docker/cli and serilog.
+- **Some rules misfire on a name.** `go-gorm-result-error-ignored` fires on
+  `sync.Map.Delete` and router `Delete` registrations.
+  `go-sql-rows-not-closed` fires on Prometheus API results.
+  `go-unreachable-code` flags the `return` Go requires after `os.Exit` in a
+  function literal. `web-window-message-data-before-origin-check` fires on a
+  handler whose previous line checks the origin.
+- **Duplicate rules.** `kotlin-boxed-primitive-array` and
+  `kotlin-boxed-primitive-array-type` report the same locations.
+
+### Noise on fix commits
+
+`mining/mine.py` reviewed 486 fix commits from 35 repositories with
+`autoreview diff --static-only --new-findings`. Per 100 commits it introduced
+83 duplicate-code findings, 24 other design findings, 22 symbol-index design
+findings and 20 correctness findings, mostly `typescript-non-null-assertion` and
+`*-test-without-assertions`. 433 of the 486 reviews (89%) failed the gate on
+incomplete coverage. The median review took 10 seconds.
+
+## Reproducing
+
+The miners need full clones under one working directory, named
+`owner__name`. `score.py` fetches the commits it needs if a clone is missing.
+
+```sh
+cargo build --release -p autoreview-cli
+export PATH=$PWD/target/release:$PATH
+work=/tmp/corpus-work
+
+# Score the committed corpus.
+python3 benchmarks/corpus/score.py --workdir $work --json /tmp/results.json
+
+# Find and probe new fix-pair candidates, then label them in labels.yaml.
+python3 benchmarks/mining/search.py --workdir $work --out /tmp/hits.jsonl
+python3 benchmarks/mining/probe.py /tmp/hits.jsonl --workdir $work --out /tmp/probed.jsonl
+python3 benchmarks/mining/show.py /tmp/probed.jsonl --workdir $work --rule go-resource-not-closed
+
+# Sample whole-repository findings, then label them in snapshot-labels.yaml.
+python3 benchmarks/mining/snapshot.py --repos benchmarks/mining/repos.yaml --workdir $work --out /tmp/snap.jsonl
+python3 benchmarks/mining/sample.py /tmp/snap.jsonl --workdir $work --count 20
+
+# Regenerate the manifests after editing either label file.
+python3 benchmarks/corpus/build.py --workdir $work
+
+# Measure pull request noise on fix commits.
+python3 benchmarks/mining/mine.py --workdir $work --out /tmp/commits.jsonl --per-repo 12
+python3 benchmarks/mining/summarize.py /tmp/commits.jsonl --markdown
+```
+
+The sample in `snapshot-labels.yaml` was drawn with `sample.py`'s default seed
+from scans of the first 47 repositories in `repos.yaml` and
+`search-repos.yaml`, at the upstream heads of 2026-12-17.
+
+## Not covered yet
+
+- Model-assisted mode. The assisted run needs Claude credentials and is
+  tracked separately.
+- These cases are not in the `pinned-replay` CI job. Replaying all 43
+  repositories takes about three minutes on four cores after the clones exist,
+  but fetching them would make that job much slower.
