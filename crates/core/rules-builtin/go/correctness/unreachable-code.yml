@@ -18,6 +18,16 @@ rule:
       - kind: return_statement
       - kind: expression_statement
         regex: ^panic\(|^os\.Exit\(
+  # os.Exit is an ordinary call to the compiler, not a terminating
+  # statement, so a function with results must still end in a return after
+  # it. That return cannot be removed and is not dead code worth reporting.
+  not:
+    all:
+      - kind: return_statement
+      - follows:
+          stopBy: neighbor
+          kind: expression_statement
+          regex: ^os\.Exit\(
 note: >-
   If a handler logs failure after returning, move the log before the return or let the
   caller log the returned error. Remove code that has no intended reachable path.
