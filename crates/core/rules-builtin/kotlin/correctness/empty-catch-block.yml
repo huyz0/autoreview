@@ -9,6 +9,32 @@ rule:
       $$$BODY
     } catch ($VAR: $EXC) {
     }
+  not:
+    any:
+      # A comment in the catch block says why the exception is ignored.
+      - has:
+          kind: catch_block
+          has:
+            stopBy: end
+            any: [{kind: line_comment}, {kind: multiline_comment}]
+      # The exception's name says it is ignored on purpose (ignored, expected, _).
+      - has:
+          kind: catch_block
+          has:
+            stopBy: end
+            kind: simple_identifier
+            regex: '^(?:_\w*|ignored?\w*|expected\w*|unused\w*)$'
+      # Expected-exception test idiom: the try block calls fail() when nothing is thrown.
+      - has:
+          nthChild: 1
+          has:
+            stopBy: end
+            kind: call_expression
+            regex: '^(?:[A-Za-z_][\w.]*\.)?fail\('
+      # Best-effort cleanup: the try block only closes a resource.
+      - has:
+          nthChild: 1
+          regex: '^\{?\s*[\w.()]+\.close\(\);?\s*\}?$'
 note: >-
   When deleting an optional cache file, handle only the expected missing-file condition
   and let permission or I/O failures reach the caller. If the fallback is intentional,
