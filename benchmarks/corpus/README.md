@@ -105,6 +105,47 @@ findings and 20 correctness findings, mostly `typescript-non-null-assertion` and
 `*-test-without-assertions`. 433 of the 486 reviews (89%) failed the gate on
 incomplete coverage. The median review took 10 seconds.
 
+### 515-repository train and validation scans
+
+`mining/repos-500.yaml` lists 515 permissively licensed repositories (TS/JS 110,
+Python 80, Go 80, Java 70, Rust 50, Kotlin 50, Ruby, PHP and C# 25 each), split
+by a hash of the repository name into 363 for training and 152 for validation.
+Rule fixes were chosen and tuned on the training scans only; the validation
+repositories were scanned once with the binary before the fixes (d7c62e1) and
+once with all six fixes merged (#335 GORM, #336 os.Exit, #337 message origin,
+#338 helper assertions, #340 Go close detection, #341 JVM in-memory streams).
+Repositories tracking more than 6,000 files were skipped. Bundled, vendored and
+minified paths (`.yarn/releases`, `dist/`, `vendor/`, `*.min.js`) are left out
+of these counts: a third of the training findings were in such files, and
+skipping them for every rule is tracked separately.
+
+Validation, 139 repositories scanned both times, bug-class findings:
+
+| Rule | Before | After |
+|---|---|---|
+| go-test-without-assertions | 4,675 | 203 |
+| kotlin-test-without-assertions | 2,476 | 127 |
+| java-test-without-assertions | 8,867 | 7,534 |
+| go-gorm-result-error-ignored | 219 | 0 |
+| java-resource-not-closed | 390 | 229 |
+| go-unclosed-http-response-body | 220 | 112 |
+| go-sql-rows-not-closed | 87 | 2 |
+| kotlin-resource-not-closed | 95 | 56 |
+| go-resource-not-closed | 77 | 43 |
+| go-unreachable-code | 2 | 0 |
+| All bug-class rules | 31,020 | 22,218 |
+
+A seeded sample of 26 removed findings across the changed rules (at most two
+per repository) were all false positives: tests that assert through helpers,
+resources closed in deferred closures, goroutines or deferred helpers, and
+non-HTTP `Do` calls. 6,718 of the remaining Java findings come from one
+repository (google/error-prone), whose tests verify through
+`CompilationTestHelper...doTest()`. Validation also showed two Java resource
+patterns the training scans did not: user classes whose names end in `Writer`
+or `Scanner` but are not closeable, and wrappers over an in-memory stream held
+in a variable. Fixing those needs a fresh measurement set, since these
+repositories have now informed it.
+
 ### Model-assisted mode
 
 `assisted.py` reviewed each of the 35 fix pairs' defect-reintroducing change
