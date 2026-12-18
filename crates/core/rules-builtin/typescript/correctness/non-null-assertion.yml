@@ -1,11 +1,81 @@
 id: typescript-non-null-assertion
 language: TypeScript
 category: correctness
-severity: warning
+# Info, not warning: most assertions are deliberate, and the rule cannot see the
+# invariant that makes them safe. It stays as a prompt to check, not a defect.
+severity: info
 message: "The non-null assertion operator (`!`) tells the type checker to trust that this value isn't `null`/`undefined` with no runtime check backing that promise — if the assertion is wrong, this throws a `TypeError` at the point of use instead of surfacing as a type error at compile time. Prefer an explicit check (`if (x == null) { ... }`, optional chaining `?.`, or a default via `??`) so the failure mode is visible and handled."
-rule:
-  kind: non_null_expression
 note: >-
   If document.querySelector can miss a required form, check the result and report the
   missing form before using it. For optional UI, branch or use optional chaining
   deliberately.
+# A wrong assertion in a test fails the test loudly, so tests are not reviewed.
+ignores:
+  - "**/*.test.*"
+  - "**/*.spec.*"
+  - "**/__tests__/**"
+  - "**/__mocks__/**"
+  - "**/test/**"
+  - "**/tests/**"
+  - "**/e2e/**"
+  - "**/*.d.ts"
+rule:
+  kind: non_null_expression
+  not:
+    any:
+      # Deliberate: the line is suppressed for typescript-eslint's equivalent rule.
+      - inside:
+          stopBy:
+            any:
+              - kind: lexical_declaration
+              - kind: variable_declaration
+              - kind: expression_statement
+              - kind: return_statement
+              - kind: throw_statement
+              - kind: if_statement
+              - kind: public_field_definition
+          any:
+            - kind: lexical_declaration
+            - kind: variable_declaration
+            - kind: expression_statement
+            - kind: return_statement
+            - kind: throw_statement
+            - kind: if_statement
+            - kind: public_field_definition
+          follows:
+            kind: comment
+            regex: "eslint-disable-next-line[^\\n]*no-non-null-assertion"
+      # Deliberate: the whole file opts out of typescript-eslint's equivalent rule.
+      - inside:
+          stopBy: end
+          kind: program
+          has:
+            kind: comment
+            regex: "^/\\*\\s*eslint-disable\\s[^*]*no-non-null-assertion"
+      # Guarded: map.get(key)! inside `if (map.has(key))`.
+      - all:
+          - pattern: $MAP.get($KEY)!
+          - inside:
+              stopBy: end
+              kind: if_statement
+              has:
+                field: condition
+                stopBy: end
+                pattern: $MAP.has($KEY)
+      # A split always yields at least one element.
+      - pattern: $S.split($$$).at($_)!
+      - pattern: $S.split($$$).pop()!
+      - pattern: $S.split($$$)[0]!
+      - all:
+          - any:
+              - pattern: $LIST.at($_)!
+              - pattern: $LIST.pop()!
+              - pattern: $LIST[0]!
+          - inside:
+              stopBy: end
+              kind: statement_block
+              has:
+                stopBy: end
+                any:
+                  - pattern: const $LIST = $S.split($$$)
+                  - pattern: let $LIST = $S.split($$$)
