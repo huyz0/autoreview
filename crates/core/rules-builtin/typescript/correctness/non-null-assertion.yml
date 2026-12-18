@@ -80,13 +80,21 @@ rule:
                 stopBy: end
                 pattern: $ARR.length
       # Suppressed for eslint or biome on the line, the line before, or the whole file.
+      # Line suppressions stop at the nearest block, so a comment above a function or
+      # class does not silence the code inside it.
       - inside:
-          stopBy: end
+          stopBy:
+            any:
+              - kind: statement_block
+              - kind: class_body
           follows:
             kind: comment
             regex: '(?:eslint-disable-next-line|biome-ignore)[^\n]*(?:no-non-null-assertion|noNonNullAssertion)'
       - inside:
-          stopBy: end
+          stopBy:
+            any:
+              - kind: statement_block
+              - kind: class_body
           precedes:
             kind: comment
             regex: 'eslint-disable-line[^\n]*no-non-null-assertion'
