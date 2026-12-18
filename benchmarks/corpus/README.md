@@ -141,8 +141,10 @@ from scans of the first 47 repositories in `repos.yaml` and
 
 ## Not covered yet
 
-- Model-assisted mode. The assisted run needs Claude credentials and is
-  tracked separately.
+- Model-assisted mode. `assisted.py` reviews each fix pair's defect-reintroducing
+  change with models enabled and reports how many labelled lines a model
+  finding lands on, plus finding volume and cost. It needs a backend with
+  credentials, so it has not been run in CI or in a cloud container.
 - These cases are not in the `pinned-replay` CI job. Replaying all 43
   repositories takes about three minutes on four cores after the clones exist,
   but fetching them would make that job much slower.
