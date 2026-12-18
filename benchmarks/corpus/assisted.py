@@ -15,9 +15,11 @@ JSON lines, one per case, and a summary is printed.
 
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import time
 
 import yaml
@@ -29,6 +31,28 @@ REPORT_LINE = re.compile(r"report written: (\S+)")
 def git(repo, *args):
     return subprocess.run(["git", *args], cwd=repo, check=True, text=True,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE).stdout.strip()
+
+
+def full_commits():
+    """Map (repository, abbreviated commit) labels to full SHAs from the manifests.
+
+    labels.yaml abbreviates commits, and GitHub only serves fetches of full
+    SHAs, so the generated manifests (which build.py resolved) supply them.
+    """
+    commits = {}
+    for manifest in sorted((HERE / "manifests").glob("*.yaml")):
+        for case in yaml.safe_load(manifest.read_text(encoding="utf-8"))["cases"]:
+            slug = case["name"].split(" ", 1)[0]
+            for side in ("before", "after"):
+                commits.setdefault(slug, set()).add(case[side]["commit"])
+    return commits
+
+
+def resolve(commits, slug, commit):
+    matches = {full for full in commits.get(slug, ()) if full.startswith(commit)}
+    if len(matches) != 1:
+        sys.exit(f"{slug} {commit}: expected one manifest commit, found {len(matches)}; run build.py")
+    return matches.pop()
 
 
 def clone(workdir, slug, commit):
@@ -53,6 +77,10 @@ def main():
     parser.add_argument("--slack", type=int, default=3)
     parser.add_argument("--limit", type=int)
     args = parser.parse_args()
+    # The binary runs inside each clone, so a relative path must be anchored here.
+    if os.sep in args.autoreview:
+        args.autoreview = str(Path(args.autoreview).resolve())
+    commits = full_commits()
     labels = [entry for entry in yaml.safe_load((HERE / "labels.yaml").read_text(encoding="utf-8"))["labels"]
               if entry["kind"] == "fix"][: args.limit]
     done = set()
@@ -62,8 +90,9 @@ def main():
         key = (entry["repo"], entry["commit"], entry["path"])
         if key in done:
             continue
-        repo = clone(args.workdir, entry["repo"], entry["commit"])
-        fixed = git(repo, "rev-parse", f"{entry['commit']}^{{commit}}")
+        commit = resolve(commits, entry["repo"], entry["commit"])
+        repo = clone(args.workdir, entry["repo"], commit)
+        fixed = git(repo, "rev-parse", f"{commit}^{{commit}}")
         tree = git(repo, "rev-parse", f"{fixed}^^{{tree}}")
         reverse = git(repo, "-c", "user.name=corpus", "-c", "user.email=corpus@example.invalid",
                       "commit-tree", tree, "-p", fixed, "-m", "reintroduce the defect")

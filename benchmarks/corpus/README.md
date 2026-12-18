@@ -105,6 +105,24 @@ findings and 20 correctness findings, mostly `typescript-non-null-assertion` and
 `*-test-without-assertions`. 433 of the 486 reviews (89%) failed the gate on
 incomplete coverage. The median review took 10 seconds.
 
+### Model-assisted mode
+
+`assisted.py` reviewed each of the 35 fix pairs' defect-reintroducing change
+with models enabled (claude-code backend, 2026-12-18, at eb3d321):
+
+| | Model findings | Static findings | Either |
+|---|---|---|---|
+| Labelled defect lines caught (of 52) | 37 (71%) | 23 (44%) | 44 (85%) |
+| Cases with at least one line caught (of 35) | 29 | 22 | |
+| Findings per review | 3.9 | 47.3 | |
+
+The model ran in 33 cases. Triage put the other two on the quick tier, which
+skips models: ollama's `examples/golang-simplegenerate/main.go` and okhttp's
+`CallKotlinTest.kt`. 31 cases went to the standard tier and 2 to deep. The run
+cost $17.28 in total; the median review took 161 seconds (maximum 487, deep tier
+about 4 minutes). Reported input tokens (2,464) leave out cached prompt tokens,
+so the dollar figure is the better cost measure.
+
 ## Reproducing
 
 The miners need full clones under one working directory, named
@@ -130,6 +148,9 @@ python3 benchmarks/mining/sample.py /tmp/snap.jsonl --workdir $work --count 20
 # Regenerate the manifests after editing either label file.
 python3 benchmarks/corpus/build.py --workdir $work
 
+# Review the fix pairs with models enabled (needs backend credentials).
+python3 benchmarks/corpus/assisted.py --workdir $work --out /tmp/assisted.jsonl --autoreview target/release/autoreview
+
 # Measure pull request noise on fix commits.
 python3 benchmarks/mining/mine.py --workdir $work --out /tmp/commits.jsonl --per-repo 12
 python3 benchmarks/mining/summarize.py /tmp/commits.jsonl --markdown
@@ -141,10 +162,8 @@ from scans of the first 47 repositories in `repos.yaml` and
 
 ## Not covered yet
 
-- Model-assisted mode. `assisted.py` reviews each fix pair's defect-reintroducing
-  change with models enabled and reports how many labelled lines a model
-  finding lands on, plus finding volume and cost. It needs a backend with
-  credentials, so it has not been run in CI or in a cloud container.
+- Model-assisted mode in CI. `assisted.py` needs a backend with credentials, so
+  it runs on a developer machine, not in CI or a cloud container.
 - These cases are not in the `pinned-replay` CI job. Replaying all 43
   repositories takes about three minutes on four cores after the clones exist,
   but fetching them would make that job much slower.
