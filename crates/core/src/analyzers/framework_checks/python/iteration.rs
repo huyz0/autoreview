@@ -56,7 +56,7 @@ pub(super) fn inspect<'tree>(
         if !dict_view || assigns_path(body, path, file.source) {
             return None;
         }
-        return report(file, loop_node, body, Collection::Dict, None, |receiver| {
+        return report(file, loop_node, Collection::Dict, None, |receiver| {
             attribute_path(file, receiver) == Some(path)
         });
     };
@@ -69,7 +69,7 @@ pub(super) fn inspect<'tree>(
         if !dict_view {
             return None;
         }
-        return report(file, loop_node, body, Collection::Dict, None, |receiver| {
+        return report(file, loop_node, Collection::Dict, None, |receiver| {
             identifier(file, receiver) == Some(name)
         });
     };
@@ -79,50 +79,32 @@ pub(super) fn inspect<'tree>(
     }
 
     let mut aliases = HashMap::new();
-    let locations: Vec<_> = descendants(body)
-        .filter(|site| matches!(site.kind(), "call" | "delete_statement"))
-        .filter(|site| executes_in(*site, loop_node))
-        .filter(|site| {
-            mutation_receivers(file, *site, kind).any(|receiver| {
-                let Some(receiver_name) = identifier(file, receiver) else {
-                    return false;
-                };
-                receiver_name == name
-                    || *aliases.entry(receiver_name).or_insert_with(|| {
-                        !binds(left, receiver_name, file.source)
-                            && !rebinds(body, receiver_name, file.source)
-                            && collection_origin(file, receiver, loop_node)
-                                .is_some_and(|(value, _)| value == origin)
-                    })
+    report(file, loop_node, kind, evidence, |receiver| {
+        let Some(receiver_name) = identifier(file, receiver) else {
+            return false;
+        };
+        receiver_name == name
+            || *aliases.entry(receiver_name).or_insert_with(|| {
+                !binds(left, receiver_name, file.source)
+                    && !rebinds(body, receiver_name, file.source)
+                    && collection_origin(file, receiver, loop_node)
+                        .is_some_and(|(value, _)| value == origin)
             })
-        })
-        .filter(|site| !exits_iteration(*site, loop_node))
-        .map(|site| location(file.path, site, file.source))
-        .collect();
-    if locations.is_empty() {
-        return None;
-    }
-    let rule = match kind {
-        Collection::List => &LIST_MUTATION,
-        Collection::Dict => &DICT_DELETION,
-    };
-    let mut related = locations;
-    related.extend(evidence.map(|binding| location(file.path, binding, file.source)));
-    Some(rule.finding(location(file.path, loop_node, file.source), related))
+    })
 }
 
 fn report<'tree>(
     file: &PythonBindings<'_, 'tree>,
     loop_node: Node<'tree>,
-    body: Node<'tree>,
     kind: Collection,
     evidence: Option<Node<'tree>>,
-    same_collection: impl Fn(Node<'tree>) -> bool,
+    mut same_collection: impl FnMut(Node<'tree>) -> bool,
 ) -> Option<AgentFinding> {
+    let body = loop_node.child_by_field_name("body")?;
     let mut related: Vec<_> = descendants(body)
         .filter(|site| matches!(site.kind(), "call" | "delete_statement"))
         .filter(|site| executes_in(*site, loop_node))
-        .filter(|site| mutation_receivers(file, *site, kind).any(&same_collection))
+        .filter(|site| mutation_receivers(file, *site, kind).any(&mut same_collection))
         .filter(|site| !exits_iteration(*site, loop_node))
         .map(|site| location(file.path, site, file.source))
         .collect();
