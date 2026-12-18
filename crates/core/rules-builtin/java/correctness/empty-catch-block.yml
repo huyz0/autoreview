@@ -17,13 +17,13 @@ rule:
           has:
             stopBy: end
             any: [{kind: line_comment}, {kind: block_comment}]
-      # The exception's name says it is ignored on purpose (ignored, expected, _).
+      # The exception's name says it is ignored on purpose (ignored, expected, unused).
       - has:
           kind: catch_clause
           has:
             stopBy: end
             kind: identifier
-            regex: '^(?:_\w*|ignored?\w*|expected\w*|unused\w*)$'
+            regex: '^(?:ignored?\w*|expected\w*|unused\w*)$'
       # Expected-exception test idiom: the try block calls fail() when nothing is thrown.
       - has:
           nthChild: 1

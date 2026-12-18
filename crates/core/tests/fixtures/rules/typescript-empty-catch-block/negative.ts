@@ -17,7 +17,7 @@ function explained() {
 function named() {
   try {
     risky();
-  } catch (_error) {
+  } catch (ignored) {
   }
 }
 
