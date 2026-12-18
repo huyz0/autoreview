@@ -22,6 +22,9 @@ pub(super) struct ReviewInput<'a> {
     pub semgrep: Option<&'a anyhow::Result<SemgrepConfig>>,
     pub workflow_paths: Option<&'a [String]>,
     pub spring: &'a autoreview_schema::SpringReviewConfig,
+    /// Set for `--changed-lines` on the head snapshot. Coverage gaps in
+    /// functions these lines don't touch are then advisory.
+    pub changed_lines: Option<&'a super::diff_lines::ChangedLines>,
 }
 
 impl ReviewInput<'_> {
@@ -1096,19 +1099,24 @@ fn cross_file(
     findings.extend(dataflow.findings);
     // The report keeps every gap for tools. People read one warning per
     // file, since a single function can trip every call-sequence rule.
-    // Gaps in files the diff did not change are advisory: shown, but not
+    // Gaps outside the reviewed change are advisory: shown, but not
     // warnings, so they don't fail the review gate.
-    for issue in autoreview_core::group_coverage_by_file(dataflow.coverage.clone()) {
-        let location = issue.path.as_deref().unwrap_or("dataflow");
-        let rule = issue
-            .rule
-            .as_deref()
-            .map_or(String::new(), |rule| format!(" [{rule}]"));
-        let message = format!("{location}{rule}: {}", issue.detail);
-        if autoreview_core::is_advisory_coverage(&issue, changed_files) {
-            println!("  [note] {message}");
-        } else {
-            record_warning(warnings, message);
+    let (advisory, blocking): (Vec<_>, Vec<_>) = dataflow.coverage.iter().cloned().partition(|issue| {
+        is_advisory_gap(issue, changed_files, input.changed_lines, source_root)
+    });
+    for (issues, is_advisory) in [(blocking, false), (advisory, true)] {
+        for issue in autoreview_core::group_coverage_by_file(issues) {
+            let location = issue.path.as_deref().unwrap_or("dataflow");
+            let rule = issue
+                .rule
+                .as_deref()
+                .map_or(String::new(), |rule| format!(" [{rule}]"));
+            let message = format!("{location}{rule}: {}", issue.detail);
+            if is_advisory {
+                println!("  [note] {message}");
+            } else {
+                record_warning(warnings, message);
+            }
         }
     }
     coverage.extend(dataflow.coverage);
@@ -1121,6 +1129,32 @@ fn cross_file(
         changed_files,
     ));
     findings
+}
+
+/// A coverage gap that doesn't limit the review of the change: it is in a
+/// file the diff didn't change or, with `--changed-lines`, in a function
+/// whose lines the diff didn't touch. A gap without a path or line, or
+/// outside any function, still counts.
+pub(super) fn is_advisory_gap(
+    issue: &AnalysisCoverageIssue,
+    changed_files: &[String],
+    changed_lines: Option<&super::diff_lines::ChangedLines>,
+    source_root: &Path,
+) -> bool {
+    if autoreview_core::is_advisory_coverage(issue, changed_files) {
+        return true;
+    }
+    let (Some(lines), Some(path), Some(line)) = (changed_lines, issue.path.as_deref(), issue.line) else {
+        return false;
+    };
+    let Some(language) = autoreview_langsupport::language_for_path(Path::new(path)) else {
+        return false;
+    };
+    let Ok(source) = std::fs::read_to_string(source_root.join(path)) else {
+        return false;
+    };
+    autoreview_langsupport::enclosing_function_lines(language, &source, line)
+        .is_some_and(|(start, end)| !lines.touches_new(path, start, end))
 }
 
 // `changed_files` comes from a Git diff, which includes deleted paths. Only
@@ -1191,6 +1225,7 @@ mod tests {
                 semgrep: None,
                 workflow_paths: None,
                 spring: &Default::default(),
+                changed_lines: None,
             };
             let hits = artifact_findings(
                 &input,

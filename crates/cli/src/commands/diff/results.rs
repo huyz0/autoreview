@@ -68,9 +68,15 @@ pub(super) fn finish(
         print_findings(&findings.findings);
     }
     coverage.append(&mut model.coverage);
-    let blocking_gap = coverage
-        .iter()
-        .any(|issue| !autoreview_core::is_advisory_coverage(issue, run.changed_files));
+    let changed_lines = run.changed_lines.filter(|_| run.options.changed_lines);
+    let blocking_gap = coverage.iter().any(|issue| {
+        !super::super::static_review::is_advisory_gap(
+            issue,
+            run.changed_files,
+            changed_lines,
+            run.source_root,
+        )
+    });
     let gate = review_gate(run, blocking_gap || !analyzer_warnings.is_empty());
     if !gate.passed {
         for condition in &gate.failed_conditions {

@@ -260,6 +260,9 @@ fn collect_static(
             artifact_checks: &run.config.artifact_checks,
             semgrep: run.semgrep,
             spring: &run.config.spring,
+            changed_lines: run
+                .changed_lines
+                .filter(|_| run.options.changed_lines && source_root == run.source_root),
             workflow_paths: workflow_paths
                 .as_ref()
                 .map(|result| result.as_deref().unwrap_or(&[])),
