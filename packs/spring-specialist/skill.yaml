@@ -11,6 +11,7 @@ triggers:
     - "**/src/main/resources/application.properties"
     - "**/src/main/resources/application-*.{yml,yaml,properties}"
 costClass: moderate
+priority: 15
 tools:
   read: true
   grep: true

@@ -100,6 +100,7 @@ mod tests {
                     detail: None,
                 }],
                 specialists: vec![],
+                capped_specialists: Vec::new(),
                 budgets: PlanBudgets {
                     max_agents: 3,
                     total_token_cap: 400_000,

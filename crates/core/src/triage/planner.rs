@@ -254,24 +254,34 @@ pub fn plan_review(
         autoreview_schema::ModelAlias::Deep => config.budgets.models.deep.clone(),
     };
 
-    let mut specialists: Vec<SpecialistPlanEntry> = skills
+    let mut triggered: Vec<(&SkillManifest, Vec<String>)> = skills
         .iter()
         .filter_map(|skill| {
             let (matched, via) = skill_matches_trigger(skill, &facts.files, config, &signal_names, tier);
-            matched.then(|| SpecialistPlanEntry {
-                aspect: skill.id.clone(),
-                triggered_by: via,
-                model: model.clone(),
-                max_turns: budget.per_agent.max_turns,
-            })
+            matched.then_some((skill, via))
         })
         .collect();
-
     if let Some(allow) = &overrides.aspects {
-        specialists.retain(|s| allow.contains(&s.aspect));
+        triggered.retain(|(skill, _)| allow.contains(&skill.id));
     }
-
-    specialists.truncate(budget.max_agents as usize);
+    // Keep the highest-priority specialists when more trigger than the tier
+    // allows. Discovery order is alphabetical, so a plain truncate dropped
+    // `security` whenever correctness, design and performance all ran.
+    triggered.sort_by_key(|(skill, _)| skill.priority);
+    let capped_specialists = triggered
+        .split_off(triggered.len().min(budget.max_agents as usize))
+        .into_iter()
+        .map(|(skill, _)| skill.id.clone())
+        .collect();
+    let specialists: Vec<SpecialistPlanEntry> = triggered
+        .into_iter()
+        .map(|(skill, via)| SpecialistPlanEntry {
+            aspect: skill.id.clone(),
+            triggered_by: via,
+            model: model.clone(),
+            max_turns: budget.per_agent.max_turns,
+        })
+        .collect();
 
     let mut override_labels = Vec::new();
     if let Some(t) = overrides.tier {
@@ -291,6 +301,7 @@ pub fn plan_review(
         score,
         signals,
         specialists,
+        capped_specialists,
         budgets: PlanBudgets {
             max_agents: budget.max_agents,
             total_token_cap: budget.total_token_cap,
@@ -339,6 +350,7 @@ mod tests {
             languages: vec!["*".into()],
             triggers,
             cost_class,
+            priority: autoreview_schema::DEFAULT_SKILL_PRIORITY,
             tools: SkillTools::default(),
             output_contract: "findings-json-v1".into(),
         }
@@ -560,6 +572,58 @@ mod tests {
             },
         );
         assert_eq!(plan.specialists.len(), 2);
+        assert_eq!(plan.capped_specialists, ["c", "d"]);
+    }
+
+    #[test]
+    fn keeps_the_highest_priority_specialists_under_the_cap() {
+        let facts = make_facts(|_| {});
+        let skills: Vec<SkillManifest> = [("correctness", 20), ("design", 40), ("performance", 30), ("security", 10)]
+            .into_iter()
+            .map(|(id, priority)| SkillManifest {
+                priority,
+                ..make_skill(
+                    id,
+                    CostClass::Moderate,
+                    SkillTriggers {
+                        globs: vec![],
+                        signals: vec![],
+                        always: true,
+                    },
+                )
+            })
+            .collect();
+        let plan = plan_review(
+            &facts,
+            &AutoreviewConfig::default(),
+            &skills,
+            0,
+            PlanOverrides {
+                tier: Some(Tier::Standard),
+                ..Default::default()
+            },
+        );
+        let aspects: Vec<_> = plan.specialists.iter().map(|s| s.aspect.as_str()).collect();
+        assert_eq!(aspects, ["security", "correctness", "performance"]);
+        assert_eq!(plan.capped_specialists, ["design"]);
+    }
+
+    #[test]
+    fn the_builtin_correctness_reviewer_runs_at_the_quick_tier() {
+        let facts = make_facts(|_| {});
+        let skills = crate::discover_manifests(std::path::Path::new("/nonexistent-repo-root")).unwrap();
+        let plan = plan_review(
+            &facts,
+            &AutoreviewConfig::default(),
+            &skills,
+            0,
+            PlanOverrides {
+                tier: Some(Tier::Quick),
+                ..Default::default()
+            },
+        );
+        let aspects: Vec<_> = plan.specialists.iter().map(|s| s.aspect.as_str()).collect();
+        assert_eq!(aspects, ["correctness"]);
     }
 
     #[test]
