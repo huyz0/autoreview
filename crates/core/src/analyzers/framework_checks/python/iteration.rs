@@ -46,49 +46,102 @@ pub(super) fn inspect<'tree>(
     } else {
         (iterable, false)
     };
-    let name = identifier(file, reference)?;
     let body = loop_node.child_by_field_name("body")?;
     let left = loop_node.child_by_field_name("left")?;
+    let Some(name) = identifier(file, reference) else {
+        // `for k in self.cache.keys(): del self.cache[k]`: a dict view proves the
+        // kind, and an attribute path that the loop never reassigns names one
+        // dictionary throughout.
+        let path = attribute_path(file, reference)?;
+        if !dict_view || assigns_path(body, path, file.source) {
+            return None;
+        }
+        return report(file, loop_node, Collection::Dict, None, |receiver| {
+            attribute_path(file, receiver) == Some(path)
+        });
+    };
     if binds(left, name, file.source) || rebinds(body, name, file.source) {
         return None;
     }
-    let (origin, evidence) = collection_origin(file, reference, loop_node)?;
+    let Some((origin, evidence)) = collection_origin(file, reference, loop_node) else {
+        // Iterating keys(), items() or values() proves a dictionary even when
+        // its origin is a parameter or a lookup this file cannot follow.
+        if !dict_view {
+            return None;
+        }
+        return report(file, loop_node, Collection::Dict, None, |receiver| {
+            identifier(file, receiver) == Some(name)
+        });
+    };
     let kind = collection_kind(file, origin)?;
     if dict_view && kind != Collection::Dict {
         return None;
     }
 
     let mut aliases = HashMap::new();
-    let locations: Vec<_> = descendants(body)
+    report(file, loop_node, kind, evidence, |receiver| {
+        let Some(receiver_name) = identifier(file, receiver) else {
+            return false;
+        };
+        receiver_name == name
+            || *aliases.entry(receiver_name).or_insert_with(|| {
+                !binds(left, receiver_name, file.source)
+                    && !rebinds(body, receiver_name, file.source)
+                    && collection_origin(file, receiver, loop_node)
+                        .is_some_and(|(value, _)| value == origin)
+            })
+    })
+}
+
+fn report<'tree>(
+    file: &PythonBindings<'_, 'tree>,
+    loop_node: Node<'tree>,
+    kind: Collection,
+    evidence: Option<Node<'tree>>,
+    mut same_collection: impl FnMut(Node<'tree>) -> bool,
+) -> Option<AgentFinding> {
+    let body = loop_node.child_by_field_name("body")?;
+    let mut related: Vec<_> = descendants(body)
         .filter(|site| matches!(site.kind(), "call" | "delete_statement"))
         .filter(|site| executes_in(*site, loop_node))
-        .filter(|site| {
-            mutation_receivers(file, *site, kind).any(|receiver| {
-                let Some(receiver_name) = identifier(file, receiver) else {
-                    return false;
-                };
-                receiver_name == name
-                    || *aliases.entry(receiver_name).or_insert_with(|| {
-                        !binds(left, receiver_name, file.source)
-                            && !rebinds(body, receiver_name, file.source)
-                            && collection_origin(file, receiver, loop_node)
-                                .is_some_and(|(value, _)| value == origin)
-                    })
-            })
-        })
+        .filter(|site| mutation_receivers(file, *site, kind).any(&mut same_collection))
         .filter(|site| !exits_iteration(*site, loop_node))
         .map(|site| location(file.path, site, file.source))
         .collect();
-    if locations.is_empty() {
+    if related.is_empty() {
         return None;
     }
     let rule = match kind {
         Collection::List => &LIST_MUTATION,
         Collection::Dict => &DICT_DELETION,
     };
-    let mut related = locations;
     related.extend(evidence.map(|binding| location(file.path, binding, file.source)));
     Some(rule.finding(location(file.path, loop_node, file.source), related))
+}
+
+/// `a.b.c` built only from identifiers and attributes, as written.
+fn attribute_path<'source>(
+    file: &PythonBindings<'source, '_>,
+    node: Node<'_>,
+) -> Option<&'source str> {
+    let mut part = node;
+    while part.kind() == "attribute" {
+        part = part.child_by_field_name("object")?;
+    }
+    (node.kind() == "attribute" && part.kind() == "identifier").then(|| text(node, file.source))
+}
+
+fn assigns_path(node: Node<'_>, path: &str, source: &str) -> bool {
+    std::iter::once(node).chain(descendants(node)).any(|part| {
+        matches!(
+            part.kind(),
+            "assignment" | "augmented_assignment" | "for_statement"
+        ) && part.child_by_field_name("left").is_some_and(|target| {
+            std::iter::once(target)
+                .chain(descendants(target))
+                .any(|piece| piece.kind() == "attribute" && text(piece, source) == path)
+        })
+    })
 }
 
 fn collection_origin<'tree>(
@@ -335,5 +388,35 @@ def check_dict():
             })
             .collect();
         assert_eq!(hits, [(LIST_MUTATION.id, 9), (DICT_DELETION.id, 19)]);
+    }
+
+    #[test]
+    fn dict_views_prove_a_dictionary_without_a_visible_origin() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = r#"def prune(top, order, deferred):
+    for key in top.raw.keys():
+        if key not in order:
+            del top.raw[key]
+    for label, action in deferred.items():
+        deferred.pop(label)
+    for key in list(top.raw.keys()):
+        del top.raw[key]
+    for key in top.raw.keys():
+        top.raw = {}
+        del top.raw[key]
+    for item in deferred:
+        deferred.pop(item)
+    for key in deferred.keys():
+        del deferred[key]
+        break
+"#;
+        std::fs::write(directory.path().join("prune.py"), source).unwrap();
+        let findings = super::super::run(directory.path(), &["prune.py".into()]);
+        let hits: Vec<_> = findings
+            .iter()
+            .filter(|finding| finding.source.rule_id.as_deref() == Some(DICT_DELETION.id))
+            .map(|finding| finding.location.range.start_line)
+            .collect();
+        assert_eq!(hits, [2, 5]);
     }
 }
