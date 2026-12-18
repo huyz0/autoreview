@@ -91,6 +91,19 @@ pub fn run_spec_verify(
     max_turns: u32,
     cwd: &Path,
 ) -> SpecVerifyResult {
+    run_spec_verify_until(backend, spec, diff_text, model, max_turns, cwd, None)
+}
+
+/// `run_spec_verify`, stopped at `deadline` if one is given.
+pub fn run_spec_verify_until(
+    backend: &dyn AgentBackend,
+    spec: &AcceptanceSpec,
+    diff_text: &str,
+    model: &str,
+    max_turns: u32,
+    cwd: &Path,
+    deadline: Option<std::time::Instant>,
+) -> SpecVerifyResult {
     let prompt = build_spec_verify_prompt(spec, diff_text);
     let request = InvokeRequest {
         prompt,
@@ -99,6 +112,7 @@ pub fn run_spec_verify(
         max_turns,
         model: model.to_string(),
         cwd: cwd.to_path_buf(),
+        deadline,
     };
 
     let invoked = match backend.invoke(&request) {

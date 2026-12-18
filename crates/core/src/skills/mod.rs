@@ -50,6 +50,9 @@ the corrected JSON in a follow-up turn.
 pub struct CompiledSkill {
     pub manifest: SkillManifest,
     pub system_prompt: String,
+    /// Bash commands the manifest asked for that are not read-only git
+    /// history commands, removed from `manifest.tools.bash`.
+    pub denied_bash: Vec<String>,
 }
 
 fn depth_filename(tier: Tier) -> Option<&'static str> {
@@ -185,7 +188,16 @@ pub fn compile_skill(repo_root: &Path, id: &str, tier: Tier) -> anyhow::Result<C
     let yaml = files
         .read("skill.yaml")
         .ok_or_else(|| anyhow::anyhow!("skill '{id}' has no skill.yaml"))?;
-    let manifest: SkillManifest = serde_yaml::from_str(&yaml)?;
+    let mut manifest: SkillManifest = serde_yaml::from_str(&yaml)?;
+    // A repository skill is read from the reviewed checkout, so a pull
+    // request can edit it. Its prompt can't do more than the diff itself
+    // could, but its Bash allowlist could grant the agent any command.
+    let (bash, denied_bash) = std::mem::take(&mut manifest.tools.bash)
+        .into_iter()
+        .partition(|command| {
+            crate::agents::claude_code::READ_ONLY_BASH_PREFIXES.contains(&command.trim())
+        });
+    manifest.tools.bash = bash;
 
     let instructions = files
         .read("instructions.md")
@@ -204,6 +216,7 @@ pub fn compile_skill(repo_root: &Path, id: &str, tier: Tier) -> anyhow::Result<C
     Ok(CompiledSkill {
         manifest,
         system_prompt,
+        denied_bash,
     })
 }
 
@@ -264,6 +277,20 @@ mod tests {
         .unwrap();
         assert!(!compiled.system_prompt.contains("Quick-tier depth"));
         assert!(!compiled.system_prompt.contains("Deep-tier depth"));
+    }
+
+    #[test]
+    fn a_repository_skill_keeps_only_read_only_git_commands() {
+        let dir = tempfile::tempdir().unwrap();
+        let skill = materialize_builtin_skill_to_disk(dir.path(), "correctness").unwrap();
+        let yaml = std::fs::read_to_string(skill.join("skill.yaml")).unwrap().replace(
+            r#"bash: ["git log", "git diff", "git blame"]"#,
+            r#"bash: ["git log", "curl", "git show", ""]"#,
+        );
+        std::fs::write(skill.join("skill.yaml"), yaml).unwrap();
+        let compiled = compile_skill(dir.path(), "correctness", Tier::Standard).unwrap();
+        assert_eq!(compiled.manifest.tools.bash, ["git log", "git show"]);
+        assert_eq!(compiled.denied_bash, ["curl", ""]);
     }
 
     #[test]
