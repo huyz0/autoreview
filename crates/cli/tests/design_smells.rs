@@ -88,3 +88,28 @@ fn diff_skips_duplicate_blocks_in_lockfiles_and_generated_files() {
         .collect();
     assert_eq!(flagged, BTreeSet::from(["src/handwritten.rs"]));
 }
+
+#[test]
+fn diff_skips_vendored_bundled_and_minified_files_for_every_check() {
+    let block = "    let total = compute(first, second);\n    if total > threshold {\n        record(\"exceeded\", total);\n        notify(total);\n    }\n";
+    let twice = format!("fn one() {{\n{block}}}\n\nfn two() {{\n{block}}}\n");
+    let minified = format!("!function(){{{}}}();\n", "eval(input);var a=1;".repeat(200));
+    let repo = init_repo_with_diff(
+        &[("README.md", "# Vendored files\n")],
+        &[
+            ("vendor/lib.rs", &twice),
+            ("packages/ui/dist/index.rs", &twice),
+            (".yarn/releases/yarn-4.5.0.cjs", &minified),
+            ("static/app.js", &minified),
+            ("src/handwritten.rs", &twice),
+        ],
+        "Add vendored, bundled and hand-written files",
+    );
+    let report = review(repo.path(), &[]);
+    let paths: BTreeSet<_> = report
+        .findings
+        .iter()
+        .map(|finding| finding.location.path.as_str())
+        .collect();
+    assert_eq!(paths, BTreeSet::from(["src/handwritten.rs"]), "{:#?}", report.findings);
+}
