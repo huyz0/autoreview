@@ -1,10 +1,101 @@
 id: typescript-non-null-assertion
 language: TypeScript
 category: correctness
-severity: warning
+severity: info
 message: "The non-null assertion operator (`!`) tells the type checker to trust that this value isn't `null`/`undefined` with no runtime check backing that promise — if the assertion is wrong, this throws a `TypeError` at the point of use instead of surfacing as a type error at compile time. Prefer an explicit check (`if (x == null) { ... }`, optional chaining `?.`, or a default via `??`) so the failure mode is visible and handled."
+# A failed assertion in a test fails the test, which is the check the rule asks for.
+ignores:
+  - "**/test/**"
+  - "**/tests/**"
+  - "**/__tests__/**"
+  - "**/__mocks__/**"
+  - "**/spec/**"
+  - "**/specs/**"
+  - "**/e2e/**"
+  - "**/fixtures/**"
+  - "**/test-utils/**"
+  - "**/bench/**"
+  - "**/benchmark/**"
+  - "**/benchmarks/**"
+  - "**/*.test.ts"
+  - "**/*.test.mts"
+  - "**/*.test.cts"
+  - "**/*.spec.ts"
+  - "**/*.spec.mts"
+  - "**/*.spec.cts"
+  - "**/*.e2e.ts"
+  - "**/*.bench.ts"
+  - "**/*_test.ts"
 rule:
   kind: non_null_expression
+  # Some generic template tags (sql<T>`...`) parse as a non-null expression that has no `!`.
+  regex: '!$'
+  not:
+    any:
+      # arr[i]! and match[1]!: the idiom `noUncheckedIndexedAccess` asks for on every index.
+      - has: {nthChild: 1, kind: subscript_expression}
+      # s.split(sep).pop()! and .at(-1)!: split always returns at least one element.
+      - has:
+          nthChild: 1
+          kind: call_expression
+          regex: '\.split\([^)]*\)\s*\.(?:pop|shift|at)\(\s*(?:-?\d+)?\s*\)$'
+      # parts.at(-1)! where parts holds the result of a split.
+      - all:
+          - has:
+              nthChild: 1
+              any:
+                - pattern: $ARR.pop()
+                - pattern: $ARR.shift()
+                - pattern: $ARR.at($$$)
+          - inside:
+              stopBy: end
+              any: [{kind: statement_block}, {kind: program}]
+              has:
+                kind: lexical_declaration
+                has:
+                  kind: variable_declarator
+                  all:
+                    - has: {field: name, pattern: $ARR}
+                    - has: {field: value, regex: '\.split\([^)]*\)$'}
+      # m.get(k)! in a function that also checks m.has(k).
+      - all:
+          - has: {nthChild: 1, pattern: $MAP.get($KEY)}
+          - inside:
+              stopBy: end
+              any: [{kind: function_declaration}, {kind: method_definition}, {kind: arrow_function}, {kind: function_expression}, {kind: generator_function_declaration}]
+              has: {stopBy: end, pattern: $MAP.has($KEY)}
+      # stack.pop()! inside a loop or branch that checks stack.length.
+      - all:
+          - has:
+              nthChild: 1
+              any:
+                - pattern: $ARR.pop()
+                - pattern: $ARR.shift()
+                - pattern: $ARR.at($$$)
+          - inside:
+              stopBy: end
+              any: [{kind: while_statement}, {kind: if_statement}, {kind: for_statement}, {kind: do_statement}]
+              has:
+                field: condition
+                stopBy: end
+                pattern: $ARR.length
+      # Suppressed for eslint or biome on the line, the line before, or the whole file.
+      - inside:
+          stopBy: end
+          follows:
+            kind: comment
+            regex: '(?:eslint-disable-next-line|biome-ignore)[^\n]*(?:no-non-null-assertion|noNonNullAssertion)'
+      - inside:
+          stopBy: end
+          precedes:
+            kind: comment
+            regex: 'eslint-disable-line[^\n]*no-non-null-assertion'
+      - inside:
+          stopBy: end
+          kind: program
+          has:
+            kind: comment
+            regex: 'eslint-disable\s[^\n]*no-non-null-assertion'
 note: >-
   If document.querySelector can miss a required form, check the result and report the
   missing form before using it. For optional UI, branch or use optional chaining
