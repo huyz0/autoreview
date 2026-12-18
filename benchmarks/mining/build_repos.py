@@ -47,10 +47,16 @@ def slug(url):
     return f"{match[1]}/{match[2]}"
 
 
+NPM_KEYWORDS = ("typescript", "javascript", "react", "node", "cli", "http", "vue", "express",
+                "testing", "parser", "database", "graphql", "webpack", "eslint-plugin", "utility")
+
+
 def npm(limit):
     found = []
-    for keyword in ("typescript", "javascript", "react", "node", "cli", "http"):
-        for offset in range(0, 250, 250):
+    keywords = NPM_KEYWORDS[: max(6, limit * 6 // 110)]
+    pages = max(1, limit // 110)
+    for keyword in keywords:
+        for offset in range(0, 250 * pages, 250):
             body = get(f"https://registry.npmjs.org/-/v1/search?text=keywords:{keyword}&size=250&from={offset}"
                        "&popularity=1.0&quality=0.0&maintenance=0.0")
             for item in json.loads(body or "{}").get("objects", []):
@@ -77,7 +83,7 @@ def pypi(limit):
 
 def crates(limit):
     found = []
-    for page in range(1, 6):
+    for page in range(1, limit // 10 + 1):
         body = json.loads(get(f"https://crates.io/api/v1/crates?sort=downloads&per_page=100&page={page}") or "{}")
         found.extend(filter(None, (slug(c.get("repository")) for c in body.get("crates", []))))
         time.sleep(1)
@@ -94,10 +100,13 @@ def awesome(path, limit):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--scale", type=int, default=1,
+                        help="multiply every language's target, e.g. 3 for a ~1,500-repository list")
     args = parser.parse_args()
-    plan = [("TypeScript/JavaScript", lambda: npm(110), 110), ("Python", lambda: pypi(80), 80),
-            ("Rust", lambda: crates(50), 50)]
-    plan += [(language, (lambda p=path, n=count: awesome(p, n)), count)
+    k = args.scale
+    plan = [("TypeScript/JavaScript", lambda: npm(110 * k), 110 * k), ("Python", lambda: pypi(80 * k), 80 * k),
+            ("Rust", lambda: crates(50 * k), 50 * k)]
+    plan += [(language, (lambda p=path, n=count * k: awesome(p, n)), count * k)
              for (language, path), count in zip(AWESOME.items(), (80, 70, 50, 25, 25, 25))]
     seen, out = set(), []
     for language, source, count in plan:

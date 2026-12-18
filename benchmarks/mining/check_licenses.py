@@ -79,8 +79,8 @@ def classify(text):
     return "unknown"
 
 
-def split(repo, validation_share):
-    bucket = int(hashlib.sha256(repo.lower().encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
+def split(repo, validation_share, salt=""):
+    bucket = int(hashlib.sha256((salt + repo.lower()).encode()).hexdigest()[:8], 16) / 0xFFFFFFFF
     return "validation" if bucket < validation_share else "train"
 
 
@@ -92,6 +92,9 @@ def main():
                         help="repos.yaml-style files whose repositories are left out")
     parser.add_argument("--validation-share", type=float, default=0.3)
     parser.add_argument("--jobs", type=int, default=6)
+    parser.add_argument("--scale", type=float, default=1.0, help="multiply every language's cap")
+    parser.add_argument("--salt", default="",
+                        help="prefix hashed with each name, for a fresh split once a validation set has informed fixes")
     args = parser.parse_args()
 
     excluded = set()
@@ -105,20 +108,21 @@ def main():
         licenses = dict(zip((c["repo"] for c in candidates),
                             pool.map(lambda c: classify(fetch(c["repo"])), candidates)))
 
+    targets = {language: round(cap * args.scale) for language, cap in TARGETS.items()}
     counts, picked, tally = {}, [], {}
     for candidate in candidates:
         license_name = licenses[candidate["repo"]]
         tally[license_name] = tally.get(license_name, 0) + 1
         language = candidate["language"]
-        if license_name not in PERMISSIVE or counts.get(language, 0) >= TARGETS.get(language, 0):
+        if license_name not in PERMISSIVE or counts.get(language, 0) >= targets.get(language, 0):
             continue
         counts[language] = counts.get(language, 0) + 1
         picked.append({"repo": candidate["repo"], "language": language, "license": license_name,
-                       "split": split(candidate["repo"], args.validation_share)})
+                       "split": split(candidate["repo"], args.validation_share, args.salt)})
 
     args.out.write_text(yaml.safe_dump({"repositories": picked}, sort_keys=False), encoding="utf-8")
     print("licenses:", dict(sorted(tally.items(), key=lambda kv: -kv[1])))
-    for language, target in TARGETS.items():
+    for language, target in targets.items():
         print(f"{language}: {counts.get(language, 0)}/{target}")
     splits = [p["split"] for p in picked]
     print(f"picked {len(picked)}: train {splits.count('train')}, validation {splits.count('validation')}")
