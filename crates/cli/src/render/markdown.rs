@@ -142,6 +142,15 @@ pub fn render_markdown(report: &ReviewReport) -> String {
             ));
         }
         out.push('\n');
+    } else if !report.analysis_coverage.is_empty() {
+        // The gate passed, so every gap here is in an unchanged imported file.
+        out.push_str("## Advisory coverage gaps\n\n");
+        out.push_str("Cross-file analysis could not fully follow these unchanged files. The change itself was reviewed.\n\n");
+        for gap in &autoreview_core::group_coverage_by_file(report.analysis_coverage.clone()) {
+            let path = gap.path.as_deref().unwrap_or("-");
+            out.push_str(&format!("- {path}: {} ({}): {}\n", gap.analyzer, gap.reason, gap.detail));
+        }
+        out.push('\n');
     }
     render_analyzer_warnings(&mut out, &report.analyzer_warnings);
     if !report.spec_verdicts.is_empty() {

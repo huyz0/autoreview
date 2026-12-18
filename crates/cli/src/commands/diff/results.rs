@@ -68,7 +68,10 @@ pub(super) fn finish(
         print_findings(&findings.findings);
     }
     coverage.append(&mut model.coverage);
-    let gate = review_gate(run, !coverage.is_empty() || !analyzer_warnings.is_empty());
+    let blocking_gap = coverage
+        .iter()
+        .any(|issue| !autoreview_core::is_advisory_coverage(issue, run.changed_files));
+    let gate = review_gate(run, blocking_gap || !analyzer_warnings.is_empty());
     if !gate.passed {
         for condition in &gate.failed_conditions {
             println!("  [review incomplete] {condition}");

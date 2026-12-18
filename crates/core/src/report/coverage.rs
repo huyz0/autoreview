@@ -31,6 +31,18 @@ pub fn group_coverage_by_file(issues: Vec<AnalysisCoverageIssue>) -> Vec<Analysi
     groups.into_iter().map(merge_file).collect()
 }
 
+/// A gap that cross-file analysis hit in an imported file the diff did not
+/// change. It limits how far results reach through that file, but says
+/// nothing is missing from the review of the change itself, so it is
+/// reported without failing the review gate.
+pub fn is_advisory_coverage(issue: &AnalysisCoverageIssue, changed_files: &[String]) -> bool {
+    issue.scope == "dependency"
+        && issue
+            .path
+            .as_deref()
+            .is_some_and(|path| !changed_files.iter().any(|changed| changed == path))
+}
+
 fn merge_file(mut issues: Vec<AnalysisCoverageIssue>) -> AnalysisCoverageIssue {
     if issues.len() == 1 {
         return issues.remove(0);
@@ -119,6 +131,21 @@ mod tests {
         assert!(grouped[0].detail.starts_with("2 coverage gaps in this file for rule-one, rule-two at lines 2:"));
         assert_eq!(grouped[1], other);
         assert_eq!(grouped[2], dataflow);
+    }
+
+    #[test]
+    fn only_gaps_in_unchanged_imported_files_are_advisory() {
+        let changed = vec!["src/a.rs".to_string()];
+        let mut dependency = issue("src/dep.rs", "unresolved_rust_module_import", None, Some(1));
+        dependency.scope = "dependency".into();
+        assert!(is_advisory_coverage(&dependency, &changed));
+        let mut in_changed = dependency.clone();
+        in_changed.path = Some("src/a.rs".into());
+        assert!(!is_advisory_coverage(&in_changed, &changed));
+        let mut without_path = dependency.clone();
+        without_path.path = None;
+        assert!(!is_advisory_coverage(&without_path, &changed));
+        assert!(!is_advisory_coverage(&issue("src/dep.rs", "unsupported_rust_control_flow", None, None), &changed));
     }
 
     #[test]
