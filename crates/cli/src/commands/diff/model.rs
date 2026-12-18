@@ -137,6 +137,7 @@ pub(super) fn review(
     run: &ReviewRun<'_>,
     skills: &[SkillManifest],
     static_findings: Vec<Finding>,
+    redaction: &super::super::static_review::CredentialRedaction,
 ) -> ModelReview {
     let started = Instant::now();
     let kind = run.options.backend.unwrap_or(run.config.agents.backend);
@@ -165,7 +166,7 @@ pub(super) fn review(
     };
     let mut coverage = Vec::new();
     let agent_findings =
-        specialists::run_specialists(&model, &static_findings, &mut costs, &mut coverage);
+        specialists::run_specialists(&model, &static_findings, redaction, &mut costs, &mut coverage);
     let mut findings = static_findings;
     findings.extend(
         agent_findings
@@ -310,7 +311,53 @@ fn review_diff_for_paths(
 }
 
 fn inline_diff(text: String, files: &[autoreview_core::FileChange]) -> String {
-    if text.chars().count() <= MAX_INLINE_DIFF_CHARS { text } else { changed_file_context(files) }
+    if text.chars().count() <= MAX_INLINE_DIFF_CHARS {
+        number_diff_lines(&text)
+    } else {
+        changed_file_context(files)
+    }
+}
+
+/// Prefixes each hunk line with its line number in the new file, so a model
+/// can cite locations without counting from the `@@` header. Removed lines
+/// have no new-file line and get a blank number. File and hunk headers pass
+/// through unchanged.
+fn number_diff_lines(diff: &str) -> String {
+    let mut out = String::with_capacity(diff.len() + diff.len() / 4);
+    let mut next_new: Option<u32> = None;
+    for line in diff.split_inclusive('\n') {
+        if let Some(header) = line.strip_prefix("@@ ") {
+            next_new = header
+                .split_whitespace()
+                .find_map(|part| part.strip_prefix('+'))
+                .and_then(|range| range.split(',').next())
+                .and_then(|start| start.parse().ok());
+            out.push_str(line);
+            continue;
+        }
+        let Some(number) = next_new else {
+            out.push_str(line);
+            continue;
+        };
+        match line.as_bytes().first() {
+            Some(b'+') => {
+                out.push_str(&format!("{number:>6} + {}", &line[1..]));
+                next_new = Some(number + 1);
+            }
+            Some(b' ') => {
+                out.push_str(&format!("{number:>6}   {}", &line[1..]));
+                next_new = Some(number + 1);
+            }
+            Some(b'-') => out.push_str(&format!("{:>6} - {}", "", &line[1..])),
+            Some(b'\\') => out.push_str(line),
+            _ => {
+                // A new file header ("diff --git") ends the hunk.
+                next_new = None;
+                out.push_str(line);
+            }
+        }
+    }
+    out
 }
 
 fn changed_file_context(files: &[autoreview_core::FileChange]) -> String {
@@ -320,4 +367,24 @@ fn changed_file_context(files: &[autoreview_core::FileChange]) -> String {
         .collect::<Vec<_>>()
         .join("\n");
     format!("The diff is too large to inline here. Changed files:\n{file_list}\n\nUse Read/Grep to inspect the files you need.")
+}
+
+#[cfg(test)]
+mod numbering_tests {
+    #[test]
+    fn numbers_new_file_lines_and_leaves_headers_alone() {
+        let diff = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -10,3 +10,3 @@ fn f() {\n keep\n-old\n+new\n tail\n\\ No newline at end of file\ndiff --git a/b.rs b/b.rs\n";
+        assert_eq!(
+            super::number_diff_lines(diff),
+            "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -10,3 +10,3 @@ fn f() {\n    10   keep\n       - old\n    11 + new\n    12   tail\n\\ No newline at end of file\ndiff --git a/b.rs b/b.rs\n"
+        );
+    }
+
+    #[test]
+    fn a_single_line_hunk_has_no_count() {
+        assert_eq!(
+            super::number_diff_lines("@@ -0,0 +1 @@\n+only\n"),
+            "@@ -0,0 +1 @@\n     1 + only\n"
+        );
+    }
 }

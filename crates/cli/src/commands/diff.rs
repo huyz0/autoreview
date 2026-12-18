@@ -175,7 +175,7 @@ fn run_diff_at_revisions(
     };
     let (findings, mut static_results) = run_static_analyzers(&run);
     static_results.warnings.extend(pack_warnings);
-    let model = model::review(&run, &skills, findings);
+    let model = model::review(&run, &skills, findings, &static_results.credential_redaction);
     results::finish(&run, model, static_results)
 }
 
