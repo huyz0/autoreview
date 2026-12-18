@@ -7,8 +7,32 @@ rule:
   kind: method_invocation
   all:
     - has: {field: name, regex: ^equals$}
-    - has: {field: object, kind: identifier}
+    # A lower-case receiver: Upper.equals(a, "x") is a static, usually null-safe helper.
+    - has: {field: object, kind: identifier, regex: '^[a-z_$]', pattern: $OBJ}
     - has: {field: arguments, has: {kind: string_literal}}
+  not:
+    any:
+      # x != null && x.equals("...") is already guarded.
+      - inside:
+          stopBy: end
+          kind: binary_expression
+          all:
+            - has: {field: operator, regex: '^&&$'}
+            - has:
+                field: left
+                stopBy: end
+                any:
+                  - pattern: $OBJ != null
+                  - pattern: null != $OBJ
+      # if (x == null) return ...; before the call guards it too.
+      - inside:
+          stopBy: end
+          follows:
+            stopBy: end
+            kind: if_statement
+            all:
+              - has: {field: condition, has: {stopBy: end, any: [{pattern: $OBJ == null}, {pattern: null == $OBJ}]}}
+              - has: {field: consequence, has: {stopBy: end, any: [{kind: return_statement}, {kind: throw_statement}, {kind: continue_statement}]}}
 note: >-
   If status can be null and should count as inactive, use "active".equals(status). Use
   Objects.equals when either side can be null and two nulls should compare equal.
