@@ -6,7 +6,7 @@ use autoreview_core::{
 };
 use autoreview_schema::{
     AgentBackendKind, AgentFinding, AnalysisCoverageIssue, AutoreviewConfig, Finding,
-    FindingSource, FindingSourceKind, PatchSafety, SpecialistPlanEntry, Suggestion, Tier,
+    FindingSource, FindingSourceKind, PatchSafety, SpecialistPlanEntry, Suggestion,
 };
 
 use super::super::super::backend::{backend_available, backend_label, build_backend};
@@ -104,12 +104,7 @@ fn collect_specialist_batches(
     coverage: &mut Vec<AnalysisCoverageIssue>,
 ) -> Vec<Finding> {
     let run = inputs.run;
-    let tiers = &run.review.config.budgets.tiers;
-    let max_concurrency = match run.plan.tier {
-        Tier::Quick => tiers.quick.max_concurrency,
-        Tier::Standard => tiers.standard.max_concurrency,
-        Tier::Deep => tiers.deep.max_concurrency,
-    } as usize;
+    let max_concurrency = run.max_concurrency();
     let mut findings = Vec::new();
     for (index, chunk) in run
         .plan

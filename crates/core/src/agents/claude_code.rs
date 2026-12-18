@@ -109,10 +109,13 @@ pub fn parse_stream_json(stdout: &str) -> (String, Usage) {
         };
 
         if let Some(usage_obj) = value.get("usage") {
-            let input = usage_obj
-                .get("input_tokens")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(0);
+            // Prompt caching splits input across three counters; the
+            // uncached `input_tokens` alone is often a few hundred tokens
+            // for a run that read a whole diff.
+            let input = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"]
+                .iter()
+                .filter_map(|key| usage_obj.get(*key).and_then(|v| v.as_u64()))
+                .sum();
             let output = usage_obj
                 .get("output_tokens")
                 .and_then(|v| v.as_u64())
@@ -323,10 +326,15 @@ pub fn run_specialist(
         Err(first_err) => {
             let repair_prompt = format!(
                 "Your previous response failed output-contract validation: {first_err}\n\nYour previous response was:\n{}\n\nRe-emit ONLY the corrected fenced ```json block now, matching the findings-json-v1 contract exactly.",
-                truncate(&first.final_text, 2000)
+                truncate(&first.final_text, REPAIR_CONTEXT_CHARS)
             );
+            // The repair turn only reformats the answer above. Without tools
+            // and with one turn it can't restart the review, which is what
+            // a fresh run with the specialist's full turn budget did.
             let repair_request = InvokeRequest {
                 prompt: repair_prompt,
+                allowed_tools: Vec::new(),
+                max_turns: 1,
                 ..clone_request(&base_request)
             };
 
@@ -356,6 +364,11 @@ pub fn run_specialist(
         }
     }
 }
+
+/// How much of a malformed answer the repair turn sees. A findings block
+/// with a few patches is longer than 2,000 characters, and a repair turn
+/// that sees only part of it can't reproduce the rest.
+const REPAIR_CONTEXT_CHARS: usize = 30_000;
 
 fn clone_request(req: &InvokeRequest) -> InvokeRequest {
     InvokeRequest {
@@ -484,6 +497,34 @@ mod tests {
         assert_eq!(usage.input_tokens, 110);
         assert_eq!(usage.output_tokens, 25);
         assert!(text.contains("findings"));
+    }
+
+    #[test]
+    fn counts_cached_prompt_tokens_as_input() {
+        let stdout = r#"{"type":"result","result":"ok","total_cost_usd":0.4,"usage":{"input_tokens":12,"cache_creation_input_tokens":3000,"cache_read_input_tokens":45000,"output_tokens":800}}"#;
+        let (_, usage) = parse_stream_json(stdout);
+        assert_eq!(usage.input_tokens, 48_012);
+        assert_eq!(usage.output_tokens, 800);
+    }
+
+    #[test]
+    fn the_repair_turn_has_no_tools_and_one_turn() {
+        struct Recording(std::cell::RefCell<Vec<(usize, u32, String)>>);
+        impl AgentBackend for Recording {
+            fn invoke(&self, req: &InvokeRequest) -> anyhow::Result<InvokeResult> {
+                let mut calls = self.0.borrow_mut();
+                calls.push((req.allowed_tools.len(), req.max_turns, req.prompt.clone()));
+                let text = if calls.len() == 1 { "x".repeat(5_000) } else { VALID_FINDING.to_string() };
+                Ok(InvokeResult { final_text: text, usage: Usage::default(), wall_ms: 1 })
+            }
+        }
+        let backend = Recording(std::cell::RefCell::new(Vec::new()));
+        let result = run_specialist(&backend, "security", make_request(), "review this diff");
+        assert!(matches!(result.status, SpecialistStatus::Ok));
+        let calls = backend.0.borrow();
+        assert_eq!((calls[0].0, calls[0].1), (1, 10));
+        assert_eq!((calls[1].0, calls[1].1), (0, 1));
+        assert!(calls[1].2.contains(&"x".repeat(5_000)));
     }
 
     #[test]
