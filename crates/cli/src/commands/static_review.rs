@@ -1101,15 +1101,17 @@ fn cross_file(
         registered_packs,
     );
     findings.extend(dataflow.findings);
-    for issue in dataflow.coverage {
+    // The report keeps every gap for tools. People read one warning per
+    // file, since a single function can trip every call-sequence rule.
+    for issue in autoreview_core::group_coverage_by_file(dataflow.coverage.clone()) {
         let location = issue.path.as_deref().unwrap_or("dataflow");
         let rule = issue
             .rule
             .as_deref()
             .map_or(String::new(), |rule| format!(" [{rule}]"));
         record_warning(warnings, format!("{location}{rule}: {}", issue.detail));
-        coverage.push(issue);
     }
+    coverage.extend(dataflow.coverage);
     findings.extend(autoreview_core::run_divergent_change_check(
         source_root,
         changed_files,
