@@ -126,6 +126,7 @@ pub fn draft_negative_guidance(
         max_turns,
         model: model.to_string(),
         cwd: cwd.to_path_buf(),
+        deadline: None,
     };
     match backend.invoke(&request) {
         Ok(result) => {

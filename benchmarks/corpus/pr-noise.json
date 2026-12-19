@@ -1,0 +1,591 @@
+{
+  "reviewed": 486,
+  "failed": 0,
+  "incomplete": 433,
+  "languages": {
+    ".go": 254,
+    ".ts": 111,
+    ".java": 93,
+    ".py": 50,
+    ".kt": 45,
+    ".js": 28,
+    ".rs": 26,
+    ".kts": 18,
+    ".tsx": 5,
+    ".mjs": 1
+  },
+  "families": [
+    {
+      "family": "design/duplication",
+      "introduced": 403,
+      "removed": 167,
+      "per100": 82.9,
+      "rules": [
+        {
+          "rule": "duplicate-code-block",
+          "side": "introduced",
+          "count": 298
+        },
+        {
+          "rule": "duplicate-code-block",
+          "side": "removed",
+          "count": 110
+        },
+        {
+          "rule": "duplicate-code-block-cross-file",
+          "side": "introduced",
+          "count": 105
+        },
+        {
+          "rule": "duplicate-code-block-cross-file",
+          "side": "removed",
+          "count": 57
+        }
+      ]
+    },
+    {
+      "family": "design",
+      "introduced": 116,
+      "removed": 38,
+      "per100": 23.9,
+      "rules": [
+        {
+          "rule": "typescript-explicit-any-type",
+          "side": "introduced",
+          "count": 72
+        },
+        {
+          "rule": "java-magic-number",
+          "side": "introduced",
+          "count": 20
+        },
+        {
+          "rule": "kotlin-too-many-positional-arguments",
+          "side": "introduced",
+          "count": 13
+        },
+        {
+          "rule": "typescript-explicit-any-type",
+          "side": "removed",
+          "count": 13
+        },
+        {
+          "rule": "kotlin-too-many-positional-arguments",
+          "side": "removed",
+          "count": 9
+        },
+        {
+          "rule": "java-magic-number",
+          "side": "removed",
+          "count": 7
+        },
+        {
+          "rule": "kotlin-magic-number",
+          "side": "removed",
+          "count": 4
+        },
+        {
+          "rule": "kotlin-generic-exception-caught",
+          "side": "introduced",
+          "count": 3
+        },
+        {
+          "rule": "java-empty-class",
+          "side": "introduced",
+          "count": 2
+        },
+        {
+          "rule": "kotlin-global-coroutine-scope",
+          "side": "introduced",
+          "count": 2
+        },
+        {
+          "rule": "kotlin-global-coroutine-scope",
+          "side": "removed",
+          "count": 2
+        },
+        {
+          "rule": "kotlin-sealed-when-with-catchall-else",
+          "side": "introduced",
+          "count": 2
+        },
+        {
+          "rule": "kotlin-sealed-when-with-catchall-else",
+          "side": "removed",
+          "count": 2
+        },
+        {
+          "rule": "kotlin-generic-exception-caught",
+          "side": "removed",
+          "count": 1
+        },
+        {
+          "rule": "kotlin-job-passed-to-coroutine-builder",
+          "side": "introduced",
+          "count": 1
+        },
+        {
+          "rule": "kotlin-magic-number",
+          "side": "introduced",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "family": "external/golangci-lint",
+      "introduced": 59,
+      "removed": 86,
+      "per100": 12.1,
+      "rules": [
+        {
+          "rule": "typecheck",
+          "side": "removed",
+          "count": 55
+        },
+        {
+          "rule": "errcheck",
+          "side": "introduced",
+          "count": 39
+        },
+        {
+          "rule": "errcheck",
+          "side": "removed",
+          "count": 21
+        },
+        {
+          "rule": "staticcheck",
+          "side": "introduced",
+          "count": 11
+        },
+        {
+          "rule": "staticcheck",
+          "side": "removed",
+          "count": 8
+        },
+        {
+          "rule": "typecheck",
+          "side": "introduced",
+          "count": 4
+        },
+        {
+          "rule": "gofumpt",
+          "side": "introduced",
+          "count": 2
+        },
+        {
+          "rule": "gofumpt",
+          "side": "removed",
+          "count": 2
+        },
+        {
+          "rule": "testifylint",
+          "side": "introduced",
+          "count": 2
+        },
+        {
+          "rule": "nolintlint",
+          "side": "introduced",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "family": "correctness",
+      "introduced": 98,
+      "removed": 30,
+      "per100": 20.2,
+      "rules": [
+        {
+          "rule": "typescript-non-null-assertion",
+          "side": "introduced",
+          "count": 32
+        },
+        {
+          "rule": "go-test-without-assertions",
+          "side": "introduced",
+          "count": 30
+        },
+        {
+          "rule": "java-test-without-assertions",
+          "side": "introduced",
+          "count": 17
+        },
+        {
+          "rule": "kotlin-test-without-assertions",
+          "side": "introduced",
+          "count": 12
+        },
+        {
+          "rule": "typescript-non-null-assertion",
+          "side": "removed",
+          "count": 9
+        },
+        {
+          "rule": "go-test-without-assertions",
+          "side": "removed",
+          "count": 5
+        },
+        {
+          "rule": "kotlin-test-without-assertions",
+          "side": "removed",
+          "count": 5
+        },
+        {
+          "rule": "java-equals-avoid-null",
+          "side": "removed",
+          "count": 4
+        },
+        {
+          "rule": "java-test-without-assertions",
+          "side": "removed",
+          "count": 4
+        },
+        {
+          "rule": "java-equals-avoid-null",
+          "side": "introduced",
+          "count": 2
+        },
+        {
+          "rule": "java-equals-without-hashcode",
+          "side": "introduced",
+          "count": 2
+        },
+        {
+          "rule": "java-equals-without-hashcode",
+          "side": "removed",
+          "count": 2
+        },
+        {
+          "rule": "java-empty-catch-block",
+          "side": "introduced",
+          "count": 2
+        },
+        {
+          "rule": "javascript-empty-catch-block",
+          "side": "introduced",
+          "count": 1
+        },
+        {
+          "rule": "javascript-empty-catch-block",
+          "side": "removed",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "family": "external/autoreview-symindex",
+      "introduced": 109,
+      "removed": 7,
+      "per100": 22.4,
+      "rules": [
+        {
+          "rule": "message-chain",
+          "side": "introduced",
+          "count": 106
+        },
+        {
+          "rule": "message-chain",
+          "side": "removed",
+          "count": 6
+        },
+        {
+          "rule": "data-clump",
+          "side": "introduced",
+          "count": 3
+        },
+        {
+          "rule": "data-clump",
+          "side": "removed",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "family": "design/complexity",
+      "introduced": 67,
+      "removed": 29,
+      "per100": 13.8,
+      "rules": [
+        {
+          "rule": "cognitive-complexity",
+          "side": "introduced",
+          "count": 22
+        },
+        {
+          "rule": "long-method",
+          "side": "introduced",
+          "count": 19
+        },
+        {
+          "rule": "cognitive-complexity",
+          "side": "removed",
+          "count": 9
+        },
+        {
+          "rule": "cyclomatic-complexity",
+          "side": "introduced",
+          "count": 8
+        },
+        {
+          "rule": "deep-nesting",
+          "side": "introduced",
+          "count": 8
+        },
+        {
+          "rule": "deep-nesting",
+          "side": "removed",
+          "count": 6
+        },
+        {
+          "rule": "long-method",
+          "side": "removed",
+          "count": 5
+        },
+        {
+          "rule": "too-many-returns",
+          "side": "introduced",
+          "count": 5
+        },
+        {
+          "rule": "too-many-returns",
+          "side": "removed",
+          "count": 5
+        },
+        {
+          "rule": "cyclomatic-complexity",
+          "side": "removed",
+          "count": 4
+        },
+        {
+          "rule": "god-class",
+          "side": "introduced",
+          "count": 4
+        },
+        {
+          "rule": "long-parameter-list",
+          "side": "introduced",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "family": "external/autoreview-practices",
+      "introduced": 48,
+      "removed": 14,
+      "per100": 9.9,
+      "rules": [
+        {
+          "rule": "duplicate-string-literal",
+          "side": "introduced",
+          "count": 30
+        },
+        {
+          "rule": "duplicate-string-literal",
+          "side": "removed",
+          "count": 9
+        },
+        {
+          "rule": "unused-import",
+          "side": "introduced",
+          "count": 9
+        },
+        {
+          "rule": "wildcard-import",
+          "side": "introduced",
+          "count": 5
+        },
+        {
+          "rule": "todo-without-ticket",
+          "side": "removed",
+          "count": 4
+        },
+        {
+          "rule": "swallowed-exception",
+          "side": "introduced",
+          "count": 2
+        },
+        {
+          "rule": "unused-import",
+          "side": "removed",
+          "count": 1
+        },
+        {
+          "rule": "unused-private-field",
+          "side": "introduced",
+          "count": 1
+        },
+        {
+          "rule": "concurrent-modification-during-foreach",
+          "side": "introduced",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "family": "design/churn",
+      "introduced": 20,
+      "removed": 21,
+      "per100": 4.1,
+      "rules": [
+        {
+          "rule": "divergent-change",
+          "side": "removed",
+          "count": 20
+        },
+        {
+          "rule": "divergent-change",
+          "side": "introduced",
+          "count": 19
+        },
+        {
+          "rule": "shotgun-surgery",
+          "side": "introduced",
+          "count": 1
+        },
+        {
+          "rule": "shotgun-surgery",
+          "side": "removed",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "family": "external/autoreview-archgraph",
+      "introduced": 23,
+      "removed": 1,
+      "per100": 4.7,
+      "rules": [
+        {
+          "rule": "import-cycle",
+          "side": "introduced",
+          "count": 23
+        },
+        {
+          "rule": "import-cycle",
+          "side": "removed",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "family": "performance",
+      "introduced": 10,
+      "removed": 2,
+      "per100": 2.1,
+      "rules": [
+        {
+          "rule": "java-resource-not-closed",
+          "side": "introduced",
+          "count": 7
+        },
+        {
+          "rule": "go-resource-not-closed",
+          "side": "removed",
+          "count": 1
+        },
+        {
+          "rule": "go-defer-in-loop",
+          "side": "introduced",
+          "count": 1
+        },
+        {
+          "rule": "go-unclosed-http-response-body",
+          "side": "introduced",
+          "count": 1
+        },
+        {
+          "rule": "go-defer-in-loop",
+          "side": "removed",
+          "count": 1
+        },
+        {
+          "rule": "kotlin-resource-not-closed",
+          "side": "introduced",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "family": "external/autoreview-dataflow",
+      "introduced": 5,
+      "removed": 4,
+      "per100": 1.0,
+      "rules": [
+        {
+          "rule": "npe-risk-from-helper-return",
+          "side": "introduced",
+          "count": 5
+        },
+        {
+          "rule": "npe-risk-from-helper-return",
+          "side": "removed",
+          "count": 4
+        }
+      ]
+    },
+    {
+      "family": "external/clippy",
+      "introduced": 7,
+      "removed": 2,
+      "per100": 1.4,
+      "rules": [
+        {
+          "rule": "clippy::needless_borrows_for_generic_args",
+          "side": "introduced",
+          "count": 4
+        },
+        {
+          "rule": "clippy::needless_borrow",
+          "side": "removed",
+          "count": 2
+        },
+        {
+          "rule": "clippy::collapsible_if",
+          "side": "introduced",
+          "count": 2
+        },
+        {
+          "rule": "clippy::needless_borrow",
+          "side": "introduced",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "family": "design/code-quality",
+      "introduced": 1,
+      "removed": 1,
+      "per100": 0.2,
+      "rules": [
+        {
+          "rule": "go-unreferenced-package-declaration",
+          "side": "removed",
+          "count": 1
+        },
+        {
+          "rule": "unused-private-method",
+          "side": "introduced",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "family": "security/network",
+      "introduced": 1,
+      "removed": 1,
+      "per100": 0.2,
+      "rules": [
+        {
+          "rule": "python-tls-verification-disabled",
+          "side": "introduced",
+          "count": 1
+        },
+        {
+          "rule": "python-tls-verification-disabled",
+          "side": "removed",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}

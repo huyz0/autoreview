@@ -117,6 +117,7 @@ fn run_candidate_for_case(
         max_turns: 6,
         model: model.to_string(),
         cwd: snapshot.path().to_path_buf(),
+        deadline: None,
     };
     let result = run_specialist(backend, aspect, request, &task_prompt);
     match result.status {

@@ -80,6 +80,7 @@ pub(super) fn verify_findings(
                 remaining_usd: max_usd.map(|limit| limit - costs.usd.unwrap_or_default()),
                 deadline: Some(run.deadline),
             },
+            concurrency: run.max_concurrency(),
         },
     );
     if result.completed < count {
@@ -140,13 +141,16 @@ pub(super) fn verify_spec(
     );
     let config = run.review.config;
     let backend = build_backend(run.kind, config);
-    let result = autoreview_core::run_spec_verify(
+    let result = autoreview_core::run_spec_verify_with(
         backend.as_ref(),
         &spec,
         &run.diff(),
-        cheap_model_for(run.kind, config),
-        4,
-        run.review.source_root,
+        autoreview_core::SpecVerifySettings {
+            model: cheap_model_for(run.kind, config),
+            max_turns: 4,
+            cwd: run.review.source_root,
+            deadline: Some(run.deadline),
+        },
     );
     if !result.completed {
         record_gap(

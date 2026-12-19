@@ -975,27 +975,35 @@ fn structural(
     design: bool,
 ) -> Vec<AgentFinding> {
     let mut findings = Vec::new();
+    // Lockfiles and generated files are not hand-written, so duplicate-block
+    // and size advice about them is noise.
+    let hand_written: Vec<String> = changed_files
+        .iter()
+        .filter(|path| !autoreview_langsupport::is_lockfile_or_generated(source_root, path))
+        .cloned()
+        .collect();
     // Duplication detection is deliberately NOT gated by language here: its
     // sliding-window line-hash algorithm is language-agnostic and already
     // fires on non-source text files (.sql/.proto/.md/etc) — gating it to
     // the tracked source-language set would silently drop that coverage,
-    // a behavior change, not a speed win.
+    // a behavior change, not a speed win. YAML/JSON/TOML are the exception:
+    // the detectors skip them, since config repeats keys by design.
     findings.extend(autoreview_core::run_duplication_check(
         source_root,
-        changed_files,
+        &hand_written,
     ));
     findings.extend(autoreview_core::run_cross_file_duplication_check(
         source_root,
-        changed_files,
+        &hand_written,
     ));
     if design {
         findings.extend(autoreview_core::run_normalized_duplication_check(
             source_root,
-            changed_files,
+            &hand_written,
         ));
         findings.extend(autoreview_core::run_complexity_check(
             source_root,
-            changed_files,
+            &hand_written,
             registered_packs,
         ));
     }

@@ -20,12 +20,10 @@ use serde::Deserialize;
 
 use super::claude_code::{AgentBackend, InvokeRequest, InvokeResult, Usage};
 
-/// pi has no fine-grained per-command Bash allowlist like Claude Code's
-/// `Bash(cmd:*)` — its `bash` tool is monolithic. Any requested Bash command
-/// capability is mapped down to enabling the whole `bash` tool, a coarser
-/// grant than what was actually requested. This is a real, intentional
-/// fidelity loss, not an oversight — documented here so it isn't rediscovered
-/// as a mystery later.
+/// pi has no per-command Bash allowlist like Claude Code's `Bash(cmd:*)`:
+/// its `bash` tool runs anything. The reviewed diff is untrusted input that
+/// can steer the agent, so a request for read-only git commands does not
+/// enable `bash` here. The agent keeps read, grep and find.
 fn map_allowed_tools(claude_style_tools: &[String]) -> String {
     let mut pi_tools = Vec::new();
     for tool in claude_style_tools {
@@ -33,7 +31,6 @@ fn map_allowed_tools(claude_style_tools: &[String]) -> String {
             "Read" => pi_tools.push("read"),
             "Grep" => pi_tools.push("grep"),
             "Glob" => pi_tools.push("find"),
-            t if t.starts_with("Bash(") => pi_tools.push("bash"),
             _ => {}
         }
     }
@@ -61,6 +58,10 @@ struct PiMessage {
 struct PiUsage {
     input: u64,
     output: u64,
+    #[serde(default, rename = "cacheRead")]
+    cache_read: u64,
+    #[serde(default, rename = "cacheWrite")]
+    cache_write: u64,
     cost: Option<PiCost>,
 }
 
@@ -117,7 +118,7 @@ pub fn parse_pi_json_output(stdout: &str) -> (String, Usage) {
                 final_text = text;
             }
             if let Some(u) = &message.usage {
-                usage.input_tokens += u.input;
+                usage.input_tokens += u.input + u.cache_read + u.cache_write;
                 usage.output_tokens += u.output;
                 usage.usd = match (usage.usd, u.cost.as_ref().map(|c| c.total)) {
                     (Some(a), Some(b)) => Some(a + b),
@@ -183,7 +184,7 @@ impl AgentBackend for PiBackend {
         });
 
         cmd.arg(&req.prompt).current_dir(&req.cwd);
-        let output = cmd.output()?;
+        let output = super::process::run(&mut cmd, "", req.deadline)?;
         let wall_ms = start.elapsed().as_millis() as u64;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -221,13 +222,14 @@ mod tests {
     }
 
     #[test]
-    fn collapses_any_bash_command_capability_to_the_single_bash_tool() {
+    fn never_enables_unrestricted_bash_for_a_command_allowlist() {
         assert_eq!(
             map_allowed_tools(&[
-                "Bash(go build:*)".to_string(),
-                "Bash(go test:*)".to_string()
+                "Read".to_string(),
+                "Bash(git log:*)".to_string(),
+                "Bash(git diff:*)".to_string()
             ]),
-            "bash"
+            "read"
         );
     }
 

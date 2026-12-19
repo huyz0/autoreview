@@ -8,8 +8,45 @@ rule:
   pattern:
     context: "fun w() { val $VAR = $CTOR($$$ARGS) }"
     selector: property_declaration
+  all:
+    # A stream over memory or over the process's standard streams holds no
+    # descriptor to leak (closing System.in would even break later reads).
+    - not:
+        has:
+          stopBy: end
+          any:
+            - kind: call_expression
+              regex: '^(?:java\.io\.)?(?:ByteArray(?:Input|Output)Stream|String(?:Reader|Writer)|CharArray(?:Reader|Writer))\s*\('
+            - regex: '^System\.(?:`in`|in|out|err)$'
+    # Closed later with use { }, in a finally block, or handed to the caller.
+    - not:
+        precedes:
+          stopBy: end
+          any:
+            - pattern: $VAR.use { $$$ }
+            - has:
+                stopBy: end
+                pattern: $VAR.use { $$$ }
+            - has:
+                stopBy: end
+                kind: finally_block
+                has:
+                  stopBy: end
+                  pattern: $VAR.close()
+            - kind: try_expression
+              has:
+                kind: finally_block
+                has:
+                  stopBy: end
+                  pattern: $VAR.close()
+            - pattern: return $VAR
+            - has:
+                stopBy: end
+                pattern: return $VAR
 constraints:
   CTOR:
+    not:
+      regex: '(?:^|\.)(?:ByteArray(?:Input|Output)Stream|String(?:Reader|Writer)|CharArray(?:Reader|Writer)|StringBufferInputStream)$'
     regex: (InputStream|OutputStream|Reader|Writer|Socket|Connection|Statement|ResultSet|Channel|Scanner|Cursor|ZipFile|JarFile|RandomAccessFile|DirectoryStream|Closeable|AutoCloseable|CloseableHttpClient|KafkaProducer|KafkaConsumer|FileLock)$
 note: >-
   When a function opens a file to parse it, finish reading inside Java

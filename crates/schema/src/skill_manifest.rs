@@ -53,6 +53,12 @@ fn default_output_contract() -> String {
     "findings-json-v1".to_string()
 }
 
+pub const DEFAULT_SKILL_PRIORITY: u32 = 50;
+
+fn default_priority() -> u32 {
+    DEFAULT_SKILL_PRIORITY
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SkillManifest {
@@ -66,6 +72,10 @@ pub struct SkillManifest {
     pub triggers: SkillTriggers,
     #[serde(default)]
     pub cost_class: CostClass,
+    /// Lower runs first. When more specialists trigger than the tier's
+    /// `maxAgents` allows, the planner keeps the lowest priorities.
+    #[serde(default = "default_priority")]
+    pub priority: u32,
     #[serde(default)]
     pub tools: SkillTools,
     #[serde(default = "default_output_contract")]
