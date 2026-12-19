@@ -1,0 +1,21 @@
+id: python-discarded-lazy-map
+language: Python
+category: correctness
+severity: error
+message: "`map()` and `filter()` are lazy in Python 3. Used as a statement, the iterator is thrown away and the function is never called. Use a `for` loop for side effects, or keep the result (`list(map(...))`)."
+metadata:
+  subcategory: [correctness.discarded-result]
+  references:
+    - https://docs.python.org/3/library/functions.html#map
+rule:
+  kind: expression_statement
+  has:
+    nthChild: 1
+    kind: call
+    has:
+      field: function
+      kind: identifier
+      regex: ^(map|filter)$
+note: >-
+  To set the font size on every label, write a for loop over the labels and call
+  set_size in its body. map() only runs the calls when something iterates its result.
