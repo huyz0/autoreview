@@ -8,11 +8,44 @@ rule:
   pattern:
     context: "void w() { $TYPE $VAR = new $CTOR($$$ARGS); }"
     selector: local_variable_declaration
-  not:
-    inside:
-      stopBy: end
-      kind: try_with_resources_statement
+  all:
+    - not:
+        inside:
+          stopBy: end
+          kind: try_with_resources_statement
+    # A stream over memory or over the process's standard streams holds no
+    # descriptor to leak (closing System.in would even break later reads).
+    - not:
+        has:
+          stopBy: end
+          any:
+            - kind: object_creation_expression
+              regex: '^new\s+(?:java\.io\.)?(?:ByteArray(?:Input|Output)Stream|String(?:Reader|Writer)|CharArray(?:Reader|Writer))\b'
+            - kind: field_access
+              regex: '^System\.(?:in|out|err)$'
+    # The classic pre-Java 7 form: try { ... } finally { var.close(); }.
+    - not:
+        precedes:
+          stopBy: end
+          kind: try_statement
+          has:
+            kind: finally_clause
+            has:
+              stopBy: end
+              pattern: $VAR.close()
+    # Handed to the caller, who owns closing it.
+    - not:
+        precedes:
+          stopBy: end
+          any:
+            - pattern: return $VAR;
+            - has:
+                stopBy: end
+                pattern: return $VAR;
 constraints:
+  CTOR:
+    not:
+      regex: '^(?:java\.io\.)?(?:ByteArray(?:Input|Output)Stream|String(?:Reader|Writer)|CharArray(?:Reader|Writer)|StringBufferInputStream)$'
   TYPE:
     regex: (InputStream|OutputStream|Reader|Writer|Socket|Connection|Statement|ResultSet|Channel|Scanner|Cursor|ZipFile|JarFile|RandomAccessFile|DirectoryStream|Closeable|AutoCloseable|CloseableHttpClient|KafkaProducer|KafkaConsumer|FileLock)$
 note: >-

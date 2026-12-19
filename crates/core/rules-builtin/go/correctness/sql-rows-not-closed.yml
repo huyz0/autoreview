@@ -4,22 +4,56 @@ category: correctness
 semantic: true
 severity: warning
 message: "This query result has no visible deferred Close. If the function owns the rows, close them on early returns as well as after iteration."
+utils:
+  returns-rows:
+    kind: return_statement
+    has:
+      kind: expression_list
+      has:
+        kind: identifier
+        pattern: $ROWS
+  owned-rows:
+    all:
+      # Only results the function iterates itself: Query is also the name of
+      # many non-SQL client methods, and rows handed back to the caller are
+      # the caller's to close.
+      - precedes:
+          stopBy: end
+          has:
+            stopBy: end
+            pattern: $ROWS.Next()
+      - not:
+          precedes:
+            stopBy: end
+            # Closed through a deferred call, helper or closure such as
+            # defer closeRows(rows), or handed back to the caller.
+            any:
+              - matches: returns-rows
+              - kind: defer_statement
+                has:
+                  stopBy: end
+                  kind: identifier
+                  pattern: $ROWS
+              - has:
+                  stopBy: end
+                  kind: defer_statement
+                  has:
+                    stopBy: end
+                    kind: identifier
+                    pattern: $ROWS
+              - has:
+                  stopBy: end
+                  matches: returns-rows
 rule:
   any:
     - pattern:
         context: "func w() { $ROWS, $ERR := $DB.Query($$$ARGS) }"
         selector: short_var_declaration
-      not:
-        precedes:
-          pattern: "defer $ROWS.Close()"
-          stopBy: end
+      matches: owned-rows
     - pattern:
         context: "func w() { $ROWS, $ERR := $DB.QueryContext($$$ARGS) }"
         selector: short_var_declaration
-      not:
-        precedes:
-          pattern: "defer $ROWS.Close()"
-          stopBy: end
+      matches: owned-rows
 note: >-
   After QueryContext succeeds, defer rows.Close in the function that owns iteration so
   early returns release the result set. After the loop, check rows.Err so an interrupted
