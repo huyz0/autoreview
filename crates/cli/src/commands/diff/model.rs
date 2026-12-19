@@ -156,6 +156,20 @@ pub(super) fn review(
     );
     configure_scope(&mut plan, run);
     print_plan(&plan);
+    let mut coverage = Vec::new();
+    if !plan.capped_specialists.is_empty() {
+        record_gap(
+            &mut coverage,
+            "specialists",
+            "agent_cap",
+            format!(
+                "Tier '{}' allows {} specialist(s). Skipped: {}.",
+                plan.tier,
+                plan.budgets.max_agents,
+                plan.capped_specialists.join(", ")
+            ),
+        );
+    }
     let deadline = started + Duration::from_secs(u64::from(plan.budgets.wall_clock_sec));
     let model = ModelRun {
         review: run,
@@ -163,7 +177,6 @@ pub(super) fn review(
         plan: &plan,
         deadline,
     };
-    let mut coverage = Vec::new();
     let agent_findings =
         specialists::run_specialists(&model, &static_findings, &mut costs, &mut coverage);
     let mut findings = static_findings;
@@ -236,6 +249,7 @@ fn classify(
 fn configure_scope(plan: &mut ReviewPlan, run: &ReviewRun<'_>) {
     if run.options.static_only {
         plan.specialists.clear();
+        plan.capped_specialists.clear();
         plan.overrides.push("--static-only".into());
     }
     if run.options.changed_lines {

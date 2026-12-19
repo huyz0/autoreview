@@ -12,6 +12,7 @@ triggers:
     - "**/migration*/**"
   signals: [sensitivePathHit, dependencyChange]
 costClass: expensive
+priority: 10
 tools:
   read: true
   grep: true
