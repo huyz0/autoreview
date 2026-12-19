@@ -22,6 +22,18 @@ rule:
         - pattern:
             context: "func f() { $DB.Delete($$$ARGS) }"
             selector: expression_statement
+    # Find/Create/Save/Delete are common method names (sync.Map, caches,
+    # routers, other ORMs), so only report them where GORM is in play: the
+    # file imports it, or the call chain uses a GORM-only builder method.
+    - any:
+        - inside:
+            kind: source_file
+            stopBy: end
+            has:
+              kind: import_spec
+              stopBy: end
+              regex: '"(gorm\.io/gorm|github\.com/jinzhu/gorm)"$'
+        - regex: '\.(Model|Preload|Unscoped|Clauses|Omit|Joins|Scopes)\('
     - not:
         all:
           - pattern:
