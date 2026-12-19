@@ -1,10 +1,11 @@
 mod judges;
 mod specialists;
 mod invariants;
+mod diff_text;
+
+use diff_text::{changed_file_context, diff_context, inline_diff, review_diff, review_diff_for_paths};
 
 use std::collections::HashMap;
-use std::path::Path;
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 use autoreview_core::{plan_review, PlanOverrides, Usage};
@@ -137,6 +138,7 @@ pub(super) fn review(
     run: &ReviewRun<'_>,
     skills: &[SkillManifest],
     static_findings: Vec<Finding>,
+    redaction: &super::super::static_review::CredentialRedaction,
 ) -> ModelReview {
     let started = Instant::now();
     let kind = run.options.backend.unwrap_or(run.config.agents.backend);
@@ -178,7 +180,7 @@ pub(super) fn review(
         deadline,
     };
     let agent_findings =
-        specialists::run_specialists(&model, &static_findings, &mut costs, &mut coverage);
+        specialists::run_specialists(&model, &static_findings, redaction, &mut costs, &mut coverage);
     let mut findings = static_findings;
     findings.extend(
         agent_findings
@@ -280,58 +282,4 @@ fn print_plan(plan: &ReviewPlan) {
     if !plan.overrides.is_empty() {
         println!("  overrides:      {}", plan.overrides.join(" "));
     }
-}
-
-const MAX_INLINE_DIFF_CHARS: usize = 20_000;
-
-/// The diff text handed to specialists: inline if small enough, otherwise
-/// just the changed-file list (the specialist can still Read/Grep the repo
-/// itself for anything it needs — this only bounds what's pushed into the
-/// prompt up front, per the plan's "inline up to a threshold, paths beyond it").
-fn diff_context(
-    repo_root: &Path,
-    base_ref: &str,
-    head_ref: &str,
-    files: &[autoreview_core::FileChange],
-) -> String {
-    review_diff(repo_root, base_ref, head_ref).ok().map_or_else(|| changed_file_context(files), |text| inline_diff(text, files))
-}
-
-fn review_diff(repo_root: &Path, base_ref: &str, head_ref: &str) -> anyhow::Result<String> {
-    review_diff_for_paths(repo_root, base_ref, head_ref, &[])
-}
-
-fn review_diff_for_paths(
-    repo_root: &Path,
-    base_ref: &str,
-    head_ref: &str,
-    paths: &[&str],
-) -> anyhow::Result<String> {
-    let output = Command::new("git")
-        .args([
-            "--literal-pathspecs",
-            "diff",
-            "--no-ext-diff",
-            "--no-textconv",
-            &format!("{base_ref}...{head_ref}"),
-            "--",
-        ])
-        .args(paths)
-        .current_dir(repo_root)
-        .output()?;
-    anyhow::ensure!(output.status.success(), "Could not read the reviewed diff: {}", String::from_utf8_lossy(&output.stderr).trim());
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
-}
-
-fn inline_diff(text: String, files: &[autoreview_core::FileChange]) -> String {
-    if text.chars().count() <= MAX_INLINE_DIFF_CHARS { text } else { changed_file_context(files) }
-}
-
-fn changed_file_context(files: &[autoreview_core::FileChange]) -> String {
-    let file_list: String = files
-        .iter()
-        .map(|f| format!("- {} (+{} -{})", f.path, f.additions, f.deletions))
-        .collect::<Vec<_>>()
-        .join("\n");
-    format!("The diff is too large to inline here. Changed files:\n{file_list}\n\nUse Read/Grep to inspect the files you need.")
 }
