@@ -11,6 +11,10 @@ use autoreview_schema::ContextProviderConfig;
 
 use crate::triage::signals::DiffFacts;
 
+mod scope;
+
+use scope::doc_item;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ContextItem {
     pub label: String,
@@ -59,147 +63,62 @@ fn default_providers() -> Vec<ContextProviderConfig> {
     ]
 }
 
-/// Front matter a context document can start with to limit it to some files:
-///
-/// ```text
-/// ---
-/// paths: ["src/payments/**", "**/*.sql"]
-/// ---
-/// ```
-///
-/// A document with `paths` is given to specialists only when the change
-/// touches a matching file. This is how a team writes review rules that
-/// apply to one part of the codebase, the way OpenCodeReview binds its
-/// review checklists to path globs, without spending prompt budget on rules
-/// that cannot apply to the change.
-#[derive(Debug, serde::Deserialize)]
-struct DocScope {
-    #[serde(default)]
-    paths: Vec<String>,
-}
-
-/// Whether a document applies to the change, and its text without any
-/// front matter.
-#[derive(Debug, PartialEq)]
-enum ScopedDoc {
-    /// No `paths`: the document always applies.
-    Unscoped(String),
-    /// `paths` matched a changed file.
-    Matched { content: String, paths: Vec<String> },
-    /// `paths` matched no changed file.
-    Skipped,
-}
-
-/// Splits a leading `---` front matter block from `contents`.
-fn split_front_matter(contents: &str) -> Option<(&str, &str)> {
-    let rest = contents
-        .strip_prefix("---\n")
-        .or_else(|| contents.strip_prefix("---\r\n"))?;
-    let mut offset = 0;
-    for line in rest.split_inclusive('\n') {
-        if line.trim_end() == "---" {
-            return Some((&rest[..offset], &rest[offset + line.len()..]));
-        }
-        offset += line.len();
+/// Reads one plainly named document (no glob metacharacters), so a bare
+/// "CLAUDE.md" doesn't need glob-walking the whole tree.
+fn read_named_doc(repo_root: &Path, canonical_repo_root: &Path, pattern: &str) -> Option<(String, String)> {
+    // `pattern` comes from repo-local config (`.autoreview/config.yaml`),
+    // which — in a code-review tool that processes untrusted PRs — can
+    // itself be attacker-controlled diff content. Without this check a
+    // `../../etc/passwd`-style path would read files outside the repo
+    // straight into an LLM prompt.
+    let canonical = repo_root.join(pattern).canonicalize().ok()?;
+    if !canonical.starts_with(canonical_repo_root) {
+        return None;
     }
-    None
+    let contents = std::fs::read_to_string(&canonical).ok()?;
+    Some((pattern.to_string(), contents))
 }
 
-fn scope_doc(contents: &str, changed_paths: &[&str]) -> ScopedDoc {
-    let Some((header, body)) = split_front_matter(contents) else {
-        return ScopedDoc::Unscoped(contents.to_string());
+/// Reads every document under `repo_root` that `pattern` matches.
+fn read_glob_docs(repo_root: &Path, pattern: &str) -> Vec<(String, String)> {
+    let Ok(glob) = Glob::new(pattern) else {
+        return Vec::new();
     };
-    let Ok(scope) = serde_yaml::from_str::<DocScope>(header) else {
-        return ScopedDoc::Unscoped(contents.to_string());
-    };
-    if scope.paths.is_empty() {
-        return ScopedDoc::Unscoped(body.trim_start().to_string());
-    }
-    let mut builder = globset::GlobSetBuilder::new();
-    for pattern in &scope.paths {
-        if let Ok(glob) = Glob::new(pattern) {
-            builder.add(glob);
-        }
-    }
-    let Ok(matcher) = builder.build() else {
-        return ScopedDoc::Skipped;
-    };
-    if changed_paths.iter().any(|path| matcher.is_match(path)) {
-        ScopedDoc::Matched {
-            content: body.trim_start().to_string(),
-            paths: scope.paths,
-        }
-    } else {
-        ScopedDoc::Skipped
-    }
-}
-
-/// Builds the context item for one document, or `None` when its `paths`
-/// match nothing in the change. Scoped documents are labelled with their
-/// paths so the specialist knows which files they govern.
-fn doc_item(label: String, contents: &str, changed_paths: &[&str]) -> Option<(bool, ContextItem)> {
-    match scope_doc(contents, changed_paths) {
-        ScopedDoc::Unscoped(content) => Some((false, ContextItem {
-            label,
-            content: truncate(&content, MAX_ITEM_CHARS),
-        })),
-        ScopedDoc::Matched { content, paths } => Some((true, ContextItem {
-            label: format!("{label} (review rules for files matching {})", paths.join(", ")),
-            content: truncate(&content, MAX_ITEM_CHARS),
-        })),
-        ScopedDoc::Skipped => None,
-    }
+    let matcher = glob.compile_matcher();
+    walk_files(repo_root)
+        .into_iter()
+        .filter_map(|entry| {
+            let relative = entry.strip_prefix(repo_root).ok()?;
+            let relative = relative.to_string_lossy().replace('\\', "/");
+            if !matcher.is_match(&relative) {
+                return None;
+            }
+            let contents = std::fs::read_to_string(&entry).ok()?;
+            Some((relative, contents))
+        })
+        .collect()
 }
 
 /// Reads the documents `glob_patterns` select. Documents scoped to the
 /// changed files come first, so the total budget never drops them in favour
 /// of general documents.
 fn collect_docs(repo_root: &Path, glob_patterns: &[String], changed_paths: &[&str]) -> Vec<ContextItem> {
-    let mut scoped = Vec::new();
-    let mut general = Vec::new();
-    let mut push = |entry: Option<(bool, ContextItem)>| match entry {
-        Some((true, item)) => scoped.push(item),
-        Some((false, item)) => general.push(item),
-        None => {}
-    };
     let Ok(canonical_repo_root) = repo_root.canonicalize() else {
         return Vec::new();
     };
+    let mut scoped = Vec::new();
+    let mut general = Vec::new();
     for pattern in glob_patterns {
-        // Plain filenames (no glob metacharacters) are checked directly so a
-        // bare "CLAUDE.md" doesn't need glob-walking the whole tree.
-        if !pattern.contains(['*', '?', '[']) {
-            let path = repo_root.join(pattern);
-            // `pattern` comes from repo-local config (`.autoreview/config.yaml`),
-            // which — in a code-review tool that processes untrusted PRs — can
-            // itself be attacker-controlled diff content. Without this check a
-            // `../../etc/passwd`-style path would read files outside the repo
-            // straight into an LLM prompt.
-            let Ok(canonical) = path.canonicalize() else {
-                continue;
-            };
-            if !canonical.starts_with(&canonical_repo_root) {
-                continue;
-            }
-            if let Ok(contents) = std::fs::read_to_string(&canonical) {
-                push(doc_item(pattern.clone(), &contents, changed_paths));
-            }
-            continue;
-        }
-
-        let Ok(glob) = Glob::new(pattern) else {
-            continue;
+        let docs = if pattern.contains(['*', '?', '[']) {
+            read_glob_docs(repo_root, pattern)
+        } else {
+            read_named_doc(repo_root, &canonical_repo_root, pattern).into_iter().collect()
         };
-        let matcher = glob.compile_matcher();
-        for entry in walk_files(repo_root) {
-            let Ok(relative) = entry.strip_prefix(repo_root) else {
-                continue;
-            };
-            let relative_str = relative.to_string_lossy().replace('\\', "/");
-            if matcher.is_match(&relative_str) {
-                if let Ok(contents) = std::fs::read_to_string(&entry) {
-                    push(doc_item(relative_str, &contents, changed_paths));
-                }
+        for (label, contents) in docs {
+            match doc_item(label, &contents, changed_paths) {
+                Some((true, item)) => scoped.push(item),
+                Some((false, item)) => general.push(item),
+                None => {}
             }
         }
     }
@@ -525,18 +444,6 @@ mod tests {
 
         let items = collect_context(dir.path(), &changed(&["db/001.sql"]), &[]);
         assert_eq!(items[0].content, "Use migrations.");
-    }
-
-    #[test]
-    fn front_matter_without_paths_or_unparseable_is_not_a_scope() {
-        assert_eq!(
-            scope_doc("---\ntitle: notes\n---\nbody", &[]),
-            ScopedDoc::Unscoped("body".into())
-        );
-        let unparseable = "---\npaths: [unterminated\n---\nbody";
-        assert_eq!(scope_doc(unparseable, &[]), ScopedDoc::Unscoped(unparseable.into()));
-        assert_eq!(scope_doc("plain", &[]), ScopedDoc::Unscoped("plain".into()));
-        assert_eq!(scope_doc("---\npaths: [\"a/**\"]\n---\nbody", &["b/c"]), ScopedDoc::Skipped);
     }
 
     #[test]
