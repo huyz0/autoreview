@@ -65,15 +65,15 @@ fn scan_filename_for_language(language: &str) -> String {
 /// in functions that can reach their API, so fixtures that test how a
 /// pattern lowers must reach it.
 fn reaching_remove_file(source: &str) -> String {
-    let mut out = String::new();
-    let mut rest = source;
-    while let Some(at) = rest.find("fn ") {
-        let body = at + rest[at..].find('{').expect("function body");
-        out.push_str(&rest[..=body]);
+    let mut parts = source.split("fn ");
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let body = part.find('{').expect("function body");
+        out.push_str("fn ");
+        out.push_str(&part[..=body]);
         out.push_str(" std::fs::remove_file(\"x.txt\");");
-        rest = &rest[body + 1..];
+        out.push_str(&part[body + 1..]);
     }
-    out.push_str(rest);
     out
 }
 

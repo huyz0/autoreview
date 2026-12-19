@@ -8,7 +8,7 @@ mod associated;
 use associated::associated_type_origin;
 
 use super::{
-    children, issue, text, AnalysisCoverageIssue, ImportSource, KeyedExport, KeyedImport, Language,
+    children, text, AnalysisCoverageIssue, ImportSource, KeyedExport, KeyedImport, Language,
     Node, Path, PathBuf, Resolver,
 };
 
@@ -379,13 +379,15 @@ fn record_unresolved_calls(
 }
 
 fn unresolved_record(input: &ImportSource<'_>, local: &str) -> AnalysisCoverageIssue {
-    let detail = format!("Rust import or associated call `{local}` could not be resolved safely; cross-file call-sequence analysis may be incomplete.");
-    issue(
-        input.resolver.relative(input.path).as_deref(),
-        "unresolved_rust_module_import",
-        "dependency",
-        &detail,
-    )
+    AnalysisCoverageIssue {
+        analyzer: "call-sequence".into(),
+        reason: "unresolved_rust_module_import".into(),
+        scope: "dependency".into(),
+        path: input.resolver.relative(input.path),
+        line: None,
+        rule: None,
+        detail: format!("Rust import or associated call `{local}` could not be resolved safely; cross-file call-sequence analysis may be incomplete."),
+    }
 }
 
 fn namespace_called(root: Node<'_>, prefix: &str, source: &str) -> bool {
