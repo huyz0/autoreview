@@ -5,14 +5,25 @@ use autoreview_schema::{
     TriageSignalScore,
 };
 
-use super::signals::DiffFacts;
+use super::signals::{is_ci_or_infra_path, is_machine_written, DiffFacts};
 
+/// Lines in hand-written files. A dependency bump that rewrites hundreds of
+/// Cargo.lock lines is still a small review.
 fn lines_changed(facts: &DiffFacts) -> f64 {
     facts
         .files
         .iter()
+        .filter(|f| !is_machine_written(&f.path))
         .map(|f| (f.additions + f.deletions) as f64)
         .sum()
+}
+
+fn files_changed(facts: &DiffFacts) -> f64 {
+    facts
+        .files
+        .iter()
+        .filter(|f| !is_machine_written(&f.path))
+        .count() as f64
 }
 
 fn clamp(value: f64, cap: Option<f64>) -> f64 {
@@ -20,6 +31,40 @@ fn clamp(value: f64, cap: Option<f64>) -> f64 {
         Some(c) => value.min(c),
         None => value,
     }
+}
+
+/// The sensitive-path signal, if a sensitive path changed. A workflow file
+/// is both a sensitive path and a CI change: it is scored once, as CI, and
+/// the sensitive hit is still recorded at zero points so specialists
+/// triggered by it are summoned.
+fn sensitive_path_signal(
+    facts: &DiffFacts,
+    weights: &std::collections::HashMap<String, autoreview_schema::TriageSignalWeight>,
+) -> Option<TriageSignalScore> {
+    if !facts.sensitive_path_hit {
+        return None;
+    }
+    let points = weights.get("sensitivePathHit")?.points?;
+    if points <= 0.0 {
+        return None;
+    }
+    let detail = facts.sensitive_paths.join(", ");
+    let scored_as_ci = facts.ci_or_infra_change
+        && weights.get("ciOrInfraChange").and_then(|weight| weight.points).is_some()
+        && facts.sensitive_paths.iter().all(|path| is_ci_or_infra_path(path));
+    Some(if scored_as_ci {
+        TriageSignalScore {
+            signal: "sensitivePathHit".to_string(),
+            points: 0.0,
+            detail: Some(format!("{detail} (scored as ciOrInfraChange)")),
+        }
+    } else {
+        TriageSignalScore {
+            signal: "sensitivePathHit".to_string(),
+            points,
+            detail: Some(detail),
+        }
+    })
 }
 
 /// Heuristic-only triage (Stage 2): config-weighted signals sum to a score,
@@ -57,22 +102,18 @@ pub fn score_diff_facts(
         if let Some(per_file) = weight.per_file {
             push(
                 "filesChanged",
-                clamp(facts.files.len() as f64 * per_file, weight.cap),
+                clamp(files_changed(facts) * per_file, weight.cap),
                 None,
             );
         }
     }
-    if facts.sensitive_path_hit {
-        if let Some(weight) = w.get("sensitivePathHit") {
-            if let Some(points) = weight.points {
-                push(
-                    "sensitivePathHit",
-                    points,
-                    Some(facts.sensitive_paths.join(", ")),
-                );
-            }
+    let ci_scored_sensitive = match sensitive_path_signal(facts, w) {
+        Some(signal) if signal.points > 0.0 => {
+            push(&signal.signal, signal.points, signal.detail);
+            None
         }
-    }
+        other => other,
+    };
     if facts.dependency_change {
         if let Some(weight) = w.get("dependencyChange") {
             if let Some(points) = weight.points {
@@ -117,6 +158,7 @@ pub fn score_diff_facts(
         }
     }
 
+    signals.extend(ci_scored_sensitive);
     // `+ 0.0` normalizes the -0.0 that Iterator::sum() produces on an empty
     // list (e.g. a diff with no signals at all) — mathematically identical
     // to 0.0, but "-0.0" reads as a bug in report/terminal output.
@@ -420,6 +462,61 @@ mod tests {
         });
         let (score, _) = score_diff_facts(&facts, &config, 0);
         assert_eq!(tier_for_score(score, &config), Tier::Quick);
+    }
+
+    #[test]
+    fn scores_a_one_line_workflow_pin_once_and_keeps_the_security_trigger() {
+        let config = AutoreviewConfig::default();
+        let facts = make_facts(|f| {
+            f.files = vec![super::super::signals::FileChange {
+                old_path: None,
+                path: ".github/workflows/ci.yml".into(),
+                additions: 1,
+                deletions: 1,
+            }];
+            f.languages.clear();
+            f.sensitive_path_hit = true;
+            f.sensitive_paths = vec![".github/workflows/ci.yml".into()];
+            f.ci_or_infra_change = true;
+            f.source_touched_without_tests = false;
+        });
+        let skills = vec![make_skill(
+            "security",
+            CostClass::Expensive,
+            SkillTriggers {
+                globs: vec![],
+                signals: vec!["sensitivePathHit".into()],
+                always: false,
+            },
+        )];
+        let plan = plan_review(&facts, &config, &skills, 0, PlanOverrides::default());
+        assert_eq!(plan.tier, Tier::Quick, "{:?}", plan.signals);
+        let sensitive = plan.signals.iter().find(|s| s.signal == "sensitivePathHit").unwrap();
+        assert_eq!(sensitive.points, 0.0);
+        assert!(plan.specialists.iter().any(|s| s.aspect == "security"));
+    }
+
+    #[test]
+    fn lockfile_churn_does_not_count_as_review_size() {
+        let config = AutoreviewConfig::default();
+        let file = |path: &str, lines| super::super::signals::FileChange {
+            old_path: None,
+            path: path.into(),
+            additions: lines,
+            deletions: lines,
+        };
+        let facts = make_facts(|f| {
+            f.files = vec![file("Cargo.toml", 1), file("Cargo.lock", 400), file("api/v1/service.pb.go", 900)];
+            f.dependency_change = true;
+            f.source_touched_without_tests = false;
+        });
+        let (score, signals) = score_diff_facts(&facts, &config, 0);
+        let lines = signals.iter().find(|s| s.signal == "linesChanged").unwrap();
+        assert!((lines.points - 0.3).abs() < 1e-9, "{signals:?}");
+        let files = signals.iter().find(|s| s.signal == "filesChanged").unwrap();
+        assert_eq!(files.points, 1.0);
+        assert_eq!(tier_for_score(score, &config), Tier::Quick, "a version bump stays quick");
+        assert!(signals.iter().any(|s| s.signal == "dependencyChange"));
     }
 
     #[test]
