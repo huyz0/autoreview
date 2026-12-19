@@ -33,6 +33,7 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
             associated: Associated::default(),
             paths: BTreeMap::new(),
             unresolved: RefCell::new(BTreeSet::new()),
+            relevant_names: None,
             units: Vec::new(),
         };
         for (unit, input) in inputs.iter().enumerate() {
@@ -69,8 +70,7 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
     /// still reported as its own gap, so a wrapper outside the analysed
     /// sources is not silently missed.
     fn drop_rust_gaps_without_api(&mut self, methods: &[String]) {
-        let text = |frame: &Frame<'_, '_, '_>| {
-            let (start, end) = frame.span;
+        let text = |frame: &Frame<'_, '_, '_>, (start, end): (usize, usize)| {
             self.units[frame.unit]
                 .source
                 .get(start..end)
@@ -81,7 +81,7 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
         loop {
             let mut grew = false;
             for (index, frame) in self.frames.iter().enumerate() {
-                if relevant[index] || !mentions_any(text(frame), &names) {
+                if relevant[index] || !mentions_any(text(frame, frame.span), &names) {
                     continue;
                 }
                 relevant[index] = true;
@@ -94,12 +94,30 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
                 break;
             }
         }
+        // Trait impl methods have no export, but derived code can still
+        // reach them by name (`Type::default()` through a field's manual
+        // `impl Default`), so their names count for derived calls.
+        let mut names: BTreeSet<String> = names.into_iter().map(str::to_owned).collect();
+        for (frame, _) in self
+            .frames
+            .iter()
+            .zip(&relevant)
+            .filter(|(_, relevant)| **relevant)
+        {
+            if let Some(name) = frame
+                .name_span
+                .and_then(|span| std::str::from_utf8(text(frame, span)).ok())
+            {
+                names.insert(name.to_owned());
+            }
+        }
         for (frame, relevant) in self.frames.iter_mut().zip(relevant) {
             if !relevant {
                 frame.unsupported_rust_line = None;
                 frame.rust_pattern_projections.clear();
             }
         }
+        self.relevant_names = Some(names);
     }
 
     fn add_frame(
@@ -161,6 +179,9 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
         };
         self.frames.push(Frame {
             span: (node.start_byte(), node.end_byte()),
+            name_span: node
+                .child_by_field_name("name")
+                .map(|name| (name.start_byte(), name.end_byte())),
             graph: function.graph,
             plan,
             resolution_syntax,

@@ -1,12 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::Node;
 
+use super::values::{self, Derive, RustValueMember};
 use super::{exports, signature, CallSite, Export, KeyedUnit, Program, Scope};
 
 #[derive(Default)]
 pub(super) struct Associated {
     targets: BTreeMap<(usize, String, String, usize), Option<usize>>,
     local_types: BTreeSet<(usize, String)>,
+    variants: BTreeSet<(usize, String, String)>,
+    derives: BTreeMap<(usize, String), Derive>,
 }
 
 impl Program<'_, '_, '_> {
@@ -56,6 +59,8 @@ impl Associated {
                 .unwrap();
             if root.kind() == "source_file" {
                 signature::record_local_types(root, input.source, unit, &mut self.local_types);
+                values::record_local_variants(root, input.source, unit, &mut self.variants);
+                values::record_local_derives(root, input.source, unit, &mut self.derives);
             }
         }
     }
@@ -75,6 +80,36 @@ impl Associated {
                 .and_modify(|target| *target = None)
                 .or_insert(Some(index));
         }
+    }
+
+    fn has_inherent(&self, unit: usize, owner: &str, method: &str) -> bool {
+        self.targets
+            .keys()
+            .any(|(target_unit, target_owner, name, _)| {
+                *target_unit == unit && target_owner == owner && name == method
+            })
+    }
+
+    /// How `Owner::member`, with `Owner` declared in `unit`, builds a value
+    /// instead of calling a helper. An inherent function of the same name
+    /// takes precedence over a derived method.
+    pub(super) fn value_member(
+        &self,
+        unit: usize,
+        owner: &str,
+        member: &str,
+    ) -> Option<RustValueMember> {
+        let key = (unit, owner.to_owned());
+        if self
+            .variants
+            .contains(&(unit, owner.to_owned(), member.to_owned()))
+        {
+            return Some(RustValueMember::Variant);
+        }
+        if self.has_inherent(unit, owner, member) {
+            return None;
+        }
+        self.derives.get(&key)?.provides(member)
     }
 
     // None means the call is not a known local associated call. Some(None)

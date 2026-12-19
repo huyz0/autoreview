@@ -1,4 +1,5 @@
 use autoreview_dataflow::call_order::has_rust_attributes as has_attributes;
+use autoreview_dataflow::call_order::{rust_value_member, RustValueMember};
 use std::collections::HashSet;
 
 mod parent;
@@ -158,6 +159,9 @@ fn relative_module(resolver: &Resolver<'_>, path: &Path, module: &str) -> Option
     let mut current = match parts.next()? {
         "self" => path.to_path_buf(),
         "super" => parent_module(resolver, path)?,
+        // A 2018-style `use child::Item` names a module declared in this
+        // file; an extern crate of the same name would not compile.
+        name if valid_name(name) => declared_module(resolver, path, name)?,
         _ => return None,
     };
     for name in parts {
@@ -238,7 +242,7 @@ fn rust_uses(
                 return Vec::new();
             };
             let mut bindings = Vec::new();
-            let mut associated = false;
+            let mut associated = None;
             if let Some(file) = (!conditional)
                 .then(|| resolve_use_module(resolver, path, dir, module))
                 .flatten()
@@ -256,7 +260,7 @@ fn rust_uses(
                     if let Some(binding) =
                         resolver.binding(&owner_file, &local, None, Some(&owner), true)
                     {
-                        associated = true;
+                        associated = Some((owner_file, owner));
                         bindings.push(binding);
                     }
                 }
@@ -278,7 +282,11 @@ fn rust_uses(
                     bindings.push(binding);
                 }
             } else if is_relative(module_path)
-                && !(associated && associated::simple_calls(input.node, &local, source))
+                && !associated.as_ref().is_some_and(|(file, owner)| {
+                    associated::simple_calls(input.node, &local, source, |member| {
+                        value_member(resolver, file, owner, member)
+                    })
+                })
             {
                 record_unresolved(input, node, &local, coverage);
             }
@@ -288,6 +296,20 @@ fn rust_uses(
             bindings
         })
         .collect()
+}
+
+fn value_member(
+    resolver: &Resolver<'_>,
+    file: &Path,
+    owner: &str,
+    member: &str,
+) -> Option<RustValueMember> {
+    let parsed = resolver.cache.get(file, Language::Rust)?;
+    let root = parsed.1.root_node();
+    if root.has_error() {
+        return None;
+    }
+    rust_value_member(root, parsed.0.as_bytes(), owner, member)
 }
 
 fn is_relative(path: &str) -> bool {

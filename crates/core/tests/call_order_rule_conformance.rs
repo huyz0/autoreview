@@ -2758,6 +2758,10 @@ fn unresolved_imported_associated_methods_report_coverage() {
         "let f = || Store::unknown(); f();",
         "let _ = async { Store::unknown(); };",
         "if true { Store::unknown(); }",
+        "let value = Store::unknown();",
+        "let value = (1, Store::unknown());",
+        "drop(Store::unknown());",
+        "let value = Store::default();",
     ] {
         std::fs::write(
             src.join("worker.rs"),
@@ -2779,6 +2783,99 @@ fn unresolved_imported_associated_methods_report_coverage() {
             result.coverage
         );
     }
+}
+
+fn associated_gaps(root: &Path, path: &str) -> Vec<String> {
+    run_dataflow_check_with_coverage(root, root, &[path.into()], &[])
+        .coverage
+        .into_iter()
+        .filter(|issue| {
+            matches!(
+                issue.reason.as_str(),
+                "unresolved_rust_module_import" | "unresolved_helper_target"
+            ) && issue.path.as_deref() == Some(path)
+        })
+        .map(|issue| format!("{}:{:?}", issue.reason, issue.line))
+        .collect()
+}
+
+#[test]
+fn rust_values_and_known_associated_calls_resolve_in_ordinary_syntax() {
+    let root = tempfile::tempdir().unwrap();
+    let src = root.path().join("src");
+    std::fs::create_dir(&src).unwrap();
+    std::fs::write(src.join("lib.rs"), "mod support; mod worker;\n").unwrap();
+    std::fs::write(
+        src.join("support.rs"),
+        "#[derive(Debug, Clone, Default)]\n#[non_exhaustive]\npub(super) struct Files { pub(super) count: u8 }\nimpl Files {\n    #[must_use]\n    pub(super) fn known() -> u8 { 1 }\n}\npub(super) enum Kind { One(u8), Two }\n",
+    )
+    .unwrap();
+    let worker = reaching_remove_file(
+        "use crate::support::{Files as Store, Kind};\n\
+         struct Local { files: Store }\n\
+         impl Local {\n    fn build() -> Self { let files = Store::default(); Local { files } }\n}\n\
+         fn run(flag: bool) -> u8 {\n    let count = Store::known();\n    let fresh = || Store::default();\n    let files = Store { count: Store::known(), ..Store::default() };\n    let kind = if flag { Kind::One(files.count) } else { Kind::Two };\n    match kind { Kind::One(value) => value + count, Kind::Two => Store::default().count }\n}\n\
+         enum Doc { Scoped(u8) }\nfn doc() -> Doc { Doc::Scoped(Store::known()) }\n",
+    );
+    std::fs::write(src.join("worker.rs"), &worker).unwrap();
+    assert_eq!(
+        associated_gaps(root.path(), "src/worker.rs"),
+        Vec::<String>::new(),
+        "{worker}"
+    );
+}
+
+#[test]
+fn rust_associated_types_resolve_through_child_module_reexports() {
+    let root = tempfile::tempdir().unwrap();
+    let src = root.path().join("src");
+    std::fs::create_dir_all(src.join("support")).unwrap();
+    std::fs::write(src.join("lib.rs"), "mod support; mod worker;\n").unwrap();
+    std::fs::write(
+        src.join("support.rs"),
+        "mod files;\npub(crate) use files::Files;\n",
+    )
+    .unwrap();
+    std::fs::write(
+        src.join("support/files.rs"),
+        "use std::fs::remove_file;\npub(crate) struct Files;\nimpl Files {\n    pub(crate) fn remove(path: &str) -> std::io::Result<()> { remove_file(path) }\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        src.join("worker.rs"),
+        "use super::support::Files;\nfn ignored(path: &str) { let removed = Files::remove(path); }\n",
+    )
+    .unwrap();
+    assert_eq!(
+        associated_gaps(root.path(), "src/worker.rs"),
+        Vec::<String>::new()
+    );
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        &[("src/support/files.rs", 4)],
+    );
+}
+
+#[test]
+fn rust_derived_methods_stay_unresolved_when_a_manual_impl_reaches_the_api() {
+    let root = tempfile::tempdir().unwrap();
+    let src = root.path().join("src");
+    std::fs::create_dir(&src).unwrap();
+    std::fs::write(src.join("lib.rs"), "mod support; mod worker;\n").unwrap();
+    let support = "pub(crate) struct Inner;\nimpl Default for Inner {\n    fn default() -> Self { std::fs::remove_file(\"x.txt\"); Inner }\n}\n#[derive(Default)]\npub(crate) struct Files { inner: Inner }\n";
+    std::fs::write(src.join("support.rs"), support).unwrap();
+    let worker =
+        "use crate::support::Files as Store;\nfn run() { let files = Store::default(); }\n";
+    std::fs::write(src.join("worker.rs"), worker).unwrap();
+    assert!(!associated_gaps(root.path(), "src/worker.rs").is_empty());
+
+    // A conditional type is not a supported owner, derives or not.
+    let guarded = "#[cfg(test)]\n#[derive(Default)]\npub(crate) struct Files;\n";
+    std::fs::write(src.join("support.rs"), guarded).unwrap();
+    std::fs::write(src.join("worker.rs"), reaching_remove_file(worker)).unwrap();
+    assert!(!associated_gaps(root.path(), "src/worker.rs").is_empty());
 }
 
 #[test]

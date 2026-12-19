@@ -60,7 +60,15 @@ types and implementations still need further work. Straight-line calls in
 top-level synchronous functions now rely on per-call resolution: unknown
 methods and arities report incomplete coverage, while verified calls can be
 scored by replay. Calls in closures and more complex syntax retain the
-conservative Rust import coverage warning. A function skipped by Rust control
+conservative Rust import coverage warning. Calls in `let` initializers,
+arguments, struct literals and other plain expressions, and in methods of
+top-level `impl` blocks and inline modules, use the same per-call resolution.
+Derive, lint, doc and layout attributes no longer make a type or method
+conditional. `Enum::Variant(..)` constructors are values, not helper calls.
+Methods that a standard derive provides (`Type::default()` with
+`#[derive(Default)]`) are not helpers when every field has a standard type,
+or when no function of that name can reach the contract API; otherwise they
+stay unresolved, since derived code calls each field's own impl. A function skipped by Rust control
 flow lowering now also reports a rule-scoped limitation, including when a
 separately written associated call appears syntactically simple.
 

@@ -2,14 +2,29 @@ use super::{
     children, has_attributes, parent_module, reexport_module, rust_paths, text, Language, Node,
     Path, PathBuf, Resolver,
 };
+use autoreview_dataflow::call_order::{has_conditional_rust_attributes, RustValueMember};
 use std::collections::HashSet;
 
 type Binding = (PathBuf, String);
 
 // Only defer import coverage to call resolution when every matching call is
-// in a plainly lowered top-level function body. Other syntax keeps the
+// plainly lowered: in a synchronous function at the top level of the file or
+// of a top-level `impl`, reached only through expressions that the lowering
+// visits call by call. There, an unknown method or arity is reported at the
+// call itself. Closures, async code, macros and other syntax keep the
 // conservative import warning, even if some calls resolve successfully.
-pub(super) fn simple_calls(root: Node<'_>, prefix: &str, source: &str) -> bool {
+//
+// `value_member` classifies members that build a value rather than call a
+// helper. Variants, and derives on types whose fields all have standard
+// types, run no crate code and may appear anywhere. Other derived methods may
+// also sit in branches or other synchronous syntax, where the lowering either
+// visits the call or reports the whole function as incomplete.
+pub(super) fn simple_calls(
+    root: Node<'_>,
+    prefix: &str,
+    source: &str,
+    value_member: impl Fn(&str) -> Option<RustValueMember>,
+) -> bool {
     let mut pending = vec![root];
     while let Some(node) = pending.pop() {
         if node.kind() == "call_expression" {
@@ -20,7 +35,12 @@ pub(super) fn simple_calls(root: Node<'_>, prefix: &str, source: &str) -> bool {
             {
                 if member.is_empty()
                     || !member.chars().all(|ch| ch.is_alphanumeric() || ch == '_')
-                    || !simple_call(node, source)
+                    || !(simple_call(node, source)
+                        || match value_member(member) {
+                            Some(RustValueMember::Variant | RustValueMember::InertDerive) => true,
+                            Some(RustValueMember::Derive) => in_sync_function(node, source),
+                            None => false,
+                        })
                 {
                     return false;
                 }
@@ -31,25 +51,73 @@ pub(super) fn simple_calls(root: Node<'_>, prefix: &str, source: &str) -> bool {
     true
 }
 
+// Expressions whose operands the Rust lowering visits in order, so every
+// call inside them becomes its own call site.
+const PLAIN_PARENTS: &[&str] = &[
+    "block",
+    "expression_statement",
+    "return_expression",
+    "let_declaration",
+    "arguments",
+    "call_expression",
+    "field_initializer",
+    "shorthand_field_initializer",
+    "base_field_initializer",
+    "field_initializer_list",
+    "struct_expression",
+    "tuple_expression",
+    "array_expression",
+    "parenthesized_expression",
+    "reference_expression",
+    "try_expression",
+    "assignment_expression",
+];
+
 fn simple_call(node: Node<'_>, source: &str) -> bool {
     let mut parent = node.parent();
     while let Some(node) = parent {
         match node.kind() {
-            "function_item" => {
-                let Some(name) = node.child_by_field_name("name") else {
-                    return false;
-                };
-                let signature = source
-                    .get(node.start_byte()..name.start_byte())
-                    .unwrap_or_default();
-                return node
-                    .parent()
-                    .is_some_and(|root| root.kind() == "source_file")
-                    && !signature
-                        .split(|ch: char| !ch.is_ascii_alphanumeric())
-                        .any(|word| word == "async");
-            }
-            "block" | "expression_statement" | "return_expression" => parent = node.parent(),
+            "function_item" => return plain_function(node, source),
+            kind if PLAIN_PARENTS.contains(&kind) => parent = node.parent(),
+            _ => return false,
+        }
+    }
+    false
+}
+
+// Inside a synchronous function, not within a closure, async block or other
+// nested body that the function's lowering may not visit.
+fn in_sync_function(node: Node<'_>, source: &str) -> bool {
+    std::iter::successors(node.parent(), |node| node.parent())
+        .take_while(|node| {
+            !matches!(
+                node.kind(),
+                "closure_expression" | "async_block" | "const_block" | "macro_invocation"
+            )
+        })
+        .find(|node| node.kind() == "function_item")
+        .is_some_and(|function| plain_function(function, source))
+}
+
+fn plain_function(node: Node<'_>, source: &str) -> bool {
+    let Some(name) = node.child_by_field_name("name") else {
+        return false;
+    };
+    let signature = source
+        .get(node.start_byte()..name.start_byte())
+        .unwrap_or_default();
+    if signature
+        .split(|ch: char| !ch.is_ascii_alphanumeric())
+        .any(|word| word == "async")
+    {
+        return false;
+    }
+    // Items at file level, or nested only in `impl` blocks and inline modules.
+    let mut parent = node.parent();
+    while let Some(node) = parent {
+        match node.kind() {
+            "source_file" => return true,
+            "declaration_list" | "impl_item" | "mod_item" => parent = node.parent(),
             _ => return false,
         }
     }
@@ -225,8 +293,8 @@ fn local_associated_type(root: Node<'_>, source: &str, name: &str) -> bool {
                 == Some(name)
         })
         .collect();
+    // Visibility is left to the compiler: code that names the type compiles.
     matches!(matching.as_slice(), [node] if matches!(node.kind(), "struct_item" | "enum_item")
-        && !has_attributes(*node) && node.child_by_field_name("type_parameters").is_none()
-        && children(*node).into_iter().find(|child| child.kind() == "visibility_modifier")
-            .and_then(|visibility| text(visibility, source)).is_some_and(|visibility| matches!(visibility, "pub" | "pub(crate)")))
+        && !has_conditional_rust_attributes(*node, source.as_bytes())
+        && node.child_by_field_name("type_parameters").is_none())
 }
