@@ -542,88 +542,57 @@ mod tests {
             .contains(&"signal:sensitivePathHit".to_string()));
     }
 
+    fn always_skill(id: &str, priority: u32) -> SkillManifest {
+        let triggers = SkillTriggers {
+            globs: vec![],
+            signals: vec![],
+            always: true,
+        };
+        SkillManifest {
+            priority,
+            ..make_skill(id, CostClass::Moderate, triggers)
+        }
+    }
+
+    fn plan_at(config: &AutoreviewConfig, skills: &[SkillManifest], tier: Tier) -> ReviewPlan {
+        let overrides = PlanOverrides {
+            tier: Some(tier),
+            ..Default::default()
+        };
+        plan_review(&make_facts(|_| {}), config, skills, 0, overrides)
+    }
+
+    fn planned_aspects(plan: &ReviewPlan) -> Vec<&str> {
+        plan.specialists.iter().map(|s| s.aspect.as_str()).collect()
+    }
+
     #[test]
     fn caps_specialists_at_tier_max_agents_budget() {
         let mut config = AutoreviewConfig::default();
         config.budgets.tiers.deep.max_agents = 2;
-        let facts = make_facts(|_| {});
-        let skills: Vec<SkillManifest> = ["a", "b", "c", "d"]
-            .iter()
-            .map(|id| {
-                make_skill(
-                    id,
-                    CostClass::Moderate,
-                    SkillTriggers {
-                        globs: vec![],
-                        signals: vec![],
-                        always: true,
-                    },
-                )
-            })
+        let skills: Vec<_> = ["a", "b", "c", "d"]
+            .into_iter()
+            .map(|id| always_skill(id, autoreview_schema::DEFAULT_SKILL_PRIORITY))
             .collect();
-        let plan = plan_review(
-            &facts,
-            &config,
-            &skills,
-            0,
-            PlanOverrides {
-                tier: Some(Tier::Deep),
-                ..Default::default()
-            },
-        );
-        assert_eq!(plan.specialists.len(), 2);
+        let plan = plan_at(&config, &skills, Tier::Deep);
+        assert_eq!(planned_aspects(&plan), ["a", "b"]);
         assert_eq!(plan.capped_specialists, ["c", "d"]);
     }
 
     #[test]
     fn keeps_the_highest_priority_specialists_under_the_cap() {
-        let facts = make_facts(|_| {});
-        let skills: Vec<SkillManifest> = [("correctness", 20), ("design", 40), ("performance", 30), ("security", 10)]
-            .into_iter()
-            .map(|(id, priority)| SkillManifest {
-                priority,
-                ..make_skill(
-                    id,
-                    CostClass::Moderate,
-                    SkillTriggers {
-                        globs: vec![],
-                        signals: vec![],
-                        always: true,
-                    },
-                )
-            })
-            .collect();
-        let plan = plan_review(
-            &facts,
-            &AutoreviewConfig::default(),
-            &skills,
-            0,
-            PlanOverrides {
-                tier: Some(Tier::Standard),
-                ..Default::default()
-            },
-        );
-        let aspects: Vec<_> = plan.specialists.iter().map(|s| s.aspect.as_str()).collect();
-        assert_eq!(aspects, ["security", "correctness", "performance"]);
+        let skills = [("correctness", 20), ("design", 40), ("performance", 30), ("security", 10)]
+            .map(|(id, priority)| always_skill(id, priority));
+        let plan = plan_at(&AutoreviewConfig::default(), &skills, Tier::Standard);
+        assert_eq!(planned_aspects(&plan), ["security", "correctness", "performance"]);
         assert_eq!(plan.capped_specialists, ["design"]);
     }
 
     #[test]
     fn the_builtin_correctness_reviewer_runs_at_the_quick_tier() {
-        let facts = make_facts(|_| {});
         let skills = crate::discover_manifests(std::path::Path::new("/nonexistent-repo-root")).unwrap();
-        let plan = plan_review(
-            &facts,
-            &AutoreviewConfig::default(),
-            &skills,
-            0,
-            PlanOverrides {
-                tier: Some(Tier::Quick),
-                ..Default::default()
-            },
-        );
-        let aspects: Vec<_> = plan.specialists.iter().map(|s| s.aspect.as_str()).collect();
-        assert_eq!(aspects, ["correctness"]);
+        let plan = plan_at(&AutoreviewConfig::default(), &skills, Tier::Quick);
+        assert_eq!(planned_aspects(&plan), ["correctness"]);
     }
 
     #[test]
