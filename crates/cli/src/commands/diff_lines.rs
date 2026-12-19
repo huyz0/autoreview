@@ -119,6 +119,20 @@ impl ChangedLines {
         })
     }
 
+    /// Whether the head-side lines `start..=end` of `path` were added,
+    /// changed, or had lines deleted between them.
+    pub(super) fn touches_new(&self, path: &str, start: u32, end: u32) -> bool {
+        self.new.get(path).is_some_and(|ranges| {
+            ranges
+                .iter()
+                .any(|range| *range.start() <= end && *range.end() >= start)
+        }) || self.edits.get(path).is_some_and(|edits| {
+            edits
+                .iter()
+                .any(|edit| edit.new.count == 0 && start <= edit.new.start && edit.new.start < end)
+        })
+    }
+
     pub(super) fn first_changed_line(&self, path: &str, side: Side) -> Option<u32> {
         let ranges = match side {
             Side::New => &self.new,
@@ -238,4 +252,20 @@ fn decode_escape(bytes: &mut impl Iterator<Item = u8>) -> anyhow::Result<u8> {
             .find_map(|&(escaped, decoded)| (escaped == first).then_some(decoded)),
     });
     value.ok_or_else(|| anyhow::anyhow!("invalid quoted Git path"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn touches_changed_and_deleted_head_lines() {
+        let patch = b"diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -10,2 +10,3 @@\n@@ -40,2 +41,0 @@\n";
+        let lines = ChangedLines::parse(patch).unwrap();
+        assert!(lines.touches_new("a.rs", 1, 10));
+        assert!(lines.touches_new("a.rs", 12, 20));
+        assert!(!lines.touches_new("a.rs", 13, 40));
+        assert!(lines.touches_new("a.rs", 35, 45), "lines were deleted after head line 41");
+        assert!(!lines.touches_new("b.rs", 1, 100));
+    }
 }

@@ -272,3 +272,67 @@ mod tests {
         }
     }
 }
+
+/// The 1-based line span of the outermost function, method, constructor or
+/// closure that contains `line`, or `None` when the line is outside any
+/// function or the file does not parse. Outermost, so a gap inside a nested
+/// closure covers the whole function it lives in.
+pub fn enclosing_function_lines(language: Language, source: &str, line: u32) -> Option<(u32, u32)> {
+    let row = usize::try_from(line.checked_sub(1)?).ok()?;
+    let tree = parser_for(language)?.parse(source, None)?;
+    // Breadth-first over the nodes that span `row`, so the first function
+    // found is the outermost one.
+    let mut level = vec![tree.root_node()];
+    while !level.is_empty() {
+        if let Some(function) = level.iter().find(|node| is_function_kind(node.kind())) {
+            let start = u32::try_from(function.start_position().row + 1).ok()?;
+            let end = u32::try_from(function.end_position().row + 1).ok()?;
+            return Some((start, end));
+        }
+        let mut next = Vec::new();
+        for node in level {
+            let mut cursor = node.walk();
+            next.extend(
+                node.children(&mut cursor)
+                    .filter(|child| child.start_position().row <= row && row <= child.end_position().row),
+            );
+        }
+        level = next;
+    }
+    None
+}
+
+fn is_function_kind(kind: &str) -> bool {
+    ["function", "method", "constructor", "lambda", "closure"]
+        .iter()
+        .any(|word| kind.contains(word))
+        && !["call", "type", "signature", "parameter", "modifier", "identifier", "name", "elem", "spec"]
+            .iter()
+            .any(|word| kind.contains(word))
+}
+
+#[cfg(test)]
+mod enclosing_function_tests {
+    use super::*;
+
+    #[test]
+    fn finds_the_outermost_function_around_a_line() {
+        let source = "use std::fs;\n\nfn outer() {\n    let f = || {\n        fs::remove_file(\"a\");\n    };\n    f();\n}\n\nstruct S;\nimpl S {\n    fn method(&self) {\n        work();\n    }\n}\n";
+        assert_eq!(enclosing_function_lines(Language::Rust, source, 5), Some((3, 8)));
+        assert_eq!(enclosing_function_lines(Language::Rust, source, 13), Some((12, 14)));
+        assert_eq!(enclosing_function_lines(Language::Rust, source, 1), None);
+        assert_eq!(enclosing_function_lines(Language::Rust, source, 10), None);
+    }
+
+    #[test]
+    fn works_for_other_grammars() {
+        let java = "class A {\n  void run() {\n    go();\n  }\n}\n";
+        assert_eq!(enclosing_function_lines(Language::Java, java, 3), Some((2, 4)));
+        let python = "def run():\n    go()\n\nx = 1\n";
+        assert_eq!(enclosing_function_lines(Language::Python, python, 2), Some((1, 2)));
+        let js = "export const run = async () => {\n  await go();\n};\n";
+        assert_eq!(enclosing_function_lines(Language::JavaScript, js, 2), Some((1, 3)));
+        let one_line = "import { a } from './a';\nexport function run() { a(); }\n";
+        assert_eq!(enclosing_function_lines(Language::JavaScript, one_line, 2), Some((2, 2)));
+    }
+}
