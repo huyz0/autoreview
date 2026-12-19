@@ -286,6 +286,7 @@ mod tests {
             max_turns: 1,
             model: "openrouter/auto".to_string(),
             cwd: std::env::temp_dir(),
+            deadline: None,
         };
         match backend.invoke(&req) {
             Err(err) => assert!(

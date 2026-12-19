@@ -81,6 +81,9 @@ pub struct ReviewPlan {
     pub score: f64,
     pub signals: Vec<TriageSignalScore>,
     pub specialists: Vec<SpecialistPlanEntry>,
+    /// Specialists that triggered but were cut by the tier's `maxAgents`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub capped_specialists: Vec<String>,
     pub budgets: PlanBudgets,
     #[serde(default)]
     pub overrides: Vec<String>,

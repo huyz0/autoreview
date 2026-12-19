@@ -458,6 +458,13 @@ fn run_one_specialist(
         &specialist.aspect,
         run.plan.tier,
     )?;
+    if !compiled.denied_bash.is_empty() {
+        println!(
+            "  [warn] {}: ignored Bash commands that are not read-only git history: {}",
+            specialist.aspect,
+            compiled.denied_bash.join(", ")
+        );
+    }
     let mut allowed_tools = Vec::new();
     if compiled.manifest.tools.read {
         allowed_tools.push("Read".to_string());
@@ -487,6 +494,7 @@ fn run_one_specialist(
         max_turns: specialist.max_turns,
         model: specialist_model_for(run.kind, run.review.config, &specialist.model),
         cwd: run.review.source_root.to_path_buf(),
+        deadline: Some(run.deadline),
     };
 
     Ok(run_specialist(

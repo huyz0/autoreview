@@ -89,7 +89,8 @@ impl ReviewRun<'_> {
     }
 
     fn matches_selection(&self, finding: &AgentFinding) -> bool {
-        self.options
+        !autoreview_langsupport::is_not_hand_written(self.source_root, &finding.location.path)
+            && self.options
             .aspects
             .as_ref()
             .is_none_or(|aspects| {
@@ -154,7 +155,20 @@ fn run_diff_at_revisions(
     let snapshot = checkout_snapshot(&options.repo_root, head)?;
     let skills = discover_manifests(&options.repo_root)?;
     print_header(options, &facts);
-    let changed_files: Vec<_> = facts.files.iter().map(|f| f.path.clone()).collect();
+    // Generated, vendored and minified files are not reviewed: their
+    // findings are noise about code nobody here wrote. Lockfiles stay, for
+    // the dependency audits.
+    let (skipped, changed_files): (Vec<_>, Vec<_>) = facts
+        .files
+        .iter()
+        .map(|f| f.path.clone())
+        .partition(|path| autoreview_langsupport::is_not_hand_written(snapshot.path(), path));
+    if !skipped.is_empty() {
+        println!(
+            "  skipped:        {} generated, vendored or minified file(s)",
+            skipped.len()
+        );
+    }
     let (packs, pack_warnings) = load_registered_packs(&options.repo_root, &facts, &config);
     let config_root = if bare { snapshot.path() } else { options.repo_root.as_path() };
     let semgrep = config

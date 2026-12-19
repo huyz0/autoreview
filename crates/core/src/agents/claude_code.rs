@@ -37,6 +37,10 @@ pub struct InvokeRequest {
     pub max_turns: u32,
     pub model: String,
     pub cwd: PathBuf,
+    /// When set, the backend stops the invocation at this instant and
+    /// returns an error, so one hung agent can't hold the review past its
+    /// wall-clock budget.
+    pub deadline: Option<Instant>,
 }
 
 pub struct InvokeResult {
@@ -160,29 +164,83 @@ impl Default for ClaudeCodeBackend {
     }
 }
 
+/// Bash command prefixes a skill may grant. A skill can come from the
+/// reviewed checkout's `.autoreview/skills/`, which a pull request controls,
+/// so it can't widen what the agent may run beyond read-only history.
+pub const READ_ONLY_BASH_PREFIXES: &[&str] = &["git log", "git diff", "git blame", "git show"];
+
+/// Flags that make an allowed read-only git command write a file or run a
+/// configured program.
+const DENIED_BASH_RULES: &[&str] = &[
+    "Bash(git * --output*)",
+    "Bash(git * --ext-diff*)",
+    "Bash(git * --textconv*)",
+];
+
+/// The built-in tools the agent may use, for `--tools`. `--allowedTools`
+/// only pre-approves tools; without `--tools` every built-in tool stays
+/// available and the user's own permission settings decide.
+fn available_tools(allowed: &[String]) -> String {
+    let mut tools = Vec::new();
+    for tool in allowed {
+        let name = tool.split('(').next().unwrap_or(tool);
+        if !tools.contains(&name) {
+            tools.push(name);
+        }
+    }
+    tools.join(",")
+}
+
+/// The arguments for one headless, locked-down `claude` run. The prompt goes
+/// on stdin. `dontAsk` denies any call that isn't pre-approved instead of
+/// falling back to the user's default mode. Project settings, which the
+/// reviewed checkout controls and which can define hooks, are not loaded,
+/// and neither are MCP servers.
+fn claude_args(req: &InvokeRequest) -> Vec<String> {
+    let mut args = vec![
+        "-p".to_string(),
+        "--append-system-prompt".to_string(),
+        req.system_prompt.clone(),
+        "--tools".to_string(),
+        available_tools(&req.allowed_tools),
+        "--allowedTools".to_string(),
+        req.allowed_tools.join(","),
+    ];
+    if req.allowed_tools.iter().any(|tool| tool.starts_with("Bash")) {
+        args.push("--disallowedTools".to_string());
+        args.push(DENIED_BASH_RULES.join(","));
+    }
+    args.extend(
+        [
+            "--permission-mode",
+            "dontAsk",
+            "--setting-sources",
+            "user",
+            "--strict-mcp-config",
+            "--no-session-persistence",
+            "--max-turns",
+        ]
+        .map(str::to_string),
+    );
+    args.push(req.max_turns.to_string());
+    args.extend(["--model".to_string(), req.model.clone()]);
+    // Verified against a real `claude` 2.1.207 invocation: `-p` with
+    // `--output-format stream-json` hard-errors ("requires --verbose")
+    // without `--verbose`.
+    args.extend(["--output-format", "stream-json", "--verbose"].map(str::to_string));
+    args
+}
+
 impl AgentBackend for ClaudeCodeBackend {
     fn invoke(&self, req: &InvokeRequest) -> anyhow::Result<InvokeResult> {
         let start = Instant::now();
-        let output = Command::new(&self.binary)
-            .arg("-p")
-            .arg(&req.prompt)
-            .arg("--append-system-prompt")
-            .arg(&req.system_prompt)
-            .arg("--allowedTools")
-            .arg(req.allowed_tools.join(","))
-            .arg("--max-turns")
-            .arg(req.max_turns.to_string())
-            .arg("--model")
-            .arg(&req.model)
-            .arg("--output-format")
-            .arg("stream-json")
-            // Verified against a real `claude` 2.1.207 invocation: `-p` with
-            // `--output-format stream-json` hard-errors ("requires
-            // --verbose") without this flag — it's not optional chattiness,
-            // it's a required companion flag for this exact mode.
-            .arg("--verbose")
-            .current_dir(&req.cwd)
-            .output()?;
+        let output = super::process::run(
+            Command::new(&self.binary)
+                .args(claude_args(req))
+                .current_dir(&req.cwd),
+            &req.prompt,
+            req.deadline,
+        )?;
 
         let wall_ms = start.elapsed().as_millis() as u64;
 
@@ -307,6 +365,7 @@ fn clone_request(req: &InvokeRequest) -> InvokeRequest {
         max_turns: req.max_turns,
         model: req.model.clone(),
         cwd: req.cwd.clone(),
+        deadline: req.deadline,
     }
 }
 
@@ -325,6 +384,45 @@ pub(crate) fn truncate(s: &str, max_chars: usize) -> String {
 mod tests {
     use super::*;
     use std::cell::RefCell;
+
+    fn flag<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
+        args.iter()
+            .position(|arg| arg == name)
+            .and_then(|index| args.get(index + 1))
+            .map(String::as_str)
+    }
+
+    #[test]
+    fn locks_the_agent_to_the_requested_tools_without_project_settings() {
+        let mut request = make_request();
+        request.allowed_tools = vec![
+            "Read".into(),
+            "Grep".into(),
+            "Glob".into(),
+            "Bash(git log:*)".into(),
+            "Bash(git diff:*)".into(),
+        ];
+        let args = claude_args(&request);
+        assert_eq!(flag(&args, "--tools"), Some("Read,Grep,Glob,Bash"));
+        assert_eq!(
+            flag(&args, "--allowedTools"),
+            Some("Read,Grep,Glob,Bash(git log:*),Bash(git diff:*)")
+        );
+        assert!(flag(&args, "--disallowedTools").unwrap().contains("--output"));
+        assert_eq!(flag(&args, "--permission-mode"), Some("dontAsk"));
+        assert_eq!(flag(&args, "--setting-sources"), Some("user"));
+        assert!(args.iter().any(|arg| arg == "--strict-mcp-config"));
+        assert!(!args.contains(&request.prompt), "the prompt goes on stdin");
+    }
+
+    #[test]
+    fn a_request_without_tools_gets_none() {
+        let mut request = make_request();
+        request.allowed_tools.clear();
+        let args = claude_args(&request);
+        assert_eq!(flag(&args, "--tools"), Some(""));
+        assert!(flag(&args, "--disallowedTools").is_none());
+    }
 
     #[test]
     fn parse_stream_json_matches_a_real_claude_2_1_207_success_transcript() {
@@ -404,6 +502,7 @@ mod tests {
             max_turns: 10,
             model: "sonnet".to_string(),
             cwd: PathBuf::from("/repo"),
+            deadline: None,
         }
     }
 
