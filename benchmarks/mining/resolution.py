@@ -67,7 +67,9 @@ def recent_pulls(repo, limit):
 
 
 def fetch_pulls(repo, pulls):
-    specs = [f"+refs/pull/{number}/head:refs/autoreview-pr/{number}" for number, _ in pulls]
+    specs = []
+    for number, _ in pulls:
+        specs.append(f"+refs/pull/{number}/head:refs/autoreview-pr/{number}")
     for start in range(0, len(specs), 50):
         subprocess.run(["git", "fetch", "--quiet", "origin"] + specs[start:start + 50], cwd=repo,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1800)
