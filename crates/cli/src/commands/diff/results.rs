@@ -106,9 +106,15 @@ fn review_gate(
 ) -> Gate {
     let mut failed_conditions = Vec::new();
     // Gaps outside the reviewed change are reported but don't count.
-    let blocking_gap = coverage
-        .iter()
-        .any(|issue| !autoreview_core::is_advisory_coverage(issue, run.changed_files));
+    let changed_lines = run.changed_lines.filter(|_| run.options.changed_lines);
+    let blocking_gap = coverage.iter().any(|issue| {
+        !super::super::static_review::is_advisory_gap(
+            issue,
+            run.changed_files,
+            changed_lines,
+            run.source_root,
+        )
+    });
     if blocking_gap || !analyzer_warnings.is_empty() {
         failed_conditions.push(
             "Analysis coverage is incomplete. See analysisCoverage and analyzerWarnings.".into(),

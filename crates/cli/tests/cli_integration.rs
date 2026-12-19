@@ -2584,6 +2584,59 @@ fn review_reports_ambiguous_helpers_without_known_result_sources() {
     );
 }
 
+#[test]
+fn changed_lines_review_treats_gaps_in_untouched_functions_as_advisory() {
+    let repo = init_repo(&[
+        (
+            "main.js",
+            "import { move } from './index';\nexport function run(a, b) { move(a, b); }\nexport function label() { return 'old'; }\n",
+        ),
+        ("a.js", "export function move(a, b) { return a; }\n"),
+        ("b.js", "export function move(a, b) { return b; }\n"),
+        ("index.js", "export * from './a'; export * from './b';\n"),
+    ]);
+    let base = current_commit(repo.path());
+    repo.commit(
+        &[(
+            "main.js",
+            "import { move } from './index';\nexport function run(a, b) { move(a, b); }\nexport function label() { return 'new'; }\n",
+        )],
+        "change an unrelated function",
+    );
+    let review = |changed_lines: bool| {
+        let output = tempfile::tempdir().unwrap();
+        let report = output.path().join("report.json");
+        let mut command = Command::cargo_bin("autoreview").unwrap();
+        command
+            .current_dir(repo.path())
+            .args(["diff", "--base", &base, "--head", "HEAD", "--static-only"]);
+        if changed_lines {
+            command.arg("--changed-lines");
+        }
+        command.arg("--report-json").arg(&report).assert().success();
+        serde_json::from_slice::<serde_json::Value>(&std::fs::read(report).unwrap()).unwrap()
+    };
+    let gap = |report: &serde_json::Value| {
+        report["analysisCoverage"].as_array().unwrap().iter().any(|issue| {
+            issue["reason"] == "unresolved_helper_target" && issue["path"] == "main.js" && issue["line"] == 2
+        })
+    };
+    let whole_files = review(false);
+    assert!(gap(&whole_files), "{whole_files}");
+    assert_eq!(whole_files["summary"]["gate"]["passed"], false, "{whole_files}");
+    let changed = review(true);
+    assert!(gap(&changed), "the gap stays in the report: {changed}");
+    assert!(
+        !changed["analyzerWarnings"]
+            .as_array()
+            .is_some_and(|warnings| warnings.iter().any(|warning| warning.as_str().unwrap().contains("main.js"))),
+        "{changed}"
+    );
+    if ast_grep_available() {
+        assert_eq!(changed["summary"]["gate"]["passed"], true, "{changed}");
+    }
+}
+
 fn assert_rust_helper_review(
     repo: &autoreview_test_support::TestRepo,
     base: &str,
