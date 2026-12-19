@@ -3,10 +3,16 @@ name: Autoreview
 # Reviews each pull request with the autoreview built from that pull
 # request, using only the deterministic analyzers (no model credentials in
 # CI). --changed-lines keeps findings to the lines the PR touched, and
-# makes coverage gaps outside the changed functions advisory.
-# --require-complete fails the job when a gap or a missing tool leaves the
-# change itself incompletely reviewed. The report is uploaded so a run can
-# be inspected without rebuilding.
+# makes coverage gaps outside the changed functions advisory. The report is
+# uploaded so a run can be inspected without rebuilding.
+#
+# The job does not pass --require-complete yet. Rust associated calls on
+# crate types (`Usage::default()`, `Values::new()`) are not resolved, so
+# nearly every Rust change has a coverage gap in a changed function and the
+# job failed on ordinary pull requests. Gaps still print as [warn] in the
+# log and are listed in the report. Add the flag back once those calls
+# resolve (see docs/improvement-delivery-plan.md). The job still fails if
+# the build or the review itself fails.
 
 on:
   pull_request:
@@ -50,7 +56,6 @@ jobs:
             --head HEAD \
             --static-only \
             --changed-lines \
-            --require-complete \
             --report-json "$RUNNER_TEMP/autoreview/report.json"
 
       - uses: actions/upload-artifact@v4
