@@ -132,7 +132,7 @@ pub use skill_evolution::replay::{compare_replay, ReplayComparison};
 pub use skills::{
     compile_skill, discover_manifests, materialize_builtin_skill_to_disk, CompiledSkill,
 };
-pub use spec_verify::{draft_spec, parse_spec, run_spec_verify, run_spec_verify_until, DraftedSpec, SpecVerifyResult};
+pub use spec_verify::{draft_spec, parse_spec, run_spec_verify, run_spec_verify_with, DraftedSpec, SpecVerifySettings, SpecVerifyResult};
 pub use storage::{
     append_event_log, events_from_report, feedback_event, filter_cost_records_since,
     load_run_cost_records, summarize_costs, sync_pull, sync_push, CostDashboard, EventRecord,
