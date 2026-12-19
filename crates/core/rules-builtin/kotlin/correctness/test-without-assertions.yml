@@ -67,11 +67,68 @@ rule:
         has:
           stopBy: end
           kind: call_expression
-          regex: '^(?:[\w.]+\.)?(assert\w*|verify|fail)\('
+          # assert*/verify*/check*/expect*/ensure*/fail* and helpers such as
+          # executeAndCheckUpgrade or coVerify, called with arguments or a
+          # trailing lambda: by convention these report failures themselves.
+          # Grouping blocks such as Kotest's assertSoftly assert nothing alone.
+          all:
+            - regex: '^(?:[\w.]+\.)?_*(?:(?:assert|verify|check|expect|ensure|fail)(?:[A-Z_]\w*)?|[a-z]\w*(?:Assert|Verify|Check|Expect|Ensure)(?:[A-Z_]\w*)?)\s*(?:<[^(){}]*>)?\s*[({]'
+            - not:
+                regex: '^(?:[\w.]+\.)?assert(?:Softly|All)\s*\{'
     - not:
         has:
           stopBy: end
           matches: kotest-assertion
+    # The same names at the end of a call chain, such as
+    # onNodeWithTag(tag).assertIsDisplayed().
+    - not:
+        has:
+          stopBy: end
+          kind: call_expression
+          has:
+            nthChild: 1
+            kind: navigation_expression
+            has:
+              kind: navigation_suffix
+              nthChild:
+                position: 1
+                reverse: true
+              has:
+                kind: simple_identifier
+                regex: '^_*(?:(?:assert|verify|check|expect|ensure|fail)(?:[A-Z_]\w*)?|[a-z]\w*(?:Assert|Verify|Check|Expect|Ensure)(?:[A-Z_]\w*)?)$'
+    # A disabled test never runs, so it has nothing to verify.
+    - not:
+        has:
+          kind: modifiers
+          has:
+            kind: annotation
+            regex: '^@(?:[\w.]+\.)?(?:Disabled|Ignore)(?:\s*\(|$)'
+    # A helper function of the same class or file that asserts, such as
+    # roundTrip(input) whose body calls assertEquals.
+    - not:
+        has:
+          stopBy: end
+          kind: call_expression
+          all:
+            - has:
+                nthChild: 1
+                kind: simple_identifier
+                pattern: $HELPER
+            - inside:
+                any:
+                  - kind: class_body
+                  - kind: source_file
+                stopBy: end
+                has:
+                  kind: function_declaration
+                  all:
+                    - has:
+                        kind: simple_identifier
+                        pattern: $HELPER
+                    - has:
+                        stopBy: end
+                        kind: call_expression
+                        regex: '^(?:[\w.]+\.)?_*(?:(?:assert|verify|check|expect|ensure|fail)(?:[A-Z_]\w*)?|[a-z]\w*(?:Assert|Verify|Check|Expect|Ensure)(?:[A-Z_]\w*)?)\s*(?:<[^(){}]*>)?\s*[({]'
     - not:
         all:
           - inside:

@@ -18,10 +18,62 @@ rule:
               any:
                 - pattern: "return $RESP, nil"
                 - pattern: "if $ERR == nil { return $RESP, nil }"
+          # Closed through a deferred helper or closure such as
+          # defer closeBody(resp), closed when the request succeeded, or
+          # returned from a later branch.
+          - precedes:
+              stopBy: end
+              any:
+                # Closed on the success path: if err == nil { resp.Body.Close() }.
+                - pattern: if $ERR == nil { $$$ }
+                  has:
+                    stopBy: end
+                    pattern: $RESP.Body.Close()
+                - kind: defer_statement
+                  has:
+                    stopBy: end
+                    kind: identifier
+                    pattern: $RESP
+                - has:
+                    stopBy: end
+                    kind: defer_statement
+                    has:
+                      stopBy: end
+                      kind: identifier
+                      pattern: $RESP
+                - kind: return_statement
+                  has:
+                    kind: expression_list
+                    has:
+                      kind: identifier
+                      pattern: $RESP
+                - has:
+                    stopBy: end
+                    any:
+                      - kind: return_statement
+                        has:
+                          kind: expression_list
+                          has:
+                            kind: identifier
+                            pattern: $RESP
     - pattern:
         context: "func w() { $RESP, $ERR := $CLIENT.Do($$$ARGS) }"
         selector: short_var_declaration
       not: *response_handled
+      # Do is also the name of many non-HTTP calls (singleflight, API call
+      # builders), so only report a result later used as an *http.Response.
+      precedes:
+        stopBy: end
+        has:
+          stopBy: end
+          kind: selector_expression
+          all:
+            - has:
+                field: operand
+                pattern: $RESP
+            - has:
+                field: field
+                regex: ^(Body|StatusCode|Status|Header|Cookies|Location|ContentLength)$
 note: >-
   After client.Do succeeds, defer resp.Body.Close before branching on the status. If
   returning the body for streaming, transfer Close to the caller explicitly.

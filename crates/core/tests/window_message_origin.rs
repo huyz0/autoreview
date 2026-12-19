@@ -78,6 +78,53 @@ window.addEventListener('message', event => {
 }
 
 #[test]
+fn accepts_computed_origins_and_combined_guards() {
+    assert_findings(
+        "computed-origin.js",
+        r#"const frame = document.querySelector('iframe');
+const origin = new URL(frame.src).origin;
+window.addEventListener('message', event => {
+  if (event.origin !== origin || event.source !== frame.contentWindow) return;
+  console.log(event.data);
+});
+
+window.addEventListener('message', event => {
+  if (event.origin === window.location.origin && event.isTrusted) {
+    console.log(event.data);
+  }
+});
+
+window.addEventListener('message', event => {
+  if (event.origin !== location.origin) {
+    return;
+  }
+  console.log(event.data);
+});
+"#,
+    );
+    assert_findings(
+        "weak-combined.js",
+        r#"const frame = document.querySelector('iframe');
+window.addEventListener('message', event => {
+  if (event.origin !== frame.src && event.source !== frame.contentWindow) return;
+  console.log(event.data); // finding
+});
+
+window.addEventListener('message', event => {
+  if (event.origin === 'https://partner.example.test' || event.isTrusted) {
+    console.log(event.data); // finding
+  }
+});
+
+window.addEventListener('message', event => {
+  if (event.origin !== event.origin) return;
+  console.log(event.data); // finding
+});
+"#,
+    );
+}
+
+#[test]
 fn excludes_worker_port_lookalike_and_changed_window_receivers() {
     assert_findings(
         "other-receivers.js",
