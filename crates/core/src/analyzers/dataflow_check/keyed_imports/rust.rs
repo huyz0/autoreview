@@ -159,6 +159,9 @@ fn relative_module(resolver: &Resolver<'_>, path: &Path, module: &str) -> Option
     let mut current = match parts.next()? {
         "self" => path.to_path_buf(),
         "super" => parent_module(resolver, path)?,
+        // A 2018-style `use child::Item` names a module declared in this
+        // file; an extern crate of the same name would not compile.
+        name if valid_name(name) => declared_module(resolver, path, name)?,
         _ => return None,
     };
     for name in parts {

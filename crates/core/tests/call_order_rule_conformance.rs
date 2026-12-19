@@ -2826,6 +2826,39 @@ fn rust_values_and_known_associated_calls_resolve_in_ordinary_syntax() {
 }
 
 #[test]
+fn rust_associated_types_resolve_through_child_module_reexports() {
+    let root = tempfile::tempdir().unwrap();
+    let src = root.path().join("src");
+    std::fs::create_dir_all(src.join("support")).unwrap();
+    std::fs::write(src.join("lib.rs"), "mod support; mod worker;\n").unwrap();
+    std::fs::write(
+        src.join("support.rs"),
+        "mod files;\npub(crate) use files::Files;\n",
+    )
+    .unwrap();
+    std::fs::write(
+        src.join("support/files.rs"),
+        "use std::fs::remove_file;\npub(crate) struct Files;\nimpl Files {\n    pub(crate) fn remove(path: &str) -> std::io::Result<()> { remove_file(path) }\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        src.join("worker.rs"),
+        "use super::support::Files;\nfn ignored(path: &str) { let removed = Files::remove(path); }\n",
+    )
+    .unwrap();
+    assert_eq!(
+        associated_gaps(root.path(), "src/worker.rs"),
+        Vec::<String>::new()
+    );
+    assert_helper_locations(
+        root.path(),
+        "src/worker.rs",
+        "rust-discarded-remove-file-result",
+        &[("src/support/files.rs", 4)],
+    );
+}
+
+#[test]
 fn rust_derived_methods_stay_unresolved_when_a_manual_impl_reaches_the_api() {
     let root = tempfile::tempdir().unwrap();
     let src = root.path().join("src");
