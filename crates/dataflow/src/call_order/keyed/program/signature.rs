@@ -239,14 +239,7 @@ pub fn has_conditional_attributes(node: Node<'_>, source: &[u8]) -> bool {
 
 /// Whether outer Rust attributes immediately precede an item.
 pub fn has_attributes(node: Node<'_>) -> bool {
-    std::iter::successors(node.prev_named_sibling(), |node| node.prev_named_sibling())
-        .take_while(|node| {
-            matches!(
-                node.kind(),
-                "attribute_item" | "line_comment" | "block_comment"
-            )
-        })
-        .any(|node| node.kind() == "attribute_item")
+    outer_attributes(node).next().is_some()
 }
 
 fn web_binding_name(node: Node<'_>, source: &[u8]) -> Option<String> {
