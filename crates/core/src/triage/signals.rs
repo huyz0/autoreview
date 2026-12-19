@@ -51,6 +51,23 @@ const CI_INFRA_GLOBS: &[&str] = &[
     ".gitlab-ci.yml",
 ];
 
+pub(crate) fn is_ci_or_infra_path(path: &str) -> bool {
+    build_globset(CI_INFRA_GLOBS).is_match(path)
+}
+
+/// Lockfiles and generated output change in bulk without anyone writing
+/// them, so their lines say nothing about how much review a diff needs.
+pub(crate) fn is_machine_written(path: &str) -> bool {
+    autoreview_langsupport::is_lockfile(path) || autoreview_langsupport::is_generated_path(path)
+}
+
+/// Hand-written program source, as opposed to config, docs, lockfiles or
+/// generated code. Only these count toward "source changed without tests".
+fn is_source_path(path: &str) -> bool {
+    !is_machine_written(path)
+        && (extension_language(path).is_some() || language_for_path(Path::new(path)).is_some())
+}
+
 fn is_test_path(path: &str) -> bool {
     let lower = path.to_lowercase();
     lower.contains("/test/")
@@ -173,7 +190,12 @@ fn git_diff_numstat(
     Ok(changes)
 }
 
-fn git_added_lines(repo_root: &str, base_ref: &str, head_ref: &str) -> anyhow::Result<String> {
+/// Added lines, grouped by the head-side path they were added to.
+fn git_added_lines(
+    repo_root: &str,
+    base_ref: &str,
+    head_ref: &str,
+) -> anyhow::Result<Vec<(String, String)>> {
     let output = Command::new("git")
         .args([
             "diff",
@@ -191,25 +213,49 @@ fn git_added_lines(repo_root: &str, base_ref: &str, head_ref: &str) -> anyhow::R
             String::from_utf8_lossy(&output.stderr)
         );
     }
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let added: Vec<&str> = stdout
-        .lines()
-        .filter(|l| l.starts_with('+') && !l.starts_with("+++"))
-        .collect();
-    Ok(added.join("\n"))
+    Ok(added_lines_by_file(&String::from_utf8_lossy(&output.stdout)))
 }
 
+fn added_lines_by_file(diff: &str) -> Vec<(String, String)> {
+    let mut files: Vec<(String, String)> = Vec::new();
+    for line in diff.lines() {
+        if let Some(header) = line.strip_prefix("+++ ") {
+            let path = header.strip_prefix("b/").unwrap_or(header);
+            files.push((path.to_string(), String::new()));
+        } else if let Some(added) = line.strip_prefix('+') {
+            if let Some((_, text)) = files.last_mut() {
+                text.push_str(added);
+                text.push('\n');
+            }
+        }
+    }
+    files
+}
+
+/// Counts branch keywords as whole words, so `diff` or `notify` don't count
+/// as `if`.
 fn count_branch_keywords(added_lines: &str) -> u32 {
-    let keywords = ["if", "else if", "for", "while", "case", "catch"];
+    let keywords = ["if", "for", "while", "case", "catch"];
     let mut count = 0u32;
     for line in added_lines.lines() {
-        for kw in keywords {
-            count += line.matches(kw).count() as u32;
-        }
+        let words = line.split(|c: char| !(c.is_alphanumeric() || c == '_'));
+        count += words.filter(|word| keywords.contains(word)).count() as u32;
         count += line.matches("&&").count() as u32;
         count += line.matches("||").count() as u32;
     }
     count
+}
+
+/// Rust keeps unit tests next to the code, so a test added to a `.rs` file
+/// counts as touching tests.
+fn adds_inline_tests(path: &str, added: &str) -> bool {
+    path.ends_with(".rs")
+        && added.lines().any(|line| {
+            let line = line.trim_start();
+            line.starts_with("#[test]")
+                || line.starts_with("#[cfg(test)]")
+                || line.starts_with("#[tokio::test")
+        })
 }
 
 pub fn collect_diff_facts(
@@ -258,8 +304,18 @@ pub fn collect_diff_facts(
     let ci_infra_set = build_globset(CI_INFRA_GLOBS);
     let ci_or_infra_change = files.iter().any(|f| ci_infra_set.is_match(&f.path));
 
-    let tests_touched = files.iter().any(|f| is_test_path(&f.path));
-    let source_touched = files.iter().any(|f| !is_test_path(&f.path));
+    let tests_touched = files.iter().any(|f| is_test_path(&f.path))
+        || added_lines
+            .iter()
+            .any(|(path, added)| adds_inline_tests(path, added));
+    let source_touched = files
+        .iter()
+        .any(|f| is_source_path(&f.path) && !is_test_path(&f.path));
+    let added_branch_keywords = added_lines
+        .iter()
+        .filter(|(path, _)| is_source_path(path))
+        .map(|(_, added)| count_branch_keywords(added))
+        .sum();
 
     Ok(DiffFacts {
         repo_root: repo_root.to_string(),
@@ -271,7 +327,7 @@ pub fn collect_diff_facts(
         ci_or_infra_change,
         tests_touched,
         source_touched_without_tests: source_touched && !tests_touched,
-        added_branch_keywords: count_branch_keywords(&added_lines),
+        added_branch_keywords,
         files,
         languages,
     })
@@ -298,5 +354,32 @@ mod extension_tests {
             assert!(is_test_path(&format!("worker.spec.{extension}")));
         }
         assert!(!is_test_path("worker.spec.rs"));
+    }
+
+    #[test]
+    fn only_hand_written_source_counts_as_source() {
+        assert!(is_source_path("src/main.rs"));
+        assert!(is_source_path("app/models.py"));
+        assert!(!is_source_path(".github/workflows/ci.yml"));
+        assert!(!is_source_path("README.md"));
+        assert!(!is_source_path("api/service.pb.go"));
+        assert!(!is_source_path("Cargo.lock"));
+    }
+
+    #[test]
+    fn counts_branch_keywords_as_whole_words() {
+        assert_eq!(count_branch_keywords("let diff = notify(format);"), 0);
+        assert_eq!(count_branch_keywords("if a && b { for x in y {} } else if c {}"), 4);
+    }
+
+    #[test]
+    fn splits_added_lines_by_file_and_spots_inline_rust_tests() {
+        let diff = "diff --git a/src/lib.rs b/src/lib.rs\n--- a/src/lib.rs\n+++ b/src/lib.rs\n@@ -1,0 +2,2 @@\n+#[test]\n+fn works() { if ok() {} }\ndiff --git a/ci.yml b/ci.yml\n--- a/ci.yml\n+++ b/ci.yml\n@@ -1 +1 @@\n-x: 1\n+if: always()\n";
+        let files = added_lines_by_file(diff);
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[0].0, "src/lib.rs");
+        assert!(adds_inline_tests(&files[0].0, &files[0].1));
+        assert!(!adds_inline_tests(&files[1].0, &files[1].1));
+        assert_eq!(files[1].1, "if: always()\n");
     }
 }
