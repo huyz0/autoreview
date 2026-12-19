@@ -47,6 +47,8 @@ pub(in crate::call_order) struct Program<'spec, 'src, 'graph> {
 }
 
 pub(in crate::call_order) struct Frame<'spec, 'src, 'graph> {
+    /// Byte range of the function in its unit's source.
+    span: (usize, usize),
     pub graph: &'graph Cfg<Stmt>,
     pub unit: usize,
     export: Option<Export>,
