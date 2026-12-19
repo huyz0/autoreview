@@ -16,6 +16,42 @@ class FooTest {
     }
 
     @Test
+    fun upgradesThroughHelper() {
+        executeAndCheckUpgrade("1.0", "2.0")
+    }
+
+    @Test
+    fun verifiesWithMockk() {
+        service.run()
+        coVerify { service.load() }
+    }
+
+    @Test
+    fun roundTripsThroughClassHelper() {
+        roundTrip("value")
+    }
+
+    @Test
+    fun failsWithType() {
+        assertFailsWith<IllegalStateException> { doSomething() }
+    }
+
+    @Test
+    fun chainedAssertion() {
+        rule.onNodeWithTag("image").assertIsDisplayed()
+    }
+
+    @Test
+    @Ignore
+    fun disabledUntilFixed() {
+        doSomething()
+    }
+
+    private fun roundTrip(value: String) {
+        assertEquals(value, decode(encode(value)))
+    }
+
+    @Test
     fun testGood() {
         assertEquals(5, doSomething())
     }
