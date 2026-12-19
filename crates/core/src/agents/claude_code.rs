@@ -99,50 +99,64 @@ pub fn parse_stream_json(stdout: &str) -> (String, Usage) {
     let mut usage = Usage::default();
     let mut last_text = String::new();
 
-    for line in stdout.lines() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
+    for line in stdout
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+    {
         let Ok(value) = serde_json::from_str::<serde_json::Value>(line) else {
             continue;
         };
-
-        if let Some(usage_obj) = value.get("usage") {
-            let input = usage_obj
-                .get("input_tokens")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(0);
-            let output = usage_obj
-                .get("output_tokens")
-                .and_then(|v| v.as_u64())
-                .unwrap_or(0);
-            let usd = value.get("total_cost_usd").and_then(|v| v.as_f64());
-            usage.add(&Usage {
-                input_tokens: input,
-                output_tokens: output,
-                usd,
-            });
+        if let Some(event_usage) = event_usage(&value) {
+            usage.add(&event_usage);
         }
-
-        if let Some(result) = value.get("result").and_then(|v| v.as_str()) {
-            if !result.is_empty() {
-                last_text = result.to_string();
-            }
-        } else if let Some(message) = value.get("message") {
-            if let Some(content) = message.get("content").and_then(|v| v.as_array()) {
-                for block in content {
-                    if let Some(text) = block.get("text").and_then(|v| v.as_str()) {
-                        if !text.is_empty() {
-                            last_text = text.to_string();
-                        }
-                    }
-                }
-            }
+        if let Some(text) = event_text(&value) {
+            last_text = text;
         }
     }
 
     (last_text, usage)
+}
+
+/// Token and dollar counts carried by one stream event, if any.
+fn event_usage(value: &serde_json::Value) -> Option<Usage> {
+    let usage_obj = value.get("usage")?;
+    // Prompt caching splits input across three counters; the uncached
+    // `input_tokens` alone is often a few hundred tokens for a run that read
+    // a whole diff.
+    let input = [
+        "input_tokens",
+        "cache_creation_input_tokens",
+        "cache_read_input_tokens",
+    ]
+    .iter()
+    .filter_map(|key| usage_obj.get(*key).and_then(|v| v.as_u64()))
+    .sum();
+    let output = usage_obj
+        .get("output_tokens")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0);
+    Some(Usage {
+        input_tokens: input,
+        output_tokens: output,
+        usd: value.get("total_cost_usd").and_then(|v| v.as_f64()),
+    })
+}
+
+/// The last non-empty text in one stream event: the `result` string of a
+/// result event, or the final text block of an assistant message.
+fn event_text(value: &serde_json::Value) -> Option<String> {
+    if let Some(result) = value.get("result").and_then(|v| v.as_str()) {
+        return (!result.is_empty()).then(|| result.to_string());
+    }
+    value
+        .get("message")?
+        .get("content")?
+        .as_array()?
+        .iter()
+        .filter_map(|block| block.get("text").and_then(|v| v.as_str()))
+        .rfind(|text| !text.is_empty())
+        .map(str::to_string)
 }
 
 /// Abstraction point for the agent backend, so specialist orchestration
@@ -206,7 +220,11 @@ fn claude_args(req: &InvokeRequest) -> Vec<String> {
         "--allowedTools".to_string(),
         req.allowed_tools.join(","),
     ];
-    if req.allowed_tools.iter().any(|tool| tool.starts_with("Bash")) {
+    if req
+        .allowed_tools
+        .iter()
+        .any(|tool| tool.starts_with("Bash"))
+    {
         args.push("--disallowedTools".to_string());
         args.push(DENIED_BASH_RULES.join(","));
     }
@@ -323,10 +341,15 @@ pub fn run_specialist(
         Err(first_err) => {
             let repair_prompt = format!(
                 "Your previous response failed output-contract validation: {first_err}\n\nYour previous response was:\n{}\n\nRe-emit ONLY the corrected fenced ```json block now, matching the findings-json-v1 contract exactly.",
-                truncate(&first.final_text, 2000)
+                truncate(&first.final_text, REPAIR_CONTEXT_CHARS)
             );
+            // The repair turn only reformats the answer above. Without tools
+            // and with one turn it can't restart the review, which is what
+            // a fresh run with the specialist's full turn budget did.
             let repair_request = InvokeRequest {
                 prompt: repair_prompt,
+                allowed_tools: Vec::new(),
+                max_turns: 1,
                 ..clone_request(&base_request)
             };
 
@@ -356,6 +379,11 @@ pub fn run_specialist(
         }
     }
 }
+
+/// How much of a malformed answer the repair turn sees. A findings block
+/// with a few patches is longer than 2,000 characters, and a repair turn
+/// that sees only part of it can't reproduce the rest.
+const REPAIR_CONTEXT_CHARS: usize = 30_000;
 
 fn clone_request(req: &InvokeRequest) -> InvokeRequest {
     InvokeRequest {
@@ -408,7 +436,9 @@ mod tests {
             flag(&args, "--allowedTools"),
             Some("Read,Grep,Glob,Bash(git log:*),Bash(git diff:*)")
         );
-        assert!(flag(&args, "--disallowedTools").unwrap().contains("--output"));
+        assert!(flag(&args, "--disallowedTools")
+            .unwrap()
+            .contains("--output"));
         assert_eq!(flag(&args, "--permission-mode"), Some("dontAsk"));
         assert_eq!(flag(&args, "--setting-sources"), Some("user"));
         assert!(args.iter().any(|arg| arg == "--strict-mcp-config"));
@@ -484,6 +514,42 @@ mod tests {
         assert_eq!(usage.input_tokens, 110);
         assert_eq!(usage.output_tokens, 25);
         assert!(text.contains("findings"));
+    }
+
+    #[test]
+    fn counts_cached_prompt_tokens_as_input() {
+        let stdout = r#"{"type":"result","result":"ok","total_cost_usd":0.4,"usage":{"input_tokens":12,"cache_creation_input_tokens":3000,"cache_read_input_tokens":45000,"output_tokens":800}}"#;
+        let (_, usage) = parse_stream_json(stdout);
+        assert_eq!(usage.input_tokens, 48_012);
+        assert_eq!(usage.output_tokens, 800);
+    }
+
+    #[test]
+    fn the_repair_turn_has_no_tools_and_one_turn() {
+        struct Recording(std::cell::RefCell<Vec<(usize, u32, String)>>);
+        impl AgentBackend for Recording {
+            fn invoke(&self, req: &InvokeRequest) -> anyhow::Result<InvokeResult> {
+                let mut calls = self.0.borrow_mut();
+                calls.push((req.allowed_tools.len(), req.max_turns, req.prompt.clone()));
+                let text = if calls.len() == 1 {
+                    "x".repeat(5_000)
+                } else {
+                    VALID_FINDING.to_string()
+                };
+                Ok(InvokeResult {
+                    final_text: text,
+                    usage: Usage::default(),
+                    wall_ms: 1,
+                })
+            }
+        }
+        let backend = Recording(std::cell::RefCell::new(Vec::new()));
+        let result = run_specialist(&backend, "security", make_request(), "review this diff");
+        assert!(matches!(result.status, SpecialistStatus::Ok));
+        let calls = backend.0.borrow();
+        assert_eq!((calls[0].0, calls[0].1), (1, 10));
+        assert_eq!((calls[1].0, calls[1].1), (0, 1));
+        assert!(calls[1].2.contains(&"x".repeat(5_000)));
     }
 
     #[test]

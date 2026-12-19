@@ -127,6 +127,18 @@ impl ModelRun<'_> {
         ).ok().map_or_else(|| changed_file_context(&files), |diff| inline_diff(diff, &files))
     }
 
+    /// How many agent processes a stage may run at once, from the tier's
+    /// `maxConcurrency`.
+    fn max_concurrency(&self) -> usize {
+        let tiers = &self.review.config.budgets.tiers;
+        let budget = match self.plan.tier {
+            Tier::Quick => &tiers.quick,
+            Tier::Standard => &tiers.standard,
+            Tier::Deep => &tiers.deep,
+        };
+        (budget.max_concurrency as usize).max(1)
+    }
+
     fn judge_available(&self) -> bool {
         !self.review.options.static_only
             && self.plan.tier != Tier::Quick

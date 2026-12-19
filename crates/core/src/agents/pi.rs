@@ -58,6 +58,10 @@ struct PiMessage {
 struct PiUsage {
     input: u64,
     output: u64,
+    #[serde(default, rename = "cacheRead")]
+    cache_read: u64,
+    #[serde(default, rename = "cacheWrite")]
+    cache_write: u64,
     cost: Option<PiCost>,
 }
 
@@ -114,7 +118,7 @@ pub fn parse_pi_json_output(stdout: &str) -> (String, Usage) {
                 final_text = text;
             }
             if let Some(u) = &message.usage {
-                usage.input_tokens += u.input;
+                usage.input_tokens += u.input + u.cache_read + u.cache_write;
                 usage.output_tokens += u.output;
                 usage.usd = match (usage.usd, u.cost.as_ref().map(|c| c.total)) {
                     (Some(a), Some(b)) => Some(a + b),
