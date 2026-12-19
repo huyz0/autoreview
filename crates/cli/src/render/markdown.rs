@@ -135,7 +135,7 @@ pub fn render_markdown(report: &ReviewReport) -> String {
         for condition in &gate.failed_conditions {
             out.push_str(&format!("- {condition}\n"));
         }
-        for gap in &report.analysis_coverage {
+        for gap in &autoreview_core::group_coverage_by_file(report.analysis_coverage.clone()) {
             out.push_str(&format!(
                 "- {} ({}): {}\n",
                 gap.analyzer, gap.reason, gap.detail

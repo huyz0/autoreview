@@ -21,5 +21,26 @@ func Checked(db *sql.DB) (err error) {
 			err = closeErr
 		}
 	}()
+	for rows.Next() {
+	}
 	return rows.Err()
+}
+
+func Discarded(db *sql.DB) error {
+	rows, err := db.Query("SELECT id FROM accounts")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+	}
+	return rows.Err()
+}
+
+func Open(db *sql.DB) (*sql.Rows, error) {
+	rows, err := db.Query("SELECT id FROM accounts")
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
 }

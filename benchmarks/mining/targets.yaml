@@ -1,0 +1,68 @@
+# Fix tokens for rule-keyed history search (see search.py). `added` must
+# appear on an added line of the fix and on no removed line of the same file.
+# `require_removed`, when present, must match a removed line.
+targets:
+  # Go
+  - {rule: go-unclosed-http-response-body, tool: ast-grep, paths: ['*.go'], skip_paths: '_test\.go$',
+     added: 'defer\s+\w+\.Body\.Close\(\)'}
+  - {rule: go-sql-rows-not-closed, tool: ast-grep, paths: ['*.go'], skip_paths: '_test\.go$',
+     added: 'defer\s+rows\.Close\(\)'}
+  - {rule: go-swallowed-rows-err, tool: ast-grep, paths: ['*.go'], skip_paths: '_test\.go$',
+     added: 'rows\.Err\(\)'}
+  - {rule: go-discarded-context-cancel, tool: ast-grep, paths: ['*.go'], skip_paths: '_test\.go$',
+     added: 'defer\s+cancel\(\)', require_removed: 'context\.With(Cancel|Timeout|Deadline)'}
+  - {rule: go-resource-not-closed, tool: ast-grep, paths: ['*.go'], skip_paths: '_test\.go$',
+     added: 'defer\s+\w+\.Close\(\)'}
+  - {rule: go-defer-in-loop, tool: ast-grep, paths: ['*.go'], skip_paths: '_test\.go$',
+     added: '^\s*\w+\.Close\(\)\s*$', require_removed: 'defer\s+\w+\.Close\(\)'}
+  - {rule: go-empty-error-check, tool: ast-grep, paths: ['*.go'], skip_paths: '_test\.go$',
+     added: 'return\s+(nil,\s*)?err\b', require_removed: '^\s*\}\s*$'}
+  # Java
+  - {rule: java-string-equality-with-eq, tool: ast-grep, paths: ['*.java'],
+     added: '\.equals\(', require_removed: '[!=]=\s*"|"\s*[!=]='}
+  - {rule: java-resource-not-closed, tool: ast-grep, paths: ['*.java'], skip_paths: '/test/',
+     added: '^\s*try\s*\('}
+  - {rule: java-unreleased-lock, tool: autoreview-dataflow, paths: ['*.java'], skip_paths: '/test/',
+     added: '\.unlock\(\)'}
+  - {rule: java-print-stack-trace, tool: ast-grep, paths: ['*.java'], skip_paths: '/test/',
+     added: '(log|LOG|logger|LOGGER)\.\w+\(', require_removed: 'printStackTrace\(\)'}
+  - {rule: java-empty-catch-block, tool: ast-grep, paths: ['*.java'], skip_paths: '/test/',
+     added: '(throw |log|LOG|logger)', require_removed: 'catch\s*\('}
+  # Kotlin
+  - {rule: kotlin-resource-not-closed, tool: ast-grep, paths: ['*.kt'], skip_paths: '/test/',
+     added: '\.use\s*\{'}
+  - {rule: kotlin-cancellation-exception-caught-without-rethrow, tool: ast-grep, paths: ['*.kt'],
+     added: 'CancellationException'}
+  - {rule: kotlin-empty-catch-block, tool: ast-grep, paths: ['*.kt'], skip_paths: '/test/',
+     added: '(throw |log)', require_removed: 'catch\s*\('}
+  # Python
+  - {rule: python-requests-missing-timeout, tool: autoreview-frameworks, paths: ['*.py'],
+     added: 'timeout\s*='}
+  - {rule: python-subprocess-call-status-discarded, tool: autoreview-frameworks, paths: ['*.py'],
+     added: 'check\s*=\s*True|check_call|check_output'}
+  - {rule: python-blocking-sleep-in-async, tool: autoreview-frameworks, paths: ['*.py'],
+     added: 'await\s+(asyncio|anyio|trio)\.sleep', require_removed: 'time\.sleep'}
+  # JavaScript / TypeScript
+  - {rule: js-async-promise-executor, tool: ast-grep, paths: ['*.js', '*.mjs', '*.cjs', '*.jsx'],
+     added: 'new Promise\(\s*\(', require_removed: 'new Promise\(\s*async'}
+  - {rule: ts-async-promise-executor, tool: ast-grep, paths: ['*.ts'],
+     added: 'new Promise\(\s*\(', require_removed: 'new Promise\(\s*async'}
+  - {rule: ts-discarded-promise-combinator, tool: ast-grep, paths: ['*.ts'],
+     added: '(await|return)\s+Promise\.(all|allSettled|race|any)\('}
+  - {rule: js-discarded-promise-combinator, tool: ast-grep, paths: ['*.js', '*.mjs', '*.cjs'],
+     added: '(await|return)\s+Promise\.(all|allSettled|race|any)\('}
+  - {rule: react-use-effect-listener-not-removed, tool: autoreview-frameworks, paths: ['*.tsx', '*.jsx', '*.ts', '*.js'],
+     added: 'removeEventListener\('}
+  - {rule: typescript-empty-catch-block, tool: ast-grep, paths: ['*.ts', '*.tsx'],
+     added: '(throw |console\.|log)', require_removed: 'catch\s*(\(|\{)'}
+  - {rule: javascript-empty-catch-block, tool: ast-grep, paths: ['*.js', '*.mjs', '*.cjs'],
+     added: '(throw |console\.|log)', require_removed: 'catch\s*(\(|\{)'}
+  - {rule: javascript-loose-equality, tool: ast-grep, paths: ['*.js', '*.mjs', '*.cjs'],
+     added: '[!=]==', require_removed: '[^!=][!=]=[^=]'}
+  # Rust
+  - {rule: rust-ignored-command-exit-status, tool: ast-grep, paths: ['*.rs'],
+     added: 'status\.success\(\)'}
+  - {rule: rust-blocking-call-in-async, tool: ast-grep, paths: ['*.rs'],
+     added: 'spawn_blocking|tokio::fs::'}
+  - {rule: rust-discarded-remove-file-result, tool: ast-grep, paths: ['*.rs'],
+     added: 'remove_file\(.*\)(\?|\.(map_err|with_context|context|expect|unwrap))'}

@@ -1,0 +1,1286 @@
+# Hand labels for a seeded sample of whole-repository findings (see
+# benchmarks/mining/sample.py). `tp` lists the reported lines that are real
+# defects of the rule's class; every other finding of that rule in the file
+# is a false positive. build.py emits each as a same-commit replay case.
+labels:
+  - repo: docker/cli
+    commit: d5f951c1cc4a3dbb219d33f26a78186b72cb2ac2
+    path: vendor/github.com/creack/pty/pty_solaris.go
+    rule: {tool: ast-grep, id: go-checked-error-returned-nil}
+    reported: [167]
+    tp: []
+    rationale: Vendored best-effort probe; the I_FIND failure is deliberately ignored.
+  - repo: docker/cli
+    commit: d5f951c1cc4a3dbb219d33f26a78186b72cb2ac2
+    path: vendor/github.com/moby/go-archive/diff.go
+    rule: {tool: ast-grep, id: go-defer-in-loop}
+    reported: [87, 192]
+    tp: [87, 192]
+    rationale: Defers accumulate across archive entries until the function returns, holding temp dirs and files open.
+  - repo: prometheus/prometheus
+    commit: e4a0707fa516e4a9f7d59ac6f5d167827ef6a86e
+    path: tsdb/db_append_v2_test.go
+    rule: {tool: ast-grep, id: go-defer-in-loop}
+    reported: [1038, 1365]
+    tp: []
+    rationale: Test-only loop over a handful of iterations; the deferred closes are harmless.
+  - repo: go-gitea/gitea
+    commit: ce795c361032a26134fb44fad7ea3677d4fd0ae6
+    path: services/context/base_path.go
+    rule: {tool: ast-grep, id: go-discarded-atoi-error}
+    reported: [41]
+    tp: []
+    rationale: PathParamInt deliberately maps invalid input to 0; callers rely on that.
+  - repo: go-redis/redis
+    commit: f3ae4afbc7a91f7c077da3462ca0684629701e3d
+    path: pubsub_streaming_creds_test.go
+    rule: {tool: ast-grep, id: go-discarded-atoi-error}
+    reported: [135]
+    tp: []
+    rationale: Test mock server parsing its own protocol; the discarded error cannot change the test outcome.
+  - repo: docker/cli
+    commit: d5f951c1cc4a3dbb219d33f26a78186b72cb2ac2
+    path: vendor/github.com/grpc-ecosystem/grpc-gateway/v2/runtime/context.go
+    rule: {tool: ast-grep, id: go-discarded-context-cancel}
+    reported: [242]
+    tp: [242]
+    rationale: The cancel function of the timeout context is discarded, so its timer lives until the deadline.
+  - repo: go-redis/redis
+    commit: f3ae4afbc7a91f7c077da3462ca0684629701e3d
+    path: redis_test.go
+    rule: {tool: ast-grep, id: go-empty-error-check}
+    reported: [1037, 1065]
+    tp: []
+    rationale: These are recover() checks with explanatory comments, not error checks.
+  - repo: caddyserver/caddy
+    commit: 23ef0d17ecbf79da414e48e2918886d4d1356d34
+    path: modules/caddyhttp/reverseproxy/reverseproxy.go
+    rule: {tool: ast-grep, id: go-empty-error-check}
+    reported: [1102]
+    tp: []
+    rationale: The empty branch is commented and paired with an else that handles the valid case.
+  - repo: prometheus/prometheus
+    commit: e4a0707fa516e4a9f7d59ac6f5d167827ef6a86e
+    path: scrape/scrape_test.go
+    rule: {tool: ast-grep, id: go-for-counter-wrong-direction}
+    reported: [8034]
+    tp: []
+    rationale: Intentional unbounded loop with a time-based break; the counter direction is irrelevant.
+  - repo: caddyserver/caddy
+    commit: 23ef0d17ecbf79da414e48e2918886d4d1356d34
+    path: modules/caddyhttp/app.go
+    rule: {tool: ast-grep, id: go-gorm-result-error-ignored}
+    reported: [875]
+    tp: []
+    rationale: sync.Map.Delete, not GORM; there is no result to check.
+  - repo: docker/cli
+    commit: d5f951c1cc4a3dbb219d33f26a78186b72cb2ac2
+    path: vendor/go.opentelemetry.io/otel/sdk/metric/internal/aggregate/atomic.go
+    rule: {tool: ast-grep, id: go-gorm-result-error-ignored}
+    reported: [370]
+    tp: []
+    rationale: sync.Map.Delete, not GORM; there is no result to check.
+  - repo: cli/cli
+    commit: e76c5f02e39f3936b0ac215b4f6594fea3b7ab6f
+    path: internal/codespaces/connection/tunnels_api_server_mock.go
+    rule: {tool: ast-grep, id: go-hardcoded-credential}
+    reported: [51]
+    tp: []
+    rationale: Fake token in a test mock.
+  - repo: go-gitea/gitea
+    commit: ce795c361032a26134fb44fad7ea3677d4fd0ae6
+    path: tests/integration/api_repo_edit_test.go
+    rule: {tool: ast-grep, id: go-hardcoded-credential}
+    reported: [470, 497]
+    tp: []
+    rationale: Fake credentials in an integration test.
+  - repo: go-chi/chi
+    commit: 7a71d40988a63728d8a700c0667325ed29fd3933
+    path: _examples/limits/main.go
+    rule: {tool: ast-grep, id: go-http-server-without-timeouts}
+    reported: [91]
+    tp: [91]
+    rationale: The example server uses ListenAndServe without timeouts.
+  - repo: docker/cli
+    commit: d5f951c1cc4a3dbb219d33f26a78186b72cb2ac2
+    path: vendor/go.opentelemetry.io/otel/baggage/baggage.go
+    rule: {tool: ast-grep, id: go-inclusive-length-index-loop}
+    reported: [255]
+    tp: []
+    rationale: The loop guards end != len(raw) before indexing; reaching len(raw) is how the last field is flushed.
+  - repo: caddyserver/caddy
+    commit: 23ef0d17ecbf79da414e48e2918886d4d1356d34
+    path: modules/caddytls/connpolicy_test.go
+    rule: {tool: ast-grep, id: go-loop-invariant-serialization}
+    reported: [528]
+    tp: []
+    rationale: The marshalled value differs per table-test iteration.
+  - repo: docker/cli
+    commit: d5f951c1cc4a3dbb219d33f26a78186b72cb2ac2
+    path: cmd/docker/cloud_test.go
+    rule: {tool: ast-grep, id: go-loop-invariant-serialization}
+    reported: [416, 461, 598]
+    tp: []
+    rationale: The marshalled values differ per table-test iteration.
+  - repo: go-gitea/gitea
+    commit: ce795c361032a26134fb44fad7ea3677d4fd0ae6
+    path: models/packages/conan/search.go
+    rule: {tool: ast-grep, id: go-nested-loop-linear-search}
+    reported: [102, 105]
+    tp: []
+    rationale: A single loop comparing a field with constants, not a nested search.
+  - repo: go-redis/redis
+    commit: f3ae4afbc7a91f7c077da3462ca0684629701e3d
+    path: extra/redisotel/tracing_test.go
+    rule: {tool: ast-grep, id: go-nested-loop-linear-search}
+    reported: [569, 655]
+    tp: []
+    rationale: A single loop with break, not a nested search.
+  - repo: prometheus/prometheus
+    commit: e4a0707fa516e4a9f7d59ac6f5d167827ef6a86e
+    path: util/httputil/cors.go
+    rule: {tool: ast-grep, id: go-permissive-cors}
+    reported: [41]
+    tp: []
+    rationale: Wildcard CORS is only emitted when the operator configured an allow-all origin pattern.
+  - repo: go-gitea/gitea
+    commit: ce795c361032a26134fb44fad7ea3677d4fd0ae6
+    path: routers/web/repo/actions/view_artifact.go
+    rule: {tool: ast-grep, id: go-permissive-cors}
+    reported: [337]
+    tp: []
+    rationale: 'Deliberate and commented: sandboxed artifact previews need wildcard CORS and carry no credentials.'
+  - repo: traefik/traefik
+    commit: 65afa7ef5788e1bbbb4f2185d05ab6d473f06ee5
+    path: pkg/middlewares/headers/header.go
+    rule: {tool: ast-grep, id: go-regex-compiled-in-loop}
+    reported: [34]
+    tp: []
+    rationale: Each iteration compiles a different configured pattern once at construction.
+  - repo: cli/cli
+    commit: e76c5f02e39f3936b0ac215b4f6594fea3b7ab6f
+    path: pkg/cmd/pr/view/view_test.go
+    rule: {tool: ast-grep, id: go-regex-compiled-in-loop}
+    reported: [632]
+    tp: []
+    rationale: Constant regex in a test table loop; hoisting would not matter.
+  - repo: cli/cli
+    commit: e76c5f02e39f3936b0ac215b4f6594fea3b7ab6f
+    path: .github/skills/cli-exercise/tool/internal/evidence/session_inspection_native_test.go
+    rule: {tool: ast-grep, id: go-resource-not-closed}
+    reported: [191]
+    tp: []
+    rationale: The file is closed explicitly after decoding.
+  - repo: docker/cli
+    commit: d5f951c1cc4a3dbb219d33f26a78186b72cb2ac2
+    path: vendor/gotest.tools/v3/internal/source/update.go
+    rule: {tool: ast-grep, id: go-resource-not-closed}
+    reported: [148]
+    tp: [148]
+    rationale: The created file is written and synced but never closed.
+  - repo: cli/cli
+    commit: e76c5f02e39f3936b0ac215b4f6594fea3b7ab6f
+    path: .github/skills/cli-exercise/tool/internal/evidence/render.go
+    rule: {tool: ast-grep, id: go-slice-membership-per-iteration}
+    reported: [103]
+    tp: []
+    rationale: Deduplicating a short path list; a set would not change behaviour or cost.
+  - repo: go-redis/redis
+    commit: f3ae4afbc7a91f7c077da3462ca0684629701e3d
+    path: osscluster.go
+    rule: {tool: ast-grep, id: go-slice-membership-per-iteration}
+    reported: [1144]
+    tp: []
+    rationale: Picking the first seed among a few candidates; no repeated lookup cost.
+  - repo: prometheus/prometheus
+    commit: e4a0707fa516e4a9f7d59ac6f5d167827ef6a86e
+    path: documentation/examples/remote_storage/remote_storage_adapter/influxdb/client.go
+    rule: {tool: ast-grep, id: go-sql-rows-not-closed}
+    reported: [130]
+    tp: [130]
+    rationale: The InfluxDB QueryTableResult is never closed, leaking the HTTP response body. The rule name says SQL rows, but the claim holds.
+  - repo: prometheus/client_golang
+    commit: 07a649b587de471c21cbd692ed2a9164a445ff9f
+    path: api/prometheus/v1/example_test.go
+    rule: {tool: ast-grep, id: go-sql-rows-not-closed}
+    reported: [46]
+    tp: []
+    rationale: A Prometheus API Query result is a value, not a closable result set.
+  - repo: go-redis/redis
+    commit: f3ae4afbc7a91f7c077da3462ca0684629701e3d
+    path: multidb_test.go
+    rule: {tool: ast-grep, id: go-test-sleeps-after-starting-goroutine}
+    reported: [3305]
+    tp: []
+    rationale: The sleep only orders the Close against an in-flight Get; the outcome is read from a channel.
+  - repo: prometheus/client_golang
+    commit: 07a649b587de471c21cbd692ed2a9164a445ff9f
+    path: prometheus/go_collector_latest_test.go
+    rule: {tool: ast-grep, id: go-test-without-assertions}
+    reported: [437]
+    tp: []
+    rationale: A race-detector concurrency test; it intentionally has no assertions.
+  - repo: go-gitea/gitea
+    commit: ce795c361032a26134fb44fad7ea3677d4fd0ae6
+    path: tests/integration/pull_comment_test.go
+    rule: {tool: ast-grep, id: go-test-without-assertions}
+    reported: [98]
+    tp: []
+    rationale: Assertions run inside the onGiteaRun callback and its helpers.
+  - repo: go-gitea/gitea
+    commit: ce795c361032a26134fb44fad7ea3677d4fd0ae6
+    path: modules/private/internal.go
+    rule: {tool: ast-grep, id: go-tls-verification-disabled}
+    reported: [77]
+    tp: []
+    rationale: Deliberate for the local internal API connection to the ACME listener, which is addressed by SNI; the code comments why.
+  - repo: traefik/traefik
+    commit: 65afa7ef5788e1bbbb4f2185d05ab6d473f06ee5
+    path: pkg/server/server_entrypoint_tcp_http3_test.go
+    rule: {tool: ast-grep, id: go-tls-verification-disabled}
+    reported: [124]
+    tp: []
+    rationale: Test client connecting to a test server with a self-signed certificate.
+  - repo: caddyserver/caddy
+    commit: 23ef0d17ecbf79da414e48e2918886d4d1356d34
+    path: caddytest/integration/listener_test.go
+    rule: {tool: ast-grep, id: go-unclosed-http-response-body}
+    reported: [90]
+    tp: []
+    rationale: The request is expected to fail; a success fails the test immediately.
+  - repo: cli/cli
+    commit: e76c5f02e39f3936b0ac215b4f6594fea3b7ab6f
+    path: .github/codeql/tests/unsanitized-response-to-terminal/hits_iocopy_crossfunc.go
+    rule: {tool: ast-grep, id: go-unclosed-http-response-body}
+    reported: [13]
+    tp: []
+    rationale: CodeQL fixture that returns the body to its caller.
+  - repo: traefik/traefik
+    commit: 65afa7ef5788e1bbbb4f2185d05ab6d473f06ee5
+    path: cmd/healthcheck/healthcheck.go
+    rule: {tool: ast-grep, id: go-unreachable-code}
+    reported: [44]
+    tp: []
+    rationale: Go requires the return after os.Exit inside a function literal that returns error; removing it does not compile.
+  - repo: prometheus/prometheus
+    commit: e4a0707fa516e4a9f7d59ac6f5d167827ef6a86e
+    path: cmd/prometheus/main.go
+    rule: {tool: ast-grep, id: go-unreachable-code}
+    reported: [711, 714]
+    tp: []
+    rationale: Go requires the returns after os.Exit inside a function literal that returns error.
+  - repo: cli/cli
+    commit: e76c5f02e39f3936b0ac215b4f6594fea3b7ab6f
+    path: pkg/cmd/release/download/download_test.go
+    rule: {tool: ast-grep, id: go-walk-ignored-callback-error}
+    reported: [1164]
+    tp: [1164]
+    rationale: The Walk callback dereferences f before checking err, and f is nil when Walk reports an error.
+  - repo: apache/commons-io
+    commit: d0704310c1faed94ce691e1ffebb05787161854f
+    path: src/main/java/org/apache/commons/io/input/ReadAheadInputStream.java
+    rule: {tool: ast-grep, id: java-empty-catch-block}
+    reported: [325]
+    tp: []
+    rationale: Ignoring an IOException while closing the underlying stream during close is the deliberate close-quietly idiom.
+  - repo: FasterXML/jackson-databind
+    commit: 31266e2c07d7ccf7495081a210967203168a5869
+    path: src/main/java/tools/jackson/databind/ext/javatime/deser/MonthDeserializer.java
+    rule: {tool: ast-grep, id: java-empty-catch-block}
+    reported: [152]
+    tp: []
+    rationale: 'The empty catch is a fallback: non-numeric input continues to name-based parsing.'
+  - repo: FasterXML/jackson-databind
+    commit: 31266e2c07d7ccf7495081a210967203168a5869
+    path: src/test/java/tools/jackson/databind/deser/CustomDeserializersTest.java
+    rule: {tool: ast-grep, id: java-equals-avoid-null}
+    reported: [98, 100]
+    tp: []
+    rationale: Field names from the parser are never null at this point.
+  - repo: apache/commons-io
+    commit: d0704310c1faed94ce691e1ffebb05787161854f
+    path: src/main/java/org/apache/commons/io/input/XmlStreamReader.java
+    rule: {tool: ast-grep, id: java-equals-avoid-null}
+    reported: [379, 390]
+    tp: []
+    rationale: Every equals call is guarded by mime != null.
+  - repo: FasterXML/jackson-databind
+    commit: 31266e2c07d7ccf7495081a210967203168a5869
+    path: src/test/java/tools/jackson/databind/testutil/FiveMinuteUser.java
+    rule: {tool: ast-grep, id: java-equals-without-hashcode}
+    reported: [6, 10]
+    tp: [6, 10]
+    rationale: Both classes override equals without hashCode; it is a test helper, but the contract is broken as reported.
+  - repo: apache/commons-io
+    commit: d0704310c1faed94ce691e1ffebb05787161854f
+    path: src/main/java/org/apache/commons/io/FilenameUtils.java
+    rule: {tool: ast-grep, id: java-equals-without-hashcode}
+    reported: [125]
+    tp: []
+    rationale: FilenameUtils has static equals helpers and does not override Object.equals.
+  - repo: jhy/jsoup
+    commit: d90d57521d931db7bf7ee464a4c0a1a9293db088
+    path: src/test/java/org/jsoup/integration/ConnectTest.java
+    rule: {tool: ast-grep, id: java-hardcoded-credential}
+    reported: [1163]
+    tp: []
+    rationale: Test credentials for a local test server.
+  - repo: square/okhttp
+    commit: 86886b5856552ad9f2a1276521b39ca8d767da8a
+    path: samples/slack/src/main/java/okhttp3/slack/SlackClient.java
+    rule: {tool: ast-grep, id: java-hardcoded-credential}
+    reported: [76]
+    tp: []
+    rationale: Zeroed placeholder values in a sample program.
+  - repo: apache/commons-io
+    commit: d0704310c1faed94ce691e1ffebb05787161854f
+    path: src/test/java/org/apache/commons/io/FileUtilsDirectoryContainsTest.java
+    rule: {tool: ast-grep, id: java-ignored-file-operation-result}
+    reported: [57, 58, 59, 147, 148]
+    tp: []
+    rationale: Test setup in a fresh temporary directory; a failed mkdir fails the test at the next step.
+  - repo: apache/commons-lang
+    commit: 93e7a572b404ea135884fd167424e6aa209d9372
+    path: src/test/java/org/apache/commons/lang3/builder/ReflectionToStringBuilderMutateInspectConcurrencyTest.java
+    rule: {tool: ast-grep, id: java-ignored-file-operation-result}
+    reported: [65]
+    tp: []
+    rationale: testFixture is a test helper, not a java.io.File.
+  - repo: apache/commons-io
+    commit: d0704310c1faed94ce691e1ffebb05787161854f
+    path: src/test/java/org/apache/commons/io/IOCaseTest.java
+    rule: {tool: ast-grep, id: java-insecure-deserialization}
+    reported: [65]
+    tp: []
+    rationale: A test round-trips its own serialized object.
+  - repo: FasterXML/jackson-databind
+    commit: 31266e2c07d7ccf7495081a210967203168a5869
+    path: src/test/java/tools/jackson/databind/ext/javatime/deser/DefaultTypingTest.java
+    rule: {tool: ast-grep, id: java-insecure-deserialization}
+    reported: [28]
+    tp: []
+    rationale: A test of the default-typing feature itself.
+  - repo: mybatis/mybatis-3
+    commit: d19c696ea1cadb1b95cd06022129e992a4e3bb38
+    path: src/main/java/org/apache/ibatis/executor/loader/ResultLoaderMap.java
+    rule: {tool: ast-grep, id: java-log-string-concat}
+    reported: [169]
+    tp: []
+    rationale: The concatenation is already guarded by isDebugEnabled.
+  - repo: mybatis/mybatis-3
+    commit: d19c696ea1cadb1b95cd06022129e992a4e3bb38
+    path: src/main/java/org/apache/ibatis/datasource/pooled/PooledDataSource.java
+    rule: {tool: ast-grep, id: java-logged-exception-without-stacktrace}
+    reported: [590]
+    tp: [590]
+    rationale: Only the message of the ping failure is logged, so the stack trace is lost.
+  - repo: FasterXML/jackson-databind
+    commit: 31266e2c07d7ccf7495081a210967203168a5869
+    path: src/test/java/tools/jackson/databind/misc/ThreadSafetyWithPolymorphicSer5615Test.java
+    rule: {tool: ast-grep, id: java-loop-invariant-serialization}
+    reported: [127]
+    tp: []
+    rationale: A thread-safety test that repeats serialization on purpose.
+  - repo: mybatis/mybatis-3
+    commit: d19c696ea1cadb1b95cd06022129e992a4e3bb38
+    path: src/main/java/org/apache/ibatis/scripting/LanguageDriverRegistry.java
+    rule: {tool: ast-grep, id: java-non-atomic-check-then-act-on-map}
+    reported: [48]
+    tp: []
+    rationale: The registry is populated during single-threaded configuration.
+  - repo: FasterXML/jackson-databind
+    commit: 31266e2c07d7ccf7495081a210967203168a5869
+    path: src/main/java/tools/jackson/databind/jsontype/impl/AsDeductionTypeDeserializer.java
+    rule: {tool: ast-grep, id: java-non-atomic-check-then-act-on-map}
+    reported: [98]
+    tp: []
+    rationale: A method-local map.
+  - repo: FasterXML/jackson-databind
+    commit: 31266e2c07d7ccf7495081a210967203168a5869
+    path: src/main/java/tools/jackson/databind/util/StdDateFormat.java
+    rule: {tool: ast-grep, id: java-non-thread-safe-static-date-field}
+    reported: [159]
+    tp: []
+    rationale: The static Calendar is only used as a template to clone, as its comment says.
+  - repo: jhy/jsoup
+    commit: d90d57521d931db7bf7ee464a4c0a1a9293db088
+    path: src/test/java/org/jsoup/parser/TokeniserTest.java
+    rule: {tool: ast-grep, id: java-object-instantiation-in-loop}
+    reported: [230]
+    tp: []
+    rationale: Test code; each iteration builds a different one-byte string.
+  - repo: mybatis/mybatis-3
+    commit: d19c696ea1cadb1b95cd06022129e992a4e3bb38
+    path: src/main/java/org/apache/ibatis/io/DefaultVFS.java
+    rule: {tool: ast-grep, id: java-object-instantiation-in-loop}
+    reported: [203]
+    tp: []
+    rationale: Each entry needs its own builder.
+  - repo: square/okhttp
+    commit: 86886b5856552ad9f2a1276521b39ca8d767da8a
+    path: samples/guide/src/main/java/okhttp3/recipes/AsynchronousGet.java
+    rule: {tool: ast-grep, id: java-print-stack-trace}
+    reported: [37]
+    tp: []
+    rationale: Sample program printing a failure for the reader.
+  - repo: jhy/jsoup
+    commit: d90d57521d931db7bf7ee464a4c0a1a9293db088
+    path: src/test/java/org/jsoup/integration/SessionIT.java
+    rule: {tool: ast-grep, id: java-print-stack-trace}
+    reported: [200]
+    tp: []
+    rationale: Test diagnostics for unexpected exceptions.
+  - repo: google/gson
+    commit: e44a74aa314719656369f5f6773fe0d358f8a8cd
+    path: gson/src/main/java/com/google/gson/TypeAdapter.java
+    rule: {tool: ast-grep, id: java-resource-not-closed}
+    reported: [144, 181, 212, 244]
+    tp: []
+    rationale: The writer and readers wrap caller-owned streams or in-memory trees; closing them would close the caller stream.
+  - repo: square/javapoet
+    commit: b9017a9503b76e11b4ad4c1a9f050e2d29112cb0
+    path: src/main/java/com/squareup/javapoet/FieldSpec.java
+    rule: {tool: ast-grep, id: java-resource-not-closed}
+    reported: [81]
+    tp: []
+    rationale: CodeWriter wraps an in-memory StringBuilder.
+  - repo: jhy/jsoup
+    commit: d90d57521d931db7bf7ee464a4c0a1a9293db088
+    path: src/main/java/org/jsoup/examples/HtmlToPlainText.java
+    rule: {tool: ast-grep, id: java-string-concat-in-loop}
+    reported: [113]
+    tp: []
+    rationale: word is a per-iteration local; nothing accumulates across iterations.
+  - repo: FasterXML/jackson-databind
+    commit: 31266e2c07d7ccf7495081a210967203168a5869
+    path: src/test/java/tools/jackson/databind/convert/CoerceToBooleanTest.java
+    rule: {tool: ast-grep, id: java-test-without-assertions}
+    reported: [105, 135, 260, 273, 367]
+    tp: []
+    rationale: These tests verify through helper methods that assert or expect failures.
+  - repo: apache/commons-io
+    commit: d0704310c1faed94ce691e1ffebb05787161854f
+    path: src/test/java/org/apache/commons/io/IOUtilsCopyTest.java
+    rule: {tool: ast-grep, id: java-test-without-assertions}
+    reported: [133]
+    tp: []
+    rationale: The test delegates to a helper that asserts.
+  - repo: serilog/serilog
+    commit: f951c20cbccf2154eb09920437bd95e8b37f75c0
+    path: example/Serilog.AspNetCore.Sample/wwwroot/lib/bootstrap/dist/js/bootstrap.bundle.min.js
+    rule: {tool: ast-grep, id: javascript-empty-catch-block}
+    reported: [6]
+    tp: []
+    rationale: Minified vendored Bootstrap bundle in a sample app.
+  - repo: axios/axios
+    commit: d0b4227ce75fd93ff069aecda4b45361db4371cb
+    path: lib/core/AxiosError.js
+    rule: {tool: ast-grep, id: javascript-empty-catch-block}
+    reported: [120, 274]
+    tp: []
+    rationale: Best-effort labelling helpers that fall back when introspection throws.
+  - repo: axios/axios
+    commit: d0b4227ce75fd93ff069aecda4b45361db4371cb
+    path: tests/unit/platform.test.js
+    rule: {tool: ast-grep, id: javascript-includes-per-iteration}
+    reported: [20]
+    tp: []
+    rationale: Test over a short string.
+  - repo: axios/axios
+    commit: d0b4227ce75fd93ff069aecda4b45361db4371cb
+    path: tests/unit/core/AxiosError.test.js
+    rule: {tool: ast-grep, id: javascript-json-parse-stringify-clone}
+    reported: [819, 910, 927, 1095, 1175]
+    tp: []
+    rationale: The tests check JSON serialization itself, so the round trip is the subject under test.
+  - repo: serilog/serilog
+    commit: f951c20cbccf2154eb09920437bd95e8b37f75c0
+    path: example/Serilog.AspNetCore.Sample/wwwroot/lib/jquery-validation-unobtrusive/jquery.validate.unobtrusive.min.js
+    rule: {tool: ast-grep, id: javascript-loose-equality}
+    reported: [5]
+    tp: []
+    rationale: Minified vendored library in a sample app.
+  - repo: fastapi/fastapi
+    commit: be154114d8e42cb8700f6da5e674581ee45acca0
+    path: docs/en/docs/js/termynal.js
+    rule: {tool: ast-grep, id: javascript-loose-equality}
+    reported: [104, 110]
+    tp: []
+    rationale: Both operands are strings; loose and strict equality agree.
+  - repo: serilog/serilog
+    commit: f951c20cbccf2154eb09920437bd95e8b37f75c0
+    path: example/Serilog.AspNetCore.Sample/wwwroot/lib/bootstrap/dist/js/bootstrap.bundle.min.js
+    rule: {tool: ast-grep, id: javascript-prototype-pollution}
+    reported: [6]
+    tp: []
+    rationale: Minified vendored Bootstrap bundle in a sample app.
+  - repo: cli/cli
+    commit: e76c5f02e39f3936b0ac215b4f6594fea3b7ab6f
+    path: .github/extensions/terminal-mockup/assets/html2canvas.min.js
+    rule: {tool: ast-grep, id: javascript-prototype-pollution}
+    reported: [20]
+    tp: []
+    rationale: Minified vendored html2canvas.
+  - repo: go-gitea/gitea
+    commit: ce795c361032a26134fb44fad7ea3677d4fd0ae6
+    path: web_src/fomantic/build/components/api.js
+    rule: {tool: ast-grep, id: js-filter-for-existence}
+    reported: [272]
+    tp: []
+    rationale: A jQuery collection, which has no some().
+  - repo: Kotlin/kotlinx.coroutines
+    commit: 8de702c6c9d4767607f43e6228825c60ae1c6841
+    path: kotlinx-coroutines-test/common/test/TestScopeTest.kt
+    rule: {tool: ast-grep, id: kotlin-async-result-discarded}
+    reported: [444]
+    tp: []
+    rationale: The test checks how an exception thrown in a discarded background async is reported.
+  - repo: square/okhttp
+    commit: 86886b5856552ad9f2a1276521b39ca8d767da8a
+    path: okhttp-testing-support/src/test/kotlin/okhttp3/OkHttpClientTestRuleTest.kt
+    rule: {tool: ast-grep, id: kotlin-avoid-not-null-assertion}
+    reported: [50]
+    tp: []
+    rationale: Test assertion on a cause that the test just set.
+  - repo: square/moshi
+    commit: fda59acd68a0fc884c16f659fcaa899d67d3e7ec
+    path: moshi-kotlin/src/main/java/com/squareup/moshi/kotlin/reflect/KotlinJsonAdapterFactory.kt
+    rule: {tool: ast-grep, id: kotlin-avoid-not-null-assertion}
+    reported: [116, 159, 170]
+    tp: []
+    rationale: The bindings and value-class boxers are non-null by construction for these branches.
+  - repo: Kotlin/kotlinx.coroutines
+    commit: 8de702c6c9d4767607f43e6228825c60ae1c6841
+    path: reactive/kotlinx-coroutines-rx2/test/IterableFlowAsFlowableTckTest.kt
+    rule: {tool: ast-grep, id: kotlin-boxed-primitive-array}
+    reported: [11]
+    tp: []
+    rationale: A reactive-streams TCK publisher of Long needs boxed elements anyway.
+  - repo: square/moshi
+    commit: fda59acd68a0fc884c16f659fcaa899d67d3e7ec
+    path: moshi-kotlin-tests/src/test/kotlin/com/squareup/moshi/kotlin/reflect/KotlinJsonAdapterTest.kt
+    rule: {tool: ast-grep, id: kotlin-boxed-primitive-array}
+    reported: [1128, 1141]
+    tp: []
+    rationale: The test exercises adapters for exactly this Map<String, Array<Int>> type.
+  - repo: Kotlin/kotlinx.coroutines
+    commit: 8de702c6c9d4767607f43e6228825c60ae1c6841
+    path: reactive/kotlinx-coroutines-rx3/test/IterableFlowAsFlowableTckTest.kt
+    rule: {tool: ast-grep, id: kotlin-boxed-primitive-array-type}
+    reported: [11]
+    tp: []
+    rationale: Same location as kotlin-boxed-primitive-array; a TCK publisher of Long needs boxed elements.
+  - repo: square/moshi
+    commit: fda59acd68a0fc884c16f659fcaa899d67d3e7ec
+    path: moshi-kotlin-tests/src/test/kotlin/com/squareup/moshi/kotlin/reflect/KotlinJsonAdapterTest.kt
+    rule: {tool: ast-grep, id: kotlin-boxed-primitive-array-type}
+    reported: [1128, 1141]
+    tp: []
+    rationale: Same locations as kotlin-boxed-primitive-array; the test exercises this type.
+  - repo: Kotlin/kotlinx.coroutines
+    commit: 8de702c6c9d4767607f43e6228825c60ae1c6841
+    path: kotlinx-coroutines-core/jvm/test/channels/ChannelUndeliveredElementStressTest.kt
+    rule: {tool: ast-grep, id: kotlin-collection-chain-could-be-sequence}
+    reported: [24]
+    tp: []
+    rationale: A short enum list in test parameters.
+  - repo: square/okhttp
+    commit: 86886b5856552ad9f2a1276521b39ca8d767da8a
+    path: okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/platform/Platform.kt
+    rule: {tool: ast-grep, id: kotlin-collection-chain-could-be-sequence}
+    reported: [246]
+    tp: []
+    rationale: A list of a few protocols; a sequence would not help.
+  - repo: square/okhttp
+    commit: 86886b5856552ad9f2a1276521b39ca8d767da8a
+    path: okhttp-logging-interceptor/src/test/java/okhttp3/logging/HttpLoggingInterceptorTest.kt
+    rule: {tool: ast-grep, id: kotlin-empty-catch-block}
+    reported: [885]
+    tp: []
+    rationale: The test expects the call to throw.
+  - repo: Kotlin/kotlinx.coroutines
+    commit: 8de702c6c9d4767607f43e6228825c60ae1c6841
+    path: kotlinx-coroutines-core/native/src/MultithreadedDispatchers.kt
+    rule: {tool: ast-grep, id: kotlin-empty-catch-block}
+    reported: [112]
+    tp: []
+    rationale: The dispatcher worker loop deliberately ignores cancellation of its idle wait.
+  - repo: Kotlin/kotlinx.coroutines
+    commit: 8de702c6c9d4767607f43e6228825c60ae1c6841
+    path: kotlinx-coroutines-core/common/test/flow/operators/OnCompletionTest.kt
+    rule: {tool: ast-grep, id: kotlin-equals-without-hashcode}
+    reported: [9, 122, 124]
+    tp: [124]
+    rationale: Done overrides equals by message while the data class hashCode still uses the Throwable, so equal values can hash differently. The outer class lines are misattributed.
+  - repo: square/okhttp
+    commit: 86886b5856552ad9f2a1276521b39ca8d767da8a
+    path: okhttp/src/jvmTest/kotlin/okhttp3/CipherSuiteTest.kt
+    rule: {tool: ast-grep, id: kotlin-equals-without-hashcode}
+    reported: [28]
+    tp: []
+    rationale: CipherSuiteTest does not override equals.
+  - repo: Kotlin/kotlinx.coroutines
+    commit: 8de702c6c9d4767607f43e6228825c60ae1c6841
+    path: kotlinx-coroutines-core/jvm/test/ReusableCancellableContinuationLeakStressTest.kt
+    rule: {tool: ast-grep, id: kotlin-foreach-on-range}
+    reported: [23]
+    tp: []
+    rationale: Style preference in a test; no defect.
+  - repo: square/okhttp
+    commit: 86886b5856552ad9f2a1276521b39ca8d767da8a
+    path: okhttp/src/commonJvmAndroid/kotlin/okhttp3/Credentials.kt
+    rule: {tool: ast-grep, id: kotlin-hardcoded-credential}
+    reported: [31]
+    tp: []
+    rationale: A string template built from parameters, not a hardcoded credential.
+  - repo: square/okhttp
+    commit: 86886b5856552ad9f2a1276521b39ca8d767da8a
+    path: okhttp/src/jvmMain/kotlin/okhttp3/internal/platform/Jdk8WithJettyBootPlatform.kt
+    rule: {tool: ast-grep, id: kotlin-inclusive-size-index-loop}
+    reported: [119]
+    tp: [119]
+    rationale: 0..size includes size, so when no advertised protocol matches, peerProtocols[size] throws IndexOutOfBoundsException.
+  - repo: Kotlin/kotlinx.coroutines
+    commit: 8de702c6c9d4767607f43e6228825c60ae1c6841
+    path: kotlinx-coroutines-core/jvm/test/JobCancellationExceptionSerializerTest.kt
+    rule: {tool: ast-grep, id: kotlin-insecure-deserialization}
+    reported: [59]
+    tp: []
+    rationale: A test deserializing its own serialized exception.
+  - repo: square/okhttp
+    commit: 86886b5856552ad9f2a1276521b39ca8d767da8a
+    path: okhttp/src/jvmTest/kotlin/okhttp3/SocksProxy.kt
+    rule: {tool: ast-grep, id: kotlin-log-string-concat}
+    reported: [66]
+    tp: []
+    rationale: java.util.logging in a test proxy; parameterized logging does not apply.
+  - repo: Kotlin/kotlinx.coroutines
+    commit: 8de702c6c9d4767607f43e6228825c60ae1c6841
+    path: buildSrc/src/main/kotlin/CommunityProjectsBuild.kt
+    rule: {tool: ast-grep, id: kotlin-log-string-concat}
+    reported: [37, 52, 70, 154, 199]
+    tp: []
+    rationale: Gradle build logic logging at configuration time; no hot path.
+  - repo: Kotlin/kotlinx.coroutines
+    commit: 8de702c6c9d4767607f43e6228825c60ae1c6841
+    path: kotlinx-coroutines-core/common/test/sync/MutexTest.kt
+    rule: {tool: ast-grep, id: kotlin-mutex-lock-without-withlock}
+    reported: [15, 21]
+    tp: []
+    rationale: MutexTest exercises lock and unlock directly.
+  - repo: square/okhttp
+    commit: 86886b5856552ad9f2a1276521b39ca8d767da8a
+    path: okhttp/src/jvmTest/kotlin/okhttp3/UrlComponentEncodingTester.kt
+    rule: {tool: ast-grep, id: kotlin-object-instantiation-in-loop}
+    reported: [95, 109]
+    tp: []
+    rationale: Test helper; each iteration depends on its code point.
+  - repo: Kotlin/kotlinx.coroutines
+    commit: 8de702c6c9d4767607f43e6228825c60ae1c6841
+    path: kotlinx-coroutines-core/jvm/test/scheduling/CoroutineSchedulerTest.kt
+    rule: {tool: ast-grep, id: kotlin-object-instantiation-in-loop}
+    reported: [17]
+    tp: []
+    rationale: Each iteration needs its own latch.
+  - repo: square/okhttp
+    commit: 86886b5856552ad9f2a1276521b39ca8d767da8a
+    path: okhttp/src/jvmTest/kotlin/okhttp3/HttpUrlTest.kt
+    rule: {tool: ast-grep, id: kotlin-print-stack-trace}
+    reported: [48]
+    tp: []
+    rationale: Test diagnostics before asserting on the message.
+  - repo: Kotlin/kotlinx.coroutines
+    commit: 8de702c6c9d4767607f43e6228825c60ae1c6841
+    path: test-utils/jvm/src/TestBase.kt
+    rule: {tool: ast-grep, id: kotlin-print-stack-trace}
+    reported: [82]
+    tp: []
+    rationale: Test infrastructure mirroring the default uncaught-exception handler.
+  - repo: Kotlin/kotlinx.coroutines
+    commit: 8de702c6c9d4767607f43e6228825c60ae1c6841
+    path: integration-testing/src/mavenTest/kotlin/MavenPublicationAtomicfuValidator.kt
+    rule: {tool: ast-grep, id: kotlin-resource-not-closed}
+    reported: [65]
+    tp: []
+    rationale: ASM ClassWriter is not Closeable.
+  - repo: square/okhttp
+    commit: 86886b5856552ad9f2a1276521b39ca8d767da8a
+    path: okhttp/src/jvmTest/kotlin/okhttp3/internal/UtilTest.kt
+    rule: {tool: ast-grep, id: kotlin-resource-not-closed}
+    reported: [38, 40]
+    tp: [40]
+    rationale: The client Socket is never closed. The ServerSocket is closed deliberately as part of the test.
+  - repo: Kotlin/kotlinx.coroutines
+    commit: 8de702c6c9d4767607f43e6228825c60ae1c6841
+    path: kotlinx-coroutines-core/common/test/flow/operators/RetryTest.kt
+    rule: {tool: ast-grep, id: kotlin-return-or-throw-in-finally}
+    reported: [111, 130, 149]
+    tp: []
+    rationale: The tests throw from finally on purpose to check retry behaviour.
+  - repo: Kotlin/kotlinx.coroutines
+    commit: 8de702c6c9d4767607f43e6228825c60ae1c6841
+    path: kotlinx-coroutines-core/jvm/test/ThreadLocalTest.kt
+    rule: {tool: ast-grep, id: kotlin-sequential-async-await}
+    reported: [214]
+    tp: []
+    rationale: async then await is used to run on another thread and check thread locals.
+  - repo: square/okhttp
+    commit: 86886b5856552ad9f2a1276521b39ca8d767da8a
+    path: okhttp/src/jvmTest/kotlin/okhttp3/EventListenerTest.kt
+    rule: {tool: ast-grep, id: kotlin-spread-operator-in-loop}
+    reported: [2375, 2376]
+    tp: []
+    rationale: Reflection in a test over a handful of methods.
+  - repo: square/okhttp
+    commit: 86886b5856552ad9f2a1276521b39ca8d767da8a
+    path: okhttp/src/jvmTest/kotlin/okhttp3/internal/http/HttpUpgradesTest.kt
+    rule: {tool: ast-grep, id: kotlin-test-without-assertions}
+    reported: [118, 123, 128, 138, 184]
+    tp: []
+    rationale: These tests assert through executeAndCheckUpgrade and similar helpers.
+  - repo: Kotlin/kotlinx.coroutines
+    commit: 8de702c6c9d4767607f43e6228825c60ae1c6841
+    path: kotlinx-coroutines-core/jvm/test/flow/StateFlowStressTest.kt
+    rule: {tool: ast-grep, id: kotlin-test-without-assertions}
+    reported: [74, 77]
+    tp: []
+    rationale: The stress helper asserts.
+  - repo: square/okhttp
+    commit: 86886b5856552ad9f2a1276521b39ca8d767da8a
+    path: okhttp/src/jvmTest/kotlin/okhttp3/CacheTest.kt
+    rule: {tool: ast-grep, id: kotlin-tls-verification-disabled}
+    reported: [4297]
+    tp: []
+    rationale: Test hostname verifier against a local test server.
+  - repo: Kotlin/kotlinx.coroutines
+    commit: 8de702c6c9d4767607f43e6228825c60ae1c6841
+    path: kotlinx-coroutines-core/common/test/CoroutineScopeTest.kt
+    rule: {tool: ast-grep, id: kotlin-unreachable-code}
+    reported: [213]
+    tp: []
+    rationale: Commented as deliberately unreached in a test.
+  - repo: sinatra/sinatra
+    commit: 2e3f79139154b8bfdaad7ad516f35dcb0e70446a
+    path: sinatra-contrib/lib/sinatra/runner.rb
+    rule: {tool: ast-grep, id: ruby-openssl-tls-verify-none}
+    reported: [159]
+    tp: []
+    rationale: Sinatra::Runner polls a locally started test server with a self-signed certificate.
+  - repo: mswjs/msw
+    commit: 7cbe459c4b3206ef03e91985e790ddca2e3d63ad
+    path: test/protocols/sse/sse.client.send.extraneous.browser.test.ts
+    rule: {tool: ast-grep, id: ts-async-promise-executor}
+    reported: [39]
+    tp: []
+    rationale: Browser test code; a hang surfaces as a test timeout.
+  - repo: go-gitea/gitea
+    commit: ce795c361032a26134fb44fad7ea3677d4fd0ae6
+    path: web_src/js/utils.ts
+    rule: {tool: ast-grep, id: ts-async-promise-executor}
+    reported: [125]
+    tp: []
+    rationale: The executor catches its own errors and rejects.
+  - repo: date-fns/date-fns
+    commit: a9739fb3e5384a810e90d7376446f6d84ecc5029
+    path: pkgs/dev/src/test/tz.ts
+    rule: {tool: ast-grep, id: ts-discarded-promise-combinator}
+    reported: [492]
+    tp: [492]
+    rationale: The worker promise is discarded, so a rejected worker becomes an unhandled rejection.
+  - repo: prometheus/prometheus
+    commit: e4a0707fa516e4a9f7d59ac6f5d167827ef6a86e
+    path: web/ui/module/codemirror-promql/src/complete/hybrid.ts
+    rule: {tool: ast-grep, id: ts-filter-for-existence}
+    reported: [392, 424]
+    tp: []
+    rationale: Tiny constant arrays; filter versus some makes no practical difference.
+  - repo: colinhacks/zod
+    commit: e3309646b9165cffa3e0af305d9c01f6167bc2da
+    path: packages/zod/src/v4/classic/tests/tuple.test.ts
+    rule: {tool: ast-grep, id: ts-tautological-assertion}
+    reported: [9, 62]
+    tp: [9, 62]
+    rationale: expect(val).toEqual(val) compares a value with itself and cannot fail.
+  - repo: colinhacks/zod
+    commit: e3309646b9165cffa3e0af305d9c01f6167bc2da
+    path: packages/zod/src/v3/benchmarks/union.ts
+    rule: {tool: ast-grep, id: typescript-empty-catch-block}
+    reported: [44, 49, 65, 70]
+    tp: []
+    rationale: A benchmark of failing parses; the exception is the measured path.
+  - repo: vitejs/vite
+    commit: 2ac12eba2a23c2424092156227db8e1bef7a2c46
+    path: playground/test-utils.ts
+    rule: {tool: ast-grep, id: typescript-empty-catch-block}
+    reported: [149]
+    tp: []
+    rationale: Reading cross-origin stylesheets throws; skipping them is the intent.
+  - repo: colinhacks/zod
+    commit: e3309646b9165cffa3e0af305d9c01f6167bc2da
+    path: packages/bench/memory/dict-mode.ts
+    rule: {tool: ast-grep, id: typescript-eval-usage}
+    reported: [13]
+    tp: []
+    rationale: Deliberate, documented use of V8 natives syntax in a memory benchmark.
+  - repo: vitejs/vite
+    commit: 2ac12eba2a23c2424092156227db8e1bef7a2c46
+    path: playground/define/__tests__/define.spec.ts
+    rule: {tool: ast-grep, id: typescript-eval-usage}
+    reported: [10]
+    tp: []
+    rationale: Test evaluating its own define fixtures.
+  - repo: go-gitea/gitea
+    commit: ce795c361032a26134fb44fad7ea3677d4fd0ae6
+    path: web_src/js/components/WorkflowGraph.utils.ts
+    rule: {tool: ast-grep, id: typescript-front-removal-while-draining-array}
+    reported: [233]
+    tp: []
+    rationale: BFS over a small workflow graph; shift cost is negligible.
+  - repo: vitejs/vite
+    commit: 2ac12eba2a23c2424092156227db8e1bef7a2c46
+    path: packages/vite/src/node/plugins/worker.ts
+    rule: {tool: ast-grep, id: typescript-front-removal-while-draining-array}
+    reported: [212]
+    tp: []
+    rationale: BFS over a few bundles; shift cost is negligible.
+  - repo: go-gitea/gitea
+    commit: ce795c361032a26134fb44fad7ea3677d4fd0ae6
+    path: web_src/js/features/repo-issue-sidebar-combolist.ts
+    rule: {tool: ast-grep, id: typescript-includes-per-iteration}
+    reported: [104]
+    tp: []
+    rationale: A few selected sidebar values.
+  - repo: cli/cli
+    commit: e76c5f02e39f3936b0ac215b4f6594fea3b7ab6f
+    path: evals/src/skills.test.ts
+    rule: {tool: ast-grep, id: typescript-includes-per-iteration}
+    reported: [54]
+    tp: []
+    rationale: Test over a short command list.
+  - repo: colinhacks/zod
+    commit: e3309646b9165cffa3e0af305d9c01f6167bc2da
+    path: packages/zod/src/v3/tests/transformer.test.ts
+    rule: {tool: ast-grep, id: typescript-json-parse-stringify-clone}
+    reported: [61]
+    tp: []
+    rationale: The test checks the serialized form.
+  - repo: pmndrs/zustand
+    commit: e76346b36c1e29e4de747996748fda3b22cda6d9
+    path: tests/devtools.test.tsx
+    rule: {tool: ast-grep, id: typescript-json-parse-stringify-clone}
+    reported: [3253]
+    tp: []
+    rationale: The test captures a JSON-safe snapshot of what was passed.
+  - repo: TanStack/query
+    commit: fcb864f7d07295ecd65f5798d457a968f91f0c37
+    path: packages/query-devtools/src/Devtools.tsx
+    rule: {tool: ast-grep, id: typescript-loose-equality}
+    reported: [266, 280]
+    tp: []
+    rationale: Both sides are strings; loose and strict equality agree.
+  - repo: prometheus/prometheus
+    commit: e4a0707fa516e4a9f7d59ac6f5d167827ef6a86e
+    path: web/ui/mantine-ui/src/lib/formatTime.ts
+    rule: {tool: ast-grep, id: typescript-loose-equality}
+    reported: [91]
+    tp: []
+    rationale: Same-type comparisons; loose and strict equality agree.
+  - repo: prometheus/prometheus
+    commit: e4a0707fa516e4a9f7d59ac6f5d167827ef6a86e
+    path: web/ui/react-app/src/pages/graph/GraphHelpers.ts
+    rule: {tool: ast-grep, id: typescript-non-null-assertion}
+    reported: [166]
+    tp: []
+    rationale: Deliberate, lint-suppressed assertion; callers always pass query parameters here.
+  - repo: vitejs/vite
+    commit: 2ac12eba2a23c2424092156227db8e1bef7a2c46
+    path: packages/vite/src/node/utils.ts
+    rule: {tool: ast-grep, id: typescript-non-null-assertion}
+    reported: [534]
+    tp: []
+    rationale: split always yields at least one element, so at(-1) is defined.
+  - repo: colinhacks/zod
+    commit: e3309646b9165cffa3e0af305d9c01f6167bc2da
+    path: packages/zod/src/v3/ZodError.ts
+    rule: {tool: ast-grep, id: typescript-prototype-pollution}
+    reported: [209]
+    tp: []
+    rationale: Deliberate fallback for runtimes without Object.setPrototypeOf.
+  - repo: go-gitea/gitea
+    commit: ce795c361032a26134fb44fad7ea3677d4fd0ae6
+    path: models/unittest/fixtures_loader.go
+    rule: {tool: autoreview-dataflow, id: append-shared-backing-array}
+    reported: [100]
+    tp: []
+    rationale: The re-slice reassigns the same variable; no other slice shares the backing array.
+  - repo: cli/cli
+    commit: e76c5f02e39f3936b0ac215b4f6594fea3b7ab6f
+    path: internal/ghcmd/cmd.go
+    rule: {tool: autoreview-dataflow, id: append-shared-backing-array}
+    reported: [190]
+    tp: []
+    rationale: The re-slice reassigns the same variable; no other slice shares the backing array.
+  - repo: cli/cli
+    commit: e76c5f02e39f3936b0ac215b4f6594fea3b7ab6f
+    path: pkg/cmd/skills/update/update.go
+    rule: {tool: autoreview-dataflow, id: go-os-rename-discarded-error}
+    reported: [570]
+    tp: []
+    rationale: Best-effort restore during rollback after a failure that is already being reported.
+  - repo: apache/commons-io
+    commit: d0704310c1faed94ce691e1ffebb05787161854f
+    path: src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java
+    rule: {tool: autoreview-dataflow, id: java-completable-future-unobserved}
+    reported: [272]
+    tp: []
+    rationale: The test joins both futures with get().
+  - repo: mybatis/mybatis-3
+    commit: d19c696ea1cadb1b95cd06022129e992a4e3bb38
+    path: src/main/java/org/apache/ibatis/cache/decorators/WeakCache.java
+    rule: {tool: autoreview-dataflow, id: java-unreleased-lock}
+    reported: [89]
+    tp: []
+    rationale: The lock is released in finally before the return.
+  - repo: apache/commons-io
+    commit: d0704310c1faed94ce691e1ffebb05787161854f
+    path: src/main/java/org/apache/commons/io/channels/FilterFileChannel.java
+    rule: {tool: autoreview-dataflow, id: java-unreleased-lock}
+    reported: [131]
+    tp: []
+    rationale: Delegates FileChannel.lock and returns the FileLock to the caller; no Lock is held.
+  - repo: coil-kt/coil
+    commit: b8b97d985bc5a529ea35138e48f2c4fb46fbd8b6
+    path: coil-core/src/androidHostTest/kotlin/coil3/size/ViewSizeResolverTest.kt
+    rule: {tool: autoreview-dataflow, id: kotlin-owned-coroutine-scope-uncancelled}
+    reported: [30]
+    tp: []
+    rationale: The scope is a test field cancelled in @After.
+  - repo: Kotlin/kotlinx.coroutines
+    commit: 8de702c6c9d4767607f43e6228825c60ae1c6841
+    path: kotlinx-coroutines-core/common/src/sync/Mutex.kt
+    rule: {tool: autoreview-dataflow, id: kotlin-unreleased-lock}
+    reported: [122]
+    tp: []
+    rationale: 'withLock itself: lock, then unlock in finally.'
+  - repo: FasterXML/jackson-databind
+    commit: 31266e2c07d7ccf7495081a210967203168a5869
+    path: src/test/java/tools/jackson/databind/testutil/DatabindTestUtil.java
+    rule: {tool: autoreview-dataflow, id: npe-risk-from-helper-return}
+    reported: [430]
+    tp: []
+    rationale: getClass never returns null, and ob was null-checked above.
+  - repo: square/okhttp
+    commit: 86886b5856552ad9f2a1276521b39ca8d767da8a
+    path: okhttp/src/commonJvmAndroid/kotlin/okhttp3/Cache.kt
+    rule: {tool: autoreview-dataflow, id: npe-risk-from-helper-return}
+    reported: [799]
+    tp: []
+    rationale: MutableSet.add returns a Boolean, not a nullable value.
+  - repo: go-gitea/gitea
+    commit: ce795c361032a26134fb44fad7ea3677d4fd0ae6
+    path: modelmigration/v1_13/v142.go
+    rule: {tool: autoreview-dataflow, id: typed-nil-interface-return}
+    reported: [24]
+    tp: []
+    rationale: err has the error interface type, not a concrete pointer type.
+  - repo: docker/cli
+    commit: d5f951c1cc4a3dbb219d33f26a78186b72cb2ac2
+    path: cli/command/context/create.go
+    rule: {tool: autoreview-dataflow, id: typed-nil-interface-return}
+    reported: [82]
+    tp: []
+    rationale: err has the error interface type, not a concrete pointer type.
+  - repo: axios/axios
+    commit: d0b4227ce75fd93ff069aecda4b45361db4371cb
+    path: tests/unit/adapters/http.test.js
+    rule: {tool: autoreview-frameworks, id: express-request-to-html-response}
+    reported: [5460, 5540]
+    tp: []
+    rationale: A test server echoing JSON.
+  - repo: expressjs/express
+    commit: 43fca52d28a422c8be48fd489cbd4f2d6152bab6
+    path: examples/session/redis.js
+    rule: {tool: autoreview-frameworks, id: express-session-hardcoded-secret}
+    reported: [23]
+    tp: []
+    rationale: Express documentation example that shows session setup.
+  - repo: traefik/traefik
+    commit: 65afa7ef5788e1bbbb4f2185d05ab6d473f06ee5
+    path: pkg/server/middleware/middlewares_test.go
+    rule: {tool: autoreview-frameworks, id: go-http-request-constructed-with-cleartext-url}
+    reported: [285]
+    tp: []
+    rationale: Request built for an in-process handler in a test.
+  - repo: prometheus/prometheus
+    commit: e4a0707fa516e4a9f7d59ac6f5d167827ef6a86e
+    path: web/api/v1/api_test.go
+    rule: {tool: autoreview-frameworks, id: go-http-request-constructed-with-cleartext-url}
+    reported: [3935, 5383, 5695, 5706]
+    tp: []
+    rationale: Requests built for an in-process API in tests.
+  - repo: docker/cli
+    commit: d5f951c1cc4a3dbb219d33f26a78186b72cb2ac2
+    path: vendor/github.com/klauspost/compress/zstd/blockenc.go
+    rule: {tool: autoreview-frameworks, id: go-literal-boolean-condition}
+    reported: [260, 712]
+    tp: []
+    rationale: Vendored zstd uses constant branches as compile-time switches on purpose.
+  - repo: go-gitea/gitea
+    commit: ce795c361032a26134fb44fad7ea3677d4fd0ae6
+    path: models/db/context_committer_test.go
+    rule: {tool: autoreview-frameworks, id: go-literal-boolean-condition}
+    reported: [82]
+    tp: []
+    rationale: Test forcing an error path.
+  - repo: go-gitea/gitea
+    commit: ce795c361032a26134fb44fad7ea3677d4fd0ae6
+    path: tests/integration/ssh_key_test.go
+    rule: {tool: autoreview-frameworks, id: go-ssh-host-key-verification-disabled}
+    reported: [66]
+    tp: []
+    rationale: Integration test against the built-in test SSH server.
+  - repo: traefik/traefik
+    commit: 65afa7ef5788e1bbbb4f2185d05ab6d473f06ee5
+    path: integration/tcp_test.go
+    rule: {tool: autoreview-frameworks, id: go-tls-obsolete-version}
+    reported: [647, 648]
+    tp: []
+    rationale: Integration test of TLS 1.1 handling.
+  - repo: go-gitea/gitea
+    commit: ce795c361032a26134fb44fad7ea3677d4fd0ae6
+    path: modules/git/utils.go
+    rule: {tool: autoreview-frameworks, id: go-weak-hash}
+    reported: [43]
+    tp: []
+    rationale: SHA-1 of a path for a UI anchor id; no security property is needed.
+  - repo: go-redis/redis
+    commit: f3ae4afbc7a91f7c077da3462ca0684629701e3d
+    path: script.go
+    rule: {tool: autoreview-frameworks, id: go-weak-hash}
+    reported: [47]
+    tp: []
+    rationale: Redis identifies scripts by SHA-1; the protocol requires it.
+  - repo: FasterXML/jackson-databind
+    commit: 31266e2c07d7ccf7495081a210967203168a5869
+    path: src/main/java/tools/jackson/databind/cfg/MapperBuilder.java
+    rule: {tool: autoreview-frameworks, id: java-constructor-calls-overridable-method}
+    reported: [394]
+    tp: []
+    rationale: The builder copy path calls its own registration method by design.
+  - repo: jhy/jsoup
+    commit: d90d57521d931db7bf7ee464a4c0a1a9293db088
+    path: src/main/java/org/jsoup/select/CombiningEvaluator.java
+    rule: {tool: autoreview-frameworks, id: java-constructor-calls-overridable-method}
+    reported: [31]
+    tp: []
+    rationale: Internal evaluator setup; no subclass relies on uninitialized state here.
+  - repo: FasterXML/jackson-databind
+    commit: 31266e2c07d7ccf7495081a210967203168a5869
+    path: src/main/java/tools/jackson/databind/deser/BasicDeserializerFactory.java
+    rule: {tool: autoreview-frameworks, id: java-if-condition-always-same}
+    reported: [657]
+    tp: []
+    rationale: The condition depends on runtime values set earlier in the method; it is not constant.
+  - repo: square/okhttp
+    commit: 86886b5856552ad9f2a1276521b39ca8d767da8a
+    path: samples/slack/src/main/java/okhttp3/slack/SlackClient.java
+    rule: {tool: autoreview-frameworks, id: java-if-condition-always-same}
+    reported: [87]
+    tp: []
+    rationale: A sample program toggling between two flows by editing a literal.
+  - repo: apache/commons-lang
+    commit: 93e7a572b404ea135884fd167424e6aa209d9372
+    path: src/main/java/org/apache/commons/lang3/Validate.java
+    rule: {tool: autoreview-frameworks, id: java-pattern-from-string-parameter}
+    reported: [633, 658]
+    tp: []
+    rationale: Validate.matchesPattern exists to apply a caller-provided regular expression.
+  - repo: Kotlin/kotlinx.coroutines
+    commit: 8de702c6c9d4767607f43e6228825c60ae1c6841
+    path: benchmarks/src/jmh/java/benchmarks/flow/scrabble/optimizations/StringFlowable.java
+    rule: {tool: autoreview-frameworks, id: java-pattern-from-string-parameter}
+    reported: [75]
+    tp: []
+    rationale: A benchmark helper compiling a caller-provided pattern.
+  - repo: mybatis/mybatis-3
+    commit: d19c696ea1cadb1b95cd06022129e992a4e3bb38
+    path: src/main/java/org/apache/ibatis/executor/statement/CallableStatementHandler.java
+    rule: {tool: autoreview-frameworks, id: java-sql-runtime-text}
+    reported: [88, 90]
+    tp: []
+    rationale: MyBatis executes SQL text from its mapped statements by design; values are bound separately.
+  - repo: jhy/jsoup
+    commit: d90d57521d931db7bf7ee464a4c0a1a9293db088
+    path: src/main/java/org/jsoup/helper/W3CDom.java
+    rule: {tool: autoreview-frameworks, id: java-xxe-unconfigured-parser}
+    reported: [132]
+    tp: []
+    rationale: The Transformer serializes an in-memory DOM; no untrusted XML is parsed.
+  - repo: FasterXML/jackson-databind
+    commit: 31266e2c07d7ccf7495081a210967203168a5869
+    path: src/test/java/tools/jackson/databind/ext/xml/DOMTypeReadWriteTest.java
+    rule: {tool: autoreview-frameworks, id: java-xxe-unconfigured-parser}
+    reported: [73, 476]
+    tp: []
+    rationale: Tests parsing their own constant XML.
+  - repo: axios/axios
+    commit: d0b4227ce75fd93ff069aecda4b45361db4371cb
+    path: tests/unit/helpers/proxyFromEnv.test.js
+    rule: {tool: autoreview-frameworks, id: javascript-tls-verification-disabled}
+    reported: [371]
+    tp: []
+    rationale: Test agent for a local HTTPS test server.
+  - repo: sindresorhus/got
+    commit: 4167819633e1f340d1279e35a9996676dcbbc35f
+    path: documentation/examples/runkit-example.js
+    rule: {tool: autoreview-frameworks, id: node-got-cleartext-request}
+    reported: [5]
+    tp: []
+    rationale: Documentation example calling a public HTTP-only API.
+  - repo: axios/axios
+    commit: d0b4227ce75fd93ff069aecda4b45361db4371cb
+    path: tests/unit/adapters/http.test.js
+    rule: {tool: autoreview-frameworks, id: node-tls-verification-disabled-by-environment}
+    reported: [2462, 2553, 3264]
+    tp: []
+    rationale: Tests that restore the variable after talking to a local HTTPS server.
+  - repo: square/okhttp
+    commit: 86886b5856552ad9f2a1276521b39ca8d767da8a
+    path: samples/guide/src/main/java/okhttp3/recipes/RequestBodyCompression.java
+    rule: {tool: autoreview-frameworks, id: provider-literal-credential-assignment}
+    reported: [38]
+    tp: [38]
+    rationale: A live-looking Google API key is committed in a sample.
+  - repo: fastapi/fastapi
+    commit: be154114d8e42cb8700f6da5e674581ee45acca0
+    path: tests/test_tutorial/test_security/test_tutorial004.py
+    rule: {tool: autoreview-frameworks, id: python-hardcoded-password-default}
+    reported: [25]
+    tp: []
+    rationale: Tutorial test helper with fixture credentials.
+  - repo: pallets/flask
+    commit: 49943b5a94413a530761350f04e896f76e8d620e
+    path: examples/tutorial/tests/conftest.py
+    rule: {tool: autoreview-frameworks, id: python-hardcoded-password-default}
+    reported: [51]
+    tp: []
+    rationale: Tutorial test helper with fixture credentials.
+  - repo: pallets/flask
+    commit: 49943b5a94413a530761350f04e896f76e8d620e
+    path: src/flask/debughelpers.py
+    rule: {tool: autoreview-frameworks, id: python-implicit-string-concat-in-collection}
+    reported: [32, 62]
+    tp: []
+    rationale: The adjacent literals form one deliberately wrapped message.
+  - repo: fastapi/fastapi
+    commit: be154114d8e42cb8700f6da5e674581ee45acca0
+    path: scripts/docs.py
+    rule: {tool: autoreview-frameworks, id: python-jinja-autoescape-disabled}
+    reported: [387, 568]
+    tp: []
+    rationale: Docs build script rendering trusted YAML into Markdown.
+  - repo: fastapi/fastapi
+    commit: be154114d8e42cb8700f6da5e674581ee45acca0
+    path: docs_src/security/tutorial005_non_an.py
+    rule: {tool: autoreview-frameworks, id: python-pyjwt-hardcoded-signing-key}
+    reported: [103]
+    tp: []
+    rationale: Tutorial code that tells readers to generate their own key.
+  - repo: encode/httpx
+    commit: e347fb5e93b91f7cf63a575f595f33db8d90fe20
+    path: httpx/_config.py
+    rule: {tool: autoreview-frameworks, id: python-tls-verification-disabled}
+    reported: [43]
+    tp: []
+    rationale: The library honours an explicit verify=False from its caller.
+  - repo: pallets/flask
+    commit: 49943b5a94413a530761350f04e896f76e8d620e
+    path: src/flask/sessions.py
+    rule: {tool: autoreview-frameworks, id: python-weak-hash}
+    reported: [281]
+    tp: []
+    rationale: SHA-1 is the HMAC digest for itsdangerous signing, where collision resistance is not required.
+  - repo: encode/httpx
+    commit: e347fb5e93b91f7cf63a575f595f33db8d90fe20
+    path: httpx/_auth.py
+    rule: {tool: autoreview-frameworks, id: python-weak-hash}
+    reported: [309]
+    tp: []
+    rationale: HTTP Digest auth cnonce generation, as the RFC specifies.
+  - repo: mswjs/msw
+    commit: 7cbe459c4b3206ef03e91985e790ddca2e3d63ad
+    path: test/protocols/http/response/generator.close.node.test.ts
+    rule: {tool: autoreview-frameworks, id: typescript-fetch-json-without-status-check}
+    reported: [8]
+    tp: []
+    rationale: Test helper against a mocked endpoint.
+  - repo: vitejs/vite
+    commit: 2ac12eba2a23c2424092156227db8e1bef7a2c46
+    path: playground/hmr/__tests__/hmr.spec.ts
+    rule: {tool: autoreview-frameworks, id: typescript-fetch-json-without-status-check}
+    reported: [50]
+    tp: []
+    rationale: Test helper against the local dev server.
+  - repo: TanStack/query
+    commit: fcb864f7d07295ecd65f5798d457a968f91f0c37
+    path: examples/svelte/basic-sveltekit/src/lib/services/posts/api.ts
+    rule: {tool: autoreview-frameworks, id: typescript-json-cast-without-validation}
+    reported: [7, 15]
+    tp: []
+    rationale: Example code that checks response.ok and casts typed JSON from a known API.
+  - repo: prometheus/prometheus
+    commit: e4a0707fa516e4a9f7d59ac6f5d167827ef6a86e
+    path: web/ui/react-app/src/hooks/useFetch.ts
+    rule: {tool: autoreview-frameworks, id: typescript-json-cast-without-validation}
+    reported: [34, 89]
+    tp: []
+    rationale: The UI casts responses from its own API after checking res.ok.
+  - repo: sindresorhus/got
+    commit: 4167819633e1f340d1279e35a9996676dcbbc35f
+    path: test/https.ts
+    rule: {tool: autoreview-frameworks, id: typescript-tls-verification-disabled}
+    reported: [127]
+    tp: []
+    rationale: Test against a local HTTPS server with a self-signed certificate.
+  - repo: mswjs/msw
+    commit: 7cbe459c4b3206ef03e91985e790ddca2e3d63ad
+    path: test/msw-api/setup-server/scenarios/cookies-request.node.test.ts
+    rule: {tool: autoreview-frameworks, id: typescript-tls-verification-disabled}
+    reported: [12]
+    tp: []
+    rationale: Test against a local HTTPS server with a self-signed certificate.
+  - repo: axios/axios
+    commit: d0b4227ce75fd93ff069aecda4b45361db4371cb
+    path: tests/smoke/esm/tests/progress.smoke.test.js
+    rule: {tool: autoreview-frameworks, id: web-fetch-axios-cleartext-url}
+    reported: [65, 91]
+    tp: []
+    rationale: Smoke tests whose requests are intercepted locally.
+  - repo: go-gitea/gitea
+    commit: ce795c361032a26134fb44fad7ea3677d4fd0ae6
+    path: web_src/js/external-render-helper.ts
+    rule: {tool: autoreview-frameworks, id: web-postmessage-wildcard-target-origin}
+    reported: [55]
+    tp: []
+    rationale: Resize and open-link commands carry no private data; the parent origin is unknown by design.
+  - repo: fastapi/fastapi
+    commit: be154114d8e42cb8700f6da5e674581ee45acca0
+    path: docs/en/docs/js/custom.js
+    rule: {tool: autoreview-frameworks, id: web-window-message-data-before-origin-check}
+    reported: [255]
+    tp: []
+    rationale: The handler checks event.origin and event.source on the line before reading event.data.
+  - repo: mswjs/msw
+    commit: 7cbe459c4b3206ef03e91985e790ddca2e3d63ad
+    path: src/ws/websocket-client-manager.ts
+    rule: {tool: autoreview-frameworks, id: web-window-message-data-before-origin-check}
+    reported: [55]
+    tp: []
+    rationale: The only action is stopping the mock worker; no data is trusted.
+  - repo: tokio-rs/axum
+    commit: b04b2988591c79793d964ebdac2b50e88eccc648
+    path: tower-serve/src/serve.rs
+    rule: {tool: autoreview-rust, id: rust-timeout-consumes-join-handle}
+    reported: [1261, 1461, 1513, 1577, 1619, 1677, 1854, 1863]
+    tp: []
+    rationale: Tests await each timed-out handle and fail on timeout; nothing keeps running.

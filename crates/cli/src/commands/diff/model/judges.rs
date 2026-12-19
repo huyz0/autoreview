@@ -141,14 +141,16 @@ pub(super) fn verify_spec(
     );
     let config = run.review.config;
     let backend = build_backend(run.kind, config);
-    let result = autoreview_core::run_spec_verify_until(
+    let result = autoreview_core::run_spec_verify_with(
         backend.as_ref(),
         &spec,
         &run.diff(),
-        cheap_model_for(run.kind, config),
-        4,
-        run.review.source_root,
-        Some(run.deadline),
+        autoreview_core::SpecVerifySettings {
+            model: cheap_model_for(run.kind, config),
+            max_turns: 4,
+            cwd: run.review.source_root,
+            deadline: Some(run.deadline),
+        },
     );
     if !result.completed {
         record_gap(

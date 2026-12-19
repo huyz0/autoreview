@@ -4,22 +4,54 @@ category: performance
 semantic: true
 severity: warning
 message: "A file handle (os.Open/os.Create) has no defer'd Close() anywhere in this function. This may leak the file descriptor. (Heuristic: doesn't trace conditional/early-return paths precisely, so it's flagged for a semantic check rather than reported outright.)"
+utils:
+  returns-file:
+    kind: return_statement
+    has:
+      kind: expression_list
+      has:
+        kind: identifier
+        pattern: $F
+  # Closed through a deferred call, helper or closure such as
+  # defer closeFile(f), or handed back to the caller. A Close that is not
+  # deferred is not enough: an early return before it leaks the file.
+  handled-file:
+    precedes:
+      stopBy: end
+      any:
+        # Closed on the success path: if err == nil { f.Close() }.
+        - pattern: if $ERR == nil { $$$ }
+          has:
+            stopBy: end
+            pattern: $F.Close()
+        - matches: returns-file
+        - kind: defer_statement
+          has:
+            stopBy: end
+            kind: identifier
+            pattern: $F
+        - has:
+            stopBy: end
+            kind: defer_statement
+            has:
+              stopBy: end
+              kind: identifier
+              pattern: $F
+        - has:
+            stopBy: end
+            matches: returns-file
 rule:
   any:
     - pattern:
         context: "func w() { $F, $ERR := os.Open($$$ARGS) }"
         selector: short_var_declaration
       not:
-        precedes:
-          pattern: "defer $F.Close()"
-          stopBy: end
+        matches: handled-file
     - pattern:
         context: "func w() { $F, $ERR := os.Create($$$ARGS) }"
         selector: short_var_declaration
       not:
-        precedes:
-          pattern: "defer $F.Close()"
-          stopBy: end
+        matches: handled-file
 note: >-
   After os.Open succeeds in a file-reading helper, defer f.Close before any path can
   return. If the helper returns the open file, document that the caller now owns Close.
