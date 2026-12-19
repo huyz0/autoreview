@@ -1,21 +1,14 @@
 package main
 
-import "slices"
+import "sync"
 
-type query struct{}
+// Find, Create, Save and Delete are common method names outside GORM; this
+// file does not import GORM, so none of these calls carries a *gorm.DB result.
+type store struct{ items map[string]string }
 
-func (*query) Find(_ *[]string) struct{ Error error } {
-	return struct{ Error error }{}
-}
+func (s *store) Delete(key string) { delete(s.items, key) }
 
-func Run(db *query) {
-	var users []string
-	result := db.Find(&users)
-	if result.Error != nil {
-		return
-	}
-}
-
-func DiscardStandardSliceResult(records []int) {
-	slices.Delete(records, 0, 1)
+func Forget(cache *sync.Map, s *store, key string) {
+	cache.Delete(key)
+	s.Delete(key)
 }
