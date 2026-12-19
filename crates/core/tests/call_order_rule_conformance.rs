@@ -2826,6 +2826,23 @@ fn rust_values_and_known_associated_calls_resolve_in_ordinary_syntax() {
 }
 
 #[test]
+fn unresolved_type_calls_are_reported_where_each_call_is() {
+    let root = associated_coverage_fixture();
+    std::fs::write(
+        root.path().join("src/worker.rs"),
+        "use crate::support::Files as Store;\nfn first() { let f = || Store::known(); f(); }\nfn second() { Store::known(); }\nfn third() { let g = || Store::unknown(); g(); }\n",
+    )
+    .unwrap();
+    assert_eq!(
+        associated_gaps(root.path(), "src/worker.rs"),
+        [
+            "unresolved_rust_module_import:Some(2)",
+            "unresolved_rust_module_import:Some(4)"
+        ]
+    );
+}
+
+#[test]
 fn rust_associated_types_resolve_through_child_module_reexports() {
     let root = tempfile::tempdir().unwrap();
     let src = root.path().join("src");

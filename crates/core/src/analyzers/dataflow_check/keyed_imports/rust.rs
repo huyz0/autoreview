@@ -281,14 +281,24 @@ fn rust_uses(
                 if let Some(binding) = resolver.binding(&file, &local, None, None, true) {
                     bindings.push(binding);
                 }
-            } else if is_relative(module_path)
-                && !associated.as_ref().is_some_and(|(file, owner)| {
-                    associated::simple_calls(input.node, &local, source, |member| {
-                        value_member(resolver, file, owner, member)
-                    })
-                })
-            {
+            } else if is_relative(module_path) && !names_type(&associated, default) {
                 record_unresolved(input, node, &local, coverage);
+            } else if is_relative(module_path) {
+                // A type's calls are reported where each one is, so a gap in a
+                // function the change did not touch can be told apart. A
+                // module path that does not resolve stays at the import.
+                let member_kind = associated.as_ref().map(|(file, owner)| {
+                    move |member: &str| value_member(resolver, file, owner, member)
+                });
+                let calls = associated::unresolved_calls(
+                    input.node,
+                    &local,
+                    source,
+                    member_kind
+                        .as_ref()
+                        .map(|kind| kind as &dyn Fn(&str) -> Option<RustValueMember>),
+                );
+                record_unresolved_calls(input, &calls, &local, coverage);
             }
             if bindings.is_empty() && is_relative(module_path) && member != "self" {
                 record_unresolved(input, node, alias.unwrap_or(member), coverage);
@@ -338,17 +348,44 @@ fn record_unresolved(
     if !namespace_called(input.node, local, input.source) {
         return;
     }
-    let detail = format!("Rust import or associated call `{local}` could not be resolved safely; cross-file call-sequence analysis may be incomplete.");
-    let mut record = issue(
-        input.resolver.relative(input.path).as_deref(),
-        "unresolved_rust_module_import",
-        "dependency",
-        &detail,
-    );
+    let mut record = unresolved_record(input, local);
     record.line = Some(node.start_position().row as u32 + 1);
     if !coverage.contains(&record) {
         coverage.push(record);
     }
+}
+
+// Rust names types in UpperCamelCase and modules in snake_case (the
+// compiler warns otherwise). This only chooses where a gap is reported.
+fn names_type(associated: &Option<(PathBuf, String)>, name: &str) -> bool {
+    associated.is_some() || name.chars().next().is_some_and(char::is_uppercase)
+}
+
+// Report calls that cannot be followed where each one is, so a gap in a
+// function the change did not touch can be told apart from one it did.
+fn record_unresolved_calls(
+    input: &ImportSource<'_>,
+    calls: &[Node<'_>],
+    local: &str,
+    coverage: &mut Vec<AnalysisCoverageIssue>,
+) {
+    for call in calls {
+        let mut record = unresolved_record(input, local);
+        record.line = Some(call.start_position().row as u32 + 1);
+        if !coverage.contains(&record) {
+            coverage.push(record);
+        }
+    }
+}
+
+fn unresolved_record(input: &ImportSource<'_>, local: &str) -> AnalysisCoverageIssue {
+    let detail = format!("Rust import or associated call `{local}` could not be resolved safely; cross-file call-sequence analysis may be incomplete.");
+    issue(
+        input.resolver.relative(input.path).as_deref(),
+        "unresolved_rust_module_import",
+        "dependency",
+        &detail,
+    )
 }
 
 fn namespace_called(root: Node<'_>, prefix: &str, source: &str) -> bool {

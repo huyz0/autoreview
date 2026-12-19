@@ -19,12 +19,17 @@ type Binding = (PathBuf, String);
 // types, run no crate code and may appear anywhere. Other derived methods may
 // also sit in branches or other synchronous syntax, where the lowering either
 // visits the call or reports the whole function as incomplete.
-pub(super) fn simple_calls(
-    root: Node<'_>,
+//
+// Returns the calls that keep the warning, so it can be reported where each
+// one is rather than at the import. `value_member` is `None` when the owner
+// type itself is unsupported, in which case every call is kept.
+pub(super) fn unresolved_calls<'tree>(
+    root: Node<'tree>,
     prefix: &str,
     source: &str,
-    value_member: impl Fn(&str) -> Option<RustValueMember>,
-) -> bool {
+    value_member: Option<&dyn Fn(&str) -> Option<RustValueMember>>,
+) -> Vec<Node<'tree>> {
+    let mut unresolved = Vec::new();
     let mut pending = vec![root];
     while let Some(node) = pending.pop() {
         if node.kind() == "call_expression" {
@@ -33,22 +38,33 @@ pub(super) fn simple_calls(
                 .and_then(|part| text(part, source))
                 .and_then(|name| name.strip_prefix(prefix))
             {
-                if member.is_empty()
-                    || !member.chars().all(|ch| ch.is_alphanumeric() || ch == '_')
-                    || !(simple_call(node, source)
-                        || match value_member(member) {
-                            Some(RustValueMember::Variant | RustValueMember::InertDerive) => true,
-                            Some(RustValueMember::Derive) => in_sync_function(node, source),
-                            None => false,
-                        })
+                if !value_member
+                    .is_some_and(|value_member| resolvable_call(node, member, source, value_member))
                 {
-                    return false;
+                    unresolved.push(node);
                 }
             }
         }
         pending.extend(children(node));
     }
-    true
+    unresolved
+}
+
+fn resolvable_call(
+    node: Node<'_>,
+    member: &str,
+    source: &str,
+    value_member: &dyn Fn(&str) -> Option<RustValueMember>,
+) -> bool {
+    if member.is_empty() || !member.chars().all(|ch| ch.is_alphanumeric() || ch == '_') {
+        return false;
+    }
+    simple_call(node, source)
+        || match value_member(member) {
+            Some(RustValueMember::Variant | RustValueMember::InertDerive) => true,
+            Some(RustValueMember::Derive) => in_sync_function(node, source),
+            None => false,
+        }
 }
 
 // Expressions whose operands the Rust lowering visits in order, so every
