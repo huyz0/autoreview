@@ -7,9 +7,12 @@ mod build;
 mod kotlin;
 pub(super) use kotlin::{DefaultArgument, DefaultValue, KotlinTarget};
 mod associated;
+mod values;
 mod signature;
 use associated::Associated;
 pub use signature::has_attributes as has_rust_attributes;
+pub use signature::has_conditional_attributes as has_conditional_rust_attributes;
+pub use values::{rust_value_member, RustValueMember};
 mod exports;
 pub use exports::{
     resolve_declaration_import, DeclarationResolution, KeyedDeclaration, KeyedExport, KeyedImport,
@@ -44,11 +47,16 @@ pub(in crate::call_order) struct Program<'spec, 'src, 'graph> {
     units: Vec<Unit<'src, 'graph>>,
     paths: BTreeMap<&'src str, usize>,
     unresolved: RefCell<BTreeSet<(usize, usize, &'static str)>>,
+    /// Names that may lead to a contract method (see
+    /// `drop_rust_gaps_without_api`); `None` when no Rust contract applies.
+    relevant_names: Option<BTreeSet<String>>,
 }
 
 pub(in crate::call_order) struct Frame<'spec, 'src, 'graph> {
     /// Byte range of the function in its unit's source.
     span: (usize, usize),
+    /// Byte range of the function's name, if it has one.
+    name_span: Option<(usize, usize)>,
     pub graph: &'graph Cfg<Stmt>,
     pub unit: usize,
     export: Option<Export>,
@@ -113,6 +121,11 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
     ) -> Option<usize> {
         let frame = &self.frames[from];
         let root = self.unshadowed_root(from, name, site)?;
+        if let Some((owner, member)) = name.split_once("::") {
+            if self.is_not_helper(frame.unit, owner, member) {
+                return None;
+            }
+        }
         let arity = frame.call_arity(site);
         if let Some(target) = self
             .associated
@@ -126,6 +139,27 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
             return target;
         }
         self.resolve_named(from, name, root, site, arity)
+    }
+
+    /// Whether `Owner::member`, with `Owner` declared in `unit`, is known
+    /// not to be a helper the rule must follow: an enum variant constructor,
+    /// a method a standard derive provides on a type whose fields all have
+    /// standard types, or another derived method when no function of that
+    /// name can reach the contract API. Derived code only calls the same
+    /// trait method on each field, so a manual `impl Default` that does reach
+    /// the API keeps `default` relevant and the call unresolved.
+    pub(super) fn is_not_helper(&self, unit: usize, owner: &str, member: &str) -> bool {
+        if member.contains(':') {
+            return false;
+        }
+        match self.associated.value_member(unit, owner, member) {
+            Some(RustValueMember::Variant | RustValueMember::InertDerive) => true,
+            Some(RustValueMember::Derive) => self
+                .relevant_names
+                .as_ref()
+                .is_some_and(|names| !names.contains(member)),
+            None => false,
+        }
     }
 
     fn unshadowed_root<'name>(

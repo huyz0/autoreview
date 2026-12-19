@@ -22,7 +22,8 @@ pub(super) mod program;
 mod state;
 use program::Program;
 pub use program::{
-    has_rust_attributes, resolve_declaration_import, DeclarationResolution, KeyedDeclaration,
+    has_conditional_rust_attributes, has_rust_attributes, resolve_declaration_import, rust_value_member, RustValueMember,
+    DeclarationResolution, KeyedDeclaration,
     KeyedExport, KeyedFunction, KeyedImport, KeyedUnit,
 };
 use state::{Deferred, Registration, State};

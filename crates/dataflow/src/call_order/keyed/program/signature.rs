@@ -124,7 +124,7 @@ pub(super) fn candidate(node: Node<'_>, source: &[u8]) -> Option<String> {
 // additional type and configuration evidence before they can be resolved.
 fn rust_associated_owner(node: Node<'_>, source: &[u8]) -> Option<String> {
     if node.kind() != "function_item"
-        || has_attributes(node)
+        || has_conditional_attributes(node, source)
         || node.child_by_field_name("type_parameters").is_some()
     {
         return None;
@@ -140,7 +140,7 @@ fn rust_associated_owner(node: Node<'_>, source: &[u8]) -> Option<String> {
         || implementation
             .child_by_field_name("type_parameters")
             .is_some()
-        || has_attributes(implementation)
+        || has_conditional_attributes(implementation, source)
         || children(implementation).any(|child| child.kind() == "where_clause")
     {
         return None;
@@ -162,7 +162,7 @@ pub(super) fn local_rust_associated_owner(node: Node<'_>, source: &[u8]) -> Opti
         })
         .collect();
     matches!(matching.as_slice(), [item] if matches!(item.kind(), "struct_item" | "enum_item")
-        && !has_attributes(*item) && item.child_by_field_name("type_parameters").is_none())
+        && !has_conditional_attributes(*item, source) && item.child_by_field_name("type_parameters").is_none())
     .then_some(owner)
 }
 
@@ -186,6 +186,58 @@ pub(super) fn record_local_types(
         }
     }
 }
+
+/// Attributes that never remove an item or add inherent functions to it:
+/// derives (they add trait impls only), lints, docs and layout hints.
+const BENIGN_RUST_ATTRIBUTES: &[&str] = &[
+    "derive",
+    "doc",
+    "allow",
+    "warn",
+    "deny",
+    "expect",
+    "must_use",
+    "non_exhaustive",
+    "repr",
+    "inline",
+    "cold",
+    "track_caller",
+    "deprecated",
+    "serde",
+];
+
+pub(super) fn outer_attributes(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
+    std::iter::successors(node.prev_named_sibling(), |node| node.prev_named_sibling())
+        .take_while(|node| {
+            matches!(
+                node.kind(),
+                "attribute_item" | "line_comment" | "block_comment"
+            )
+        })
+        .filter(|node| node.kind() == "attribute_item")
+}
+
+pub(super) fn attribute_name<'a>(item: Node<'_>, source: &'a [u8]) -> Option<&'a str> {
+    let text = item
+        .utf8_text(source)
+        .ok()?
+        .strip_prefix("#[")?
+        .trim_start();
+    let end = text
+        .find(|ch: char| !(ch.is_alphanumeric() || ch == '_'))
+        .unwrap_or(text.len());
+    Some(&text[..end])
+}
+
+/// Whether an item carries an outer attribute that could make it
+/// conditional (`cfg`, `cfg_attr`, `test`) or rewrite it (attribute macros).
+/// Derives, lints, docs and layout hints do not count.
+pub fn has_conditional_attributes(node: Node<'_>, source: &[u8]) -> bool {
+    outer_attributes(node).any(|item| {
+        attribute_name(item, source).is_none_or(|name| !BENIGN_RUST_ATTRIBUTES.contains(&name))
+    })
+}
+
 
 /// Whether outer Rust attributes immediately precede an item.
 pub fn has_attributes(node: Node<'_>) -> bool {
