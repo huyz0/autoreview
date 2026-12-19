@@ -2,7 +2,7 @@ id: javascript-loose-equality
 language: JavaScript
 category: correctness
 severity: warning
-message: "`==`/`!=` coerce operand types before comparing, producing surprising results (`0 == \"\"`, `[] == false`) — use `===`/`!==` instead. (The `== null`/`!= null` idiom, which intentionally matches both `null` and `undefined` in one comparison, is not flagged — that's a deliberate, common exception.)"
+message: "`==`/`!=` coerce operand types before comparing, producing surprising results (`0 == \"\"`, `[] == false`) — use `===`/`!==` instead. (The `== null`/`!= null` idiom, which intentionally matches both `null` and `undefined` in one comparison, is not flagged — that's a deliberate, common exception. Neither are `typeof x == \"string\"` and `xs.length == 0`, whose operands already share a type.)"
 rule:
   any:
     - pattern: $A == $B
@@ -13,6 +13,20 @@ rule:
       - pattern: $A != null
       - pattern: $A == undefined
       - pattern: $A != undefined
+      - pattern: null == $X
+      - pattern: null != $X
+      - pattern: undefined == $X
+      - pattern: undefined != $X
+      # typeof always yields a string, so comparing it with a string never coerces.
+      - has: {field: left, kind: unary_expression, regex: '^typeof\b'}
+      - has: {field: right, kind: unary_expression, regex: '^typeof\b'}
+      # An array's or string's length is a number; comparing it with a number literal never coerces.
+      - all:
+          - has: {field: left, kind: member_expression, regex: '\.length$'}
+          - has: {field: right, kind: number}
+      - all:
+          - has: {field: right, kind: member_expression, regex: '\.length$'}
+          - has: {field: left, kind: number}
 note: >-
   If a form provides a numeric ID as text, parse and validate it before comparing it
   with the stored number using ===. Decide how invalid and empty strings should be
