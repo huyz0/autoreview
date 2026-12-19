@@ -296,7 +296,7 @@ fn rust_uses(
                     source,
                     member_kind
                         .as_ref()
-                        .map(|kind| kind as &dyn Fn(&str) -> Option<RustValueMember>),
+                        .map(|kind| kind as associated::ValueMember<'_>),
                 );
                 record_unresolved_calls(input, &calls, &local, coverage);
             }

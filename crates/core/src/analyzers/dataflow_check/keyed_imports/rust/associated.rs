@@ -6,6 +6,7 @@ use autoreview_dataflow::call_order::{has_conditional_rust_attributes, RustValue
 use std::collections::HashSet;
 
 type Binding = (PathBuf, String);
+pub(super) type ValueMember<'a> = &'a dyn Fn(&str) -> Option<RustValueMember>;
 
 // Only defer import coverage to call resolution when every matching call is
 // plainly lowered: in a synchronous function at the top level of the file or
@@ -27,7 +28,7 @@ pub(super) fn unresolved_calls<'tree>(
     root: Node<'tree>,
     prefix: &str,
     source: &str,
-    value_member: Option<&dyn Fn(&str) -> Option<RustValueMember>>,
+    value_member: Option<ValueMember<'_>>,
 ) -> Vec<Node<'tree>> {
     let mut unresolved = Vec::new();
     let mut pending = vec![root];
@@ -54,7 +55,7 @@ fn resolvable_call(
     node: Node<'_>,
     member: &str,
     source: &str,
-    value_member: &dyn Fn(&str) -> Option<RustValueMember>,
+    value_member: ValueMember<'_>,
 ) -> bool {
     if member.is_empty() || !member.chars().all(|ch| ch.is_alphanumeric() || ch == '_') {
         return false;
