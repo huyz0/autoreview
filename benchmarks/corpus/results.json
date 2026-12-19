@@ -1,0 +1,1783 @@
+{
+  "total": {
+    "name": "all",
+    "cases": 215,
+    "tp": 32,
+    "fp": 259,
+    "fn": 37,
+    "precision": 0.11,
+    "recall": 0.464,
+    "fixRecall": 0.288
+  },
+  "families": [
+    {
+      "name": "performance",
+      "cases": 80,
+      "tp": 15,
+      "fp": 80,
+      "fn": 37,
+      "precision": 0.158,
+      "recall": 0.288,
+      "fixRecall": 0.229
+    },
+    {
+      "name": "correctness",
+      "cases": 71,
+      "tp": 14,
+      "fp": 97,
+      "fn": 0,
+      "precision": 0.126,
+      "recall": 1.0,
+      "fixRecall": 1.0
+    },
+    {
+      "name": "security",
+      "cases": 17,
+      "tp": 0,
+      "fp": 17,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "security/transport",
+      "cases": 10,
+      "tp": 0,
+      "fp": 17,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "unknown",
+      "cases": 5,
+      "tp": 0,
+      "fp": 5,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "security/crypto",
+      "cases": 4,
+      "tp": 0,
+      "fp": 4,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "design/reliability",
+      "cases": 3,
+      "tp": 0,
+      "fp": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "security/credentials",
+      "cases": 3,
+      "tp": 0,
+      "fp": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "security/injection",
+      "cases": 3,
+      "tp": 0,
+      "fp": 5,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "security/availability",
+      "cases": 2,
+      "tp": 0,
+      "fp": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "correctness/reliability",
+      "cases": 2,
+      "tp": 1,
+      "fp": 8,
+      "fn": 0,
+      "precision": 0.111,
+      "recall": 1.0,
+      "fixRecall": null
+    },
+    {
+      "name": "security/auth",
+      "cases": 2,
+      "tp": 1,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.5,
+      "recall": 1.0,
+      "fixRecall": null
+    },
+    {
+      "name": "security/message",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "correctness/design",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "correctness/protocol",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "correctness/validation",
+      "cases": 2,
+      "tp": 0,
+      "fp": 4,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "security/web",
+      "cases": 1,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "security/network",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "security/output",
+      "cases": 1,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "security/reliability",
+      "cases": 1,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "fixRecall": null
+    },
+    {
+      "name": "security/data-protection",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    }
+  ],
+  "rules": [
+    {
+      "name": "java-resource-not-closed (ast-grep)",
+      "cases": 15,
+      "tp": 3,
+      "fp": 18,
+      "fn": 15,
+      "precision": 0.143,
+      "recall": 0.167,
+      "fixRecall": 0.167
+    },
+    {
+      "name": "go-resource-not-closed (ast-grep)",
+      "cases": 15,
+      "tp": 8,
+      "fp": 1,
+      "fn": 12,
+      "precision": 0.889,
+      "recall": 0.4,
+      "fixRecall": 0.368
+    },
+    {
+      "name": "kotlin-resource-not-closed (ast-grep)",
+      "cases": 8,
+      "tp": 1,
+      "fp": 6,
+      "fn": 9,
+      "precision": 0.143,
+      "recall": 0.1,
+      "fixRecall": 0.0
+    },
+    {
+      "name": "go-unclosed-http-response-body (ast-grep)",
+      "cases": 5,
+      "tp": 1,
+      "fp": 5,
+      "fn": 1,
+      "precision": 0.167,
+      "recall": 0.5,
+      "fixRecall": 0.5
+    },
+    {
+      "name": "java-empty-catch-block (ast-grep)",
+      "cases": 4,
+      "tp": 1,
+      "fp": 4,
+      "fn": 0,
+      "precision": 0.2,
+      "recall": 1.0,
+      "fixRecall": 1.0
+    },
+    {
+      "name": "java-print-stack-trace (ast-grep)",
+      "cases": 4,
+      "tp": 2,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.5,
+      "recall": 1.0,
+      "fixRecall": 1.0
+    },
+    {
+      "name": "javascript-loose-equality (ast-grep)",
+      "cases": 3,
+      "tp": 1,
+      "fp": 4,
+      "fn": 0,
+      "precision": 0.2,
+      "recall": 1.0,
+      "fixRecall": 1.0
+    },
+    {
+      "name": "kotlin-cancellation-exception-caught-without-rethrow (ast-grep)",
+      "cases": 3,
+      "tp": 0,
+      "fp": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "typescript-empty-catch-block (ast-grep)",
+      "cases": 3,
+      "tp": 0,
+      "fp": 7,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "java-equals-avoid-null (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 7,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "java-equals-without-hashcode (ast-grep)",
+      "cases": 2,
+      "tp": 2,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.667,
+      "recall": 1.0,
+      "fixRecall": null
+    },
+    {
+      "name": "java-ignored-file-operation-result (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 6,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "java-insecure-deserialization (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "java-test-without-assertions (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 6,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "java-pattern-from-string-parameter (autoreview-frameworks)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-empty-error-check (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-gorm-result-error-ignored (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-loop-invariant-serialization (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 4,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-regex-compiled-in-loop (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-slice-membership-per-iteration (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "javascript-prototype-pollution (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "typescript-includes-per-iteration (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "append-shared-backing-array (autoreview-dataflow)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "typescript-eval-usage (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "typescript-json-parse-stringify-clone (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-defer-in-loop (ast-grep)",
+      "cases": 2,
+      "tp": 2,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.5,
+      "recall": 1.0,
+      "fixRecall": null
+    },
+    {
+      "name": "typed-nil-interface-return (autoreview-dataflow)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-literal-boolean-condition (autoreview-frameworks)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "python-weak-hash (autoreview-frameworks)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "python-hardcoded-password-default (autoreview-frameworks)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "web-window-message-data-before-origin-check (autoreview-frameworks)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "java-non-atomic-check-then-act-on-map (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "java-constructor-calls-overridable-method (autoreview-frameworks)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "java-if-condition-always-same (autoreview-frameworks)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "java-xxe-unconfigured-parser (autoreview-frameworks)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-discarded-atoi-error (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-nested-loop-linear-search (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 4,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-permissive-cors (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-test-without-assertions (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-tls-verification-disabled (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "ts-async-promise-executor (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "typescript-front-removal-while-draining-array (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-weak-hash (autoreview-frameworks)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "java-hardcoded-credential (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "java-object-instantiation-in-loop (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "kotlin-boxed-primitive-array (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "kotlin-boxed-primitive-array-type (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "kotlin-collection-chain-could-be-sequence (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "kotlin-empty-catch-block (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "kotlin-equals-without-hashcode (ast-grep)",
+      "cases": 2,
+      "tp": 1,
+      "fp": 3,
+      "fn": 0,
+      "precision": 0.25,
+      "recall": 1.0,
+      "fixRecall": null
+    },
+    {
+      "name": "kotlin-log-string-concat (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 6,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "kotlin-object-instantiation-in-loop (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "kotlin-print-stack-trace (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "kotlin-test-without-assertions (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 7,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "typescript-fetch-json-without-status-check (autoreview-frameworks)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "typescript-tls-verification-disabled (autoreview-frameworks)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-sql-rows-not-closed (ast-grep)",
+      "cases": 2,
+      "tp": 1,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.5,
+      "recall": 1.0,
+      "fixRecall": null
+    },
+    {
+      "name": "go-unreachable-code (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "typescript-loose-equality (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 4,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-http-request-constructed-with-cleartext-url (autoreview-frameworks)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 5,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "typescript-json-cast-without-validation (autoreview-frameworks)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 4,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "kotlin-avoid-not-null-assertion (ast-grep)",
+      "cases": 2,
+      "tp": 0,
+      "fp": 4,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "javascript-includes-per-iteration (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "express-request-to-html-response (autoreview-frameworks)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "javascript-tls-verification-disabled (autoreview-frameworks)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "node-tls-verification-disabled-by-environment (autoreview-frameworks)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "web-fetch-axios-cleartext-url (autoreview-frameworks)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-hardcoded-credential (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-walk-ignored-callback-error (ast-grep)",
+      "cases": 1,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "fixRecall": null
+    },
+    {
+      "name": "go-os-rename-discarded-error (autoreview-dataflow)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "ts-tautological-assertion (ast-grep)",
+      "cases": 1,
+      "tp": 2,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "fixRecall": null
+    },
+    {
+      "name": "typescript-prototype-pollution (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "ts-discarded-promise-combinator (ast-grep)",
+      "cases": 1,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "fixRecall": null
+    },
+    {
+      "name": "go-checked-error-returned-nil (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-discarded-context-cancel (ast-grep)",
+      "cases": 1,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "fixRecall": null
+    },
+    {
+      "name": "go-inclusive-length-index-loop (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "python-tls-verification-disabled (autoreview-frameworks)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "express-session-hardcoded-secret (autoreview-frameworks)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "python-jinja-autoescape-disabled (autoreview-frameworks)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "python-pyjwt-hardcoded-signing-key (autoreview-frameworks)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "java-loop-invariant-serialization (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "java-non-thread-safe-static-date-field (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "npe-risk-from-helper-return (autoreview-dataflow)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-http-server-without-timeouts (ast-grep)",
+      "cases": 1,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "fixRecall": null
+    },
+    {
+      "name": "js-filter-for-existence (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-ssh-host-key-verification-disabled (autoreview-frameworks)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "web-postmessage-wildcard-target-origin (autoreview-frameworks)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-test-sleeps-after-starting-goroutine (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "java-string-concat-in-loop (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "kotlin-async-result-discarded (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "kotlin-foreach-on-range (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "kotlin-insecure-deserialization (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "kotlin-mutex-lock-without-withlock (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "kotlin-return-or-throw-in-finally (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 3,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "kotlin-sequential-async-await (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "java-log-string-concat (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "java-logged-exception-without-stacktrace (ast-grep)",
+      "cases": 1,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "fixRecall": null
+    },
+    {
+      "name": "java-sql-runtime-text (autoreview-frameworks)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "python-implicit-string-concat-in-collection (autoreview-frameworks)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-for-counter-wrong-direction (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "ts-filter-for-existence (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "typescript-non-null-assertion (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "javascript-empty-catch-block (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "ruby-openssl-tls-verify-none (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "node-got-cleartext-request (autoreview-frameworks)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "kotlin-hardcoded-credential (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 1,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "kotlin-inclusive-size-index-loop (ast-grep)",
+      "cases": 1,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "fixRecall": null
+    },
+    {
+      "name": "kotlin-spread-operator-in-loop (ast-grep)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "provider-literal-credential-assignment (autoreview-frameworks)",
+      "cases": 1,
+      "tp": 1,
+      "fp": 0,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "fixRecall": null
+    },
+    {
+      "name": "rust-timeout-consumes-join-handle (autoreview-rust)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 8,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    },
+    {
+      "name": "go-tls-obsolete-version (autoreview-frameworks)",
+      "cases": 1,
+      "tp": 0,
+      "fp": 2,
+      "fn": 0,
+      "precision": 0.0,
+      "recall": null,
+      "fixRecall": null
+    }
+  ],
+  "failures": [
+    {
+      "manifest": "apache--commons-io.yaml",
+      "name": "apache/commons-io java-completable-future-unobserved snapshot src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+      "rule": {
+        "tool": "autoreview-dataflow",
+        "id": "java-completable-future-unobserved"
+      },
+      "language": "Java",
+      "beforePath": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+      "afterPath": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+      "error": "case 'apache/commons-io java-completable-future-unobserved snapshot src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java' before: analysis was incomplete: src/test/java/org/apache/commons/io/filefilter/AndFileFilterTest.java: The cross-file call-sequence source limit was reached; remaining dependencies were not analyzed.; src/test/java/org/apache/commons/io/filefilter/AndFileFilterTest.java: The cross-file JVM helper taint source limit was reached; remaining dependencies were not analyzed.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:64: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:66: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:71: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:73: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:78: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:80: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:82: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:88: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:90: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:97: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:110: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:120: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:141: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:142: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:149: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:150: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:151: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:158: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:159: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:160: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:167: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:168: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:169: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:170: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:183: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:190: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:196: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:204: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.; src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java:209: The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete.",
+      "kind": "incomplete-analysis",
+      "analysisCoverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "dependency_limit",
+          "scope": "dependency",
+          "path": "src/test/java/org/apache/commons/io/filefilter/AndFileFilterTest.java",
+          "rule": "java-completable-future-unobserved",
+          "detail": "The cross-file call-sequence source limit was reached; remaining dependencies were not analyzed."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "jvm_taint_dependency_limit",
+          "scope": "dependency",
+          "path": "src/test/java/org/apache/commons/io/filefilter/AndFileFilterTest.java",
+          "detail": "The cross-file JVM helper taint source limit was reached; remaining dependencies were not analyzed."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 64,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 66,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 71,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 73,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 78,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 80,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 82,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 88,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 90,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 97,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 110,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 120,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 141,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 142,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 149,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 150,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 151,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 158,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 159,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 160,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 167,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 168,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 169,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 170,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 183,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 190,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 196,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 204,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unresolved_helper_target",
+          "scope": "function",
+          "path": "src/test/java/org/apache/commons/io/FileUtilsListFilesTest.java",
+          "line": 209,
+          "rule": "java-completable-future-unobserved",
+          "detail": "The helper target is ambiguous or depends on unavailable exports; cross-file call-sequence analysis may be incomplete."
+        }
+      ]
+    },
+    {
+      "manifest": "apache--commons-io.yaml",
+      "name": "apache/commons-io java-unreleased-lock snapshot src/main/java/org/apache/commons/io/channels/FilterFileChannel.java",
+      "rule": {
+        "tool": "autoreview-dataflow",
+        "id": "java-unreleased-lock"
+      },
+      "language": "Java",
+      "beforePath": "src/main/java/org/apache/commons/io/channels/FilterFileChannel.java",
+      "afterPath": "src/main/java/org/apache/commons/io/channels/FilterFileChannel.java",
+      "error": "case 'apache/commons-io java-unreleased-lock snapshot src/main/java/org/apache/commons/io/channels/FilterFileChannel.java' before: analysis was incomplete: src/test/java/org/apache/commons/io/ByteOrderMarkTest.java: The cross-file JVM helper taint source limit was reached; remaining dependencies were not analyzed.",
+      "kind": "incomplete-analysis",
+      "analysisCoverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "jvm_taint_dependency_limit",
+          "scope": "dependency",
+          "path": "src/test/java/org/apache/commons/io/ByteOrderMarkTest.java",
+          "detail": "The cross-file JVM helper taint source limit was reached; remaining dependencies were not analyzed."
+        }
+      ]
+    },
+    {
+      "manifest": "coil-kt--coil.yaml",
+      "name": "coil-kt/coil kotlin-owned-coroutine-scope-uncancelled snapshot coil-core/src/androidHostTest/kotlin/coil3/size/ViewSizeResolverTest.kt",
+      "rule": {
+        "tool": "autoreview-dataflow",
+        "id": "kotlin-owned-coroutine-scope-uncancelled"
+      },
+      "language": "Kotlin",
+      "beforePath": "coil-core/src/androidHostTest/kotlin/coil3/size/ViewSizeResolverTest.kt",
+      "afterPath": "coil-core/src/androidHostTest/kotlin/coil3/size/ViewSizeResolverTest.kt",
+      "error": "case 'coil-kt/coil kotlin-owned-coroutine-scope-uncancelled snapshot coil-core/src/androidHostTest/kotlin/coil3/size/ViewSizeResolverTest.kt' before: analysis was incomplete: coil-core/src/commonMain/kotlin/coil3/request/ImageResult.kt: The cross-file call-sequence source limit was reached; remaining dependencies were not analyzed.; coil-core/src/commonMain/kotlin/coil3/request/ImageResult.kt: The cross-file JVM helper taint source limit was reached; remaining dependencies were not analyzed.; coil-core/src/androidHostTest/kotlin/coil3/size/ViewSizeResolverTest.kt:32: The rule could not model a path safely; analysis of the affected root was skipped.",
+      "kind": "incomplete-analysis",
+      "analysisCoverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "dependency_limit",
+          "scope": "dependency",
+          "path": "coil-core/src/commonMain/kotlin/coil3/request/ImageResult.kt",
+          "rule": "kotlin-owned-coroutine-scope-uncancelled",
+          "detail": "The cross-file call-sequence source limit was reached; remaining dependencies were not analyzed."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "jvm_taint_dependency_limit",
+          "scope": "dependency",
+          "path": "coil-core/src/commonMain/kotlin/coil3/request/ImageResult.kt",
+          "detail": "The cross-file JVM helper taint source limit was reached; remaining dependencies were not analyzed."
+        },
+        {
+          "analyzer": "call-sequence",
+          "reason": "unmodeled_path",
+          "scope": "function",
+          "path": "coil-core/src/androidHostTest/kotlin/coil3/size/ViewSizeResolverTest.kt",
+          "line": 32,
+          "rule": "kotlin-owned-coroutine-scope-uncancelled",
+          "detail": "The rule could not model a path safely; analysis of the affected root was skipped."
+        }
+      ]
+    },
+    {
+      "manifest": "go-gitea--gitea.yaml",
+      "name": "go-gitea/gitea go-hardcoded-credential snapshot tests/integration/api_repo_edit_test.go",
+      "rule": {
+        "tool": "ast-grep",
+        "id": "go-hardcoded-credential"
+      },
+      "language": "Go",
+      "beforePath": "tests/integration/api_repo_edit_test.go",
+      "afterPath": "tests/integration/api_repo_edit_test.go",
+      "error": "case 'go-gitea/gitea go-hardcoded-credential snapshot tests/integration/api_repo_edit_test.go' before: 'tests/integration/api_repo_edit_test.go' must parse successfully in fa86a4856aba81f58e66e3525113580b4d1fd5cd",
+      "kind": "error"
+    },
+    {
+      "manifest": "kotlin--kotlinx.coroutines.yaml",
+      "name": "Kotlin/kotlinx.coroutines kotlin-unreachable-code snapshot kotlinx-coroutines-core/common/test/CoroutineScopeTest.kt",
+      "rule": {
+        "tool": "ast-grep",
+        "id": "kotlin-unreachable-code"
+      },
+      "language": "Kotlin",
+      "beforePath": "kotlinx-coroutines-core/common/test/CoroutineScopeTest.kt",
+      "afterPath": "kotlinx-coroutines-core/common/test/CoroutineScopeTest.kt",
+      "error": "case 'Kotlin/kotlinx.coroutines kotlin-unreachable-code snapshot kotlinx-coroutines-core/common/test/CoroutineScopeTest.kt' before: 'kotlinx-coroutines-core/common/test/CoroutineScopeTest.kt' must parse successfully in d7c1edd95604aee578b12aa0a762a063574b2c6f",
+      "kind": "error"
+    },
+    {
+      "manifest": "kotlin--kotlinx.coroutines.yaml",
+      "name": "Kotlin/kotlinx.coroutines kotlin-unreleased-lock snapshot kotlinx-coroutines-core/common/src/sync/Mutex.kt",
+      "rule": {
+        "tool": "autoreview-dataflow",
+        "id": "kotlin-unreleased-lock"
+      },
+      "language": "Kotlin",
+      "beforePath": "kotlinx-coroutines-core/common/src/sync/Mutex.kt",
+      "afterPath": "kotlinx-coroutines-core/common/src/sync/Mutex.kt",
+      "error": "case 'Kotlin/kotlinx.coroutines kotlin-unreleased-lock snapshot kotlinx-coroutines-core/common/src/sync/Mutex.kt' before: analysis was incomplete: kotlinx-coroutines-core/common/src/sync/Semaphore.kt: The cross-file JVM helper taint source limit was reached; remaining dependencies were not analyzed.",
+      "kind": "incomplete-analysis",
+      "analysisCoverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "jvm_taint_dependency_limit",
+          "scope": "dependency",
+          "path": "kotlinx-coroutines-core/common/src/sync/Semaphore.kt",
+          "detail": "The cross-file JVM helper taint source limit was reached; remaining dependencies were not analyzed."
+        }
+      ]
+    },
+    {
+      "manifest": "mybatis--mybatis-3.yaml",
+      "name": "mybatis/mybatis-3 java-unreleased-lock snapshot src/main/java/org/apache/ibatis/cache/decorators/WeakCache.java",
+      "rule": {
+        "tool": "autoreview-dataflow",
+        "id": "java-unreleased-lock"
+      },
+      "language": "Java",
+      "beforePath": "src/main/java/org/apache/ibatis/cache/decorators/WeakCache.java",
+      "afterPath": "src/main/java/org/apache/ibatis/cache/decorators/WeakCache.java",
+      "error": "case 'mybatis/mybatis-3 java-unreleased-lock snapshot src/main/java/org/apache/ibatis/cache/decorators/WeakCache.java' before: analysis was incomplete: src/main/java/org/apache/ibatis/io/ExternalResources.java: The cross-file JVM helper taint source limit was reached; remaining dependencies were not analyzed.",
+      "kind": "incomplete-analysis",
+      "analysisCoverage": [
+        {
+          "analyzer": "call-sequence",
+          "reason": "jvm_taint_dependency_limit",
+          "scope": "dependency",
+          "path": "src/main/java/org/apache/ibatis/io/ExternalResources.java",
+          "detail": "The cross-file JVM helper taint source limit was reached; remaining dependencies were not analyzed."
+        }
+      ]
+    },
+    {
+      "manifest": "square--okhttp.yaml",
+      "name": "square/okhttp npe-risk-from-helper-return snapshot okhttp/src/commonJvmAndroid/kotlin/okhttp3/Cache.kt",
+      "rule": {
+        "tool": "autoreview-dataflow",
+        "id": "npe-risk-from-helper-return"
+      },
+      "language": "Kotlin",
+      "beforePath": "okhttp/src/commonJvmAndroid/kotlin/okhttp3/Cache.kt",
+      "afterPath": "okhttp/src/commonJvmAndroid/kotlin/okhttp3/Cache.kt",
+      "error": "case 'square/okhttp npe-risk-from-helper-return snapshot okhttp/src/commonJvmAndroid/kotlin/okhttp3/Cache.kt' before: analysis was incomplete: okhttp/src/androidMain/kotlin/okhttp3/internal/platform/Android10Platform.kt: A candidate helper source has syntax errors; interprocedural summaries may be incomplete.",
+      "kind": "incomplete-analysis",
+      "analysisCoverage": [
+        {
+          "analyzer": "dataflow",
+          "reason": "summary_dependency_syntax_errors",
+          "scope": "dependency",
+          "path": "okhttp/src/androidMain/kotlin/okhttp3/internal/platform/Android10Platform.kt",
+          "rule": "npe-risk-from-helper-return",
+          "detail": "A candidate helper source has syntax errors; interprocedural summaries may be incomplete."
+        }
+      ]
+    }
+  ]
+}

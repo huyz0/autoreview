@@ -87,6 +87,7 @@ pub fn verify_finding(
     model: &str,
     max_turns: u32,
     cwd: &Path,
+    deadline: Option<std::time::Instant>,
 ) -> VerifyResult {
     let prompt = build_verify_prompt(finding, diff_text);
     let request = InvokeRequest {
@@ -96,6 +97,7 @@ pub fn verify_finding(
         max_turns,
         model: model.to_string(),
         cwd: cwd.to_path_buf(),
+        deadline,
     };
 
     let invoked = match backend.invoke(&request) {
@@ -228,7 +230,7 @@ pub fn run_verify_pass_with_budget(
             continue;
         }
         checked += 1;
-        let result = verify_finding(backend, &finding, diff_text, model, max_turns, cwd);
+        let result = verify_finding(backend, &finding, diff_text, model, max_turns, cwd, budget.deadline);
         completed += usize::from(result.completed);
         usage.add(&result.usage);
         wall_ms += result.wall_ms;

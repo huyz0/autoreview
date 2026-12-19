@@ -5,7 +5,8 @@ categories: [correctness]
 languages: ["*"]
 triggers:
   always: true
-costClass: moderate
+costClass: quick
+priority: 20
 tools:
   read: true
   grep: true

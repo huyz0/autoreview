@@ -113,6 +113,7 @@ pub fn draft_candidate(
             max_turns,
             model: model.to_string(),
             cwd: cwd.to_path_buf(),
+            deadline: None,
         };
         let Ok(result) = backend.invoke(&request) else {
             continue;

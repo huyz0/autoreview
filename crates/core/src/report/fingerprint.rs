@@ -76,6 +76,12 @@ pub fn rule_key_for(
         };
         return format!("{namespace}:{rule_id}");
     }
+    if source_kind == FindingSourceKind::Agent {
+        // A model words the same issue differently on every run, so its
+        // title can't be part of a stable identity. Path, snippet and the
+        // occurrence counter tell agent findings apart.
+        return format!("{}:{}", aspect.unwrap_or(tool), category);
+    }
     let normalized_title: String = title
         .to_lowercase()
         .chars()
@@ -272,6 +278,13 @@ mod tests {
 
         assert_eq!(fp1[0].fingerprints.primary, fp2[0].fingerprints.primary);
         assert_eq!(fp1[0].id, fp2[0].id);
+    }
+
+    #[test]
+    fn an_agent_finding_keeps_its_identity_when_reworded() {
+        let first = assign_fingerprints(vec![make_finding(10, SNIPPET, "Unvalidated redirect target")]);
+        let second = assign_fingerprints(vec![make_finding(10, SNIPPET, "Open redirect via `target` query parameter")]);
+        assert_eq!(first[0].fingerprints.primary, second[0].fingerprints.primary);
     }
 
     #[test]

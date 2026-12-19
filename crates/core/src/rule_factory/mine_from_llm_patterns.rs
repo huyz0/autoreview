@@ -243,6 +243,7 @@ pub fn propose_conventions_via_llm(
         max_turns,
         model: model.to_string(),
         cwd: repo_root.to_path_buf(),
+        deadline: None,
     };
     let Ok(result) = backend.invoke(&request) else {
         return Vec::new();

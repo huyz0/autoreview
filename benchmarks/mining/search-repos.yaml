@@ -1,0 +1,23 @@
+# Larger application repositories for rule-keyed history search (search.py).
+# Only permissive licenses; manifests reference commits and never copy source.
+repositories:
+  - {repo: go-gitea/gitea, license: MIT}
+  - {repo: traefik/traefik, license: MIT}
+  - {repo: cli/cli, license: MIT}
+  - {repo: docker/cli, license: Apache-2.0}
+  - {repo: prometheus/prometheus, license: Apache-2.0}
+  - {repo: ollama/ollama, license: MIT}
+  - {repo: jesseduffield/lazygit, license: MIT}
+  - {repo: apache/dubbo, license: Apache-2.0}
+  - {repo: alibaba/nacos, license: Apache-2.0}
+  - {repo: apache/rocketmq, license: Apache-2.0}
+  - {repo: JetBrains/Exposed, license: Apache-2.0}
+  - {repo: ktorio/ktor, license: Apache-2.0}
+  - {repo: celery/celery, license: BSD-3-Clause}
+  - {repo: scrapy/scrapy, license: BSD-3-Clause}
+  - {repo: nestjs/nest, license: MIT}
+  - {repo: webpack/webpack, license: MIT}
+  - {repo: strapi/strapi, license: MIT}
+  - {repo: tokio-rs/tokio, license: MIT}
+  - {repo: nushell/nushell, license: MIT}
+  - {repo: meilisearch/meilisearch, license: MIT}
