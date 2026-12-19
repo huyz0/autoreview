@@ -33,6 +33,40 @@ fn clamp(value: f64, cap: Option<f64>) -> f64 {
     }
 }
 
+/// The sensitive-path signal, if a sensitive path changed. A workflow file
+/// is both a sensitive path and a CI change: it is scored once, as CI, and
+/// the sensitive hit is still recorded at zero points so specialists
+/// triggered by it are summoned.
+fn sensitive_path_signal(
+    facts: &DiffFacts,
+    weights: &std::collections::HashMap<String, autoreview_schema::TriageSignalWeight>,
+) -> Option<TriageSignalScore> {
+    if !facts.sensitive_path_hit {
+        return None;
+    }
+    let points = weights.get("sensitivePathHit")?.points?;
+    if points <= 0.0 {
+        return None;
+    }
+    let detail = facts.sensitive_paths.join(", ");
+    let scored_as_ci = facts.ci_or_infra_change
+        && weights.get("ciOrInfraChange").and_then(|weight| weight.points).is_some()
+        && facts.sensitive_paths.iter().all(|path| is_ci_or_infra_path(path));
+    Some(if scored_as_ci {
+        TriageSignalScore {
+            signal: "sensitivePathHit".to_string(),
+            points: 0.0,
+            detail: Some(format!("{detail} (scored as ciOrInfraChange)")),
+        }
+    } else {
+        TriageSignalScore {
+            signal: "sensitivePathHit".to_string(),
+            points,
+            detail: Some(detail),
+        }
+    })
+}
+
 /// Heuristic-only triage (Stage 2): config-weighted signals sum to a score,
 /// the score picks a tier. No LLM classifier here yet (M2, ambiguity-band only).
 /// `analyzer_finding_count` is the count of Stage-1 deterministic findings —
@@ -73,29 +107,13 @@ pub fn score_diff_facts(
             );
         }
     }
-    // A workflow file is both a sensitive path and a CI change. Score it
-    // once, as CI, but still record the sensitive hit at zero points so
-    // specialists triggered by it are summoned.
-    let mut ci_scored_sensitive = None;
-    let only_ci_sensitive = facts.ci_or_infra_change
-        && w.get("ciOrInfraChange").and_then(|weight| weight.points).is_some()
-        && facts.sensitive_paths.iter().all(|path| is_ci_or_infra_path(path));
-    if facts.sensitive_path_hit {
-        if let Some(weight) = w.get("sensitivePathHit") {
-            if let Some(points) = weight.points {
-                let detail = facts.sensitive_paths.join(", ");
-                if only_ci_sensitive {
-                    ci_scored_sensitive = Some(TriageSignalScore {
-                        signal: "sensitivePathHit".to_string(),
-                        points: 0.0,
-                        detail: Some(format!("{detail} (scored as ciOrInfraChange)")),
-                    });
-                } else {
-                    push("sensitivePathHit", points, Some(detail));
-                }
-            }
+    let ci_scored_sensitive = match sensitive_path_signal(facts, w) {
+        Some(signal) if signal.points > 0.0 => {
+            push(&signal.signal, signal.points, signal.detail);
+            None
         }
-    }
+        other => other,
+    };
     if facts.dependency_change {
         if let Some(weight) = w.get("dependencyChange") {
             if let Some(points) = weight.points {
