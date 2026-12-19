@@ -69,7 +69,8 @@ def recent_pulls(repo, limit):
 def fetch_pulls(repo, pulls):
     specs = [f"+refs/pull/{number}/head:refs/autoreview-pr/{number}" for number, _ in pulls]
     for start in range(0, len(specs), 50):
-        git(repo, "fetch", "--quiet", "origin", *specs[start:start + 50], check=False)
+        subprocess.run(["git", "fetch", "--quiet", "origin"] + specs[start:start + 50], cwd=repo,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=1800)
 
 
 def accepted(repo, branch, number, head):
@@ -82,9 +83,11 @@ def accepted(repo, branch, number, head):
     return bool(squashed.strip())
 
 
-def review(repo, binary, base, head, extra):
+def review(repo, reviewer, base, head):
+    """reviewer is (autoreview binary, extra diff arguments)."""
+    binary, extra = reviewer
     result = subprocess.run(
-        [binary, "diff", "--base", base, "--head", head, "--new-findings", "--no-finding-details", *extra],
+        [binary, "diff", "--base", base, "--head", head, "--new-findings", "--no-finding-details"] + extra,
         cwd=repo, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=3600,
     )
     match = REPORT_LINE.search(result.stdout)
@@ -138,21 +141,26 @@ def compare(repo, first, final, raised, remaining):
     return rows
 
 
-def measure_pull(repo, binary, branch, number, head, extra):
+def skip_reason(repo, branch, number, head, commits):
+    if len(commits) < 2:
+        return "single commit"
+    if not accepted(repo, branch, number, head):
+        return "not merged"
+    return None
+
+
+def measure_pull(repo, reviewer, branch, number, head):
     base = git(repo, "merge-base", branch, head).strip()
     commits = git(repo, "rev-list", "--reverse", "--no-merges", f"{base}..{head}").split()
     record = {"pull": number, "base": base, "head": head, "commits": len(commits)}
-    if len(commits) < 2:
-        return {**record, "skipped": "single commit"}
-    if not accepted(repo, branch, number, head):
-        return {**record, "skipped": "not merged"}
+    reason = skip_reason(repo, branch, number, head, commits)
+    if reason:
+        return {**record, "skipped": reason}
     first = commits[0]
-    raised, error = review(repo, binary, base, first, extra)
-    if error:
-        return {**record, "first": first, "error": error}
-    remaining, error = review(repo, binary, base, head, extra)
-    if error:
-        return {**record, "first": first, "error": error}
+    raised, error = review(repo, reviewer, base, first)
+    remaining, final_error = (None, None) if error else review(repo, reviewer, base, head)
+    if error or final_error:
+        return {**record, "first": first, "error": error or final_error}
     return {**record, "first": first, "findings": compare(repo, first, head, raised, remaining)}
 
 
@@ -176,6 +184,46 @@ def summarize(path, by):
               f"{counts['vanished-untouched']:>9}")
 
 
+def load_done(path):
+    if not path.exists():
+        return set()
+    rows = (json.loads(line) for line in path.read_text(encoding="utf-8").splitlines())
+    return {(row["repo"], row["pull"]) for row in rows}
+
+
+def selected_repos(args):
+    repos = yaml.safe_load(args.repos.read_text(encoding="utf-8"))["repositories"]
+    if args.only:
+        return [entry["repo"] for entry in repos if entry["repo"] in args.only]
+    return [entry["repo"] for entry in repos if args.split == "all" or entry.get("split", "train") == args.split]
+
+
+def measure_repo(args, slug, done):
+    reviewer = (args.autoreview, [] if args.assisted else ["--static-only"])
+    try:
+        repo = clone(args.workdir, slug)
+        branch = default_branch(repo)
+        pulls = [pull for pull in recent_pulls(repo, args.per_repo) if (slug, pull[0]) not in done]
+        fetch_pulls(repo, pulls)
+    except subprocess.SubprocessError as error:
+        print(f"{slug}: setup failed: {error}", file=sys.stderr)
+        return
+    print(f"{slug}: {len(pulls)} pull requests", file=sys.stderr, flush=True)
+
+    def work(pull):
+        number, _ = pull
+        try:
+            head = git(repo, "rev-parse", f"refs/autoreview-pr/{number}").strip()
+            record = measure_pull(repo, reviewer, branch, number, head)
+        except Exception as error:  # keep measuring; the record shows the failure
+            record = {"pull": number, "error": repr(error)}
+        with LOCK, args.out.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps({"repo": slug, **record}) + "\n")
+
+    with ThreadPoolExecutor(args.jobs) as pool:
+        list(pool.map(work, pulls))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--repos", type=Path, default=Path(__file__).with_name("repos-500.yaml"))
@@ -197,42 +245,10 @@ def main():
         return
     if not args.workdir:
         parser.error("--workdir is required unless --summary is given")
-    extra = [] if args.assisted else ["--static-only"]
     args.workdir.mkdir(parents=True, exist_ok=True)
-    done = set()
-    if args.out.exists():
-        for line in args.out.read_text(encoding="utf-8").splitlines():
-            row = json.loads(line)
-            done.add((row["repo"], row["pull"]))
-    repos = yaml.safe_load(args.repos.read_text(encoding="utf-8"))["repositories"]
-    for entry in repos:
-        slug = entry["repo"]
-        if args.only and slug not in args.only:
-            continue
-        if not args.only and args.split != "all" and entry.get("split", "train") != args.split:
-            continue
-        try:
-            repo = clone(args.workdir, slug)
-            branch = default_branch(repo)
-            pulls = [pull for pull in recent_pulls(repo, args.per_repo) if (slug, pull[0]) not in done]
-            fetch_pulls(repo, pulls)
-        except subprocess.SubprocessError as error:
-            print(f"{slug}: setup failed: {error}", file=sys.stderr)
-            continue
-        print(f"{slug}: {len(pulls)} pull requests", file=sys.stderr, flush=True)
-
-        def work(pull, repo=repo, slug=slug, branch=branch):
-            number, _ = pull
-            try:
-                head = git(repo, "rev-parse", f"refs/autoreview-pr/{number}").strip()
-                record = measure_pull(repo, args.autoreview, branch, number, head, extra)
-            except Exception as error:  # keep measuring; the record shows the failure
-                record = {"pull": number, "error": repr(error)}
-            with LOCK, args.out.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps({"repo": slug, **record}) + "\n")
-
-        with ThreadPoolExecutor(args.jobs) as pool:
-            list(pool.map(work, pulls))
+    done = load_done(args.out)
+    for slug in selected_repos(args):
+        measure_repo(args, slug, done)
 
 
 if __name__ == "__main__":
