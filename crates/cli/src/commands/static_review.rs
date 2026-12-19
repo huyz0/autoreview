@@ -972,6 +972,13 @@ fn structural(
     design: bool,
 ) -> Vec<AgentFinding> {
     let mut findings = Vec::new();
+    // Lockfiles and generated files are not hand-written, so duplicate-block
+    // and size advice about them is noise.
+    let hand_written: Vec<String> = changed_files
+        .iter()
+        .filter(|path| !autoreview_langsupport::is_lockfile_or_generated(source_root, path))
+        .cloned()
+        .collect();
     // Duplication detection is deliberately NOT gated by language here: its
     // sliding-window line-hash algorithm is language-agnostic and already
     // fires on non-source text files (.sql/.proto/.md/etc) — gating it to
@@ -979,20 +986,20 @@ fn structural(
     // a behavior change, not a speed win.
     findings.extend(autoreview_core::run_duplication_check(
         source_root,
-        changed_files,
+        &hand_written,
     ));
     findings.extend(autoreview_core::run_cross_file_duplication_check(
         source_root,
-        changed_files,
+        &hand_written,
     ));
     if design {
         findings.extend(autoreview_core::run_normalized_duplication_check(
             source_root,
-            changed_files,
+            &hand_written,
         ));
         findings.extend(autoreview_core::run_complexity_check(
             source_root,
-            changed_files,
+            &hand_written,
             registered_packs,
         ));
     }
@@ -1094,15 +1101,17 @@ fn cross_file(
         registered_packs,
     );
     findings.extend(dataflow.findings);
-    for issue in dataflow.coverage {
+    // The report keeps every gap for tools. People read one warning per
+    // file, since a single function can trip every call-sequence rule.
+    for issue in autoreview_core::group_coverage_by_file(dataflow.coverage.clone()) {
         let location = issue.path.as_deref().unwrap_or("dataflow");
         let rule = issue
             .rule
             .as_deref()
             .map_or(String::new(), |rule| format!(" [{rule}]"));
         record_warning(warnings, format!("{location}{rule}: {}", issue.detail));
-        coverage.push(issue);
     }
+    coverage.extend(dataflow.coverage);
     findings.extend(autoreview_core::run_divergent_change_check(
         source_root,
         changed_files,
