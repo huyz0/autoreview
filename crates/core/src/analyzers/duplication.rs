@@ -107,17 +107,25 @@ pub fn run_duplication_check(
     repo_root: &std::path::Path,
     changed_files: &[String],
 ) -> Vec<AgentFinding> {
+    readable_sources(repo_root, changed_files)
+        .flat_map(|(path, content)| detect_duplication_in_file(&path, &content))
+        .collect()
+}
+
+/// The changed files that still exist on disk and are not configuration or
+/// data formats, with their content.
+fn readable_sources<'a>(
+    repo_root: &'a std::path::Path,
+    changed_files: &'a [String],
+) -> impl Iterator<Item = (String, String)> + 'a {
     changed_files
         .iter()
         .filter(|path| !is_data_format(path))
         .filter_map(|path| {
-            let full_path = repo_root.join(path);
-            std::fs::read_to_string(&full_path)
+            std::fs::read_to_string(repo_root.join(path))
                 .ok()
-                .map(|content| detect_duplication_in_file(path, &content))
+                .map(|content| (path.clone(), content))
         })
-        .flatten()
-        .collect()
 }
 
 /// Cross-file duplication: `detect_duplication_in_file` only ever sees one
@@ -202,16 +210,7 @@ pub fn run_cross_file_duplication_check(
     repo_root: &std::path::Path,
     changed_files: &[String],
 ) -> Vec<AgentFinding> {
-    let files: Vec<(String, String)> = changed_files
-        .iter()
-        .filter(|path| !is_data_format(path))
-        .filter_map(|path| {
-            let full_path = repo_root.join(path);
-            std::fs::read_to_string(&full_path)
-                .ok()
-                .map(|content| (path.clone(), content))
-        })
-        .collect();
+    let files: Vec<(String, String)> = readable_sources(repo_root, changed_files).collect();
     detect_cross_file_duplication(&files)
 }
 
