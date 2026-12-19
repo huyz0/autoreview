@@ -15,6 +15,10 @@ use crate::agents::claude_code::{AgentBackend, InvokeRequest, Usage};
 use crate::agents::contract::extract_last_fenced_block;
 use crate::triage::signals::DiffFacts;
 
+/// The classifier answers one question with no tools, so a call that takes
+/// longer than this has hung.
+const CLASSIFIER_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(90);
+
 #[derive(Debug, Deserialize)]
 struct ClassifierVerdict {
     tier: String,
@@ -84,6 +88,7 @@ pub fn classify_ambiguous_tier_with_usage(
         max_turns: 1,
         model: model.to_string(),
         cwd: cwd.to_path_buf(),
+        deadline: Some(std::time::Instant::now() + CLASSIFIER_TIMEOUT),
     };
 
     let Ok(invoked) = backend.invoke(&request) else {

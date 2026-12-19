@@ -1,0 +1,514 @@
+# Hand labels for mined fix pairs. build.py turns these into one replay
+# manifest per repository. Each entry names the fix commit; `before` is its
+# parent. Lines are the full-file lines where the rule should report.
+#   kind: fix      the commit fixes a defect in the rule's bug class
+#   kind: control  no defect of that class; any finding is a false positive
+# `dropped` records candidates that were read and rejected, with a reason, so
+# the selection can be audited.
+labels:
+  - repo: gin-gonic/gin
+    commit: c3d5a28ed6
+    path: gin.go
+    rule: {tool: ast-grep, id: go-resource-not-closed}
+    kind: fix
+    before: [595]
+    after: []
+    rationale: os.NewFile in RunFd was never closed; the fix defers f.Close().
+  - repo: caddyserver/caddy
+    commit: 0bbda5c728
+    path: cmd/packagesfuncs.go
+    rule: {tool: ast-grep, id: go-unclosed-http-response-body}
+    kind: fix
+    before: [286]
+    after: []
+    rationale: >-
+      The error-status path returned without closing the response body. After
+      the fix, that path closes it and the success path returns the response to
+      the caller, which owns the body.
+  - repo: apache/commons-io
+    commit: 7f1cfe4504
+    path: src/main/java/org/apache/commons/io/FileUtils.java
+    rule: {tool: ast-grep, id: java-resource-not-closed}
+    kind: fix
+    before: [2241]
+    after: []
+    rationale: IO-811. listFiles consumed a Stream from streamFiles without closing it; the fix uses try-with-resources.
+  - repo: apache/commons-io
+    commit: 9b3c039d17
+    path: src/main/java/org/apache/commons/io/input/ReadAheadInputStream.java
+    rule: {tool: ast-grep, id: java-empty-catch-block}
+    kind: control
+    before: []
+    after: []
+    rationale: >-
+      A commented catch around close() of an underlying stream during shutdown
+      is a deliberate close-quietly idiom; the commit only renames the variable.
+  - repo: coil-kt/coil
+    commit: 4ba96327ff
+    path: coil-core/src/jsCommonMain/kotlin/coil3/decode/SkiaImageDecoder.jsCommon.kt
+    rule: {tool: ast-grep, id: kotlin-resource-not-closed}
+    kind: fix
+    before: [62]
+    after: []
+    rationale: A Skia Image created to read its size was never closed; the fix wraps it in use.
+  - repo: coil-kt/coil
+    commit: f57de90e6b
+    path: coil-core/src/commonTest/kotlin/coil3/RealImageLoaderTest.kt
+    rule: {tool: ast-grep, id: kotlin-cancellation-exception-caught-without-rethrow}
+    kind: control
+    before: []
+    after: []
+    rationale: >-
+      The regression test cancels its own request from onStart and expects the
+      CancellationException; catching it there is the test's intent.
+  - repo: axios/axios
+    commit: f53ebf2198
+    path: lib/core/buildFullPath.js
+    rule: {tool: ast-grep, id: javascript-loose-equality}
+    kind: fix
+    before: [18]
+    after: []
+    rationale: allowAbsoluteUrls == false also matched 0 and ""; the fix uses strict equality.
+  - repo: go-gitea/gitea
+    commit: 3862b31abb
+    path: routers/api/packages/rpm/rpm.go
+    rule: {tool: ast-grep, id: go-resource-not-closed}
+    kind: fix
+    before: [143]
+    after: []
+    rationale: Reassigning buf to the signed buffer left the signed buffer unclosed; the deferred Close was bound to the original.
+  - repo: go-gitea/gitea
+    commit: 0ceecfc11a
+    path: modules/lfs/filesystem_client.go
+    rule: {tool: ast-grep, id: go-resource-not-closed}
+    kind: fix
+    before: [43, 74]
+    after: []
+    rationale: Download and Upload opened files without closing them; the fix defers Close.
+  - repo: go-gitea/gitea
+    commit: 226231ea27
+    path: models/asymkey/ssh_key_authorized_keys.go
+    rule: {tool: ast-grep, id: go-resource-not-closed}
+    kind: fix
+    before: [138]
+    after: []
+    rationale: The opened authorized_keys file was closed only on the write-error path; the fix defers Close.
+  - repo: go-gitea/gitea
+    commit: 226231ea27
+    path: services/asymkey/ssh_key_authorized_principals.go
+    rule: {tool: ast-grep, id: go-resource-not-closed}
+    kind: fix
+    before: [108]
+    after: []
+    rationale: The opened principals file was closed only on the write-error path; the fix defers Close.
+  - repo: go-gitea/gitea
+    commit: ab3f6c1bac
+    path: services/packages/alpine/repository.go
+    rule: {tool: ast-grep, id: go-resource-not-closed}
+    kind: fix
+    before: [240, 277]
+    after: []
+    rationale: Temporary-file-backed HashedBuffers were never closed; the fix defers Close on each.
+  - repo: go-gitea/gitea
+    commit: ab3f6c1bac
+    path: services/packages/debian/repository.go
+    rule: {tool: ast-grep, id: go-resource-not-closed}
+    kind: fix
+    before: [198, 200, 203]
+    after: []
+    rationale: Temporary-file-backed HashedBuffers were never closed; the fix defers Close on each.
+  - repo: go-gitea/gitea
+    commit: ab3f6c1bac
+    path: services/packages/rpm/repository.go
+    rule: {tool: ast-grep, id: go-resource-not-closed}
+    kind: fix
+    before: [260, 265]
+    after: []
+    rationale: Temporary-file-backed HashedBuffers were never closed; the fix defers Close on each.
+  - repo: go-gitea/gitea
+    commit: 1fc1d60517
+    path: models/migrate.go
+    rule: {tool: ast-grep, id: go-resource-not-closed}
+    kind: fix
+    before: [41, 196]
+    after: []
+    rationale: xorm sessions were never closed, which held connections and could deadlock; the fix defers sess.Close().
+  - repo: go-gitea/gitea
+    commit: 1fc1d60517
+    path: models/oauth2_application.go
+    rule: {tool: ast-grep, id: go-resource-not-closed}
+    kind: fix
+    before: [263]
+    after: []
+    rationale: The xorm session was never closed; the fix defers sess.Close().
+  - repo: prometheus/prometheus
+    commit: af79dce8ea
+    path: promql/query_logger.go
+    rule: {tool: ast-grep, id: go-resource-not-closed}
+    kind: fix
+    before: [62]
+    after: []
+    rationale: The query log file descriptor was never closed; the fix defers Close.
+  - repo: ollama/ollama
+    commit: 4059a297a6
+    path: discover/gpu_linux.go
+    rule: {tool: ast-grep, id: go-resource-not-closed}
+    kind: fix
+    before: [110]
+    after: []
+    rationale: /proc/cpuinfo was opened and never closed; the fix defers Close.
+  - repo: jesseduffield/lazygit
+    commit: dc765c4166
+    path: pkg/commands/git_commands/submodule.go
+    rule: {tool: ast-grep, id: go-resource-not-closed}
+    kind: fix
+    before: [31]
+    after: []
+    rationale: .gitmodules was opened and never closed; the fix defers Close.
+  - repo: ollama/ollama
+    commit: 03608cb46e
+    path: server/images.go
+    rule: {tool: ast-grep, id: go-unclosed-http-response-body}
+    kind: control
+    before: []
+    after: []
+    rationale: The reported Do call is in makeRequest, which returns the response to its caller; the leak the commit fixes is in makeRequestWithRetry, which receives the response from that helper.
+  - repo: ollama/ollama
+    commit: c5f21f73a4
+    path: examples/golang-simplegenerate/main.go
+    rule: {tool: ast-grep, id: go-unclosed-http-response-body}
+    kind: fix
+    before: [14]
+    after: []
+    rationale: The http.Post response body was read but never closed; the fix defers resp.Body.Close().
+  - repo: apache/dubbo
+    commit: 437c1e9479
+    path: dubbo-rpc/dubbo-rpc-triple/src/main/java/org/apache/dubbo/rpc/protocol/tri/UnaryClientStream.java
+    rule: {tool: ast-grep, id: java-print-stack-trace}
+    kind: fix
+    before: [67]
+    after: []
+    rationale: A parse failure was printed to stderr instead of the logger; the fix logs it.
+  - repo: apache/dubbo
+    commit: 726cdd74c2
+    path: dubbo-common/src/main/java/org/apache/dubbo/rpc/model/ScopeModel.java
+    rule: {tool: ast-grep, id: java-print-stack-trace}
+    kind: fix
+    before: [103]
+    after: []
+    rationale: A destroy failure was printed to stderr instead of the logger; the fix logs it.
+  - repo: apache/commons-io
+    commit: 227c613914
+    path: src/main/java/org/apache/commons/io/FileUtils.java
+    rule: {tool: ast-grep, id: java-resource-not-closed}
+    kind: fix
+    before: [1025, 1053]
+    after: []
+    rationale: IO-664. copyURLToFile passed URL and connection streams to a helper that does not close them; the fix uses try-with-resources.
+  - repo: apache/dubbo
+    commit: 09a5747f40
+    path: dubbo-common/src/main/java/org/apache/dubbo/common/ssl/impl/SSLConfigCertProvider.java
+    rule: {tool: ast-grep, id: java-resource-not-closed}
+    kind: fix
+    before: [56, 57, 59, 87, 88, 90]
+    after: []
+    rationale: Certificate and key streams were read with IOUtils.toByteArray and never closed; the fix closes each.
+  - repo: apache/dubbo
+    commit: 031590c4f3
+    path: dubbo-common/src/main/java/org/apache/dubbo/common/utils/ConfigUtils.java
+    rule: {tool: ast-grep, id: java-resource-not-closed}
+    kind: control
+    before: []
+    after: []
+    rationale: The reported FileInputStream is closed in a finally block immediately after load.
+  - repo: alibaba/nacos
+    commit: 9d2273e8a7
+    path: client-basic/src/main/java/com/alibaba/nacos/client/auth/oidc/OidcClientContext.java
+    rule: {tool: ast-grep, id: java-resource-not-closed}
+    kind: fix
+    before: [131]
+    after: []
+    rationale: The HTTP connection input stream was never closed; the fix uses try-with-resources. The reported ByteArrayOutputStream holds no resource.
+  - repo: alibaba/nacos
+    commit: 9d2273e8a7
+    path: client-basic/src/main/java/com/alibaba/nacos/client/auth/oidc/OidcTokenHolder.java
+    rule: {tool: ast-grep, id: java-resource-not-closed}
+    kind: fix
+    before: [98]
+    after: []
+    rationale: The HTTP error stream was never closed; the fix uses try-with-resources.
+  - repo: alibaba/nacos
+    commit: 2d790a03a3
+    path: naming/src/main/java/com/alibaba/nacos/naming/misc/HttpClient.java
+    rule: {tool: ast-grep, id: java-resource-not-closed}
+    kind: fix
+    before: [471]
+    after: []
+    rationale: A CloseableHttpClient was built per call and never closed, leaving CLOSE_WAIT sockets; the fix uses try-with-resources.
+  - repo: apache/rocketmq
+    commit: b846027d5f
+    path: common/src/main/java/org/apache/rocketmq/common/compression/ZstdCompressor.java
+    rule: {tool: ast-grep, id: java-resource-not-closed}
+    kind: fix
+    before: [36]
+    after: []
+    rationale: The ZstdOutputStream was closed only on success; the fix uses try-with-resources. Byte-array streams hold no resource, and the decompress stream is closed in finally.
+  - repo: apache/rocketmq
+    commit: b846027d5f
+    path: remoting/src/main/java/org/apache/rocketmq/remoting/netty/TlsHelper.java
+    rule: {tool: ast-grep, id: java-resource-not-closed}
+    kind: fix
+    before: [130]
+    after: []
+    rationale: A FileInputStream for the client certificate was passed to keyManager and never closed; the fix uses try-with-resources.
+  - repo: apache/rocketmq
+    commit: b846027d5f
+    path: tools/src/main/java/org/apache/rocketmq/tools/command/metadata/RocksDBConfigToJsonCommand.java
+    rule: {tool: ast-grep, id: java-resource-not-closed}
+    kind: fix
+    before: [203, 306]
+    after: []
+    rationale: RocksIterator instances were closed only on success; the fix uses try-with-resources.
+  - repo: apache/rocketmq
+    commit: 6956a8458d
+    path: controller/src/main/java/org/apache/rocketmq/controller/ControllerStartup.java
+    rule: {tool: ast-grep, id: java-resource-not-closed}
+    kind: fix
+    before: [87]
+    after: []
+    rationale: The configuration file stream was never closed; the fix uses try-with-resources.
+  - repo: apache/rocketmq
+    commit: 6956a8458d
+    path: namesrv/src/main/java/org/apache/rocketmq/namesrv/NamesrvStartup.java
+    rule: {tool: ast-grep, id: java-resource-not-closed}
+    kind: fix
+    before: [101]
+    after: []
+    rationale: The configuration file stream was never closed; the fix uses try-with-resources.
+  - repo: apache/rocketmq
+    commit: aa330615f7
+    path: common/src/main/java/org/apache/rocketmq/common/MixAll.java
+    rule: {tool: ast-grep, id: java-resource-not-closed}
+    kind: control
+    before: []
+    after: []
+    rationale: The reported ByteArrayInputStream holds no resource; the commit is a style change.
+  - repo: apache/rocketmq
+    commit: 4cc3311590
+    path: tieredstore/src/main/java/org/apache/rocketmq/tieredstore/container/TieredContainerManager.java
+    rule: {tool: ast-grep, id: java-empty-catch-block}
+    kind: fix
+    before: [50]
+    after: []
+    rationale: A failure constructing the singleton was swallowed, leaving instance null without any signal; the fix handles the failure.
+  - repo: square/okhttp
+    commit: 158c66bce2
+    path: okhttp/src/jvmTest/java/okhttp3/CallKotlinTest.kt
+    rule: {tool: ast-grep, id: kotlin-resource-not-closed}
+    kind: fix
+    before: [151]
+    after: []
+    rationale: The executed Response was never closed, holding the connection and failing the following request; the fix closes it with use.
+  - repo: coil-kt/coil
+    commit: 97bf871a5c
+    path: coil-gif/src/main/java/coil/decode/ImageDecoderDecoder.kt
+    rule: {tool: ast-grep, id: kotlin-resource-not-closed}
+    kind: fix
+    before: [56]
+    after: []
+    rationale: The BufferedSource was read into memory and never closed on Android 11+; the fix closes it with use.
+  - repo: JetBrains/Exposed
+    commit: 5165254eb4
+    path: exposed-core/src/main/kotlin/org/jetbrains/exposed/sql/ColumnType.kt
+    rule: {tool: ast-grep, id: kotlin-resource-not-closed}
+    kind: fix
+    before: [498, 499, 545, 546, 565]
+    after: []
+    rationale: Blob and InputStream values were read without closing the streams; the fix closes each with use.
+  - repo: ktorio/ktor
+    commit: 4434c02851
+    path: ktor-client/ktor-client-okhttp/jvm/src/io/ktor/client/engine/okhttp/StreamRequestBody.kt
+    rule: {tool: ast-grep, id: kotlin-resource-not-closed}
+    kind: fix
+    before: [33]
+    after: []
+    rationale: KTOR-9775. The request body sink was never closed after duplex streaming, so OkHttp kept the connection; the fix closes it with use.
+  - repo: ktorio/ktor
+    commit: b6c494ea84
+    path: ktor-utils/common/src/io/ktor/util/ByteChannels.kt
+    rule: {tool: ast-grep, id: kotlin-resource-not-closed}
+    kind: control
+    before: []
+    after: []
+    rationale: The two ByteChannels are returned to the caller and closed by the copying coroutine; neither is leaked.
+  - repo: vitejs/vite
+    commit: 1f60647885
+    path: packages/vite/src/node/server/openBrowser.ts
+    rule: {tool: ast-grep, id: typescript-empty-catch-block}
+    kind: control
+    before: []
+    after: []
+    rationale: The AppleScript attempt deliberately falls back to the default opener when it fails.
+  - repo: ktorio/ktor
+    commit: 71aa9200f4
+    path: ktor-client/ktor-client-core/common/src/io/ktor/client/plugins/sse/builders.kt
+    rule: {tool: ast-grep, id: kotlin-cancellation-exception-caught-without-rethrow}
+    kind: control
+    before: []
+    after: []
+    rationale: The fix catches CancellationException to cancel the session deferred with the same cause, which propagates cancellation to the awaiting caller.
+  - repo: ktorio/ktor
+    commit: bebe620606
+    path: ktor-server/ktor-server-servlet/jvm/src/io/ktor/server/servlet/KtorServlet.kt
+    rule: {tool: ast-grep, id: kotlin-cancellation-exception-caught-without-rethrow}
+    kind: control
+    before: []
+    after: []
+    rationale: The servlet entry point is the coroutine boundary; it logs the cancelled request and sends an error response, and there is no caller to rethrow to.
+dropped:
+  - {repo: nats-io/nats.go, commit: 9668b88df0, rule: go-empty-error-check, reason: not an empty error check}
+  - {repo: caddyserver/caddy, commit: b3bff13f7d, rule: go-defer-in-loop, reason: no defer in a loop}
+  - {repo: caddyserver/caddy, commit: 16235cced5, rule: go-empty-error-check, reason: not an empty error check}
+  - {repo: FasterXML/jackson-databind, commit: 8c87d86838, rule: java-resource-not-closed, reason: TokenBuffer parsers need no closing; feature change}
+  - {repo: FasterXML/jackson-databind, commit: 1680b20639, rule: java-resource-not-closed, reason: new method}
+  - {repo: apache/commons-io, commit: af5f764aa3, rule: java-empty-catch-block, reason: exception stored then dropped, not an empty catch}
+  - {repo: axios/axios, commit: b16dd77878, rule: react-use-effect-listener-not-removed, reason: not React code}
+  - {repo: sindresorhus/got, commit: 3cc40b549c, rule: react-use-effect-listener-not-removed, reason: not React code}
+  - {repo: colinhacks/zod, commit: 728e56a7e1, rule: typescript-empty-catch-block, reason: playground rewrite}
+  - {repo: go-gitea/gitea, commit: a2ae7c69da, rule: go-resource-not-closed, reason: feature change}
+  - {repo: go-gitea/gitea, commit: 7a59f5a825, rule: go-resource-not-closed, reason: close was already conditional on a flag}
+  - {repo: go-gitea/gitea, commit: adc3598a75, rule: go-resource-not-closed, reason: new function}
+  - {repo: go-gitea/gitea, commit: 91ac65db5e, rule: go-resource-not-closed, reason: new code}
+  - {repo: go-gitea/gitea, commit: 9fdda90085, rule: go-resource-not-closed, reason: findings unrelated to the commit}
+  - {repo: go-gitea/gitea, commit: 38d11eea58, rule: go-resource-not-closed, reason: unrelated change}
+  - {repo: go-gitea/gitea, commit: 6fa19a8458, rule: go-resource-not-closed, reason: new function}
+  - {repo: go-gitea/gitea, commit: 08208cdfb8, rule: go-resource-not-closed, reason: new function}
+  - {repo: go-gitea/gitea, commit: 74a4a1e17f, rule: go-resource-not-closed, reason: new code}
+  - {repo: go-gitea/gitea, commit: c09e020558, rule: go-resource-not-closed, reason: new code}
+  - {repo: ollama/ollama, commit: 2539f2dbf9, rule: go-resource-not-closed, reason: unrelated change}
+  - {repo: caddyserver/caddy, commit: b3bff13f7d, rule: go-defer-in-loop, reason: no defer in a loop}
+  - {repo: go-gitea/gitea, commit: 0faf175694, rule: go-defer-in-loop, reason: no defer in a loop}
+  - {repo: go-gitea/gitea, commit: d21702475b, rule: go-defer-in-loop, reason: no defer in a loop}
+  - {repo: apache/commons-io, commit: b2165b7b88, rule: java-resource-not-closed, reason: ByteArrayOutputStream close is a no-op}
+  - {repo: alibaba/nacos, commit: 2fdaa78b44, rule: java-resource-not-closed, reason: StringReader holds no resource}
+  - {repo: alibaba/nacos, commit: 2af6784f55, rule: java-resource-not-closed, reason: could not verify from the diff}
+  - {repo: alibaba/nacos, commit: 4e42fe6bad, rule: java-empty-catch-block, reason: not an empty catch}
+  - {repo: alibaba/nacos, commit: 47dd078545, rule: java-empty-catch-block, reason: ambiguous interrupt handling in retry sleeps}
+  - {repo: alibaba/nacos, commit: 02a5e38981, rule: java-empty-catch-block, reason: not an empty catch}
+  - {repo: apache/rocketmq, commit: 69e2524c45, rule: java-empty-catch-block, reason: not an empty catch}
+  - {repo: apache/rocketmq, commit: f2dd5b06fe, rule: java-empty-catch-block, reason: intent of the ignored fallback is unclear}
+  - {repo: JetBrains/Exposed, commit: a3cb0c51a4, rule: kotlin-empty-catch-block, reason: ambiguous interrupt handling}
+  - {repo: ktorio/ktor, commit: 66e84595bf, rule: kotlin-empty-catch-block, reason: not an empty catch}
+  - {repo: ktorio/ktor, commit: f4c7ab0cd8, rule: kotlin-empty-catch-block, reason: not an empty catch}
+  - {repo: square/okhttp, commit: cf2a40bdb9, rule: kotlin-resource-not-closed, reason: unrelated}
+  - {repo: coil-kt/coil, commit: de7a0c5850, rule: kotlin-resource-not-closed, reason: removes manual close; no leak}
+  - {repo: JetBrains/Exposed, commit: 9c5bfb6908, rule: kotlin-resource-not-closed, reason: refactor}
+  - {repo: TanStack/query, commit: d4b78185b3, rule: typescript-empty-catch-block, reason: unrelated}
+  - {repo: vitejs/vite, commit: 02a46d7cea, rule: typescript-empty-catch-block, reason: removes a catch; not an empty-catch fix}
+  - {repo: caddyserver/caddy, commit: 4df56c77e3, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: Kotlin/kotlinx.coroutines, commit: 7659d65a6a, rule: kotlin-cancellation-exception-caught-without-rethrow, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: mswjs/msw, commit: cfe0709958, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: mswjs/msw, commit: 3c1b4a00d4, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: TanStack/query, commit: bef4bc780c, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: TanStack/query, commit: 9aed040364, rule: react-use-effect-listener-not-removed, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: TanStack/query, commit: e9208b2401, rule: react-use-effect-listener-not-removed, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: b516bc2f0a, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 036b74599b, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 1298951ebc, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: b7edcb7d0d, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 98a3484733, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 79d10ed634, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 142239588d, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 35c7f35e2b, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 47039f4643, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 8ab04b70ad, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 2ebe4b4443, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 57628dc780, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 03c8004942, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 04643987f6, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: ab3a5309df, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 45b170ed88, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 2b58cb3faa, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: a34561490b, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: e002f4f4a5, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: db4ba56e38, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 8b38168f7b, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: c988574c32, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 0f17a74c64, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 94a8def3bc, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 9a8107071f, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 8109efd303, rule: react-use-effect-listener-not-removed, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 7f9f8c6851, rule: react-use-effect-listener-not-removed, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: vitejs/vite, commit: 85bdcda747, rule: react-use-effect-listener-not-removed, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: date-fns/date-fns, commit: 0eac335134, rule: js-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: psf/requests, commit: 2d5517682b, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: encode/httpx, commit: 6d852d319a, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: fastapi/fastapi, commit: 4cff206ebb, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: fastapi/fastapi, commit: e866a2c7e1, rule: python-subprocess-call-status-discarded, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: BurntSushi/ripgrep, commit: 0a88cccd51, rule: rust-ignored-command-exit-status, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: go-gitea/gitea, commit: a7d313ab96, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: go-gitea/gitea, commit: 563d8ecba5, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: go-gitea/gitea, commit: 919116568f, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: go-gitea/gitea, commit: 6bb74ed65d, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: go-gitea/gitea, commit: 821d3c4672, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: go-gitea/gitea, commit: 9327b1808e, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: go-gitea/gitea, commit: afcd11c77f, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: go-gitea/gitea, commit: e741448a14, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: go-gitea/gitea, commit: 4f879a00df, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: go-gitea/gitea, commit: f4d3120f9d, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: go-gitea/gitea, commit: 82db9a2ba7, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: go-gitea/gitea, commit: 626b10794f, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: go-gitea/gitea, commit: e01b782f33, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: go-gitea/gitea, commit: 67f135ca5d, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: go-gitea/gitea, commit: 5cb201dc93, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: go-gitea/gitea, commit: cd4f7ba5bf, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: go-gitea/gitea, commit: b1726adebb, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: go-gitea/gitea, commit: 0d006290a7, rule: ts-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: go-gitea/gitea, commit: 3761bdb640, rule: js-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: ollama/ollama, commit: 565b802a6b, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: ollama/ollama, commit: ed78e127d0, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: ollama/ollama, commit: 22c5451fc2, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: ollama/ollama, commit: 42e77e2a69, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: ollama/ollama, commit: 939425152e, rule: react-use-effect-listener-not-removed, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: jesseduffield/lazygit, commit: bd66162972, rule: go-empty-error-check, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: alibaba/nacos, commit: 97d830bcae, rule: js-discarded-promise-combinator, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: alibaba/nacos, commit: 7a66f89b80, rule: react-use-effect-listener-not-removed, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: alibaba/nacos, commit: c0d127730b, rule: react-use-effect-listener-not-removed, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: ktorio/ktor, commit: 14eecfd97a, rule: kotlin-cancellation-exception-caught-without-rethrow, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: ktorio/ktor, commit: 759ff57549, rule: kotlin-cancellation-exception-caught-without-rethrow, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: ktorio/ktor, commit: efed4eaef0, rule: kotlin-cancellation-exception-caught-without-rethrow, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: ktorio/ktor, commit: 7a6be4bfac, rule: kotlin-cancellation-exception-caught-without-rethrow, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: ktorio/ktor, commit: 9e20697aee, rule: kotlin-cancellation-exception-caught-without-rethrow, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: ktorio/ktor, commit: 9a67d61bea, rule: kotlin-cancellation-exception-caught-without-rethrow, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: ktorio/ktor, commit: 375b0d3b16, rule: kotlin-cancellation-exception-caught-without-rethrow, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: ktorio/ktor, commit: 3bc2917fc5, rule: kotlin-cancellation-exception-caught-without-rethrow, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: ktorio/ktor, commit: 123c332a59, rule: kotlin-cancellation-exception-caught-without-rethrow, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: ktorio/ktor, commit: 893214f9cb, rule: kotlin-cancellation-exception-caught-without-rethrow, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: ktorio/ktor, commit: dfbcbebb9f, rule: kotlin-cancellation-exception-caught-without-rethrow, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 88615b3f18, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: a651e086b7, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 07ec498c4c, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: acb1428d2e, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: a94212e38a, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 89ce900418, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: ef3fed2918, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: fc8019a81f, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 349ee46fb8, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 90d86db451, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 155a8f720b, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 508c112926, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 0d8514c694, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: '5508618012', rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 2c42237d37, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 1432d9b6c6, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 201573a11f, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 2e150f8330, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 1fe2a08d0c, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 865922abda, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 88f3cc74d9, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 6fca4fb03a, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 6d8bfd1d1d, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 97b2d1a9eb, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 62a1a50fb7, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: celery/celery, commit: 4cd1fe9bdf, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
+  - {repo: scrapy/scrapy, commit: 8d82e7bd27, rule: python-requests-missing-timeout, reason: screened by subject and changed-line summary only; not confirmed as a defect of this class}
