@@ -59,10 +59,111 @@ fn default_providers() -> Vec<ContextProviderConfig> {
     ]
 }
 
-fn collect_docs(repo_root: &Path, glob_patterns: &[String]) -> Vec<ContextItem> {
-    let mut items = Vec::new();
+/// Front matter a context document can start with to limit it to some files:
+///
+/// ```text
+/// ---
+/// paths: ["src/payments/**", "**/*.sql"]
+/// ---
+/// ```
+///
+/// A document with `paths` is given to specialists only when the change
+/// touches a matching file. This is how a team writes review rules that
+/// apply to one part of the codebase, the way OpenCodeReview binds its
+/// review checklists to path globs, without spending prompt budget on rules
+/// that cannot apply to the change.
+#[derive(Debug, serde::Deserialize)]
+struct DocScope {
+    #[serde(default)]
+    paths: Vec<String>,
+}
+
+/// Whether a document applies to the change, and its text without any
+/// front matter.
+#[derive(Debug, PartialEq)]
+enum ScopedDoc {
+    /// No `paths`: the document always applies.
+    Unscoped(String),
+    /// `paths` matched a changed file.
+    Matched { content: String, paths: Vec<String> },
+    /// `paths` matched no changed file.
+    Skipped,
+}
+
+/// Splits a leading `---` front matter block from `contents`.
+fn split_front_matter(contents: &str) -> Option<(&str, &str)> {
+    let rest = contents
+        .strip_prefix("---\n")
+        .or_else(|| contents.strip_prefix("---\r\n"))?;
+    let mut offset = 0;
+    for line in rest.split_inclusive('\n') {
+        if line.trim_end() == "---" {
+            return Some((&rest[..offset], &rest[offset + line.len()..]));
+        }
+        offset += line.len();
+    }
+    None
+}
+
+fn scope_doc(contents: &str, changed_paths: &[&str]) -> ScopedDoc {
+    let Some((header, body)) = split_front_matter(contents) else {
+        return ScopedDoc::Unscoped(contents.to_string());
+    };
+    let Ok(scope) = serde_yaml::from_str::<DocScope>(header) else {
+        return ScopedDoc::Unscoped(contents.to_string());
+    };
+    if scope.paths.is_empty() {
+        return ScopedDoc::Unscoped(body.trim_start().to_string());
+    }
+    let mut builder = globset::GlobSetBuilder::new();
+    for pattern in &scope.paths {
+        if let Ok(glob) = Glob::new(pattern) {
+            builder.add(glob);
+        }
+    }
+    let Ok(matcher) = builder.build() else {
+        return ScopedDoc::Skipped;
+    };
+    if changed_paths.iter().any(|path| matcher.is_match(path)) {
+        ScopedDoc::Matched {
+            content: body.trim_start().to_string(),
+            paths: scope.paths,
+        }
+    } else {
+        ScopedDoc::Skipped
+    }
+}
+
+/// Builds the context item for one document, or `None` when its `paths`
+/// match nothing in the change. Scoped documents are labelled with their
+/// paths so the specialist knows which files they govern.
+fn doc_item(label: String, contents: &str, changed_paths: &[&str]) -> Option<(bool, ContextItem)> {
+    match scope_doc(contents, changed_paths) {
+        ScopedDoc::Unscoped(content) => Some((false, ContextItem {
+            label,
+            content: truncate(&content, MAX_ITEM_CHARS),
+        })),
+        ScopedDoc::Matched { content, paths } => Some((true, ContextItem {
+            label: format!("{label} (review rules for files matching {})", paths.join(", ")),
+            content: truncate(&content, MAX_ITEM_CHARS),
+        })),
+        ScopedDoc::Skipped => None,
+    }
+}
+
+/// Reads the documents `glob_patterns` select. Documents scoped to the
+/// changed files come first, so the total budget never drops them in favour
+/// of general documents.
+fn collect_docs(repo_root: &Path, glob_patterns: &[String], changed_paths: &[&str]) -> Vec<ContextItem> {
+    let mut scoped = Vec::new();
+    let mut general = Vec::new();
+    let mut push = |entry: Option<(bool, ContextItem)>| match entry {
+        Some((true, item)) => scoped.push(item),
+        Some((false, item)) => general.push(item),
+        None => {}
+    };
     let Ok(canonical_repo_root) = repo_root.canonicalize() else {
-        return items;
+        return Vec::new();
     };
     for pattern in glob_patterns {
         // Plain filenames (no glob metacharacters) are checked directly so a
@@ -81,10 +182,7 @@ fn collect_docs(repo_root: &Path, glob_patterns: &[String]) -> Vec<ContextItem> 
                 continue;
             }
             if let Ok(contents) = std::fs::read_to_string(&canonical) {
-                items.push(ContextItem {
-                    label: pattern.clone(),
-                    content: truncate(&contents, MAX_ITEM_CHARS),
-                });
+                push(doc_item(pattern.clone(), &contents, changed_paths));
             }
             continue;
         }
@@ -100,15 +198,13 @@ fn collect_docs(repo_root: &Path, glob_patterns: &[String]) -> Vec<ContextItem> 
             let relative_str = relative.to_string_lossy().replace('\\', "/");
             if matcher.is_match(&relative_str) {
                 if let Ok(contents) = std::fs::read_to_string(&entry) {
-                    items.push(ContextItem {
-                        label: relative_str,
-                        content: truncate(&contents, MAX_ITEM_CHARS),
-                    });
+                    push(doc_item(relative_str, &contents, changed_paths));
                 }
             }
         }
     }
-    items
+    scoped.extend(general);
+    scoped
 }
 
 /// A small, dependency-free recursive file walk — this module only needs to
@@ -188,10 +284,13 @@ pub fn collect_context(
         configured.to_vec()
     };
 
+    let changed_paths: Vec<&str> = facts.files.iter().map(|file| file.path.as_str()).collect();
     let mut items = Vec::new();
     for provider in &providers {
         match provider {
-            ContextProviderConfig::Docs { paths } => items.extend(collect_docs(repo_root, paths)),
+            ContextProviderConfig::Docs { paths } => {
+                items.extend(collect_docs(repo_root, paths, &changed_paths))
+            }
             ContextProviderConfig::GitHistory => {
                 items.extend(collect_git_history(repo_root, facts))
             }
@@ -369,6 +468,75 @@ mod tests {
         let error = collect_external_context(None, &[bad]).unwrap_err();
         assert!(error.to_string().contains("bad.md"));
         assert!(collect_external_context(Some(&dir.path().join("missing")), &[]).is_err());
+    }
+
+    fn changed(paths: &[&str]) -> DiffFacts {
+        make_facts(
+            paths
+                .iter()
+                .map(|path| FileChange {
+                    path: path.to_string(),
+                    old_path: None,
+                    additions: 1,
+                    deletions: 0,
+                })
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn scoped_context_is_included_only_when_the_change_touches_its_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let context = dir.path().join(".autoreview/context");
+        std::fs::create_dir_all(&context).unwrap();
+        std::fs::write(
+            context.join("payments.md"),
+            "---\npaths:\n  - \"src/payments/**\"\n---\nAmounts are integer cents; never use floats.\n",
+        )
+        .unwrap();
+        std::fs::write(context.join("general.md"), "Prefer small functions.").unwrap();
+
+        let items = collect_context(dir.path(), &changed(&["src/payments/refund.go"]), &[]);
+        let payments = items
+            .iter()
+            .find(|item| item.content.contains("integer cents"))
+            .expect("scoped rules apply to a matching change");
+        assert_eq!(
+            payments.label,
+            ".autoreview/context/payments.md (review rules for files matching src/payments/**)"
+        );
+        assert!(!payments.content.contains("paths:"));
+        assert!(items.iter().any(|item| item.content.contains("small functions")));
+
+        let items = collect_context(dir.path(), &changed(&["src/users/list.go"]), &[]);
+        assert!(!items.iter().any(|item| item.content.contains("integer cents")));
+        assert!(items.iter().any(|item| item.content.contains("small functions")));
+    }
+
+    #[test]
+    fn scoped_context_comes_before_general_documents() {
+        let dir = tempfile::tempdir().unwrap();
+        let context = dir.path().join(".autoreview/context");
+        std::fs::create_dir_all(&context).unwrap();
+        std::fs::write(dir.path().join("CLAUDE.md"), "x".repeat(MAX_ITEM_CHARS)).unwrap();
+        std::fs::write(context.join("a.md"), "y".repeat(MAX_ITEM_CHARS)).unwrap();
+        std::fs::write(context.join("b.md"), "z".repeat(MAX_ITEM_CHARS)).unwrap();
+        std::fs::write(context.join("sql.md"), "---\npaths: [\"**/*.sql\"]\n---\nUse migrations.").unwrap();
+
+        let items = collect_context(dir.path(), &changed(&["db/001.sql"]), &[]);
+        assert_eq!(items[0].content, "Use migrations.");
+    }
+
+    #[test]
+    fn front_matter_without_paths_or_unparseable_is_not_a_scope() {
+        assert_eq!(
+            scope_doc("---\ntitle: notes\n---\nbody", &[]),
+            ScopedDoc::Unscoped("body".into())
+        );
+        let unparseable = "---\npaths: [unterminated\n---\nbody";
+        assert_eq!(scope_doc(unparseable, &[]), ScopedDoc::Unscoped(unparseable.into()));
+        assert_eq!(scope_doc("plain", &[]), ScopedDoc::Unscoped("plain".into()));
+        assert_eq!(scope_doc("---\npaths: [\"a/**\"]\n---\nbody", &["b/c"]), ScopedDoc::Skipped);
     }
 
     #[test]

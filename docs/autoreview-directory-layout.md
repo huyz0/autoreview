@@ -277,6 +277,22 @@ picked up by the default `context` provider and fed into specialist prompts,
 subject to a per-item and total char budget. No naming convention — anything
 under here matches the default `.autoreview/context/**` glob.
 
+A document can apply to part of the codebase only. Start it with front
+matter that lists path globs:
+
+```markdown
+---
+paths: ["src/payments/**", "**/*.sql"]
+---
+Amounts are integer cents. Never use floating point for money.
+```
+
+Specialists get a scoped document only when the change touches a matching
+file, labelled with the globs it covers, and scoped documents are placed
+ahead of general ones so the budget never drops them. Documents without
+`paths` are always included, as before. The same front matter works on any
+file a `docs` context provider selects.
+
 ## `rules/`
 
 The lifecycle a mined or hand-authored rule moves through, one directory per
