@@ -68,7 +68,11 @@ conditional. `Enum::Variant(..)` constructors are values, not helper calls.
 Methods that a standard derive provides (`Type::default()` with
 `#[derive(Default)]`) are not helpers when every field has a standard type,
 or when no function of that name can reach the contract API; otherwise they
-stay unresolved, since derived code calls each field's own impl. A function skipped by Rust control
+stay unresolved, since derived code calls each field's own impl. When an
+imported type's calls cannot all be followed, each such call is reported
+where it is rather than once at the `use` line, so with `--changed-lines` a
+gap in a function the change did not touch is advisory; an unresolved module
+path is still reported at the import. A function skipped by Rust control
 flow lowering now also reports a rule-scoped limitation, including when a
 separately written associated call appears syntactically simple.
 
