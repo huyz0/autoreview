@@ -11,6 +11,10 @@ use autoreview_schema::ContextProviderConfig;
 
 use crate::triage::signals::DiffFacts;
 
+mod scope;
+
+use scope::doc_item;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ContextItem {
     pub label: String,
@@ -59,56 +63,67 @@ fn default_providers() -> Vec<ContextProviderConfig> {
     ]
 }
 
-fn collect_docs(repo_root: &Path, glob_patterns: &[String]) -> Vec<ContextItem> {
-    let mut items = Vec::new();
-    let Ok(canonical_repo_root) = repo_root.canonicalize() else {
-        return items;
-    };
-    for pattern in glob_patterns {
-        // Plain filenames (no glob metacharacters) are checked directly so a
-        // bare "CLAUDE.md" doesn't need glob-walking the whole tree.
-        if !pattern.contains(['*', '?', '[']) {
-            let path = repo_root.join(pattern);
-            // `pattern` comes from repo-local config (`.autoreview/config.yaml`),
-            // which — in a code-review tool that processes untrusted PRs — can
-            // itself be attacker-controlled diff content. Without this check a
-            // `../../etc/passwd`-style path would read files outside the repo
-            // straight into an LLM prompt.
-            let Ok(canonical) = path.canonicalize() else {
-                continue;
-            };
-            if !canonical.starts_with(&canonical_repo_root) {
-                continue;
-            }
-            if let Ok(contents) = std::fs::read_to_string(&canonical) {
-                items.push(ContextItem {
-                    label: pattern.clone(),
-                    content: truncate(&contents, MAX_ITEM_CHARS),
-                });
-            }
-            continue;
-        }
+/// Reads one plainly named document (no glob metacharacters), so a bare
+/// "CLAUDE.md" doesn't need glob-walking the whole tree.
+fn read_named_doc(repo_root: &Path, canonical_repo_root: &Path, pattern: &str) -> Option<(String, String)> {
+    // `pattern` comes from repo-local config (`.autoreview/config.yaml`),
+    // which — in a code-review tool that processes untrusted PRs — can
+    // itself be attacker-controlled diff content. Without this check a
+    // `../../etc/passwd`-style path would read files outside the repo
+    // straight into an LLM prompt.
+    let canonical = repo_root.join(pattern).canonicalize().ok()?;
+    if !canonical.starts_with(canonical_repo_root) {
+        return None;
+    }
+    let contents = std::fs::read_to_string(&canonical).ok()?;
+    Some((pattern.to_string(), contents))
+}
 
-        let Ok(glob) = Glob::new(pattern) else {
-            continue;
+/// Reads every document under `repo_root` that `pattern` matches.
+fn read_glob_docs(repo_root: &Path, pattern: &str) -> Vec<(String, String)> {
+    let Ok(glob) = Glob::new(pattern) else {
+        return Vec::new();
+    };
+    let matcher = glob.compile_matcher();
+    walk_files(repo_root)
+        .into_iter()
+        .filter_map(|entry| {
+            let relative = entry.strip_prefix(repo_root).ok()?;
+            let relative = relative.to_string_lossy().replace('\\', "/");
+            if !matcher.is_match(&relative) {
+                return None;
+            }
+            let contents = std::fs::read_to_string(&entry).ok()?;
+            Some((relative, contents))
+        })
+        .collect()
+}
+
+/// Reads the documents `glob_patterns` select. Documents scoped to the
+/// changed files come first, so the total budget never drops them in favour
+/// of general documents.
+fn collect_docs(repo_root: &Path, glob_patterns: &[String], changed_paths: &[&str]) -> Vec<ContextItem> {
+    let Ok(canonical_repo_root) = repo_root.canonicalize() else {
+        return Vec::new();
+    };
+    let mut scoped = Vec::new();
+    let mut general = Vec::new();
+    for pattern in glob_patterns {
+        let docs = if pattern.contains(['*', '?', '[']) {
+            read_glob_docs(repo_root, pattern)
+        } else {
+            read_named_doc(repo_root, &canonical_repo_root, pattern).into_iter().collect()
         };
-        let matcher = glob.compile_matcher();
-        for entry in walk_files(repo_root) {
-            let Ok(relative) = entry.strip_prefix(repo_root) else {
-                continue;
-            };
-            let relative_str = relative.to_string_lossy().replace('\\', "/");
-            if matcher.is_match(&relative_str) {
-                if let Ok(contents) = std::fs::read_to_string(&entry) {
-                    items.push(ContextItem {
-                        label: relative_str,
-                        content: truncate(&contents, MAX_ITEM_CHARS),
-                    });
-                }
+        for (label, contents) in docs {
+            match doc_item(label, &contents, changed_paths) {
+                Some((true, item)) => scoped.push(item),
+                Some((false, item)) => general.push(item),
+                None => {}
             }
         }
     }
-    items
+    scoped.extend(general);
+    scoped
 }
 
 /// A small, dependency-free recursive file walk — this module only needs to
@@ -188,10 +203,13 @@ pub fn collect_context(
         configured.to_vec()
     };
 
+    let changed_paths: Vec<&str> = facts.files.iter().map(|file| file.path.as_str()).collect();
     let mut items = Vec::new();
     for provider in &providers {
         match provider {
-            ContextProviderConfig::Docs { paths } => items.extend(collect_docs(repo_root, paths)),
+            ContextProviderConfig::Docs { paths } => {
+                items.extend(collect_docs(repo_root, paths, &changed_paths))
+            }
             ContextProviderConfig::GitHistory => {
                 items.extend(collect_git_history(repo_root, facts))
             }
@@ -369,6 +387,63 @@ mod tests {
         let error = collect_external_context(None, &[bad]).unwrap_err();
         assert!(error.to_string().contains("bad.md"));
         assert!(collect_external_context(Some(&dir.path().join("missing")), &[]).is_err());
+    }
+
+    fn changed(paths: &[&str]) -> DiffFacts {
+        make_facts(
+            paths
+                .iter()
+                .map(|path| FileChange {
+                    path: path.to_string(),
+                    old_path: None,
+                    additions: 1,
+                    deletions: 0,
+                })
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn scoped_context_is_included_only_when_the_change_touches_its_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let context = dir.path().join(".autoreview/context");
+        std::fs::create_dir_all(&context).unwrap();
+        std::fs::write(
+            context.join("payments.md"),
+            "---\npaths:\n  - \"src/payments/**\"\n---\nAmounts are integer cents; never use floats.\n",
+        )
+        .unwrap();
+        std::fs::write(context.join("general.md"), "Prefer small functions.").unwrap();
+
+        let items = collect_context(dir.path(), &changed(&["src/payments/refund.go"]), &[]);
+        let payments = items
+            .iter()
+            .find(|item| item.content.contains("integer cents"))
+            .expect("scoped rules apply to a matching change");
+        assert_eq!(
+            payments.label,
+            ".autoreview/context/payments.md (review rules for files matching src/payments/**)"
+        );
+        assert!(!payments.content.contains("paths:"));
+        assert!(items.iter().any(|item| item.content.contains("small functions")));
+
+        let items = collect_context(dir.path(), &changed(&["src/users/list.go"]), &[]);
+        assert!(!items.iter().any(|item| item.content.contains("integer cents")));
+        assert!(items.iter().any(|item| item.content.contains("small functions")));
+    }
+
+    #[test]
+    fn scoped_context_comes_before_general_documents() {
+        let dir = tempfile::tempdir().unwrap();
+        let context = dir.path().join(".autoreview/context");
+        std::fs::create_dir_all(&context).unwrap();
+        std::fs::write(dir.path().join("CLAUDE.md"), "x".repeat(MAX_ITEM_CHARS)).unwrap();
+        std::fs::write(context.join("a.md"), "y".repeat(MAX_ITEM_CHARS)).unwrap();
+        std::fs::write(context.join("b.md"), "z".repeat(MAX_ITEM_CHARS)).unwrap();
+        std::fs::write(context.join("sql.md"), "---\npaths: [\"**/*.sql\"]\n---\nUse migrations.").unwrap();
+
+        let items = collect_context(dir.path(), &changed(&["db/001.sql"]), &[]);
+        assert_eq!(items[0].content, "Use migrations.");
     }
 
     #[test]
