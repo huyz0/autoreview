@@ -203,6 +203,7 @@ fn propose(
         max_turns: 1,
         model: model.into(),
         cwd: cwd.into(),
+        deadline: None,
     };
     let response = backend.invoke(&request)?;
     let block = extract_last_fenced_block(&response.final_text)

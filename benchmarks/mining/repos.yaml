@@ -1,0 +1,56 @@
+# Public repositories mined for historical fix commits. The miner reads code
+# from these projects locally; replay manifests reference them by commit and
+# never copy their source. `license` is checked against the repository's
+# LICENSE file at mining time (see check_licenses.py).
+repositories:
+  # Go
+  - {repo: spf13/cobra, license: Apache-2.0}
+  - {repo: gin-gonic/gin, license: MIT}
+  - {repo: go-chi/chi, license: MIT}
+  - {repo: urfave/cli, license: MIT}
+  - {repo: nats-io/nats.go, license: Apache-2.0}
+  - {repo: etcd-io/bbolt, license: MIT}
+  - {repo: prometheus/client_golang, license: Apache-2.0}
+  - {repo: caddyserver/caddy, license: Apache-2.0}
+  - {repo: go-redis/redis, license: BSD-2-Clause}
+  # Java
+  - {repo: google/gson, license: Apache-2.0}
+  - {repo: jhy/jsoup, license: MIT}
+  - {repo: apache/commons-lang, license: Apache-2.0}
+  - {repo: FasterXML/jackson-databind, license: Apache-2.0}
+  - {repo: mybatis/mybatis-3, license: Apache-2.0}
+  - {repo: square/javapoet, license: Apache-2.0}
+  - {repo: apache/commons-io, license: Apache-2.0}
+  # Kotlin
+  - {repo: square/okhttp, license: Apache-2.0}
+  - {repo: square/moshi, license: Apache-2.0}
+  - {repo: Kotlin/kotlinx.coroutines, license: Apache-2.0}
+  - {repo: coil-kt/coil, license: Apache-2.0}
+  # JavaScript / TypeScript
+  - {repo: expressjs/express, license: MIT}
+  - {repo: axios/axios, license: MIT}
+  - {repo: sindresorhus/got, license: MIT}
+  - {repo: colinhacks/zod, license: MIT}
+  - {repo: pmndrs/zustand, license: MIT}
+  - {repo: mswjs/msw, license: MIT}
+  - {repo: TanStack/query, license: MIT}
+  - {repo: vitejs/vite, license: MIT}
+  - {repo: date-fns/date-fns, license: MIT}
+  # Python
+  - {repo: psf/requests, license: Apache-2.0}
+  - {repo: pallets/flask, license: BSD-3-Clause}
+  - {repo: encode/httpx, license: BSD-3-Clause}
+  - {repo: fastapi/fastapi, license: MIT}
+  # Rust
+  - {repo: BurntSushi/ripgrep, license: MIT, limit: 20}
+  - {repo: tokio-rs/axum, license: MIT, limit: 20}
+  - {repo: clap-rs/clap, license: MIT, limit: 20}
+  # Ruby
+  - {repo: sinatra/sinatra, license: MIT}
+  - {repo: jekyll/jekyll, license: MIT}
+  # PHP
+  - {repo: guzzle/guzzle, license: MIT}
+  - {repo: composer/composer, license: MIT}
+  # C#
+  - {repo: JamesNK/Newtonsoft.Json, license: MIT}
+  - {repo: serilog/serilog, license: Apache-2.0}

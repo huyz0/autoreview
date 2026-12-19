@@ -81,12 +81,13 @@ pub struct VerifyResult {
 }
 
 pub fn verify_finding(
-    backend: &dyn AgentBackend,
+    backend: &(dyn AgentBackend + Sync),
     finding: &Finding,
     diff_text: &str,
     model: &str,
     max_turns: u32,
     cwd: &Path,
+    deadline: Option<std::time::Instant>,
 ) -> VerifyResult {
     let prompt = build_verify_prompt(finding, diff_text);
     let request = InvokeRequest {
@@ -96,6 +97,7 @@ pub fn verify_finding(
         max_turns,
         model: model.to_string(),
         cwd: cwd.to_path_buf(),
+        deadline,
     };
 
     let invoked = match backend.invoke(&request) {
@@ -150,6 +152,10 @@ pub struct VerifyOptions<'a> {
     pub noisy_categories: &'a [String],
     pub semantic_rule_ids: &'a std::collections::HashSet<String>,
     pub budget: VerifyBudget,
+    /// How many findings are verified at once. Each check is an
+    /// independent agent run, so running them one after another made this
+    /// pass the slowest stage of a review.
+    pub concurrency: usize,
 }
 
 /// Runs the verify pass over a finding set: findings selected by
@@ -162,7 +168,7 @@ pub struct VerifyOptions<'a> {
 // wouldn't just be a struct wrapping "everything but backend and findings".
 #[allow(clippy::too_many_arguments)]
 pub fn run_verify_pass(
-    backend: &dyn AgentBackend,
+    backend: &(dyn AgentBackend + Sync),
     findings: Vec<Finding>,
     diff_text: &str,
     model: &str,
@@ -182,12 +188,13 @@ pub fn run_verify_pass(
             noisy_categories,
             semantic_rule_ids,
             budget: VerifyBudget::default(),
+            concurrency: 1,
         },
     )
 }
 
 pub fn run_verify_pass_with_budget(
-    backend: &dyn AgentBackend,
+    backend: &(dyn AgentBackend + Sync),
     findings: Vec<Finding>,
     diff_text: &str,
     options: VerifyOptions<'_>,
@@ -199,6 +206,7 @@ pub fn run_verify_pass_with_budget(
         noisy_categories,
         semantic_rule_ids,
         budget,
+        concurrency,
     } = options;
     let to_verify: std::collections::HashSet<String> =
         select_for_verification(&findings, noisy_categories, semantic_rule_ids)
@@ -206,43 +214,42 @@ pub fn run_verify_pass_with_budget(
             .map(|f| f.id.clone())
             .collect();
 
-    let mut kept = Vec::with_capacity(findings.len());
-    let mut suppressed = Vec::new();
     let mut usage = Usage::default();
     let mut wall_ms = 0u64;
     let mut checked = 0usize;
     let mut completed = 0usize;
+    // One verdict slot per finding, in input order; `None` means kept
+    // without a check.
+    let mut verdicts: Vec<Option<bool>> = vec![None; findings.len()];
+    let selected: Vec<usize> = findings
+        .iter()
+        .enumerate()
+        .filter(|(_, finding)| to_verify.contains(&finding.id))
+        .map(|(index, _)| index)
+        .collect();
 
-    for finding in findings {
-        if !to_verify.contains(&finding.id)
-            || budget
-                .deadline
-                .is_some_and(|deadline| std::time::Instant::now() >= deadline)
-            || crate::triage::should_stop_for_budget(
-                usage.usd.unwrap_or_default(),
-                usage.usd.is_some(),
-                budget.remaining_usd,
-            )
-        {
-            kept.push(finding);
-            continue;
+    for batch in selected.chunks(concurrency.max(1)) {
+        if budget_exhausted(&usage, &budget) {
+            break;
         }
-        checked += 1;
-        let result = verify_finding(backend, &finding, diff_text, model, max_turns, cwd);
-        completed += usize::from(result.completed);
-        usage.add(&result.usage);
-        wall_ms += result.wall_ms;
-
-        if result.keep {
-            kept.push(finding);
-        } else {
-            suppressed.push(SuppressedFinding {
-                finding,
-                reason: SuppressedReason::Refuted,
-            });
+        let call = VerifyCall {
+            backend,
+            diff_text,
+            model,
+            max_turns,
+            cwd,
+            deadline: budget.deadline,
+        };
+        for (index, result) in verify_batch(&call, &findings, batch) {
+            checked += 1;
+            completed += usize::from(result.completed);
+            usage.add(&result.usage);
+            wall_ms += result.wall_ms;
+            verdicts[index] = Some(result.keep);
         }
     }
 
+    let (kept, suppressed) = split_by_verdict(findings, verdicts);
     VerifyPassResult {
         kept,
         suppressed,
@@ -253,11 +260,85 @@ pub fn run_verify_pass_with_budget(
     }
 }
 
+/// Shared arguments for one judge call.
+struct VerifyCall<'a> {
+    backend: &'a (dyn AgentBackend + Sync),
+    diff_text: &'a str,
+    model: &'a str,
+    max_turns: u32,
+    cwd: &'a Path,
+    deadline: Option<std::time::Instant>,
+}
+
+/// True once the deadline has passed or the spend has reached the budget.
+fn budget_exhausted(usage: &Usage, budget: &VerifyBudget) -> bool {
+    budget
+        .deadline
+        .is_some_and(|deadline| std::time::Instant::now() >= deadline)
+        || crate::triage::should_stop_for_budget(
+            usage.usd.unwrap_or_default(),
+            usage.usd.is_some(),
+            budget.remaining_usd,
+        )
+}
+
+/// Runs the judge on each finding of `batch` in parallel.
+fn verify_batch(
+    call: &VerifyCall<'_>,
+    findings: &[Finding],
+    batch: &[usize],
+) -> Vec<(usize, VerifyResult)> {
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = batch
+            .iter()
+            .map(|&index| {
+                let finding = &findings[index];
+                scope.spawn(move || {
+                    let result = verify_finding(
+                        call.backend,
+                        finding,
+                        call.diff_text,
+                        call.model,
+                        call.max_turns,
+                        call.cwd,
+                        call.deadline,
+                    );
+                    (index, result)
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| handle.join().expect("verify thread panicked"))
+            .collect()
+    })
+}
+
+/// Splits findings into kept and refuted; unchecked findings are kept.
+fn split_by_verdict(
+    findings: Vec<Finding>,
+    verdicts: Vec<Option<bool>>,
+) -> (Vec<Finding>, Vec<SuppressedFinding>) {
+    let mut kept = Vec::with_capacity(findings.len());
+    let mut suppressed = Vec::new();
+    for (finding, verdict) in findings.into_iter().zip(verdicts) {
+        if verdict == Some(false) {
+            suppressed.push(SuppressedFinding {
+                finding,
+                reason: SuppressedReason::Refuted,
+            });
+        } else {
+            kept.push(finding);
+        }
+    }
+    (kept, suppressed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use autoreview_schema::{FindingFingerprints, FindingSource, Location, LocationRange, Side};
-    use std::cell::RefCell;
+    use std::sync::Mutex;
 
     fn make_finding(
         id: &str,
@@ -296,6 +377,21 @@ mod tests {
             suggestion: None,
             tags: None,
             meta: None,
+        }
+    }
+
+    static NO_RULES: std::sync::LazyLock<std::collections::HashSet<String>> =
+        std::sync::LazyLock::new(std::collections::HashSet::new);
+
+    fn test_options(budget: VerifyBudget, concurrency: usize) -> VerifyOptions<'static> {
+        VerifyOptions {
+            model: "model",
+            max_turns: 1,
+            cwd: Path::new("/repo"),
+            noisy_categories: &[],
+            semantic_rule_ids: &NO_RULES,
+            budget,
+            concurrency,
         }
     }
 
@@ -376,7 +472,7 @@ mod tests {
     }
 
     struct ScriptedBackend {
-        responses: RefCell<Vec<anyhow::Result<String>>>,
+        responses: Mutex<Vec<anyhow::Result<String>>>,
     }
 
     impl AgentBackend for ScriptedBackend {
@@ -384,7 +480,7 @@ mod tests {
             &self,
             _req: &InvokeRequest,
         ) -> anyhow::Result<crate::agents::claude_code::InvokeResult> {
-            let mut responses = self.responses.borrow_mut();
+            let mut responses = self.responses.lock().unwrap();
             if responses.is_empty() {
                 anyhow::bail!("no more scripted responses");
             }
@@ -416,7 +512,7 @@ mod tests {
             .collect();
         let selected = select_for_verification(&findings, &[], &ids);
         assert_eq!(selected.len(), 3);
-        let backend = ScriptedBackend { responses: RefCell::new(vec![
+        let backend = ScriptedBackend { responses: Mutex::new(vec![
             Ok("```json\n{\"keep\": false, \"reason\": \"context cancellation is handled\"}\n```".into()),
             Ok("```json\n{\"keep\": true, \"reason\": \"other errors are possible\"}\n```".into()),
             Err(anyhow::anyhow!("unavailable")),
@@ -447,7 +543,7 @@ mod tests {
     #[test]
     fn a_refute_verdict_suppresses_the_finding() {
         let backend = ScriptedBackend {
-            responses: RefCell::new(vec![Ok(
+            responses: Mutex::new(vec![Ok(
                 "```json\n{\"keep\": false, \"reason\": \"snippet doesn't match the diff\"}\n```"
                     .to_string(),
             )]),
@@ -480,7 +576,7 @@ mod tests {
     #[test]
     fn a_keep_verdict_leaves_the_finding_in_place() {
         let backend = ScriptedBackend {
-            responses: RefCell::new(vec![Ok(
+            responses: Mutex::new(vec![Ok(
                 "```json\n{\"keep\": true, \"reason\": \"confirmed\"}\n```".to_string(),
             )]),
         };
@@ -507,7 +603,7 @@ mod tests {
     #[test]
     fn findings_outside_the_selection_are_never_invoked_on() {
         let backend = ScriptedBackend {
-            responses: RefCell::new(vec![]),
+            responses: Mutex::new(vec![]),
         };
         let findings = vec![make_finding(
             "a",
@@ -532,7 +628,7 @@ mod tests {
     #[test]
     fn an_invoke_failure_fails_open_and_keeps_the_finding() {
         let backend = ScriptedBackend {
-            responses: RefCell::new(vec![]),
+            responses: Mutex::new(vec![]),
         };
         let findings = vec![make_finding(
             "a",
@@ -557,7 +653,7 @@ mod tests {
     #[test]
     fn a_malformed_verdict_response_fails_open_and_keeps_the_finding() {
         let backend = ScriptedBackend {
-            responses: RefCell::new(vec![Ok("no json here".to_string())]),
+            responses: Mutex::new(vec![Ok("no json here".to_string())]),
         };
         let findings = vec![make_finding(
             "a",
@@ -581,10 +677,10 @@ mod tests {
 
     #[test]
     fn accounts_for_verifier_cost_and_stops_dispatch_at_the_remaining_budget() {
-        struct MeteredBackend(std::cell::Cell<usize>);
+        struct MeteredBackend(std::sync::atomic::AtomicUsize);
         impl AgentBackend for MeteredBackend {
             fn invoke(&self, _request: &InvokeRequest) -> anyhow::Result<crate::InvokeResult> {
-                self.0.set(self.0.get() + 1);
+                self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 Ok(crate::InvokeResult {
                     final_text: " ```json\n{\"keep\":false,\"reason\":\"refuted\"}\n```".into(),
                     usage: Usage {
@@ -595,7 +691,7 @@ mod tests {
                 })
             }
         }
-        let backend = MeteredBackend(std::cell::Cell::new(0));
+        let backend = MeteredBackend(std::sync::atomic::AtomicUsize::new(0));
         let findings = ["a", "b", "c"]
             .into_iter()
             .map(|id| make_finding(id, FindingSourceKind::Agent, "correctness", Severity::High))
@@ -604,28 +700,63 @@ mod tests {
             &backend,
             findings,
             "diff",
-            VerifyOptions {
-                model: "model",
-                max_turns: 1,
-                cwd: Path::new("/repo"),
-                noisy_categories: &[],
-                semantic_rule_ids: &std::collections::HashSet::new(),
-                budget: VerifyBudget {
+            test_options(
+                VerifyBudget {
                     remaining_usd: Some(0.50),
                     deadline: None,
                 },
-            },
+                1,
+            ),
         );
-        assert_eq!(backend.0.get(), 2);
+        assert_eq!(backend.0.load(std::sync::atomic::Ordering::SeqCst), 2);
         assert_eq!(result.usage.usd, Some(0.50));
         assert_eq!(result.suppressed.len(), 2);
         assert_eq!(result.kept[0].id, "c");
     }
 
     #[test]
+    fn verifies_findings_concurrently_and_keeps_their_order() {
+        struct Slow;
+        impl AgentBackend for Slow {
+            fn invoke(&self, request: &InvokeRequest) -> anyhow::Result<crate::InvokeResult> {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                let keep = !request.prompt.contains("title: refute");
+                Ok(crate::InvokeResult {
+                    final_text: format!("```json\n{{\"keep\":{keep},\"reason\":\"r\"}}\n```"),
+                    usage: Usage::default(),
+                    wall_ms: 300,
+                })
+            }
+        }
+        let findings = ["a", "b", "c"]
+            .into_iter()
+            .map(|id| {
+                let mut finding =
+                    make_finding(id, FindingSourceKind::Agent, "correctness", Severity::High);
+                if id == "b" {
+                    finding.title = "refute".into();
+                }
+                finding
+            })
+            .collect();
+        let started = std::time::Instant::now();
+        let result = run_verify_pass_with_budget(
+            &Slow,
+            findings,
+            "diff",
+            test_options(VerifyBudget::default(), 3),
+        );
+        assert!(started.elapsed() < std::time::Duration::from_millis(850));
+        assert_eq!(result.checked, 3);
+        let kept: Vec<_> = result.kept.iter().map(|f| f.id.as_str()).collect();
+        assert_eq!(kept, ["a", "c"]);
+        assert_eq!(result.suppressed[0].finding.id, "b");
+    }
+
+    #[test]
     fn preserves_selected_findings_if_the_deadline_has_elapsed() {
         let backend = ScriptedBackend {
-            responses: RefCell::new(vec![]),
+            responses: Mutex::new(vec![]),
         };
         let findings = vec![make_finding(
             "a",
@@ -637,17 +768,13 @@ mod tests {
             &backend,
             findings,
             "diff",
-            VerifyOptions {
-                model: "model",
-                max_turns: 1,
-                cwd: Path::new("/repo"),
-                noisy_categories: &[],
-                semantic_rule_ids: &std::collections::HashSet::new(),
-                budget: VerifyBudget {
+            test_options(
+                VerifyBudget {
                     remaining_usd: None,
                     deadline: Some(std::time::Instant::now()),
                 },
-            },
+                1,
+            ),
         );
         assert_eq!(result.kept.len(), 1);
         assert_eq!(result.checked, 0);

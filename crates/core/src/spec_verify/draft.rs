@@ -44,6 +44,7 @@ pub fn draft_spec(
         max_turns: 1,
         model: model.to_string(),
         cwd: cwd.to_path_buf(),
+        deadline: None,
     };
     let invoked = backend.invoke(&request)?;
     let markdown = extract_last_fenced_block(&invoked.final_text)

@@ -33,6 +33,7 @@ pub fn sample_review_report() -> autoreview_schema::ReviewReport {
             score: 1.0,
             signals: vec![],
             specialists: vec![],
+            capped_specialists: Vec::new(),
             budgets: PlanBudgets {
                 max_agents: 1,
                 total_token_cap: 1,

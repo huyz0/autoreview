@@ -6,6 +6,10 @@ use autoreview_schema::ReviewReport;
 use autoreview_test_support::init_repo_with_diff;
 
 fn design_review(repo: &Path) -> ReviewReport {
+    review(repo, &["--aspects", "design"])
+}
+
+fn review(repo: &Path, extra: &[&str]) -> ReviewReport {
     let output = tempfile::tempdir().unwrap();
     let report_file = output.path().join("report.json");
     Command::cargo_bin("autoreview")
@@ -18,10 +22,9 @@ fn design_review(repo: &Path) -> ReviewReport {
             "HEAD~1",
             "--static-only",
             "--changed-lines",
-            "--aspects",
-            "design",
-            "--report-json",
         ])
+        .args(extra)
+        .arg("--report-json")
         .arg(&report_file)
         .assert()
         .success();
@@ -60,4 +63,53 @@ fn design_diff_reaches_new_source_and_configuration_analyzers() {
         "nginx-duplicate-literal-location",
     ]);
     assert!(expected.is_subset(&hits), "{hits:#?}");
+}
+
+#[test]
+fn diff_skips_duplicate_blocks_in_lockfiles_and_generated_files() {
+    let block = "    let total = compute(first, second);\n    if total > threshold {\n        record(\"exceeded\", total);\n        notify(total);\n    }\n";
+    let twice = format!("fn one() {{\n{block}}}\n\nfn two() {{\n{block}}}\n");
+    let lock_entry = "[[package]]\nname = \"same-crate\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"0000000000000000000000000000000000000000000000000000000000000000\"\n\n";
+    let repo = init_repo_with_diff(
+        &[("README.md", "# Generated files\n")],
+        &[
+            ("Cargo.lock", &lock_entry.repeat(3)),
+            ("src/schema.rs", &format!("// @generated automatically by Diesel CLI.\n{twice}")),
+            ("src/handwritten.rs", &twice),
+        ],
+        "Add generated and hand-written files",
+    );
+    let report = review(repo.path(), &[]);
+    let flagged: BTreeSet<_> = report
+        .findings
+        .iter()
+        .filter(|finding| finding.source.rule_id.as_deref() == Some("duplicate-code-block"))
+        .map(|finding| finding.location.path.as_str())
+        .collect();
+    assert_eq!(flagged, BTreeSet::from(["src/handwritten.rs"]));
+}
+
+#[test]
+fn diff_skips_vendored_bundled_and_minified_files_for_every_check() {
+    let block = "    let total = compute(first, second);\n    if total > threshold {\n        record(\"exceeded\", total);\n        notify(total);\n    }\n";
+    let twice = format!("fn one() {{\n{block}}}\n\nfn two() {{\n{block}}}\n");
+    let minified = format!("!function(){{{}}}();\n", "eval(input);var a=1;".repeat(200));
+    let repo = init_repo_with_diff(
+        &[("README.md", "# Vendored files\n")],
+        &[
+            ("vendor/lib.rs", &twice),
+            ("packages/ui/dist/index.rs", &twice),
+            (".yarn/releases/yarn-4.5.0.cjs", &minified),
+            ("static/app.js", &minified),
+            ("src/handwritten.rs", &twice),
+        ],
+        "Add vendored, bundled and hand-written files",
+    );
+    let report = review(repo.path(), &[]);
+    let paths: BTreeSet<_> = report
+        .findings
+        .iter()
+        .map(|finding| finding.location.path.as_str())
+        .collect();
+    assert_eq!(paths, BTreeSet::from(["src/handwritten.rs"]), "{:#?}", report.findings);
 }

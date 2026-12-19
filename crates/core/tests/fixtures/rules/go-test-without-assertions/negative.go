@@ -46,6 +46,28 @@ func TestCleanup(tb *testing.T) {
 	})
 }
 
+func TestHelper(t *testing.T) {
+	checkResult(t, doSomething(), 5)
+}
+
+func TestLocalClosure(t *testing.T) {
+	check := func(in, want int) {
+		if in != want {
+			t.Errorf("got %d, want %d", in, want)
+		}
+	}
+	check(doSomething(), 5)
+}
+
+func TestHandlerCallback(t *testing.T) {
+	router.Handle("/", func(value int) {
+		if value != 5 {
+			t.Fatal("unexpected value")
+		}
+	})
+	router.Serve()
+}
+
 func TestRequire(tb *testing.T) {
 	require.Equal(tb, 5, doSomething())
 }

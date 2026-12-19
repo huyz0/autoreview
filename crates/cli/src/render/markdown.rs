@@ -130,19 +130,7 @@ pub fn render_markdown(report: &ReviewReport) -> String {
     }
     out.push('\n');
 
-    if let Some(gate) = report.summary.gate.as_ref().filter(|gate| !gate.passed) {
-        out.push_str("## Incomplete review\n\n");
-        for condition in &gate.failed_conditions {
-            out.push_str(&format!("- {condition}\n"));
-        }
-        for gap in &report.analysis_coverage {
-            out.push_str(&format!(
-                "- {} ({}): {}\n",
-                gap.analyzer, gap.reason, gap.detail
-            ));
-        }
-        out.push('\n');
-    }
+    render_coverage(&mut out, report);
     render_analyzer_warnings(&mut out, &report.analyzer_warnings);
     if !report.spec_verdicts.is_empty() {
         out.push_str(&render_spec_verdicts(&report.spec_verdicts));
@@ -226,4 +214,28 @@ pub fn render_markdown(report: &ReviewReport) -> String {
     }
 
     out
+}
+
+/// The failed gate with every coverage gap, or, when the gate passed, the
+/// gaps that were outside the reviewed change.
+fn render_coverage(out: &mut String, report: &ReviewReport) {
+    let gaps = autoreview_core::group_coverage_by_file(report.analysis_coverage.clone());
+    if let Some(gate) = report.summary.gate.as_ref().filter(|gate| !gate.passed) {
+        out.push_str("## Incomplete review\n\n");
+        for condition in &gate.failed_conditions {
+            out.push_str(&format!("- {condition}\n"));
+        }
+        for gap in &gaps {
+            out.push_str(&format!("- {} ({}): {}\n", gap.analyzer, gap.reason, gap.detail));
+        }
+        out.push('\n');
+    } else if !gaps.is_empty() {
+        out.push_str("## Advisory coverage gaps\n\n");
+        out.push_str("Analysis could not fully follow these places outside the reviewed change. The change itself was reviewed.\n\n");
+        for gap in &gaps {
+            let path = gap.path.as_deref().unwrap_or("-");
+            out.push_str(&format!("- {path}: {} ({}): {}\n", gap.analyzer, gap.reason, gap.detail));
+        }
+        out.push('\n');
+    }
 }

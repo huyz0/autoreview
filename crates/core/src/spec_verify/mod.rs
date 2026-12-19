@@ -91,6 +91,28 @@ pub fn run_spec_verify(
     max_turns: u32,
     cwd: &Path,
 ) -> SpecVerifyResult {
+    let settings = SpecVerifySettings { model, max_turns, cwd, deadline: None };
+    run_spec_verify_with(backend, spec, diff_text, settings)
+}
+
+/// How the spec judge runs: which model, how many turns, where, and until
+/// when (`None` for no deadline).
+#[derive(Clone, Copy)]
+pub struct SpecVerifySettings<'a> {
+    pub model: &'a str,
+    pub max_turns: u32,
+    pub cwd: &'a Path,
+    pub deadline: Option<std::time::Instant>,
+}
+
+/// `run_spec_verify` with a deadline.
+pub fn run_spec_verify_with(
+    backend: &dyn AgentBackend,
+    spec: &AcceptanceSpec,
+    diff_text: &str,
+    settings: SpecVerifySettings<'_>,
+) -> SpecVerifyResult {
+    let SpecVerifySettings { model, max_turns, cwd, deadline } = settings;
     let prompt = build_spec_verify_prompt(spec, diff_text);
     let request = InvokeRequest {
         prompt,
@@ -99,6 +121,7 @@ pub fn run_spec_verify(
         max_turns,
         model: model.to_string(),
         cwd: cwd.to_path_buf(),
+        deadline,
     };
 
     let invoked = match backend.invoke(&request) {

@@ -12,6 +12,7 @@ triggers:
     - "**/handler*/**"
     - "**/controller*/**"
 costClass: moderate
+priority: 30
 tools:
   read: true
   grep: true
