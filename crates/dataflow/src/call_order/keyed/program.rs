@@ -50,13 +50,19 @@ pub(in crate::call_order) struct Program<'spec, 'src, 'graph> {
     /// Names that may lead to a contract method (see
     /// `drop_rust_gaps_without_api`); `None` when no Rust contract applies.
     relevant_names: Option<BTreeSet<String>>,
+    /// Per frame, the byte ranges of the function and of its name.
+    spans: Vec<FrameSpan>,
+}
+
+/// Byte ranges of a frame's function, and of its name if it has one, in
+/// its unit's source.
+#[derive(Clone, Copy)]
+pub(super) struct FrameSpan {
+    pub(super) body: (usize, usize),
+    pub(super) name: Option<(usize, usize)>,
 }
 
 pub(in crate::call_order) struct Frame<'spec, 'src, 'graph> {
-    /// Byte range of the function in its unit's source.
-    span: (usize, usize),
-    /// Byte range of the function's name, if it has one.
-    name_span: Option<(usize, usize)>,
     pub graph: &'graph Cfg<Stmt>,
     pub unit: usize,
     export: Option<Export>,

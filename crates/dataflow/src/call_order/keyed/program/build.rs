@@ -8,7 +8,7 @@ use crate::call_order::CallOrderSpec;
 
 use super::kotlin::{direct_kotlin_scope, kotlin_parameter_list, kotlin_parameters};
 use super::signature::{candidate, export, parameters};
-use super::{Associated, Frame, KeyedFunction, KeyedUnit, Plan, Program, Scope, Unit};
+use super::{Associated, Frame, FrameSpan, KeyedFunction, KeyedUnit, Plan, Program, Scope, Unit};
 
 impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
     pub(in crate::call_order) fn new(
@@ -34,6 +34,7 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
             paths: BTreeMap::new(),
             unresolved: RefCell::new(BTreeSet::new()),
             relevant_names: None,
+            spans: Vec::new(),
             units: Vec::new(),
         };
         for (unit, input) in inputs.iter().enumerate() {
@@ -49,6 +50,13 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
             });
             for function in input.functions {
                 program.add_frame(spec, unit, input.source, function);
+                program.spans.push(FrameSpan {
+                    body: (function.node.start_byte(), function.node.end_byte()),
+                    name: function
+                        .node
+                        .child_by_field_name("name")
+                        .map(|name| (name.start_byte(), name.end_byte())),
+                });
             }
         }
         if let Some(methods) = spec.and_then(rust_contract_methods) {
@@ -81,7 +89,7 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
         loop {
             let mut grew = false;
             for (index, frame) in self.frames.iter().enumerate() {
-                if relevant[index] || !mentions_any(text(frame, frame.span), &names) {
+                if relevant[index] || !mentions_any(text(frame, self.spans[index].body), &names) {
                     continue;
                 }
                 relevant[index] = true;
@@ -98,14 +106,12 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
         // reach them by name (`Type::default()` through a field's manual
         // `impl Default`), so their names count for derived calls.
         let mut names: BTreeSet<String> = names.into_iter().map(str::to_owned).collect();
-        for (frame, _) in self
-            .frames
-            .iter()
-            .zip(&relevant)
-            .filter(|(_, relevant)| **relevant)
-        {
-            if let Some(name) = frame
-                .name_span
+        for (index, frame) in self.frames.iter().enumerate() {
+            if !relevant[index] {
+                continue;
+            }
+            if let Some(name) = self.spans[index]
+                .name
                 .and_then(|span| std::str::from_utf8(text(frame, span)).ok())
             {
                 names.insert(name.to_owned());
@@ -178,10 +184,6 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
             Vec::new()
         };
         self.frames.push(Frame {
-            span: (node.start_byte(), node.end_byte()),
-            name_span: node
-                .child_by_field_name("name")
-                .map(|name| (name.start_byte(), name.end_byte())),
             graph: function.graph,
             plan,
             resolution_syntax,
