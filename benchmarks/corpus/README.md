@@ -146,6 +146,34 @@ or `Scanner` but are not closeable, and wrappers over an in-memory stream held
 in a variable. Fixing those needs a fresh measurement set, since these
 repositories have now informed it.
 
+### Resolution rate on real pull requests
+
+`mining/resolution.py` needs no labels. For each merged pull request with at
+least two commits, it reviews the pull request's first commit and its final
+commit against the merge base. Each review uses `--new-findings`. A finding
+from the first review counts as *resolved* if it's gone from the final review
+and the author edited the flagged lines in between. Authors never saw these
+findings, so the rate is a lower bound. Use it to compare rules with each
+other, and one Autoreview version with another. Cursor's Bugbot, Uber's
+uReview and ByteDance's BitsAI-CR tune their reviewers on the same kind of
+signal.
+
+A first trial (static mode at `836d5b6`, firebase/genkit, the 30 most recent
+pull requests, 7 of them merged with more than one commit) gives this:
+
+| Rule | Raised | Resolved | Rate |
+| --- | ---: | ---: | ---: |
+| duplicate-code-block | 62 | 18 | 0.29 |
+| typescript-explicit-any-type | 19 | 3 | 0.16 |
+| duplicate-code-block-cross-file | 7 | 3 | 0.43 |
+| long-method | 6 | 4 | 0.67 |
+| All | 99 | 28 | 0.28 |
+
+Twelve more duplicate-code findings disappeared because the other copy was
+edited. Those are reported as `gone-elsewhere` and aren't counted in the rate.
+One repository is too small a sample to rank rules; run it over the training
+split for that.
+
 ### Model-assisted mode
 
 `assisted.py` reviewed each of the 35 fix pairs' defect-reintroducing change
@@ -191,6 +219,10 @@ python3 benchmarks/corpus/build.py --workdir $work
 
 # Review the fix pairs with models enabled (needs backend credentials).
 python3 benchmarks/corpus/assisted.py --workdir $work --out /tmp/assisted.jsonl --autoreview target/release/autoreview
+
+# Measure which findings authors resolve before merging (training split).
+python3 benchmarks/mining/resolution.py --workdir $work --out /tmp/resolution.jsonl --per-repo 30
+python3 benchmarks/mining/resolution.py --out /tmp/resolution.jsonl --summary
 
 # Measure pull request noise on fix commits.
 python3 benchmarks/mining/mine.py --workdir $work --out /tmp/commits.jsonl --per-repo 12

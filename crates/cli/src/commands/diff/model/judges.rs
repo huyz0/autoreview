@@ -38,6 +38,47 @@ fn semantic_rules(run: &ReviewRun<'_>) -> std::collections::HashSet<String> {
     semantic_ids
 }
 
+/// Rule definitions and past false-positive notes for the findings the
+/// verify pass will check. Missing history or an unknown rule just means
+/// less evidence, never a failed review.
+fn verify_evidence(run: &ReviewRun<'_>, selected: &[&Finding]) -> autoreview_core::VerifyEvidence {
+    let mut evidence = autoreview_core::VerifyEvidence::default();
+    for finding in selected {
+        let Some(rule) = finding.source.rule_id.as_deref() else {
+            continue;
+        };
+        if evidence.rule_definitions.contains_key(rule) {
+            continue;
+        }
+        if let Some(definition) = autoreview_core::find_rule_definition(rule, run.packs) {
+            evidence
+                .rule_definitions
+                .insert(rule.to_string(), definition.yaml);
+        }
+    }
+    let keys: std::collections::HashSet<&str> = selected
+        .iter()
+        .filter_map(|finding| autoreview_core::VerifyEvidence::feedback_key(finding))
+        .collect();
+    let history = super::super::super::history::history_dir_for(&run.options.repo_root);
+    let rows = autoreview_core::HistoryStore::open(&history)
+        .and_then(|store| store.fp_feedback_with_notes())
+        .unwrap_or_default();
+    for row in rows {
+        if !keys.contains(row.rule_id_or_aspect.as_str()) {
+            continue;
+        }
+        let notes = evidence
+            .false_positive_notes
+            .entry(row.rule_id_or_aspect)
+            .or_default();
+        if !notes.contains(&row.note) {
+            notes.push(row.note);
+        }
+    }
+    evidence
+}
+
 pub(super) fn verify_findings(
     run: &ModelRun<'_>,
     findings: Vec<Finding>,
@@ -50,7 +91,8 @@ pub(super) fn verify_findings(
     }
     let rules = semantic_rules(run.review);
     let noisy = &config.verify.noisy_categories;
-    let count = autoreview_core::select_for_verification(&findings, noisy, &rules).len();
+    let selected = autoreview_core::select_for_verification(&findings, noisy, &rules);
+    let count = selected.len();
     if count == 0 {
         return (findings, Vec::new());
     }
@@ -63,6 +105,7 @@ pub(super) fn verify_findings(
         );
         return (findings, Vec::new());
     }
+    let evidence = verify_evidence(run.review, &selected);
     let max_usd = run.review.options.max_usd;
     println!("\n  verify:         checking {count} finding(s) against the diff...");
     let backend = build_backend(run.kind, config);
@@ -81,6 +124,7 @@ pub(super) fn verify_findings(
                 deadline: Some(run.deadline),
             },
             concurrency: run.max_concurrency(),
+            evidence: &evidence,
         },
     );
     if result.completed < count {

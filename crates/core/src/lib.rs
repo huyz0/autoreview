@@ -141,5 +141,5 @@ pub use storage::{
 pub use triage::*;
 pub use verify::{
     run_verify_pass, run_verify_pass_with_budget, select_for_verification, verify_finding,
-    VerifyBudget, VerifyOptions, VerifyPassResult, VerifyResult,
+    VerifyBudget, VerifyEvidence, VerifyOptions, VerifyPassResult, VerifyResult,
 };
