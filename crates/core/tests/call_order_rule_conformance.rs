@@ -60,6 +60,23 @@ fn scan_filename_for_language(language: &str) -> String {
     format!("Main.{}", extension_for_language(language))
 }
 
+/// Adds a `remove_file` call at the start of every function body in a Rust
+/// fixture, on the same line. Rust contract rules only report lowering gaps
+/// in functions that can reach their API, so fixtures that test how a
+/// pattern lowers must reach it.
+fn reaching_remove_file(source: &str) -> String {
+    let mut out = String::new();
+    let mut rest = source;
+    while let Some(at) = rest.find("fn ") {
+        let body = at + rest[at..].find('{').expect("function body");
+        out.push_str(&rest[..=body]);
+        out.push_str(" std::fs::remove_file(\"x.txt\");");
+        rest = &rest[body + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
 fn write_single_file(filename: &str, contents: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join(filename), contents).unwrap();
@@ -2774,7 +2791,9 @@ fn imported_associated_call_in_skipped_function_reports_coverage() {
     ] {
         std::fs::write(
             src.join("worker.rs"),
-            format!("use crate::support::Files as Store;\nfn run() {{ {body} }}\n"),
+            reaching_remove_file(&format!(
+                "use crate::support::Files as Store;\nfn run() {{ {body} }}\n"
+            )),
         )
         .unwrap();
         let result = run_dataflow_check_with_coverage(
@@ -2816,7 +2835,7 @@ fn imported_associated_call_in_skipped_function_reports_coverage() {
 fn skipped_rust_helper_coverage_follows_reachable_calls() {
     let root = associated_coverage_fixture();
     let src = root.path().join("src");
-    std::fs::write(src.join("support.rs"), "pub(crate) struct Files;\nimpl Files {\n pub(crate) fn known() { match 1 { value => {} } }\n pub(crate) fn spare() { match 1 { value => {} } }\n}\n").unwrap();
+    std::fs::write(src.join("support.rs"), reaching_remove_file("pub(crate) struct Files;\nimpl Files {\n pub(crate) fn known() { match 1 { value => {} } }\n pub(crate) fn spare() { match 1 { value => {} } }\n}\n")).unwrap();
     std::fs::write(
         src.join("worker.rs"),
         "use crate::support::Files as Store;\nfn run() { Store::known(); }\n",
@@ -2983,7 +3002,10 @@ fn rust_unmodeled_matches_remain_incomplete() {
         "consume([0; match 0 { _ => 3 }]);",
         "consume({ consume((match x { _ => {} },)) });",
     ] {
-        let root = write_single_file("lib.rs", &format!("fn run(x: u8) {{ {body} }}\n"));
+        let root = write_single_file(
+            "lib.rs",
+            &reaching_remove_file(&format!("fn run(x: u8) {{ {body} }}\n")),
+        );
         let result =
             run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
         assert!(
@@ -3054,7 +3076,7 @@ fn rust_or_patterns_keep_inconsistent_and_guarded_bindings_incomplete() {
 }
 
 fn assert_rust_control_flow_incomplete(source: &str) {
-    let root = write_single_file("lib.rs", source);
+    let root = write_single_file("lib.rs", &reaching_remove_file(source));
     let report =
         run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
     assert!(
@@ -3931,7 +3953,7 @@ fn rust_tuple_branch_results_evaluate_operands_in_order() {
         " let mut value = 0; match flag { true => { begin(); value = finish(); }, _ => {} };\n}\n",
     );
     assert_rust_match_cleanup("rust-tuple-operand-order", source);
-    let root = write_single_file("lib.rs", source);
+    let root = write_single_file("lib.rs", &reaching_remove_file(source));
     assert_rust_projection_limits(
         root.path(),
         "rust_destructuring_binding_projection",
@@ -4093,7 +4115,10 @@ fn rust_let_else_fallbacks_follow_explicit_exits() {
 
 #[test]
 fn rust_let_else_macro_divergence_stays_incomplete() {
-    let root = write_single_file("lib.rs", "fn run(choice: Option<u8>) {\n let Some(_) = choice else { panic!(\"missing choice\"); };\n}\n");
+    let root = write_single_file(
+        "lib.rs",
+        &reaching_remove_file("fn run(choice: Option<u8>) {\n let Some(_) = choice else { panic!(\"missing choice\"); };\n}\n"),
+    );
     let report =
         run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
     assert!(
@@ -6004,5 +6029,40 @@ fn a_call_order_rules_declared_cwe_reaches_the_finding() {
         cwe,
         &serde_json::json!(["CWE-667"]),
         "the rule's declared CWE must reach the finding unchanged"
+    );
+}
+
+#[test]
+fn rust_lowering_gaps_are_reported_only_where_the_contract_api_is_reachable() {
+    let source = concat!(
+        "use std::fs::remove_file;\n",
+        "fn unrelated(item: Option<u8>) -> u8 {\n",
+        "    if let Some(value) = item { value } else { 0 }\n",
+        "}\n",
+        "fn direct(item: Option<&str>) {\n",
+        "    if let Some(path) = item { remove_file(path); }\n",
+        "}\n",
+        "fn cleanup(path: &str) -> std::io::Result<()> { remove_file(path) }\n",
+        "fn indirect(item: Option<&str>) {\n",
+        "    if let Some(path) = item { cleanup(path); }\n",
+        "}\n",
+    );
+    let root = write_single_file("lib.rs", source);
+    let report =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    let lines: std::collections::BTreeSet<_> = report
+        .coverage
+        .iter()
+        .filter(|issue| {
+            issue.reason == "rust_conditional_binding_projection"
+                && issue.rule.as_deref() == Some("rust-discarded-remove-file-result")
+        })
+        .filter_map(|issue| issue.line)
+        .collect();
+    assert_eq!(
+        lines,
+        std::collections::BTreeSet::from([6, 10]),
+        "{:?}",
+        report.coverage
     );
 }

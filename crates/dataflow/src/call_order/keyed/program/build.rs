@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use tree_sitter::Node;
 
+use crate::call_order::contract::ContractLanguage;
 use crate::call_order::CallOrderSpec;
 
 use super::kotlin::{direct_kotlin_scope, kotlin_parameter_list, kotlin_parameters};
@@ -49,7 +50,56 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
                 program.add_frame(spec, unit, input.source, function);
             }
         }
+        if let Some(methods) = spec.and_then(rust_contract_methods) {
+            program.drop_rust_gaps_without_api(methods);
+        }
         program
+    }
+
+    /// Rust lowering gaps are coverage limits only where the rule could
+    /// apply. A function that never names one of the contract's methods,
+    /// directly or through a helper that does, cannot hold a result the
+    /// rule tracks, so a pattern the lowering cannot follow there does not
+    /// make the rule's answer incomplete. Without this, every `if let` or
+    /// `let ... else` in a changed Rust file was reported as a gap for every
+    /// Rust contract rule, and complete-coverage gates failed on ordinary
+    /// code. The check is textual and errs toward keeping a gap: any
+    /// identifier equal to a method name, or to the name of a function that
+    /// mentions one, counts. A call to a helper that cannot be resolved is
+    /// still reported as its own gap, so a wrapper outside the analysed
+    /// sources is not silently missed.
+    fn drop_rust_gaps_without_api(&mut self, methods: &[String]) {
+        let text = |frame: &Frame<'_, '_, '_>| {
+            let (start, end) = frame.span;
+            self.units[frame.unit]
+                .source
+                .get(start..end)
+                .unwrap_or_default()
+        };
+        let mut names: BTreeSet<&str> = methods.iter().map(String::as_str).collect();
+        let mut relevant = vec![false; self.frames.len()];
+        loop {
+            let mut grew = false;
+            for (index, frame) in self.frames.iter().enumerate() {
+                if relevant[index] || !mentions_any(text(frame), &names) {
+                    continue;
+                }
+                relevant[index] = true;
+                grew = true;
+                if let Some(export) = &frame.export {
+                    names.insert(export.name.as_str());
+                }
+            }
+            if !grew {
+                break;
+            }
+        }
+        for (frame, relevant) in self.frames.iter_mut().zip(relevant) {
+            if !relevant {
+                frame.unsupported_rust_line = None;
+                frame.rust_pattern_projections.clear();
+            }
+        }
     }
 
     fn add_frame(
@@ -110,6 +160,7 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
             Vec::new()
         };
         self.frames.push(Frame {
+            span: (node.start_byte(), node.end_byte()),
             graph: function.graph,
             plan,
             resolution_syntax,
@@ -126,6 +177,34 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
             export,
         });
     }
+}
+
+/// The methods of a named-API Rust contract, if `spec` has one.
+fn rust_contract_methods(spec: &CallOrderSpec) -> Option<&[String]> {
+    let contract = spec.contract.as_ref()?;
+    let named = contract.language == ContractLanguage::Rust
+        && !contract.methods.is_empty()
+        && !(contract.typed_promise || contract.typed_promise_factory || contract.typed_go_error);
+    named.then_some(contract.methods.as_slice())
+}
+
+/// Whether `text` contains any of `names` as a whole identifier.
+fn mentions_any(text: &[u8], names: &BTreeSet<&str>) -> bool {
+    let is_ident = |byte: u8| byte == b'_' || byte.is_ascii_alphanumeric();
+    let mut start = None;
+    for (index, &byte) in text.iter().chain(std::iter::once(&b' ')).enumerate() {
+        match (is_ident(byte), start) {
+            (true, None) => start = Some(index),
+            (false, Some(begin)) => {
+                if std::str::from_utf8(&text[begin..index]).is_ok_and(|word| names.contains(word)) {
+                    return true;
+                }
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 fn scope(node: Node<'_>, unit: usize) -> Scope {
