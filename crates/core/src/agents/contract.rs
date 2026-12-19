@@ -62,9 +62,28 @@ pub fn extract_last_fenced_block(text: &str) -> Option<&str> {
 
 /// Parses an agent's final message against the `findings-json-v1` output
 /// contract: extract the last fenced block, deserialize as `AgentOutput`.
+/// The contract leaves out fields the caller sets itself (`source`,
+/// `location.side`, `suggestion.safety`), so they are filled with
+/// placeholders here when the agent omits them.
 pub fn parse_agent_output(text: &str) -> Result<AgentOutput, ContractError> {
     let block = extract_last_fenced_block(text).ok_or(ContractError::NoFencedBlock)?;
-    serde_json::from_str(block).map_err(ContractError::InvalidJson)
+    let mut value: serde_json::Value =
+        serde_json::from_str(block).map_err(ContractError::InvalidJson)?;
+    if let Some(findings) = value.get_mut("findings").and_then(|v| v.as_array_mut()) {
+        for finding in findings.iter_mut().filter_map(|f| f.as_object_mut()) {
+            finding
+                .entry("source")
+                .or_insert_with(|| serde_json::json!({"kind": "agent", "tool": "agent"}));
+            if let Some(location) = finding.get_mut("location").and_then(|v| v.as_object_mut()) {
+                location.entry("side").or_insert_with(|| "new".into());
+                location.entry("snippet").or_insert_with(|| "".into());
+            }
+            if let Some(suggestion) = finding.get_mut("suggestion").and_then(|v| v.as_object_mut()) {
+                suggestion.entry("safety").or_insert_with(|| "needs-review".into());
+            }
+        }
+    }
+    serde_json::from_value(value).map_err(ContractError::InvalidJson)
 }
 
 #[cfg(test)]
@@ -82,6 +101,19 @@ mod tests {
         let output = parse_agent_output(text).unwrap();
         assert_eq!(output.findings.len(), 1);
         assert_eq!(output.findings[0].category, "security");
+    }
+
+    #[test]
+    fn fills_the_fields_the_trimmed_contract_leaves_out() {
+        let text = "```json\n{\"findings\": [{\"category\": \"correctness\", \"severity\": \"medium\", \"confidence\": 0.7, \"title\": \"t\", \"message\": \"m\", \"location\": {\"path\": \"a.rs\", \"range\": {\"startLine\": 3}, \"snippet\": \"x\"}, \"suggestion\": {\"description\": \"d\"}}]}\n```";
+        let output = parse_agent_output(text).unwrap();
+        let finding = &output.findings[0];
+        assert!(matches!(finding.source.kind, autoreview_schema::FindingSourceKind::Agent));
+        assert_eq!(finding.location.side, autoreview_schema::Side::New);
+        assert_eq!(
+            finding.suggestion.as_ref().unwrap().safety,
+            autoreview_schema::PatchSafety::NeedsReview
+        );
     }
 
     #[test]

@@ -6,6 +6,7 @@ languages: ["*"]
 triggers:
   always: true
 costClass: moderate
+priority: 40
 tools:
   read: true
   grep: true

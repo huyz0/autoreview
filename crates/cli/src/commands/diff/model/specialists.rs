@@ -10,11 +10,13 @@ use autoreview_schema::{
 };
 
 use super::super::super::backend::{backend_available, backend_label, build_backend};
+use super::super::super::static_review::CredentialRedaction;
 use super::{record_gap, ModelCosts, ModelRun, ReviewRun};
 
 pub(super) fn run_specialists(
     run: &ModelRun<'_>,
     static_findings: &[Finding],
+    redaction: &CredentialRedaction,
     costs: &mut ModelCosts,
     coverage: &mut Vec<AnalysisCoverageIssue>,
 ) -> Vec<Finding> {
@@ -65,7 +67,122 @@ pub(super) fn run_specialists(
             .then(|| run.spring_diff()),
         context,
     };
-    collect_specialist_batches(&inputs, backend.as_ref(), costs, coverage)
+    let mut findings = collect_specialist_batches(&inputs, backend.as_ref(), costs, coverage);
+    let discarded = ground_findings(run.review, &mut findings);
+    if discarded.outside_change > 0 {
+        println!(
+            "  [info] dropped {} specialist finding(s) outside the changed lines (--changed-lines)",
+            discarded.outside_change
+        );
+    }
+    if discarded.unlocated > 0 {
+        record_gap(
+            coverage,
+            "specialists",
+            "location_invalid",
+            format!(
+                "Discarded {} specialist finding(s) whose file, line or snippet is not in the reviewed revision.",
+                discarded.unlocated
+            ),
+        );
+    }
+    redaction.redact_excerpts(&mut findings);
+    assign_fingerprints(findings).into_iter().map(to_finding).collect()
+}
+
+/// Reads a repo-relative path from the checkout. `None` for a missing file
+/// or a path that is absolute or climbs out with `..`.
+fn read_checkout_file(root: &std::path::Path, path: &str) -> Option<String> {
+    let relative = std::path::Path::new(path);
+    let escapes = relative.is_absolute()
+        || relative
+            .components()
+            .any(|part| matches!(part, std::path::Component::ParentDir));
+    (!escapes)
+        .then(|| std::fs::read_to_string(root.join(relative)).ok())
+        .flatten()
+}
+
+/// Removes a `  42 + ` / `  42   ` prefix copied from the numbered diff.
+fn strip_number_prefix(line: &str) -> &str {
+    let rest = line.trim_start();
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+    if digits == 0 {
+        return line;
+    }
+    let rest = &rest[digits..];
+    rest.strip_prefix(" + ")
+        .or_else(|| rest.strip_prefix("   "))
+        .unwrap_or(line)
+}
+
+#[derive(Default, Debug, PartialEq)]
+struct Discarded {
+    unlocated: usize,
+    outside_change: usize,
+}
+
+/// Checks each specialist finding against the reviewed revision: the file
+/// must exist, and the line is moved to where the snippet actually is.
+/// Models cite lines and paths loosely; a finding that can't be placed is
+/// dropped rather than shown at a wrong location. With `--changed-lines`,
+/// findings outside the changed lines are dropped like static ones.
+fn ground_findings(review: &ReviewRun<'_>, findings: &mut Vec<AgentFinding>) -> Discarded {
+    let mut discarded = Discarded::default();
+    findings.retain_mut(|finding| {
+        if !anchor(review.source_root, finding) {
+            discarded.unlocated += 1;
+            return false;
+        }
+        let in_scope = !review.options.changed_lines
+            || review
+                .changed_lines
+                .is_none_or(|lines| lines.contains_finding(finding));
+        if !in_scope {
+            discarded.outside_change += 1;
+        }
+        in_scope
+    });
+    discarded
+}
+
+/// Places `finding` in its file. Returns false when it can't be placed: the
+/// path is missing or outside the checkout, or neither the snippet nor the
+/// cited line is in the file. A snippet found in the file moves the
+/// finding to the nearest occurrence of the snippet's first line.
+fn anchor(root: &std::path::Path, finding: &mut AgentFinding) -> bool {
+    if finding.location.side == autoreview_schema::Side::Old {
+        return true;
+    }
+    let Some(text) = read_checkout_file(root, &finding.location.path) else {
+        return false;
+    };
+    let lines: Vec<&str> = text.lines().collect();
+    let cited = finding.location.range.start_line;
+    let Some(first) = finding
+        .location
+        .snippet
+        .lines()
+        .map(|line| strip_number_prefix(line).trim())
+        .find(|line| !line.is_empty())
+    else {
+        return cited >= 1 && (cited as usize) <= lines.len();
+    };
+    let found = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.trim() == first)
+        .map(|(index, _)| index as u32 + 1)
+        .min_by_key(|line| line.abs_diff(cited));
+    let Some(line) = found else {
+        return false;
+    };
+    let range = &mut finding.location.range;
+    if let Some(end) = range.end_line {
+        range.end_line = Some((end + line).saturating_sub(range.start_line).max(line));
+    }
+    range.start_line = line;
+    true
 }
 
 fn specialist_context(run: &ReviewRun<'_>) -> String {
@@ -102,7 +219,7 @@ fn collect_specialist_batches(
     backend: &(dyn AgentBackend + Sync),
     costs: &mut ModelCosts,
     coverage: &mut Vec<AnalysisCoverageIssue>,
-) -> Vec<Finding> {
+) -> Vec<AgentFinding> {
     let run = inputs.run;
     let max_concurrency = run.max_concurrency();
     let mut findings = Vec::new();
@@ -182,7 +299,7 @@ fn dispatch_batch(
 }
 
 fn record_specialist(
-    findings: &mut Vec<Finding>,
+    findings: &mut Vec<AgentFinding>,
     costs: &mut ModelCosts,
     aspect: &str,
     result: anyhow::Result<SpecialistResult>,
@@ -222,11 +339,7 @@ fn record_specialist(
         "    ✓ {aspect:<12} {} finding(s)",
         specialist.findings.len()
     );
-    findings.extend(
-        assign_fingerprints(specialist.findings)
-            .into_iter()
-            .map(to_finding),
-    );
+    findings.extend(specialist.findings);
 }
 
 /// The model to invoke a specialist with. For the local-LLM and
@@ -390,6 +503,40 @@ fn run_one_specialist(
 #[cfg(test)]
 mod specialist_tests {
     use super::*;
+
+    fn located(path: &str, line: u32, end: Option<u32>, snippet: &str) -> AgentFinding {
+        serde_json::from_value(serde_json::json!({
+            "source": {"kind": "agent", "tool": "claude-code"},
+            "category": "correctness", "severity": "high", "confidence": 0.8,
+            "title": "t", "message": "m",
+            "location": {"path": path, "range": {"startLine": line, "endLine": end}, "side": "new", "snippet": snippet}
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn moves_a_finding_to_the_nearest_copy_of_its_snippet() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.rs"), "x\nlet y = f();\nz\nw\nlet y = f();\n").unwrap();
+        let mut finding = located("a.rs", 4, Some(5), "    let y = f();\n    z");
+        assert!(anchor(dir.path(), &mut finding));
+        assert_eq!(finding.location.range.start_line, 5);
+        assert_eq!(finding.location.range.end_line, Some(6));
+        let mut numbered = located("a.rs", 1, None, "     2 + let y = f();");
+        assert!(anchor(dir.path(), &mut numbered));
+        assert_eq!(numbered.location.range.start_line, 2);
+    }
+
+    #[test]
+    fn rejects_findings_that_cannot_be_placed() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.rs"), "one\ntwo\n").unwrap();
+        assert!(!anchor(dir.path(), &mut located("missing.rs", 1, None, "one")));
+        assert!(!anchor(dir.path(), &mut located("../a.rs", 1, None, "one")));
+        assert!(!anchor(dir.path(), &mut located("a.rs", 1, None, "three")));
+        assert!(!anchor(dir.path(), &mut located("a.rs", 9, None, "")));
+        assert!(anchor(dir.path(), &mut located("a.rs", 2, None, "")));
+    }
 
     #[test]
     fn records_reviewer_provenance_and_preserves_patch_for_explicit_review() {
