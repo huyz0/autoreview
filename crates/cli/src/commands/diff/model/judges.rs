@@ -80,6 +80,7 @@ pub(super) fn verify_findings(
                 remaining_usd: max_usd.map(|limit| limit - costs.usd.unwrap_or_default()),
                 deadline: Some(run.deadline),
             },
+            concurrency: run.max_concurrency(),
         },
     );
     if result.completed < count {
