@@ -12,6 +12,7 @@
 //! rather than silently dropped — an unreachable judge should never be able
 //! to suppress a real issue.
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use serde::Deserialize;
@@ -58,15 +59,131 @@ pub fn select_for_verification<'a>(
         .collect()
 }
 
-fn build_verify_prompt(finding: &Finding, diff_text: &str) -> String {
+/// What the verifier is told about a finding beyond the finding itself.
+/// Prior work on filtering static-analysis warnings with a model (ZeroFalse,
+/// Semgrep Assistant, Datadog Bits) found that the model judges far better
+/// when it sees what the rule actually matched (sources, sinks, sanitizers,
+/// the rule's own confidence) and what maintainers said about earlier false
+/// positives, than when it sees only the message and the diff.
+#[derive(Debug, Clone, Default)]
+pub struct VerifyEvidence {
+    /// Rule definition text (the rule file as written) by rule id.
+    pub rule_definitions: HashMap<String, String>,
+    /// Notes maintainers left with `--fp` feedback, by rule id or aspect,
+    /// newest last.
+    pub false_positive_notes: HashMap<String, Vec<String>>,
+}
+
+/// Longest rule definition quoted in a verify prompt.
+const MAX_RULE_DEFINITION_CHARS: usize = 4000;
+/// Most past false-positive notes quoted per finding.
+const MAX_FALSE_POSITIVE_NOTES: usize = 5;
+/// Longest single false-positive note quoted.
+const MAX_NOTE_CHARS: usize = 400;
+
+impl VerifyEvidence {
+    /// The key false-positive notes for `finding` are stored under: the
+    /// rule id for analyzer findings, the aspect for model findings.
+    pub fn feedback_key(finding: &Finding) -> Option<&str> {
+        finding
+            .source
+            .rule_id
+            .as_deref()
+            .or(finding.source.aspect.as_deref())
+    }
+}
+
+fn truncate_chars(text: &str, max: usize) -> String {
+    match text.char_indices().nth(max) {
+        Some((cut, _)) => format!("{}\n[truncated]", &text[..cut]),
+        None => text.to_string(),
+    }
+}
+
+/// Describes how the finding was produced and what is known about its rule.
+fn evidence_section(finding: &Finding, evidence: &VerifyEvidence) -> String {
+    let mut out = String::from("How this finding was produced:\n");
+    match (&finding.source.kind, finding.source.rule_id.as_deref()) {
+        (FindingSourceKind::Agent, _) => out.push_str(&format!(
+            "- source: a model reviewer ({} aspect), not a deterministic rule\n",
+            finding.source.aspect.as_deref().unwrap_or("unknown")
+        )),
+        (_, Some(rule)) => out.push_str(&format!(
+            "- source: deterministic rule `{rule}` from `{}`\n",
+            finding.source.tool
+        )),
+        (_, None) => out.push_str(&format!("- source: `{}`\n", finding.source.tool)),
+    }
+    out.push_str(&format!(
+        "- reported confidence: {:.2}\n",
+        finding.confidence
+    ));
+    if let Some(rule_confidence) = finding
+        .meta
+        .as_ref()
+        .and_then(|meta| meta.get("confidence"))
+        .and_then(|value| value.as_str())
+    {
+        out.push_str(&format!(
+            "- the rule rates its own precision as {rule_confidence}; a LOW rule is often wrong, a HIGH rule rarely is\n"
+        ));
+    }
+    for related in finding.related_locations.iter().flatten() {
+        out.push_str(&format!(
+            "- related location: {}:{}{}\n",
+            related.path,
+            related.range.start_line,
+            if related.snippet.is_empty() {
+                String::new()
+            } else {
+                format!(" `{}`", truncate_chars(related.snippet.trim(), 200))
+            }
+        ));
+    }
+    if let Some(definition) = finding
+        .source
+        .rule_id
+        .as_deref()
+        .and_then(|rule| evidence.rule_definitions.get(rule))
+    {
+        out.push_str(&format!(
+            "\nThe rule definition (what the analyzer matched, including any sources, sinks, sanitizers and notes on safe usage):\n```yaml\n{}\n```\n",
+            truncate_chars(definition.trim(), MAX_RULE_DEFINITION_CHARS)
+        ));
+    }
+    let notes: Vec<&String> = VerifyEvidence::feedback_key(finding)
+        .and_then(|key| evidence.false_positive_notes.get(key))
+        .map(|notes| notes.iter().rev().take(MAX_FALSE_POSITIVE_NOTES).collect())
+        .unwrap_or_default();
+    if !notes.is_empty() {
+        out.push_str(
+            "\nMaintainers marked earlier findings from this source as false positives, with these reasons. Each applies only if the same situation holds here:\n",
+        );
+        for note in notes {
+            out.push_str(&format!(
+                "- {}\n",
+                truncate_chars(note.trim(), MAX_NOTE_CHARS)
+            ));
+        }
+    }
+    out
+}
+
+fn build_verify_prompt(finding: &Finding, diff_text: &str, evidence: &VerifyEvidence) -> String {
     format!(
         "You are a skeptical verifier, not the original reviewer. A prior review step flagged the following finding. Your ONLY job is to check whether the flagged code, as it actually appears in the diff below, genuinely has this problem — not to find new issues.\n\n\
         Finding to verify:\n- category: {}\n- severity: {:?}\n- title: {}\n- message: {}\n- location: {}:{}\n- snippet:\n{}\n\n\
+        {}\n\
         The diff:\n```diff\n{}\n```\n\n\
+        How to judge:\n\
+        - If the rule lists sanitizers or describes safe usage, check whether the flagged code uses one on this path.\n\
+        - Do not assume a mitigation exists. Refute because of a guard, validator or configuration only after you have read the code that provides it.\n\
+        - A security finding is real if the flagged code is reachable with the value the message describes; it does not need a full exploit.\n\
+        - Weak cryptography, disabled TLS checks and exposed credentials are real problems even when they look like style.\n\n\
         Respond with ONLY a fenced ```json block of the exact shape {{\"keep\": true|false, \"reason\": \"...\"}}. \
-        Set \"keep\": false ONLY if you are confident the flagged code does not actually have this problem (e.g. the snippet doesn't match, the condition described isn't present, or it's already handled elsewhere in the diff). \
+        Set \"keep\": false ONLY if you are confident the flagged code does not actually have this problem (e.g. the snippet doesn't match, the condition described isn't present, or it's already handled elsewhere). \
         If you are unsure, default to \"keep\": true — this check exists to catch clear false positives, not to second-guess judgment calls.",
-        finding.category, finding.severity, finding.title, finding.message, finding.location.path, finding.location.range.start_line, finding.location.snippet, diff_text
+        finding.category, finding.severity, finding.title, finding.message, finding.location.path, finding.location.range.start_line, finding.location.snippet, evidence_section(finding, evidence), diff_text
     )
 }
 
@@ -80,16 +197,19 @@ pub struct VerifyResult {
     pub wall_ms: u64,
 }
 
+// Each parameter is an independent input to one judge call.
+#[allow(clippy::too_many_arguments)]
 pub fn verify_finding(
     backend: &(dyn AgentBackend + Sync),
     finding: &Finding,
     diff_text: &str,
+    evidence: &VerifyEvidence,
     model: &str,
     max_turns: u32,
     cwd: &Path,
     deadline: Option<std::time::Instant>,
 ) -> VerifyResult {
-    let prompt = build_verify_prompt(finding, diff_text);
+    let prompt = build_verify_prompt(finding, diff_text, evidence);
     let request = InvokeRequest {
         prompt,
         system_prompt: "You are a careful, skeptical code-review verifier. You only refute findings you are confident are wrong.".to_string(),
@@ -156,6 +276,8 @@ pub struct VerifyOptions<'a> {
     /// independent agent run, so running them one after another made this
     /// pass the slowest stage of a review.
     pub concurrency: usize,
+    /// Rule definitions and past false-positive notes for the findings.
+    pub evidence: &'a VerifyEvidence,
 }
 
 /// Runs the verify pass over a finding set: findings selected by
@@ -189,6 +311,7 @@ pub fn run_verify_pass(
             semantic_rule_ids,
             budget: VerifyBudget::default(),
             concurrency: 1,
+            evidence: &VerifyEvidence::default(),
         },
     )
 }
@@ -207,6 +330,7 @@ pub fn run_verify_pass_with_budget(
         semantic_rule_ids,
         budget,
         concurrency,
+        evidence,
     } = options;
     let to_verify: std::collections::HashSet<String> =
         select_for_verification(&findings, noisy_categories, semantic_rule_ids)
@@ -239,6 +363,7 @@ pub fn run_verify_pass_with_budget(
             max_turns,
             cwd,
             deadline: budget.deadline,
+            evidence,
         };
         for (index, result) in verify_batch(&call, &findings, batch) {
             checked += 1;
@@ -268,6 +393,7 @@ struct VerifyCall<'a> {
     max_turns: u32,
     cwd: &'a Path,
     deadline: Option<std::time::Instant>,
+    evidence: &'a VerifyEvidence,
 }
 
 /// True once the deadline has passed or the spend has reached the budget.
@@ -298,6 +424,7 @@ fn verify_batch(
                         call.backend,
                         finding,
                         call.diff_text,
+                        call.evidence,
                         call.model,
                         call.max_turns,
                         call.cwd,
@@ -380,6 +507,9 @@ mod tests {
         }
     }
 
+    static NO_EVIDENCE: std::sync::LazyLock<VerifyEvidence> =
+        std::sync::LazyLock::new(VerifyEvidence::default);
+
     static NO_RULES: std::sync::LazyLock<std::collections::HashSet<String>> =
         std::sync::LazyLock::new(std::collections::HashSet::new);
 
@@ -392,7 +522,71 @@ mod tests {
             semantic_rule_ids: &NO_RULES,
             budget,
             concurrency,
+            evidence: &NO_EVIDENCE,
         }
+    }
+
+    #[test]
+    fn the_prompt_quotes_the_rule_definition_confidence_and_related_locations() {
+        let mut finding =
+            make_finding("a", FindingSourceKind::Analyzer, "security", Severity::High);
+        finding.source.tool = "autoreview-dataflow".into();
+        finding.source.rule_id = Some("go-sql-taint".into());
+        finding.meta = Some(HashMap::from([(
+            "confidence".to_string(),
+            serde_json::json!("LOW"),
+        )]));
+        finding.related_locations = Some(vec![Location {
+            path: "db.go".into(),
+            range: LocationRange {
+                start_line: 42,
+                ..Default::default()
+            },
+            snippet: "db.Query(q)".into(),
+            side: Side::New,
+        }]);
+        let evidence = VerifyEvidence {
+            rule_definitions: HashMap::from([(
+                "go-sql-taint".to_string(),
+                "id: go-sql-taint\nsanitizers:\n  - call: strconv.Atoi".to_string(),
+            )]),
+            false_positive_notes: HashMap::new(),
+        };
+        let prompt = build_verify_prompt(&finding, "diff", &evidence);
+        assert!(prompt.contains("deterministic rule `go-sql-taint` from `autoreview-dataflow`"));
+        assert!(prompt.contains("rates its own precision as LOW"));
+        assert!(prompt.contains("related location: db.go:42 `db.Query(q)`"));
+        assert!(prompt.contains("- call: strconv.Atoi"));
+        assert!(!prompt.contains("marked earlier findings"));
+    }
+
+    #[test]
+    fn the_prompt_quotes_the_newest_false_positive_notes_for_the_aspect() {
+        let finding = make_finding("a", FindingSourceKind::Agent, "correctness", Severity::High);
+        let notes: Vec<String> = (0..8).map(|n| format!("note {n}")).collect();
+        let evidence = VerifyEvidence {
+            rule_definitions: HashMap::new(),
+            false_positive_notes: HashMap::from([("security".to_string(), notes)]),
+        };
+        let prompt = build_verify_prompt(&finding, "diff", &evidence);
+        assert!(prompt.contains("a model reviewer (security aspect)"));
+        assert!(prompt.contains("- note 7\n"));
+        assert!(prompt.contains("- note 3\n"));
+        assert!(!prompt.contains("- note 2\n"));
+    }
+
+    #[test]
+    fn long_rule_definitions_are_truncated() {
+        let mut finding =
+            make_finding("a", FindingSourceKind::Analyzer, "security", Severity::High);
+        finding.source.rule_id = Some("r".into());
+        let evidence = VerifyEvidence {
+            rule_definitions: HashMap::from([("r".to_string(), "x".repeat(10_000))]),
+            false_positive_notes: HashMap::new(),
+        };
+        let prompt = build_verify_prompt(&finding, "diff", &evidence);
+        assert!(prompt.contains("[truncated]"));
+        assert!(prompt.len() < 8_000);
     }
 
     #[test]
