@@ -68,16 +68,7 @@ pub(super) fn finish(
         print_findings(&findings.findings);
     }
     coverage.append(&mut model.coverage);
-    let changed_lines = run.changed_lines.filter(|_| run.options.changed_lines);
-    let blocking_gap = coverage.iter().any(|issue| {
-        !super::super::static_review::is_advisory_gap(
-            issue,
-            run.changed_files,
-            changed_lines,
-            run.source_root,
-        )
-    });
-    let gate = review_gate(run, blocking_gap || !analyzer_warnings.is_empty());
+    let gate = review_gate(run, &coverage, &analyzer_warnings);
     if !gate.passed {
         for condition in &gate.failed_conditions {
             println!("  [review incomplete] {condition}");
@@ -108,9 +99,23 @@ pub(super) fn finish(
     Ok(())
 }
 
-fn review_gate(run: &ReviewRun<'_>, incomplete: bool) -> Gate {
+fn review_gate(
+    run: &ReviewRun<'_>,
+    coverage: &[AnalysisCoverageIssue],
+    analyzer_warnings: &[String],
+) -> Gate {
     let mut failed_conditions = Vec::new();
-    if incomplete {
+    // Gaps outside the reviewed change are reported but don't count.
+    let changed_lines = run.changed_lines.filter(|_| run.options.changed_lines);
+    let blocking_gap = coverage.iter().any(|issue| {
+        !super::super::static_review::is_advisory_gap(
+            issue,
+            run.changed_files,
+            changed_lines,
+            run.source_root,
+        )
+    });
+    if blocking_gap || !analyzer_warnings.is_empty() {
         failed_conditions.push(
             "Analysis coverage is incomplete. See analysisCoverage and analyzerWarnings.".into(),
         );
