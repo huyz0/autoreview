@@ -229,34 +229,18 @@ pub fn run_verify_pass_with_budget(
         .collect();
 
     for batch in selected.chunks(concurrency.max(1)) {
-        let out_of_budget = budget
-            .deadline
-            .is_some_and(|deadline| std::time::Instant::now() >= deadline)
-            || crate::triage::should_stop_for_budget(
-                usage.usd.unwrap_or_default(),
-                usage.usd.is_some(),
-                budget.remaining_usd,
-            );
-        if out_of_budget {
+        if budget_exhausted(&usage, &budget) {
             break;
         }
-        let results: Vec<(usize, VerifyResult)> = std::thread::scope(|scope| {
-            let handles: Vec<_> = batch
-                .iter()
-                .map(|&index| {
-                    let finding = &findings[index];
-                    scope.spawn(move || {
-                        let deadline = budget.deadline;
-                        (index, verify_finding(backend, finding, diff_text, model, max_turns, cwd, deadline))
-                    })
-                })
-                .collect();
-            handles
-                .into_iter()
-                .map(|handle| handle.join().expect("verify thread panicked"))
-                .collect()
-        });
-        for (index, result) in results {
+        let call = VerifyCall {
+            backend,
+            diff_text,
+            model,
+            max_turns,
+            cwd,
+            deadline: budget.deadline,
+        };
+        for (index, result) in verify_batch(&call, &findings, batch) {
             checked += 1;
             completed += usize::from(result.completed);
             usage.add(&result.usage);
@@ -265,6 +249,76 @@ pub fn run_verify_pass_with_budget(
         }
     }
 
+    let (kept, suppressed) = split_by_verdict(findings, verdicts);
+    VerifyPassResult {
+        kept,
+        suppressed,
+        usage,
+        wall_ms,
+        checked,
+        completed,
+    }
+}
+
+/// Shared arguments for one judge call.
+struct VerifyCall<'a> {
+    backend: &'a (dyn AgentBackend + Sync),
+    diff_text: &'a str,
+    model: &'a str,
+    max_turns: u32,
+    cwd: &'a Path,
+    deadline: Option<std::time::Instant>,
+}
+
+/// True once the deadline has passed or the spend has reached the budget.
+fn budget_exhausted(usage: &Usage, budget: &VerifyBudget) -> bool {
+    budget
+        .deadline
+        .is_some_and(|deadline| std::time::Instant::now() >= deadline)
+        || crate::triage::should_stop_for_budget(
+            usage.usd.unwrap_or_default(),
+            usage.usd.is_some(),
+            budget.remaining_usd,
+        )
+}
+
+/// Runs the judge on each finding of `batch` in parallel.
+fn verify_batch(
+    call: &VerifyCall<'_>,
+    findings: &[Finding],
+    batch: &[usize],
+) -> Vec<(usize, VerifyResult)> {
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = batch
+            .iter()
+            .map(|&index| {
+                let finding = &findings[index];
+                scope.spawn(move || {
+                    let result = verify_finding(
+                        call.backend,
+                        finding,
+                        call.diff_text,
+                        call.model,
+                        call.max_turns,
+                        call.cwd,
+                        call.deadline,
+                    );
+                    (index, result)
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| handle.join().expect("verify thread panicked"))
+            .collect()
+    })
+}
+
+/// Splits findings into kept and refuted; unchecked findings are kept.
+fn split_by_verdict(
+    findings: Vec<Finding>,
+    verdicts: Vec<Option<bool>>,
+) -> (Vec<Finding>, Vec<SuppressedFinding>) {
     let mut kept = Vec::with_capacity(findings.len());
     let mut suppressed = Vec::new();
     for (finding, verdict) in findings.into_iter().zip(verdicts) {
@@ -277,15 +331,7 @@ pub fn run_verify_pass_with_budget(
             kept.push(finding);
         }
     }
-
-    VerifyPassResult {
-        kept,
-        suppressed,
-        usage,
-        wall_ms,
-        checked,
-        completed,
-    }
+    (kept, suppressed)
 }
 
 #[cfg(test)]
@@ -331,6 +377,21 @@ mod tests {
             suggestion: None,
             tags: None,
             meta: None,
+        }
+    }
+
+    static NO_RULES: std::sync::LazyLock<std::collections::HashSet<String>> =
+        std::sync::LazyLock::new(std::collections::HashSet::new);
+
+    fn test_options(budget: VerifyBudget, concurrency: usize) -> VerifyOptions<'static> {
+        VerifyOptions {
+            model: "model",
+            max_turns: 1,
+            cwd: Path::new("/repo"),
+            noisy_categories: &[],
+            semantic_rule_ids: &NO_RULES,
+            budget,
+            concurrency,
         }
     }
 
@@ -639,18 +700,13 @@ mod tests {
             &backend,
             findings,
             "diff",
-            VerifyOptions {
-                model: "model",
-                max_turns: 1,
-                cwd: Path::new("/repo"),
-                noisy_categories: &[],
-                semantic_rule_ids: &std::collections::HashSet::new(),
-                budget: VerifyBudget {
+            test_options(
+                VerifyBudget {
                     remaining_usd: Some(0.50),
                     deadline: None,
                 },
-                concurrency: 1,
-            },
+                1,
+            ),
         );
         assert_eq!(backend.0.load(std::sync::atomic::Ordering::SeqCst), 2);
         assert_eq!(result.usage.usd, Some(0.50));
@@ -675,7 +731,8 @@ mod tests {
         let findings = ["a", "b", "c"]
             .into_iter()
             .map(|id| {
-                let mut finding = make_finding(id, FindingSourceKind::Agent, "correctness", Severity::High);
+                let mut finding =
+                    make_finding(id, FindingSourceKind::Agent, "correctness", Severity::High);
                 if id == "b" {
                     finding.title = "refute".into();
                 }
@@ -687,15 +744,7 @@ mod tests {
             &Slow,
             findings,
             "diff",
-            VerifyOptions {
-                model: "model",
-                max_turns: 1,
-                cwd: Path::new("/repo"),
-                noisy_categories: &[],
-                semantic_rule_ids: &std::collections::HashSet::new(),
-                budget: VerifyBudget::default(),
-                concurrency: 3,
-            },
+            test_options(VerifyBudget::default(), 3),
         );
         assert!(started.elapsed() < std::time::Duration::from_millis(850));
         assert_eq!(result.checked, 3);
@@ -719,18 +768,13 @@ mod tests {
             &backend,
             findings,
             "diff",
-            VerifyOptions {
-                model: "model",
-                max_turns: 1,
-                cwd: Path::new("/repo"),
-                noisy_categories: &[],
-                semantic_rule_ids: &std::collections::HashSet::new(),
-                budget: VerifyBudget {
+            test_options(
+                VerifyBudget {
                     remaining_usd: None,
                     deadline: Some(std::time::Instant::now()),
                 },
-                concurrency: 1,
-            },
+                1,
+            ),
         );
         assert_eq!(result.kept.len(), 1);
         assert_eq!(result.checked, 0);
