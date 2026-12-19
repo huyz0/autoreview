@@ -8,6 +8,13 @@
 //! on JSX syntax, and vice versa a `.ts` file parsed with the Tsx grammar
 //! technically works but is the wrong grammar to advertise.
 
+mod generated;
+
+pub use generated::{
+    has_generated_marker, is_generated_path, is_lockfile, is_lockfile_or_generated,
+    is_not_hand_written, is_vendored_path, looks_minified,
+};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Language {
     Apex,

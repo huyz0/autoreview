@@ -180,23 +180,51 @@ fn origin_test<'t>(
     if condition.kind() != "binary_expression" {
         return None;
     }
+    let left = condition.child_by_field_name("left")?;
+    let right = condition.child_by_field_name("right")?;
     let accepts = match condition.child_by_field_name("operator")?.kind() {
         "===" => true,
         "!==" => false,
+        // `if (event.origin !== allowed || other) return;` only falls through
+        // when every operand is false, so the origin matched. Likewise
+        // `event.origin === allowed && other` only holds when it matched.
+        operator @ ("||" | "&&") => {
+            let wanted = operator == "&&";
+            return [left, right]
+                .into_iter()
+                .any(|side| origin_test(side, event, source, calls, writes) == Some(wanted))
+                .then_some(wanted);
+        }
         _ => return None,
     };
-    let left = condition.child_by_field_name("left")?;
-    let right = condition.child_by_field_name("right")?;
-    let literal = if event_property(left, event, "origin", source, calls) {
+    let expected = if event_property(left, event, "origin", source, calls) {
         right
     } else if event_property(right, event, "origin", source, calls) {
         left
     } else {
         return None;
     };
-    let literal = unparenthesized(literal)?;
-    let literal = calls.stable_initializer(literal, writes).unwrap_or(literal);
-    string_literal(literal, source)
-        .is_some_and(exact_http_origin)
-        .then_some(accepts)
+    let expected = unparenthesized(expected)?;
+    let expected = calls
+        .stable_initializer(expected, writes)
+        .unwrap_or(expected);
+    (string_literal(expected, source).is_some_and(exact_http_origin)
+        || computed_origin(expected, event, source, calls))
+    .then_some(accepts)
+}
+
+/// An origin read from a URL or location, such as `new URL(frame.src).origin`
+/// or `location.origin`: a full scheme, host and port, so comparing against
+/// it is as exact as comparing against an origin literal.
+fn computed_origin<'t>(
+    value: Node<'t>,
+    event: Node<'t>,
+    source: &str,
+    calls: &NodeCalls<'t, '_>,
+) -> bool {
+    value.kind() == "member_expression"
+        && value
+            .child_by_field_name("property")
+            .is_some_and(|name| text(name, source) == "origin")
+        && !event_property(value, event, "origin", source, calls)
 }

@@ -34,24 +34,51 @@ utils:
   test-check:
     any:
       - matches: failure-or-subtest
+      # A helper that receives the test handle, such as checkResult(t, got),
+      # reports failures through it.
+      - all:
+          - kind: call_expression
+          - has:
+              field: arguments
+              has:
+                pattern: $T
       - all:
           - kind: call_expression
           - has:
               field: function
               matches: inline-check
+      # A checking callback handed to other code, such as t.Cleanup(func()
+      # {...}) or a handler registered with the router under test.
       - all:
           - kind: call_expression
-          - has:
-              field: function
-              all:
-                - matches: test-method
-                - has:
-                    field: field
-                    regex: '^Cleanup$'
           - has:
               field: arguments
               has:
                 matches: inline-check
+      # A local checking closure that the test then calls:
+      # check := func(in, want string) { ... t.Errorf(...) }; check("a", "b").
+      - all:
+          - kind: call_expression
+          - has:
+              field: function
+              kind: identifier
+              pattern: $CHECK
+          - inside:
+              kind: block
+              stopBy: end
+              has:
+                kind: short_var_declaration
+                stopBy: end
+                all:
+                  - has:
+                      field: left
+                      has:
+                        kind: identifier
+                        pattern: $CHECK
+                  - has:
+                      field: right
+                      has:
+                        matches: inline-check
 rule:
   all:
     - kind: function_declaration
