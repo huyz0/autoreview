@@ -2832,7 +2832,9 @@ fn rust_unknown_associated_method_blocks_replay_scoring() {
 
 #[test]
 fn skipped_rust_function_blocks_replay_and_reaches_review() {
-    let support = "pub(crate) struct Files;\nimpl Files { pub(crate) fn known() {} }\n";
+    // `known` reaches remove_file, so the rule applies to `run` and a
+    // lowering gap there is a real coverage limit.
+    let support = "pub(crate) struct Files;\nimpl Files { pub(crate) fn known() { let _ = std::fs::remove_file(\"x.txt\"); } }\n";
     let clean = "use crate::support::Files;\nfn run() { Files::known(); }\n";
     let skipped =
         "use crate::support::Files;\nfn run() { Files::known(); match 1 { value => {} } }\n";

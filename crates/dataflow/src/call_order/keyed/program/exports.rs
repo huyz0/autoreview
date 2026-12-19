@@ -309,8 +309,12 @@ impl ExportTargets for Program<'_, '_, '_> {
             .copied()
             .filter(|index| self.frames[*index].matches_export(binding, name, arity))
             .collect();
-        let incomplete =
-            targets.is_empty() && binding.owner.is_some() && binding.local.ends_with("::");
+        let incomplete = targets.is_empty()
+            && binding.local.ends_with("::")
+            && binding
+                .owner
+                .as_deref()
+                .is_some_and(|owner| !self.is_not_helper(unit, owner, name));
         Resolution {
             targets,
             incomplete,
