@@ -90,6 +90,19 @@ pub(super) fn run_specialists(
     assign_fingerprints(findings).into_iter().map(to_finding).collect()
 }
 
+/// Reads a repo-relative path from the checkout. `None` for a missing file
+/// or a path that is absolute or climbs out with `..`.
+fn read_checkout_file(root: &std::path::Path, path: &str) -> Option<String> {
+    let relative = std::path::Path::new(path);
+    let escapes = relative.is_absolute()
+        || relative
+            .components()
+            .any(|part| matches!(part, std::path::Component::ParentDir));
+    (!escapes)
+        .then(|| std::fs::read_to_string(root.join(relative)).ok())
+        .flatten()
+}
+
 /// Removes a `  42 + ` / `  42   ` prefix copied from the numbered diff.
 fn strip_number_prefix(line: &str) -> &str {
     let rest = line.trim_start();
@@ -141,15 +154,7 @@ fn anchor(root: &std::path::Path, finding: &mut AgentFinding) -> bool {
     if finding.location.side == autoreview_schema::Side::Old {
         return true;
     }
-    let relative = std::path::Path::new(&finding.location.path);
-    if relative.is_absolute()
-        || relative
-            .components()
-            .any(|part| matches!(part, std::path::Component::ParentDir))
-    {
-        return false;
-    }
-    let Ok(text) = std::fs::read_to_string(root.join(relative)) else {
+    let Some(text) = read_checkout_file(root, &finding.location.path) else {
         return false;
     };
     let lines: Vec<&str> = text.lines().collect();
