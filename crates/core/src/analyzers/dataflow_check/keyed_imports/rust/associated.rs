@@ -293,8 +293,8 @@ fn local_associated_type(root: Node<'_>, source: &str, name: &str) -> bool {
                 == Some(name)
         })
         .collect();
+    // Visibility is left to the compiler: code that names the type compiles.
     matches!(matching.as_slice(), [node] if matches!(node.kind(), "struct_item" | "enum_item")
-        && !has_conditional_rust_attributes(*node, source.as_bytes()) && node.child_by_field_name("type_parameters").is_none()
-        && children(*node).into_iter().find(|child| child.kind() == "visibility_modifier")
-            .and_then(|visibility| text(visibility, source)).is_some_and(|visibility| matches!(visibility, "pub" | "pub(crate)")))
+        && !has_conditional_rust_attributes(*node, source.as_bytes())
+        && node.child_by_field_name("type_parameters").is_none())
 }

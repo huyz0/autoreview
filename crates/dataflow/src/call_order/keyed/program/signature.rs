@@ -66,11 +66,9 @@ fn rust_function_visible(node: Node<'_>, source: &[u8], associated: bool) -> boo
     let visibility = children(node)
         .find(|child| child.kind() == "visibility_modifier")
         .and_then(|visibility| visibility.utf8_text(source).ok());
-    if associated {
-        visibility.is_some_and(|value| matches!(value, "pub" | "pub(crate)"))
-    } else {
-        visibility.is_some()
-    }
+    // Rust checks privacy at compile time: a call that compiles can only
+    // name an associated function it may see, so any visibility will do.
+    associated || visibility.is_some()
 }
 
 fn web_value_visible(parent: Option<Node<'_>>) -> bool {

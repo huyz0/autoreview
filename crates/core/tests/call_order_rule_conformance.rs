@@ -2807,7 +2807,7 @@ fn rust_values_and_known_associated_calls_resolve_in_ordinary_syntax() {
     std::fs::write(src.join("lib.rs"), "mod support; mod worker;\n").unwrap();
     std::fs::write(
         src.join("support.rs"),
-        "#[derive(Debug, Clone, Default)]\n#[non_exhaustive]\npub(crate) struct Files { pub(crate) count: u8 }\nimpl Files {\n    #[must_use]\n    pub(crate) fn known() -> u8 { 1 }\n}\npub(crate) enum Kind { One(u8), Two }\n",
+        "#[derive(Debug, Clone, Default)]\n#[non_exhaustive]\npub(super) struct Files { pub(super) count: u8 }\nimpl Files {\n    #[must_use]\n    pub(super) fn known() -> u8 { 1 }\n}\npub(super) enum Kind { One(u8), Two }\n",
     )
     .unwrap();
     let worker = reaching_remove_file(
