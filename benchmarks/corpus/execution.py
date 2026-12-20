@@ -6,7 +6,8 @@ labels.yaml the reviewed change reintroduces a defect a developer later
 fixed, so the defect's lines are known. The review runs with models enabled
 and `--execute repro`, and every finding that execution tested is recorded
 with its result and whether it matches a labelled defect line (within
---slack lines, same file).
+--slack lines, same file; 10 by default, because a finding often points at
+the call or declaration a few lines from the line the fix changed).
 
 The question this answers is whether reproduction separates real findings
 from the rest: if matched findings reproduce much more often than unmatched
@@ -38,6 +39,18 @@ sys.path.insert(0, str(Path(__file__).parent))
 from assisted import HERE, REPORT_LINE, blind_pair, clone, full_commits, git, resolve  # noqa: E402
 
 DEFAULT_SETTINGS = {"network": False, "runTimeoutSec": 600, "maxTargets": 5}
+
+
+def write_config(settings):
+    """A temporary XDG_CONFIG_HOME holding `settings` as the execution section.
+
+    autoreview reads execution settings only from the user's config (or the
+    merge base), never from the reviewed commit."""
+    config_home = tempfile.mkdtemp()
+    config = Path(config_home) / "autoreview" / "config.yaml"
+    config.parent.mkdir(parents=True)
+    config.write_text(yaml.safe_dump({"execution": settings}), encoding="utf-8")
+    return config_home
 
 
 def execution_gaps(report):
@@ -100,6 +113,7 @@ def tested(report, entry, slack):
             "status": reproduction["status"],
             "reason": reproduction.get("reason", ""),
             "attempts": reproduction.get("attempts"),
+            "retries": reproduction.get("retries", []),
             "base": (reproduction.get("base") or {}).get("outcome"),
         })
     return rows
@@ -154,6 +168,9 @@ def summarize(rows):
         print("inconclusive, by reason:")
         for reason, count in reasons.most_common(8):
             print(f"  {count:3d}  {reason}")
+    retries = Counter(reason for f in findings for reason in f.get("retries", []))
+    if retries:
+        print("retries: " + ", ".join(f"{reason} {count}" for reason, count in retries.most_common()))
     stages = [r["execution"] for r in scored if r.get("execution")]
     usd = sum(stage.get("usd") or 0 for stage in stages)
     minutes = sum(stage.get("wallMs", 0) for stage in stages) / 60000
@@ -170,7 +187,8 @@ def main():
     parser.add_argument("--prefetch", action="store_true",
                         help="download each Go case's module dependencies before its review")
     parser.add_argument("--untrusted", action="store_true", help="pass --execute-untrusted (no sandbox here)")
-    parser.add_argument("--slack", type=int, default=3)
+    parser.add_argument("--slack", type=int, default=10,
+                        help="lines between a finding and a labelled line that still count as a match")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--only", help="run only fix pairs whose path ends with this suffix, e.g. .go")
     args = parser.parse_args()
@@ -183,12 +201,7 @@ def main():
     done = set()
     if args.out.exists():
         done = {(r["repo"], r["commit"], r["path"]) for r in map(json.loads, args.out.read_text().splitlines())}
-    config_home = tempfile.mkdtemp()
-    # autoreview reads execution settings only from the user's config
-    # (or the merge base), never from the reviewed commit.
-    config = Path(config_home) / "autoreview" / "config.yaml"
-    config.parent.mkdir(parents=True)
-    config.write_text(yaml.safe_dump({"execution": settings}), encoding="utf-8")
+    config_home = write_config(settings)
     for entry in labels:
         if (entry["repo"], entry["commit"], entry["path"]) in done:
             continue

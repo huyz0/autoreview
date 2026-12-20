@@ -108,22 +108,29 @@ which unsupported constructs to implement next.
 
 ### Rust `match` on a derived command enum
 
-Any change to a subcommand arm in `crates/cli/src/main.rs` `main()` fails the
-dogfood check (`--changed-lines --require-complete`) with
-`unsupported_rust_control_flow` (seen on #362). The gap has two layers:
+Edits to a subcommand arm in `crates/cli/src/main.rs` `main()` used to fail
+the dogfood check (`--changed-lines --require-complete`) with
+`unsupported_rust_control_flow`, then `rust_match_binding_projection` and
+`unresolved_helper_target` (seen on #362). They now pass:
 
-1. `match_flow::exhaustiveness::covers_enum` only proves a match exhaustive
-   for enums without item attributes, `self::Enum::Variant` paths, and
-   wildcard payloads. `main()` matches `Commands` (`#[derive(Subcommand)]`)
-   with bare `Commands::X` paths and arms that bind values. Relaxing this
-   (allow `derive`/doc attributes, same-module enums with no shadowing item in
-   the function, snake_case bindings and struct shorthand covering every
-   field) is small.
-2. Once the match lowers, its bindings raise
-   `rust_match_binding_projection`. Clearing that safely needs evidence that
-   no payload type can hold a tracked value, which for `Commands` means
-   following local payload types (`DiffArgs`, `ReportArgs`, `RulesAction`, ...)
-   across files.
+1. `match_flow::exhaustiveness::covers_enum` accepts enums whose only item
+   attributes are `derive`, `doc`, lint levels or `repr`; bare
+   `Enum::Variant` paths when no block between the match and its module
+   declares or imports that name (or glob-imports anything); and payloads
+   bound by snake_case names, `ref`/`mut` names, or struct fields that
+   cover every field (or end with `..`).
+2. A match arm's value, or the tail of its block, counts as a discarded
+   statement when the match is one, so `Pat => { if c { a()? } else { b()? } }`
+   lowers.
+3. For named-API contract rules, a match binding projection is dropped when
+   the scrutinee is a place rooted at an immutable local whose initializer,
+   like the scrutinee, names no function that can reach the API. An
+   ambiguous local associated call (`Cli::parse()`) is not reported when no
+   function of that member's name can reach the API.
+
+Still open: matches on parameters (such as `run_rules(action)`) keep the
+binding projection, since the caller's value is not checked. Following
+payload types across files would clear those.
 
 ## 4. Improve high-value gaps
 
