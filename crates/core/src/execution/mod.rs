@@ -19,7 +19,7 @@ use autoreview_schema::ExecutionConfig;
 pub use command::{build_test_command, check_relative_path, check_test_name, CommandError, TestCommand, TestLanguage};
 pub use runner::{classify, run_test, TestOutcome, TestRun};
 pub use sandbox::{detect as detect_sandbox, SandboxKind};
-pub use workspace::{place_test, PlaceMode, PlacedTest};
+pub use workspace::{keep_test, place_test, PlaceMode, PlacedTest};
 
 /// Which scratch checkout a test runs in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

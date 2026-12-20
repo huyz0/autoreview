@@ -114,6 +114,10 @@ syntax check before the working tree is written. Review the resulting
 diff yourself before committing it; a patch that applies cleanly is not
 automatically a patch that is correct.
 
+For a finding with the `reproduced` tag (from `--execute`), `autoreview
+apply <id> --keep-test` adds the test that reproduced it to the working
+tree as a regression test instead of applying a patch.
+
 ## Record a verdict — get this right
 
 ```bash

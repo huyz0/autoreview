@@ -4,7 +4,7 @@ mod render;
 use clap::{Parser, Subcommand};
 
 use autoreview_schema::{AgentBackendKind, Tier};
-use commands::apply::run_apply;
+use commands::apply::{run_apply, run_keep_test};
 use commands::auth::{run_auth_login, run_auth_logout, run_auth_status};
 use commands::diff::{run_diff_or_watch, DiffCommandOptions};
 use commands::doctor::run_doctor;
@@ -40,7 +40,13 @@ enum Commands {
     /// Review the diff between two refs (default: origin/main...HEAD)
     Diff(DiffArgs),
     /// Apply a finding's suggested patch, gated by a `git apply --check` sanity check
-    Apply { finding_id: String },
+    Apply {
+        finding_id: String,
+        /// Instead of the patch, add the test that reproduced the finding
+        /// (`--execute repro` or `probe`) to the working tree as a regression test
+        #[arg(long)]
+        keep_test: bool,
+    },
     /// Show why a finding fired: its recorded source, and (for a
     /// deterministic rule) the exact rule definition it matched
     Explain { finding_id: String },
@@ -490,7 +496,16 @@ fn main() -> anyhow::Result<()> {
     match cli.command {
         Commands::Doctor => run_doctor(&repo),
         Commands::Diff(args) => run_review(repo, args)?,
-        Commands::Apply { finding_id } => run_apply(&repo, &finding_id)?,
+        Commands::Apply {
+            finding_id,
+            keep_test,
+        } => {
+            if keep_test {
+                run_keep_test(&repo, &finding_id)?
+            } else {
+                run_apply(&repo, &finding_id)?
+            }
+        }
         Commands::Explain { finding_id } => run_explain(&repo, &finding_id)?,
         Commands::Report(args) => commands::report::run(&repo, args)?,
         Commands::Invariants(args) => commands::invariants::run(&repo, args)?,

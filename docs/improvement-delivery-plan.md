@@ -106,6 +106,25 @@ an affected diff reports the relevant limitation and that supported code does
 not acquire a warning. Measure frequency in the benchmark before choosing
 which unsupported constructs to implement next.
 
+### Rust `match` on a derived command enum
+
+Any change to a subcommand arm in `crates/cli/src/main.rs` `main()` fails the
+dogfood check (`--changed-lines --require-complete`) with
+`unsupported_rust_control_flow` (seen on #362). The gap has two layers:
+
+1. `match_flow::exhaustiveness::covers_enum` only proves a match exhaustive
+   for enums without item attributes, `self::Enum::Variant` paths, and
+   wildcard payloads. `main()` matches `Commands` (`#[derive(Subcommand)]`)
+   with bare `Commands::X` paths and arms that bind values. Relaxing this
+   (allow `derive`/doc attributes, same-module enums with no shadowing item in
+   the function, snake_case bindings and struct shorthand covering every
+   field) is small.
+2. Once the match lowers, its bindings raise
+   `rust_match_binding_projection`. Clearing that safely needs evidence that
+   no payload type can hold a tracked value, which for `Commands` means
+   following local payload types (`DiffArgs`, `ReportArgs`, `RulesAction`, ...)
+   across files.
+
 ## 4. Improve high-value gaps
 
 Use the benchmark and coverage report to select concrete missed cases. Assess

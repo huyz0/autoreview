@@ -62,6 +62,21 @@ above `high`, with the tags `probe-test` and `reproduced` and the test in
 so `--changed-lines` applies. Meta saw about 6% of such tests catch
 something; most probes pass, which costs a test run and nothing else.
 
+## Keeping a test (`apply --keep-test`)
+
+The generated tests are thrown away after the review. To keep one as a
+regression test, pass the finding's id:
+
+```bash
+autoreview apply f-4ef61ae0720e6748 --keep-test
+```
+
+This writes the test from `meta.reproduction` into the working tree, in
+the file and mode the review used (a new file, or appended to an existing
+one), and prints the command that runs it. It refuses a test that did not
+reproduce, a new file that already exists, and paths through symbolic
+links. The test fails on the reviewed code until the finding is fixed.
+
 ## Safety
 
 A test run executes code from the reviewed change, build scripts included.
