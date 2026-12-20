@@ -3066,7 +3066,7 @@ fn rust_exhaustive_local_enum_preserves_arm_calls_and_results() {
 
 #[test]
 fn rust_enum_exhaustiveness_requires_unconditional_whole_variants() {
-    for (declaration, first, last) in [
+    for case in [
         (
             "enum Choice { A(u8), B, C }",
             "self::Choice::A(_)",
@@ -3123,7 +3123,10 @@ fn rust_enum_exhaustiveness_requires_unconditional_whole_variants() {
             "self::Choice::B",
         ),
     ] {
-        let source = format!("{declaration}\nfn run(choice: Choice) {{ match choice {{ {first} => {{}}, {last} => {{}} }}; }}\n");
+        let source = format!(
+            "{}\nfn run(choice: Choice) {{ match choice {{ {} => {{}}, {} => {{}} }}; }}\n",
+            case.0, case.1, case.2
+        );
         assert_rust_control_flow_incomplete(&source);
     }
 }
