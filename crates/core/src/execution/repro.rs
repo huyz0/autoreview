@@ -411,6 +411,13 @@ impl Session<'_> {
                 result.reason = "the test run timed out".into();
                 return Ok(Step::Done(result));
             }
+            // No rewrite of the test can install the program, so a retry
+            // would only spend model calls.
+            TestOutcome::MissingTool => {
+                let line = head.output.lines().find(|line| line.contains("not found")).unwrap_or("").trim();
+                result.reason = format!("the test command's program is not installed: {line}");
+                return Ok(Step::Done(result));
+            }
             TestOutcome::NotRun => {
                 (RetryReason::NoTestMatched, "No test matched the name; check `name` matches the test exactly.")
             }

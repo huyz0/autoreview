@@ -36,7 +36,7 @@ Design and prior art: [execution-verified review design doc](https://claude.ai/a
 |---|---|---|
 | `reproduced` | Failed on every head run and the judge agreed | Confidence raised to 0.95, `reproduced` tag, test and failure in `meta.reproduction` |
 | `not_reproduced` | Passed on head, failed for another reason, or ran other code than the finding's | Unchanged; the reason is in `meta.reproduction` |
-| `inconclusive` | Not testable, never built, flaky, timed out, or the model call failed | Unchanged |
+| `inconclusive` | Not testable, never built, flaky, timed out, the test program is not installed, or the model call failed | Unchanged |
 
 `meta.reproduction.retries` lists why each earlier attempt was sent back,
 in order: `no_answer` (no JSON block), `no_command` (no test command for
