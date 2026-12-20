@@ -1,0 +1,264 @@
+use std::cell::RefCell;
+use std::process::Command;
+
+use autoreview_schema::{
+    ExecutionConfig, FindingFingerprints, FindingSource, FindingSourceKind, Location,
+    LocationRange, Severity, Side as LineSide,
+};
+
+use super::*;
+use crate::agents::claude_code::InvokeResult;
+use crate::execution::SandboxKind;
+
+const CLAMP: &str = "package demo\n\nfunc Clamp(v, hi int) int {\n\tif v >= hi {\n\t\treturn hi - 1\n\t}\n\treturn v\n}\n";
+const CLAMP_TEST: &str = "package demo\n\nimport \"testing\"\n\nfunc TestClampBelow(t *testing.T) {\n\tif got := Clamp(1, 5); got != 1 {\n\t\tt.Fatal(got)\n\t}\n}\n";
+
+/// Answers with the scripted texts in order and keeps every prompt.
+struct Scripted {
+    answers: RefCell<Vec<String>>,
+    prompts: RefCell<Vec<String>>,
+}
+
+impl Scripted {
+    fn new(answers: &[&str]) -> Self {
+        Self {
+            answers: RefCell::new(answers.iter().map(|a| a.to_string()).collect()),
+            prompts: RefCell::new(Vec::new()),
+        }
+    }
+}
+
+impl AgentBackend for Scripted {
+    fn invoke(&self, request: &InvokeRequest) -> anyhow::Result<InvokeResult> {
+        self.prompts.borrow_mut().push(request.prompt.clone());
+        let mut answers = self.answers.borrow_mut();
+        anyhow::ensure!(!answers.is_empty(), "no more answers");
+        Ok(InvokeResult {
+            final_text: answers.remove(0),
+            usage: Usage::default(),
+            wall_ms: 1,
+        })
+    }
+}
+
+fn answer(edits: &str) -> String {
+    format!("Done.\n```json\n{{\"skip\": false, \"reason\": \"r\", \"edits\": {edits}}}\n```")
+}
+
+fn run_git(dir: &Path, args: &[&str]) {
+    let output = Command::new("git")
+        .current_dir(dir)
+        .args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// A committed Go module with a passing test, or `None` without Go.
+fn go_env() -> Option<(tempfile::TempDir, ExecutionEnv)> {
+    let go = Command::new("go").arg("version").output();
+    if !go.is_ok_and(|output| output.status.success()) {
+        return None;
+    }
+    let scratch = tempfile::tempdir().unwrap();
+    let head = scratch.path().join("head");
+    std::fs::create_dir_all(&head).unwrap();
+    std::fs::create_dir_all(scratch.path().join("cache")).unwrap();
+    std::fs::write(head.join("go.mod"), "module demo\n\ngo 1.21\n").unwrap();
+    std::fs::write(head.join("clamp.go"), CLAMP).unwrap();
+    std::fs::write(head.join("clamp_test.go"), CLAMP_TEST).unwrap();
+    run_git(&head, &["init", "-q"]);
+    run_git(&head, &["add", "-A"]);
+    run_git(&head, &["commit", "-qm", "head"]);
+    let mut config = ExecutionConfig {
+        flake_runs: 1,
+        ..Default::default()
+    };
+    config.fix.fix_rounds = 1;
+    let env = ExecutionEnv {
+        base: head.clone(),
+        head,
+        cache: scratch.path().join("cache"),
+        sandbox: SandboxKind::None,
+        config,
+    };
+    Some((scratch, env))
+}
+
+fn finding() -> Finding {
+    Finding {
+        id: "f1".into(),
+        fingerprints: FindingFingerprints {
+            primary: "f1".into(),
+            secondary: None,
+        },
+        source: FindingSource {
+            kind: FindingSourceKind::Agent,
+            tool: "claude-code".into(),
+            rule_id: None,
+            aspect: Some("correctness".into()),
+            backend: None,
+        },
+        category: "correctness".into(),
+        severity: Severity::High,
+        confidence: 0.9,
+        title: "Clamp returns hi-1 at the limit".into(),
+        message: "Clamp(5, 5) returns 4.".into(),
+        location: Location {
+            path: "clamp.go".into(),
+            range: LocationRange {
+                start_line: 4,
+                ..Default::default()
+            },
+            snippet: "if v >= hi {".into(),
+            side: LineSide::New,
+        },
+        related_locations: None,
+        suggestion: None,
+        tags: None,
+        meta: None,
+    }
+}
+
+fn gone(_: &Path, _: &[String]) -> FixCheck {
+    FixCheck {
+        kind: FixCheckKind::FindingGone,
+        status: FixCheckStatus::Passed,
+        command: None,
+        detail: String::new(),
+    }
+}
+
+fn options(backend: &Scripted) -> FixerOptions<'_> {
+    FixerOptions {
+        backend,
+        model: "m",
+        max_turns: 4,
+        deadline: None,
+    }
+}
+
+const GOOD: &str = r#"[{"file": "clamp.go", "old": "\tif v >= hi {\n\t\treturn hi - 1\n", "new": "\tif v > hi {\n\t\treturn hi\n"}]"#;
+const NO_BUILD: &str = r#"[{"file": "clamp.go", "old": "\treturn v\n", "new": "\treturn w\n"}]"#;
+
+#[test]
+fn a_fix_that_fails_the_build_is_repaired_with_the_build_output() {
+    let Some((_scratch, env)) = go_env() else {
+        return;
+    };
+    let backend = Scripted::new(&[&answer(NO_BUILD), &answer(GOOD)]);
+    let run = fix_finding(&env, &finding(), "diff", &options(&backend), &mut gone);
+    let verification = run.verification.expect("checked");
+    // The existing tests passed, but with no repro test a model's fix
+    // stops at `builds`.
+    assert_eq!(verification.label, FixLabel::Builds, "{verification:#?}");
+    assert_eq!(
+        verification.checks.last().unwrap().kind,
+        FixCheckKind::ExistingTests
+    );
+    assert_eq!(run.attempts, 2);
+    assert_eq!(run.retries.len(), 1);
+    assert!(run.retries[0].starts_with("builds: "), "{:?}", run.retries);
+    assert!(run.patch.unwrap().contains("+\tif v > hi {"));
+    let prompts = backend.prompts.borrow();
+    assert!(
+        prompts[1].contains("failed the \"builds\" check"),
+        "{}",
+        prompts[1]
+    );
+    assert!(prompts[1].contains("undefined: w"), "{}", prompts[1]);
+    assert_eq!(
+        std::fs::read_to_string(env.head.join("clamp.go")).unwrap(),
+        CLAMP,
+        "the scratch checkout is put back"
+    );
+}
+
+#[test]
+fn the_last_rejected_fix_is_kept_with_its_reason() {
+    let Some((_scratch, env)) = go_env() else {
+        return;
+    };
+    let backend = Scripted::new(&[&answer(NO_BUILD), &answer(NO_BUILD)]);
+    let run = fix_finding(&env, &finding(), "diff", &options(&backend), &mut gone);
+    assert_eq!(run.verification.unwrap().label, FixLabel::Rejected);
+    assert_eq!(run.reason, "rejected after 2 attempt(s)");
+}
+
+#[test]
+fn a_skip_ends_without_a_patch() {
+    let Some((_scratch, env)) = go_env() else {
+        return;
+    };
+    let backend =
+        Scripted::new(&["```json\n{\"skip\": true, \"reason\": \"the finding is wrong\"}\n```"]);
+    let run = fix_finding(&env, &finding(), "diff", &options(&backend), &mut gone);
+    assert!(run.patch.is_none());
+    assert_eq!(run.reason, "no fix: the finding is wrong");
+}
+
+fn edit(file: &str, old: &str) -> Edit {
+    Edit {
+        file: file.into(),
+        old: old.into(),
+        new: "x".into(),
+    }
+}
+
+#[test]
+fn the_fixer_may_not_touch_tests_or_other_directories() {
+    let allowed = |files: &[&str]| allowed_files("pkg/clamp.go", files.iter().copied());
+    assert!(allowed(&["pkg/clamp.go", "pkg/limits.go"]).is_ok());
+    assert!(allowed(&["pkg/clamp_test.go"])
+        .unwrap_err()
+        .contains("test file"));
+    assert!(allowed(&["other/limits.go"])
+        .unwrap_err()
+        .contains("outside"));
+    assert!(allowed(&["pkg/a.go", "pkg/b.go"])
+        .unwrap_err()
+        .contains("only one file"));
+    assert!(allowed(&["../etc/passwd"]).is_err());
+}
+
+#[test]
+fn edits_must_match_exactly_once() {
+    let content = "a\nb\na\n";
+    assert!(replace_once(content, &edit("f", "b\n")).is_ok());
+    assert!(replace_once(content, &edit("f", "a\n"))
+        .unwrap_err()
+        .contains("2 times"));
+    assert!(replace_once(content, &edit("f", "c\n"))
+        .unwrap_err()
+        .contains("not found"));
+    assert!(replace_once(content, &edit("f", ""))
+        .unwrap_err()
+        .contains("empty"));
+}
+
+#[test]
+fn answers_with_raw_tabs_or_backticks_in_strings_are_read() {
+    let tabs = "Fix:\n```json\n{\"skip\": false, \"reason\": \"r\", \"edits\": [{\"file\": \"a.go\", \"old\": \"\tx := 1\n\", \"new\": \"\tx := 2\n\"}]}\n```";
+    let draft = parse_draft(tabs).unwrap();
+    assert_eq!(draft.edits[0].old, "\tx := 1\n");
+    let backticks = "```json\n{\"skip\": false, \"reason\": \"r\", \"edits\": [{\"file\": \"a.go\", \"old\": \"s := `a`\", \"new\": \"s := ```\"}]}\n```";
+    assert_eq!(parse_draft(backticks).unwrap().edits[0].new, "s := ```");
+    assert!(parse_draft("no block here")
+        .unwrap_err()
+        .contains("no ```json"));
+    assert!(parse_draft("```json\n{\"edits\": [}\n```")
+        .unwrap_err()
+        .contains("invalid JSON"));
+}

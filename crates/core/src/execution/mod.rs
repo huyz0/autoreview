@@ -6,6 +6,7 @@
 
 pub mod command;
 pub mod fix;
+pub mod fixer;
 pub mod probe;
 pub mod repro;
 pub mod runner;

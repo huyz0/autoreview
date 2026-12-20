@@ -60,6 +60,24 @@ enum Commands {
         #[arg(long, requires = "check")]
         untrusted: bool,
     },
+    /// Ask the configured model to fix a finding, and check the fix in a
+    /// scratch checkout of the reviewed head (it must apply, the finding
+    /// must be gone, the code must build and the tests must pass). A
+    /// failed check goes back to the model for another try.
+    Fix {
+        finding_id: String,
+        /// Write the fix to the working tree when no check failed
+        #[arg(long)]
+        apply: bool,
+        /// `auto` (default) builds and tests in bwrap or unshare; `none`
+        /// runs them directly. Overrides `execution.sandbox`.
+        #[arg(long, value_parser = ["auto", "none"])]
+        sandbox: Option<String>,
+        /// Allow running the build and tests without a sandbox when neither
+        /// bwrap nor unshare works here.
+        #[arg(long)]
+        untrusted: bool,
+    },
     /// Show why a finding fired: its recorded source, and (for a
     /// deterministic rule) the exact rule definition it matched
     Explain { finding_id: String },
@@ -522,6 +540,12 @@ fn main() -> anyhow::Result<()> {
                 run_apply(&repo, &finding_id, check_options(check, sandbox, untrusted))?
             }
         }
+        Commands::Fix {
+            finding_id,
+            apply,
+            sandbox,
+            untrusted,
+        } => commands::fix::run_fix(&repo, &finding_id, fix_options(apply, sandbox, untrusted))?,
         Commands::Explain { finding_id } => run_explain(&repo, &finding_id)?,
         Commands::Report(args) => commands::report::run(&repo, args)?,
         Commands::Invariants(args) => commands::invariants::run(&repo, args)?,
@@ -534,6 +558,12 @@ fn main() -> anyhow::Result<()> {
         Commands::Auth { action } => run_auth(&repo, action)?,
     }
     Ok(())
+}
+
+/// `fix`'s options.
+fn fix_options(apply: bool, sandbox: Option<String>, untrusted: bool) -> commands::fix::FixOptions {
+    let sandbox = sandbox.as_deref().and_then(autoreview_schema::SandboxMode::parse);
+    commands::fix::FixOptions { sandbox, untrusted, apply }
 }
 
 /// `apply --check`'s options, or `None` without `--check`.
