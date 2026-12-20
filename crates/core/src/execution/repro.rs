@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use autoreview_schema::{Finding, FindingSourceKind, Severity};
 
-use super::command::TestLanguage;
+use super::command::{language_for_path, TestLanguage};
 use super::runner::{TestOutcome, TestRun};
 use super::workspace::{place_test, PlaceMode};
 use super::{ExecutionEnv, Side};
@@ -104,7 +104,7 @@ pub fn select_targets(findings: &[Finding], limit: usize) -> Vec<usize> {
             matches!(finding.source.kind, FindingSourceKind::Agent)
                 && finding.category == "correctness"
                 && matches!(finding.severity, Severity::Blocker | Severity::High | Severity::Medium)
-                && TestLanguage::for_path(&finding.location.path).is_some()
+                && language_for_path(&finding.location.path).is_some()
         })
         .map(|(index, _)| index)
         .collect();
@@ -306,7 +306,7 @@ impl Session<'_> {
 
     fn run(&mut self) -> anyhow::Result<Reproduction> {
         let path = &self.finding.location.path;
-        let language = TestLanguage::for_path(path).ok_or_else(|| anyhow::anyhow!("no test runner for {path}"))?;
+        let language = language_for_path(path).ok_or_else(|| anyhow::anyhow!("no test runner for {path}"))?;
         let rounds = 1 + self.env.config.repair_rounds;
         let mut feedback: Option<String> = None;
         for attempt in 1..=rounds {

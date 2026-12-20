@@ -6,7 +6,7 @@ use autoreview_schema::{
 
 use super::*;
 use crate::agents::claude_code::InvokeResult;
-use crate::execution::sandbox::{detect, SandboxKind};
+use crate::execution::SandboxKind;
 use crate::execution::ExecutionEnv;
 
 struct Scripted {
@@ -92,7 +92,7 @@ fn go_env() -> Option<(tempfile::TempDir, ExecutionEnv)> {
         base: scratch.path().join("base"),
         head: scratch.path().join("head"),
         cache: scratch.path().join("cache"),
-        sandbox: detect(),
+        sandbox: crate::execution::detect_sandbox(),
         config: ExecutionConfig { flake_runs: 2, repair_rounds: 1, ..Default::default() },
     };
     for (dir, body) in [(&env.base, BASE), (&env.head, HEAD)] {
