@@ -34,6 +34,44 @@ struct GolangciIssue {
     pos: GolangciPos,
     #[serde(rename = "SourceLines", default)]
     source_lines: Option<Vec<String>>,
+    /// go/analysis fixes the linter offers; the first one is used.
+    #[serde(rename = "SuggestedFixes", default)]
+    suggested_fixes: Option<Vec<GolangciFix>>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GolangciFix {
+    #[serde(rename = "Message", default)]
+    message: String,
+    #[serde(rename = "TextEdits", default)]
+    text_edits: Vec<GolangciTextEdit>,
+}
+
+#[derive(Debug, Deserialize)]
+struct GolangciTextEdit {
+    #[serde(rename = "Pos")]
+    pos: usize,
+    #[serde(rename = "End")]
+    end: usize,
+    /// Base64-encoded bytes.
+    #[serde(rename = "NewText", default)]
+    new_text: String,
+}
+
+/// The linter's first suggested fix, as a patch against `path`.
+fn suggested_fix(repo_root: &Path, issue: &GolangciIssue, path: &str) -> Option<autoreview_schema::Suggestion> {
+    let fix = issue.suggested_fixes.as_ref()?.first()?;
+    let edits = fix
+        .text_edits
+        .iter()
+        .map(|edit| {
+            let text = String::from_utf8(crate::text_edits::decode_base64(&edit.new_text)?).ok()?;
+            Some(crate::text_edits::TextEdit { start: edit.pos, end: edit.end, text })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let patch = crate::text_edits::patch_for_edits(repo_root, path, &edits)?;
+    let description = if fix.message.is_empty() { format!("{} suggested fix", issue.from_linter) } else { fix.message.clone() };
+    Some(crate::text_edits::tool_suggestion(description, patch))
 }
 
 #[derive(Debug, Deserialize)]
@@ -119,6 +157,7 @@ fn issue_to_finding(repo_root: &Path, issue: &GolangciIssue) -> AgentFinding {
     let path = file.strip_prefix("./").unwrap_or(&file).to_string();
     let severity = map_severity(&issue.from_linter);
     let category = map_category(&issue.from_linter).to_string();
+    let suggestion = recovered.is_none().then(|| suggested_fix(repo_root, issue, &path)).flatten();
 
     AgentFinding {
         source: FindingSource {
@@ -145,7 +184,7 @@ fn issue_to_finding(repo_root: &Path, issue: &GolangciIssue) -> AgentFinding {
             side: Side::New,
         },
         related_locations: None,
-        suggestion: None,
+        suggestion,
         tags: None,
         meta: None,
         suggested_patch: None,
@@ -227,6 +266,7 @@ fn process_output(
                     text: message.to_string(),
                     pos,
                     source_lines: None,
+                    suggested_fixes: None,
                 });
         parsed.issues.extend(compiler_issues);
     }
@@ -323,6 +363,21 @@ fn run_with_retries(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_suggested_fix_becomes_a_patch() {
+        let repo = tempfile::tempdir().unwrap();
+        std::fs::write(repo.path().join("main.go"), "package main\n\nfunc f() int {\n\tx := 1\n\treturn x\n}\n").unwrap();
+        // nlreturn: insert a blank line before the return (byte 37).
+        let json = r#"{"FromLinter":"nlreturn","Text":"return with no blank line before","Pos":{"Filename":"main.go","Line":5,"Column":2},"SuggestedFixes":[{"Message":"","TextEdits":[{"Pos":37,"End":37,"NewText":"Cg=="}]}]}"#;
+        let issue: GolangciIssue = serde_json::from_str(json).unwrap();
+        let finding = issue_to_finding(repo.path(), &issue);
+        let suggestion = finding.suggestion.expect("a suggestion");
+        assert_eq!(suggestion.safety, autoreview_schema::PatchSafety::NeedsReview);
+        assert!(suggestion.patch.unwrap().contains(" \tx := 1\n+\n \treturn x\n"));
+        let without: GolangciIssue = serde_json::from_str(&json.replace(r#","SuggestedFixes":[{"Message":"","TextEdits":[{"Pos":37,"End":37,"NewText":"Cg=="}]}]"#, "")).unwrap();
+        assert!(issue_to_finding(repo.path(), &without).suggestion.is_none());
+    }
 
     #[test]
     fn severity_and_category_mapping_table_is_exhaustive_and_stable() {
@@ -466,6 +521,7 @@ mod tests {
                 column: 1,
             },
             source_lines: None,
+            suggested_fixes: None,
         };
         let changed = HashSet::from(["main.go"]);
         let (findings, incomplete) = filter_findings(

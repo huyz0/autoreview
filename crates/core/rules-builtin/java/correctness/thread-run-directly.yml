@@ -8,10 +8,11 @@ metadata:
   references:
     - "https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Thread.html#start()"
 rule:
+  pattern: new $TYPE($$$ARGS).run()
   any:
-    - pattern: new java.lang.Thread($$$ARGS).run()
+    - regex: '^new\s+java\.lang\.Thread\s*\('
     - all:
-        - pattern: new Thread($$$ARGS).run()
+        - regex: '^new\s+Thread\s*\('
         - not:
             inside:
               kind: program
@@ -31,6 +32,10 @@ rule:
                       field: name
                       regex: '^Thread$'
               stopBy: end
+constraints:
+  TYPE:
+    regex: '^(?:java\.lang\.)?Thread$'
+fix: new $TYPE($$$ARGS).start()
 note: >-
   When a worker should run independently of the caller, invoke start() and join it if
   the caller needs completion. A direct run() call executes on the current thread.

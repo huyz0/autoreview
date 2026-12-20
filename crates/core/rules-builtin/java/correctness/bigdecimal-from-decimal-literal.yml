@@ -10,10 +10,11 @@ metadata:
   references:
     - https://docs.oracle.com/en/java/javase/19/docs/api/java.base/java/math/BigDecimal.html
 rule:
+  pattern: new $TYPE($VALUE)
   any:
-    - pattern: new java.math.BigDecimal($VALUE)
+    - regex: '^new\s+java\.math\.BigDecimal\s*\('
     - all:
-        - pattern: new BigDecimal($VALUE)
+        - regex: '^new\s+BigDecimal\s*\('
         - inside:
             kind: program
             has:
@@ -22,8 +23,18 @@ rule:
               stopBy: end
             stopBy: end
 constraints:
+  TYPE:
+    regex: '^(?:java\.math\.)?BigDecimal$'
   VALUE:
     regex: '^[+-]?(?:[0-9][0-9_]*\.[0-9_]*|\.[0-9][0-9_]*)(?:[eE][+-]?[0-9][0-9_]*)?$'
+# The string constructor rejects digit separators, so they are dropped.
+transform:
+  DIGITS:
+    replace:
+      source: $VALUE
+      replace: '_'
+      by: ''
+fix: new $TYPE("$DIGITS")
 note: >-
   For a currency rate that must be exactly 0.1, construct BigDecimal from the string
   "0.1". Passing a binary floating-point literal can carry rounding artifacts into
