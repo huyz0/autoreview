@@ -192,6 +192,12 @@ cost $17.28 in total; the median review took 161 seconds (maximum 487, deep tier
 about 4 minutes). Reported input tokens (2,464) leave out cached prompt tokens,
 so the dollar figure is the better cost measure.
 
+These figures are optimistic. Until 2026-12-20 the reviewed change was a
+commit on top of the real fix, titled "reintroduce the defect", so the model
+could read the fix and its message from the history; some findings cite it.
+Both scripts now review in a fresh repository with only a neutral two-commit
+history (`blind_pair` in `assisted.py`). Rerun before comparing.
+
 ### Execution-verified mode
 
 `execution.py` reviews the same reverse fix pairs with `--execute repro`
