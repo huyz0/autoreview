@@ -10,7 +10,10 @@
 use std::path::{Component, Path};
 use std::process::Command;
 
+use autoreview_core::execution::keep_test;
+use autoreview_core::execution::repro::{ReproStatus, Reproduction};
 use autoreview_core::parses_cleanly;
+use autoreview_schema::Finding;
 
 use super::history::{find_finding_in_run_reports, history_dir_for};
 
@@ -203,6 +206,75 @@ pub fn run_apply(repo_root: &Path, finding_id: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// What `apply --keep-test` did, kept separate from printing so it can be
+/// tested against a real repo.
+#[derive(Debug)]
+pub enum KeepOutcome {
+    Kept {
+        file: String,
+        name: String,
+        command: String,
+    },
+    NoTest,
+    NotReproduced {
+        status: String,
+    },
+}
+
+pub fn keep_reproduced_test(repo_root: &Path, finding: &Finding) -> anyhow::Result<KeepOutcome> {
+    let Some(reproduction) = Reproduction::of(finding) else {
+        return Ok(KeepOutcome::NoTest);
+    };
+    let Some(test) = reproduction.test else {
+        return Ok(KeepOutcome::NoTest);
+    };
+    if reproduction.status != ReproStatus::Reproduced {
+        return Ok(KeepOutcome::NotReproduced {
+            status: serde_json::to_value(reproduction.status)?
+                .as_str()
+                .unwrap_or("not reproduced")
+                .replace('_', " "),
+        });
+    }
+    keep_test(repo_root, &test.file, &test.code, test.mode)?;
+    Ok(KeepOutcome::Kept {
+        file: test.file,
+        name: test.name,
+        command: test.command,
+    })
+}
+
+pub fn run_keep_test(repo_root: &Path, finding_id: &str) -> anyhow::Result<()> {
+    let history_dir = history_dir_for(repo_root);
+    let Some(finding) = find_finding_in_run_reports(&history_dir, finding_id)? else {
+        println!("No finding with id '{finding_id}' was found in this repo's recorded run reports at {}.", history_dir.display());
+        std::process::exit(1);
+    };
+    match keep_reproduced_test(repo_root, &finding)? {
+        KeepOutcome::Kept {
+            file,
+            name,
+            command,
+        } => {
+            println!(
+                "Added test {name} to {file} for finding {finding_id} ({}).",
+                finding.title
+            );
+            println!("It fails on the reviewed code and should pass once the finding is fixed.");
+            println!("Run it from the project directory with: {command}");
+        }
+        KeepOutcome::NoTest => {
+            println!("Finding {finding_id} has no generated test. Run `autoreview diff --execute repro` to try to reproduce it.");
+            std::process::exit(1);
+        }
+        KeepOutcome::NotReproduced { status } => {
+            println!("Finding {finding_id}'s test was {status}, so it is not a regression test; not adding it.");
+            std::process::exit(1);
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -212,6 +284,89 @@ mod tests {
         format!(
             "diff --git a/main.go b/main.go\nindex 0000000..1111111 100644\n--- a/main.go\n+++ b/main.go\n@@ -1,3 +1,3 @@\n package main\n \n-func main() {{{old}}}\n+func main() {{{new}}}\n"
         )
+    }
+
+    fn reproduced_finding(status: ReproStatus) -> Finding {
+        use autoreview_schema::{
+            FindingFingerprints, FindingSource, FindingSourceKind, Location, LocationRange,
+            Severity, Side,
+        };
+        let mut finding = Finding {
+            id: "f1".into(),
+            fingerprints: FindingFingerprints {
+                primary: "f1".into(),
+                secondary: None,
+            },
+            source: FindingSource {
+                kind: FindingSourceKind::Agent,
+                tool: "claude-code".into(),
+                rule_id: None,
+                aspect: Some("correctness".into()),
+                backend: None,
+            },
+            category: "correctness".into(),
+            severity: Severity::High,
+            confidence: 0.95,
+            title: "Clamp drops hi".into(),
+            message: "Clamp(5, 5) returns 4.".into(),
+            location: Location {
+                path: "clamp.go".into(),
+                range: LocationRange {
+                    start_line: 4,
+                    ..Default::default()
+                },
+                snippet: "if v >= hi {".into(),
+                side: Side::New,
+            },
+            related_locations: None,
+            suggestion: None,
+            tags: None,
+            meta: None,
+        };
+        let reproduction = Reproduction {
+            status,
+            reason: "Clamp(5, 5) returned 4".into(),
+            test: Some(autoreview_core::execution::repro::ReproTest {
+                file: "clamp_repro_test.go".into(),
+                name: "TestClampKeepsHi".into(),
+                mode: autoreview_core::execution::PlaceMode::Create,
+                code: "package clamp\n".into(),
+                command: "go test . -count=1 -run '^TestClampKeepsHi$'".into(),
+            }),
+            head: None,
+            base: None,
+            attempts: 1,
+        };
+        let value = serde_json::to_value(&reproduction).unwrap();
+        finding.meta = Some([("reproduction".to_string(), value)].into_iter().collect());
+        finding
+    }
+
+    #[test]
+    fn keep_test_writes_a_reproduced_test_into_the_tree() {
+        let repo = init_repo(&[("clamp.go", "package clamp\n")]);
+        let outcome =
+            keep_reproduced_test(repo.path(), &reproduced_finding(ReproStatus::Reproduced))
+                .unwrap();
+        assert!(
+            matches!(outcome, KeepOutcome::Kept { ref name, .. } if name == "TestClampKeepsHi"),
+            "{outcome:?}"
+        );
+        let kept = std::fs::read_to_string(repo.path().join("clamp_repro_test.go")).unwrap();
+        assert_eq!(kept, "package clamp\n");
+    }
+
+    #[test]
+    fn keep_test_refuses_a_test_that_did_not_reproduce() {
+        let repo = init_repo(&[("clamp.go", "package clamp\n")]);
+        let outcome =
+            keep_reproduced_test(repo.path(), &reproduced_finding(ReproStatus::NotReproduced))
+                .unwrap();
+        assert!(
+            matches!(outcome, KeepOutcome::NotReproduced { ref status } if status == "not reproduced"),
+            "{outcome:?}"
+        );
+        assert!(!repo.path().join("clamp_repro_test.go").exists());
     }
 
     #[test]

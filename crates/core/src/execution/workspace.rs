@@ -37,13 +37,35 @@ impl PlacedTest {
 impl Drop for PlacedTest {
     fn drop(&mut self) {
         if let Err(err) = self.restore() {
-            eprintln!("  [warn] could not remove the generated test {}: {err}", self.path.display());
+            eprintln!(
+                "  [warn] could not remove the generated test {}: {err}",
+                self.path.display()
+            );
         }
     }
 }
 
+/// Writes `code` at `file` (relative to `checkout`) and leaves it there,
+/// for keeping a generated test as a regression test.
+pub fn keep_test(
+    checkout: &Path,
+    file: &str,
+    code: &str,
+    mode: PlaceMode,
+) -> anyhow::Result<PathBuf> {
+    let placed = place_test(checkout, file, code, mode)?;
+    let path = placed.path.clone();
+    std::mem::forget(placed);
+    Ok(path)
+}
+
 /// Writes `code` at `file` (relative to `checkout`).
-pub fn place_test(checkout: &Path, file: &str, code: &str, mode: PlaceMode) -> anyhow::Result<PlacedTest> {
+pub fn place_test(
+    checkout: &Path,
+    file: &str,
+    code: &str,
+    mode: PlaceMode,
+) -> anyhow::Result<PlacedTest> {
     check_relative_path(file)?;
     let path = checkout.join(file);
     // A symlink in the reviewed tree could point the write outside it.
@@ -53,7 +75,8 @@ pub fn place_test(checkout: &Path, file: &str, code: &str, mode: PlaceMode) -> a
             break;
         }
         anyhow::ensure!(
-            !dir.symlink_metadata().is_ok_and(|meta| meta.file_type().is_symlink()),
+            !dir.symlink_metadata()
+                .is_ok_and(|meta| meta.file_type().is_symlink()),
             "'{file}' goes through a symbolic link"
         );
         ancestor = dir.parent();
@@ -99,10 +122,36 @@ mod tests {
     #[test]
     fn created_file_is_removed_on_drop() {
         let checkout = tempfile::tempdir().unwrap();
-        let placed = place_test(checkout.path(), "tests/repro.rs", "#[test] fn t() {}", PlaceMode::Create).unwrap();
+        let placed = place_test(
+            checkout.path(),
+            "tests/repro.rs",
+            "#[test] fn t() {}",
+            PlaceMode::Create,
+        )
+        .unwrap();
         assert!(checkout.path().join("tests/repro.rs").is_file());
         drop(placed);
         assert!(!checkout.path().join("tests/repro.rs").exists());
+    }
+
+    #[test]
+    fn a_kept_test_stays_in_the_tree() {
+        let checkout = tempfile::tempdir().unwrap();
+        let path = keep_test(
+            checkout.path(),
+            "clamp_test.go",
+            "package clamp",
+            PlaceMode::Create,
+        )
+        .unwrap();
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "package clamp");
+        assert!(keep_test(
+            checkout.path(),
+            "clamp_test.go",
+            "package clamp",
+            PlaceMode::Create
+        )
+        .is_err());
     }
 
     #[test]
@@ -110,11 +159,20 @@ mod tests {
         let checkout = tempfile::tempdir().unwrap();
         std::fs::create_dir(checkout.path().join("src")).unwrap();
         std::fs::write(checkout.path().join("src/lib.rs"), "pub fn f() {}").unwrap();
-        let placed = place_test(checkout.path(), "src/lib.rs", "#[cfg(test)] mod r {}", PlaceMode::Append).unwrap();
+        let placed = place_test(
+            checkout.path(),
+            "src/lib.rs",
+            "#[cfg(test)] mod r {}",
+            PlaceMode::Append,
+        )
+        .unwrap();
         let joined = std::fs::read_to_string(checkout.path().join("src/lib.rs")).unwrap();
         assert_eq!(joined, "pub fn f() {}\n\n#[cfg(test)] mod r {}");
         drop(placed);
-        assert_eq!(std::fs::read_to_string(checkout.path().join("src/lib.rs")).unwrap(), "pub fn f() {}");
+        assert_eq!(
+            std::fs::read_to_string(checkout.path().join("src/lib.rs")).unwrap(),
+            "pub fn f() {}"
+        );
     }
 
     #[test]
