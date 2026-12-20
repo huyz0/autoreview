@@ -40,26 +40,109 @@ pub fn apply_edits(content: &str, edits: &[TextEdit]) -> Option<String> {
 }
 
 const CONTEXT: usize = 3;
+/// Above this many changed lines on both sides, the middle is diffed as
+/// one block instead of line by line (the table would be too large).
+const MAX_LCS_CELLS: usize = 4_000_000;
 
-/// A one-hunk unified diff from `old` to `new` for `path`, with three
-/// lines of context. `None` when nothing changed or either side lacks a
-/// final newline (kept out rather than emitting `\ No newline` markers).
-pub fn unified_diff(path: &str, old: &str, new: &str) -> Option<String> {
-    if old == new || !old.ends_with('\n') || !new.ends_with('\n') {
-        return None;
-    }
-    let a: Vec<&str> = old.split_inclusive('\n').collect();
-    let b: Vec<&str> = new.split_inclusive('\n').collect();
-    let prefix = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Op {
+    Equal,
+    Delete,
+    Insert,
+}
+
+/// The line-level edit script from `a` to `b`: a shortest one found by
+/// longest common subsequence over the part that differs.
+fn line_ops(a: &[&str], b: &[&str]) -> Vec<Op> {
+    let prefix = a.iter().zip(b).take_while(|(x, y)| x == y).count();
     let suffix = a[prefix..]
         .iter()
         .rev()
         .zip(b[prefix..].iter().rev())
         .take_while(|(x, y)| x == y)
         .count();
-    let start = prefix.saturating_sub(CONTEXT);
-    let after = suffix.min(CONTEXT);
-    let (a_end, b_end) = (a.len() - suffix + after, b.len() - suffix + after);
+    let (x, y) = (&a[prefix..a.len() - suffix], &b[prefix..b.len() - suffix]);
+    let mut ops = vec![Op::Equal; prefix];
+    if (x.len() + 1) * (y.len() + 1) > MAX_LCS_CELLS {
+        ops.extend(std::iter::repeat_n(Op::Delete, x.len()));
+        ops.extend(std::iter::repeat_n(Op::Insert, y.len()));
+    } else {
+        ops.extend(lcs_ops(x, y));
+    }
+    ops.extend(std::iter::repeat_n(Op::Equal, suffix));
+    ops
+}
+
+fn lcs_ops(x: &[&str], y: &[&str]) -> Vec<Op> {
+    let width = y.len() + 1;
+    // lengths[i * width + j]: LCS length of x[i..] and y[j..].
+    let mut lengths = vec![0u32; (x.len() + 1) * width];
+    for i in (0..x.len()).rev() {
+        for j in (0..y.len()).rev() {
+            lengths[i * width + j] = if x[i] == y[j] {
+                lengths[(i + 1) * width + j + 1] + 1
+            } else {
+                lengths[(i + 1) * width + j].max(lengths[i * width + j + 1])
+            };
+        }
+    }
+    let (mut i, mut j, mut ops) = (0, 0, Vec::with_capacity(x.len() + y.len()));
+    while i < x.len() || j < y.len() {
+        if i < x.len() && j < y.len() && x[i] == y[j] {
+            ops.push(Op::Equal);
+            (i, j) = (i + 1, j + 1);
+        } else if i < x.len()
+            && (j == y.len() || lengths[(i + 1) * width + j] >= lengths[i * width + j + 1])
+        {
+            ops.push(Op::Delete);
+            i += 1;
+        } else {
+            ops.push(Op::Insert);
+            j += 1;
+        }
+    }
+    ops
+}
+
+/// Ranges of `ops` that make up each hunk: every change with up to
+/// `CONTEXT` equal lines around it, merging changes that are closer than
+/// twice that.
+fn hunk_ranges(ops: &[Op]) -> Vec<std::ops::Range<usize>> {
+    let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
+    for (index, op) in ops.iter().enumerate() {
+        if *op == Op::Equal {
+            continue;
+        }
+        let start = index.saturating_sub(CONTEXT);
+        let end = (index + 1 + CONTEXT).min(ops.len());
+        match ranges.last_mut() {
+            Some(last) if start <= last.end => last.end = end,
+            _ => ranges.push(start..end),
+        }
+    }
+    ranges
+}
+
+/// A unified diff from `old` to `new` for `path`, one hunk per group of
+/// nearby changes, with three lines of context. `None` when nothing
+/// changed or either side lacks a final newline (kept out rather than
+/// emitting `\ No newline` markers).
+pub fn unified_diff(path: &str, old: &str, new: &str) -> Option<String> {
+    if old == new || !old.ends_with('\n') || !new.ends_with('\n') {
+        return None;
+    }
+    let a: Vec<&str> = old.split_inclusive('\n').collect();
+    let b: Vec<&str> = new.split_inclusive('\n').collect();
+    let ops = line_ops(&a, &b);
+    // Lines of `a` and `b` consumed before each op.
+    let mut positions = Vec::with_capacity(ops.len() + 1);
+    let (mut ai, mut bi) = (0, 0);
+    for op in &ops {
+        positions.push((ai, bi));
+        ai += usize::from(*op != Op::Insert);
+        bi += usize::from(*op != Op::Delete);
+    }
+    positions.push((ai, bi));
     let header = |from: usize, count: usize| {
         if count == 0 {
             format!("{from},0")
@@ -67,26 +150,23 @@ pub fn unified_diff(path: &str, old: &str, new: &str) -> Option<String> {
             format!("{},{count}", from + 1)
         }
     };
-    let mut patch = format!(
-        "diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -{} +{} @@\n",
-        header(start, a_end - start),
-        header(start, b_end - start)
-    );
-    for line in &a[start..prefix] {
-        patch.push(' ');
-        patch.push_str(line);
-    }
-    for line in &a[prefix..a.len() - suffix] {
-        patch.push('-');
-        patch.push_str(line);
-    }
-    for line in &b[prefix..b.len() - suffix] {
-        patch.push('+');
-        patch.push_str(line);
-    }
-    for line in &a[a.len() - suffix..a_end] {
-        patch.push(' ');
-        patch.push_str(line);
+    let mut patch = format!("diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n");
+    for range in hunk_ranges(&ops) {
+        let ((a0, b0), (a1, b1)) = (positions[range.start], positions[range.end]);
+        patch.push_str(&format!(
+            "@@ -{} +{} @@\n",
+            header(a0, a1 - a0),
+            header(b0, b1 - b0)
+        ));
+        for (op, &(ai, bi)) in ops[range.clone()].iter().zip(&positions[range]) {
+            let (mark, line) = match op {
+                Op::Equal => (' ', a[ai]),
+                Op::Delete => ('-', a[ai]),
+                Op::Insert => ('+', b[bi]),
+            };
+            patch.push(mark);
+            patch.push_str(line);
+        }
     }
     Some(patch)
 }
@@ -193,6 +273,54 @@ mod tests {
             ),
             None
         );
+    }
+
+    /// Applies `patch` to `old` with git and returns the result.
+    fn git_apply(old: &str, patch: &str) -> String {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("f.txt"), old).unwrap();
+        std::fs::write(dir.path().join("p.diff"), patch).unwrap();
+        let output = std::process::Command::new("git")
+            .args(["apply", "p.diff"])
+            .current_dir(dir.path())
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}\n{patch}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        std::fs::read_to_string(dir.path().join("f.txt")).unwrap()
+    }
+
+    #[test]
+    fn far_apart_changes_get_their_own_small_hunks() {
+        let old: String = (1..=300).map(|n| format!("line {n}\n")).collect();
+        let new = old
+            .replace("line 10\n", "line 10\ndefer a.Close()\n")
+            .replace("line 150\n", "")
+            .replace("line 290\n", "line 290\ndefer b.Close()\n");
+        let patch = unified_diff("f.txt", &old, &new).unwrap();
+        assert_eq!(
+            patch.matches("\n@@ ").count() + usize::from(patch.starts_with("@@")),
+            3,
+            "{patch}"
+        );
+        let changed = patch
+            .lines()
+            .filter(|l| l.starts_with(['+', '-']) && !l.starts_with("+++") && !l.starts_with("---"))
+            .count();
+        assert_eq!(changed, 3, "{patch}");
+        assert!(patch.contains("@@ -8,6 +8,7 @@\n"), "{patch}");
+        assert_eq!(git_apply(&old, &patch), new);
+    }
+
+    #[test]
+    fn interleaved_edits_apply_cleanly() {
+        let old = "a\nb\nc\nd\ne\nf\ng\n";
+        let new = "a\nB\nc\nd\nx\ne\ng\nh\n";
+        let patch = unified_diff("f.txt", old, new).unwrap();
+        assert_eq!(git_apply(old, &patch), new);
     }
 
     #[test]
