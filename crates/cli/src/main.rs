@@ -545,15 +545,7 @@ fn main() -> anyhow::Result<()> {
             apply,
             sandbox,
             untrusted,
-        } => commands::fix::run_fix(
-            &repo,
-            &finding_id,
-            commands::fix::FixOptions {
-                sandbox: sandbox.as_deref().and_then(autoreview_schema::SandboxMode::parse),
-                untrusted,
-                apply,
-            },
-        )?,
+        } => commands::fix::run_fix(&repo, &finding_id, fix_options(apply, sandbox, untrusted))?,
         Commands::Explain { finding_id } => run_explain(&repo, &finding_id)?,
         Commands::Report(args) => commands::report::run(&repo, args)?,
         Commands::Invariants(args) => commands::invariants::run(&repo, args)?,
@@ -566,6 +558,12 @@ fn main() -> anyhow::Result<()> {
         Commands::Auth { action } => run_auth(&repo, action)?,
     }
     Ok(())
+}
+
+/// `fix`'s options.
+fn fix_options(apply: bool, sandbox: Option<String>, untrusted: bool) -> commands::fix::FixOptions {
+    let sandbox = sandbox.as_deref().and_then(autoreview_schema::SandboxMode::parse);
+    commands::fix::FixOptions { sandbox, untrusted, apply }
 }
 
 /// `apply --check`'s options, or `None` without `--check`.
