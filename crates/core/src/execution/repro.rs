@@ -196,6 +196,10 @@ pub(super) struct Draft {
 #[derive(Debug, Deserialize)]
 struct Verdict {
     demonstrates: bool,
+    /// Whether the test runs the code at the finding's location, rather
+    /// than similar code elsewhere (another file, another implementation
+    /// of the same interface).
+    at_location: bool,
     reason: String,
 }
 
@@ -218,6 +222,7 @@ fn write_prompt(finding: &Finding, diff: &str, language: TestLanguage, feedback:
         - Read the code under test, its callers and the existing tests before writing anything; follow the existing tests' imports, helpers and style.\n\
         - Call the code under test and check what it does. Never read, parse or grep source files to look for a line of code: that shows the text changed, not that the code misbehaves.\n\
         - Use the repository's normal test setup (fixtures, test databases, build tags in existing tests) so the test also builds and runs on the commit before the change.\n\
+        - Exercise the code at the finding's location. Similar code elsewhere (another file, another implementation of the same interface) does not count, even if it has the same bug.\n\
         - Test exactly the input or state the finding describes. Keep the test small: one scenario, one clear assertion with a message that names the expected and actual values.\n\
         - Do not change any non-test code, and do not depend on the network, the clock, randomness or files outside the repository.\n\
         - If the problem cannot be shown by a unit test (it needs a real database, network, concurrency timing or a full deployment), or the finding is wrong, set \"skip\": true and say why.\n\
@@ -248,15 +253,17 @@ fn judge_prompt(finding: &Finding, test: &ReproTest, head: &SideResult, base: Op
         None => "The test was not run on the base commit (it needs code the change added).".to_string(),
     };
     format!(
-        "A code review flagged this problem:\n- title: {}\n- message: {}\n- location: {}:{}\n\n\
+        "A code review flagged this problem:\n- title: {}\n- message: {}\n- location: {}:{}\n- code at that location:\n{}\n\n\
         A test was written to demonstrate it:\n```\n{}\n```\n\n\
         On the changed code it fails with:\n```\n{}\n```\n\n{}\n\n\
         Does this failure demonstrate the problem the finding describes? Answer no if the test inspects source text instead of running the code, or if it fails for another reason: a wrong expectation about intended behavior, a misuse of the API, a setup or environment problem, or a different bug.\n\n\
-        Respond with ONLY a fenced ```json block: {{\"demonstrates\": true|false, \"reason\": \"<one sentence>\"}}",
+        Separately, does the test run the code at the finding's location? Answer no for at_location if it calls similar code elsewhere instead (another file, another implementation of the same interface), even when that code has the same bug.\n\n\
+        Respond with ONLY a fenced ```json block: {{\"demonstrates\": true|false, \"at_location\": true|false, \"reason\": \"<one sentence>\"}}",
         finding.title,
         finding.message,
         finding.location.path,
         finding.location.range.start_line,
+        finding.location.snippet,
         test.code,
         head.excerpt,
         base_line,
@@ -473,8 +480,15 @@ impl Session<'_> {
         let text = self.invoke(request)?;
         let verdict = extract_last_fenced_block(&text).and_then(|block| serde_json::from_str::<Verdict>(block).ok());
         Ok(match verdict {
-            Some(Verdict { demonstrates: true, reason }) => (ReproStatus::Reproduced, reason),
-            Some(Verdict { demonstrates: false, reason }) => {
+            Some(Verdict { demonstrates: true, at_location: true, reason }) => (ReproStatus::Reproduced, reason),
+            Some(Verdict { demonstrates: true, at_location: false, reason }) => (
+                ReproStatus::NotReproduced,
+                format!(
+                    "the test runs other code than {}:{}: {reason}",
+                    self.finding.location.path, self.finding.location.range.start_line
+                ),
+            ),
+            Some(Verdict { demonstrates: false, reason, .. }) => {
                 (ReproStatus::NotReproduced, format!("the test failed for another reason: {reason}"))
             }
             None => (ReproStatus::Inconclusive, "the judge's answer did not match the contract".to_string()),
