@@ -28,6 +28,19 @@ pub enum FixCheckKind {
     ExistingTests,
 }
 
+impl FixCheckKind {
+    /// The check's name as people read it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Applies => "applies",
+            Self::FindingGone => "finding gone",
+            Self::Builds => "builds",
+            Self::ReproTest => "repro test",
+            Self::ExistingTests => "existing tests",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FixCheckStatus {

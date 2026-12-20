@@ -131,6 +131,33 @@ none` and `--execute-untrusted`. Check 2 runs autoreview's static analyzers
 on the patched code outside the sandbox, as a normal `autoreview diff`
 would.
 
+## Asking for a fix (`autoreview fix`)
+
+`autoreview fix <id>` asks the configured model for a fix and runs the
+checks above on it:
+
+```bash
+autoreview fix f-4ef61ae0720e6748          # write the patch beside the report
+autoreview fix f-4ef61ae0720e6748 --apply  # and apply it when no check failed
+```
+
+The fixer reads the code with the same read-only tools as the test writer
+and answers with exact replacements. It never sees the test that
+reproduced the finding, so it can't write code that only satisfies that
+test. It may change the finding's file and at most one other non-test file
+in the same directory, and no test file; edits outside that are sent back.
+When a check fails, its output goes back to the model for another try, up
+to `execution.fix.fixRounds` more times (default 2). Each turned-down try
+is printed with the check it failed.
+
+A model's fix is labelled `verified` only when the reproduced test passes.
+Without one, passing tests show that nothing else broke, not that the bug
+is gone, so the fix stops at `builds`.
+
+The patch and its checks are saved as `fixes/<id>.patch` and
+`fixes/<id>.json` in the report's run directory. The command exits 1 when
+there is no fix or every try was rejected.
+
 ## Safety
 
 A test run executes code from the reviewed change, build scripts included.

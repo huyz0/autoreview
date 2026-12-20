@@ -121,6 +121,11 @@ must pass. It prints a label (`verified`, `builds`, `unchecked` or
 `rejected`) and does not apply a rejected patch. Prefer it whenever the
 finding's language has a toolchain on this machine.
 
+For a finding with no patch, `autoreview fix <id>` asks the configured
+model for one and runs the same checks, sending a failed check's output
+back for another try. `--apply` writes the fix when no check failed. A
+model's fix without a reproduced test stops at `builds`.
+
 For a finding with the `reproduced` tag (from `--execute`), `autoreview
 apply <id> --keep-test` adds the test that reproduced it to the working
 tree as a regression test instead of applying a patch.

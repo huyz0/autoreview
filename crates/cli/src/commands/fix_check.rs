@@ -62,13 +62,17 @@ pub(crate) struct CheckContext<'a> {
     pub untrusted: bool,
 }
 
-/// Checks `patch` for `finding` and returns what the checks showed.
-pub(crate) fn check(
-    context: &CheckContext<'_>,
-    finding: &Finding,
-    patch: &str,
-    rounds: u32,
-) -> anyhow::Result<FixVerification> {
+/// A scratch checkout of the reviewed head with the trusted execution
+/// settings. The temp dirs go when this is dropped.
+pub(crate) struct Scratch {
+    pub env: ExecutionEnv,
+    pub merge_base: String,
+    pub head: String,
+    _dirs: [tempfile::TempDir; 2],
+}
+
+/// Makes the scratch checkout and picks the sandbox for `context`.
+pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
     let (merge_base, head) = reviewed_commits(context.repo, context.target)?;
     let (config, source) = load_execution(context.repo, &merge_base, &head)?;
     let wanted = context.sandbox.unwrap_or(config.sandbox);
@@ -92,10 +96,38 @@ pub(crate) fn check(
         sandbox,
         config,
     };
-    let mut gone = |patched: &Path, _paths: &[String]| {
-        finding_gone(patched, &merge_base, finding, context.report_findings)
-    };
-    check_fix(&env, finding, patch, rounds, &mut gone)
+    Ok(Scratch {
+        env,
+        merge_base,
+        head,
+        _dirs: [checkout, cache],
+    })
+}
+
+impl Scratch {
+    /// Check 2 for `finding`: re-runs the static review on the patched
+    /// checkout and compares it with `report_findings`.
+    pub(crate) fn gone_check<'a>(
+        &'a self,
+        finding: &'a Finding,
+        report_findings: &'a [Finding],
+    ) -> impl FnMut(&Path, &[String]) -> FixCheck + 'a {
+        move |patched: &Path, _paths: &[String]| {
+            finding_gone(patched, &self.merge_base, finding, report_findings)
+        }
+    }
+}
+
+/// Checks `patch` for `finding` and returns what the checks showed.
+pub(crate) fn check(
+    context: &CheckContext<'_>,
+    finding: &Finding,
+    patch: &str,
+    rounds: u32,
+) -> anyhow::Result<FixVerification> {
+    let scratch = scratch(context)?;
+    let mut gone = scratch.gone_check(finding, context.report_findings);
+    check_fix(&scratch.env, finding, patch, rounds, &mut gone)
 }
 
 fn failed(detail: String) -> FixCheck {
@@ -314,13 +346,7 @@ pub(crate) fn print_verification(verification: &FixVerification) {
                 FixCheckStatus::Failed => "✗",
                 FixCheckStatus::Skipped => "·",
             },
-            match check.kind {
-                FixCheckKind::Applies => "applies",
-                FixCheckKind::FindingGone => "finding gone",
-                FixCheckKind::Builds => "builds",
-                FixCheckKind::ReproTest => "repro test",
-                FixCheckKind::ExistingTests => "existing tests",
-            },
+            check.kind.label(),
         );
         let summary = match (&check.command, check.status) {
             (_, FixCheckStatus::Skipped) => format!("skipped: {}", check.detail),
