@@ -15,7 +15,8 @@ use autoreview_core::execution::repro::{self, ReproStatus, Reproduction};
 use autoreview_core::execution::Side;
 use autoreview_core::Usage;
 use autoreview_schema::{
-    Finding, FindingSourceKind, FixCheck, FixLabel, FixVerification, PatchSafety, Suggestion,
+    Finding, FindingSourceKind, FixCheck, FixLabel, FixVerification, PatchSafety, Severity,
+    Suggestion,
 };
 
 use super::super::super::super::fix_check::finding_gone;
@@ -36,7 +37,7 @@ fn marker(verification: &FixVerification) -> String {
 
 /// Tool patches to check, then findings for the fixer, each capped at
 /// `execution.fix.maxFixes`.
-fn targets(findings: &[Finding], max: usize) -> (Vec<usize>, Vec<usize>) {
+fn targets(findings: &[Finding], max: usize, min_severity: Severity) -> (Vec<usize>, Vec<usize>) {
     let has_patch = |f: &Finding| f.suggestion.as_ref().is_some_and(|s| s.patch.is_some());
     let mechanical = findings
         .iter()
@@ -46,7 +47,7 @@ fn targets(findings: &[Finding], max: usize) -> (Vec<usize>, Vec<usize>) {
         .take(max)
         .collect();
     let status = |f: &Finding| Reproduction::of(f).map(|r| r.status);
-    let mut model: Vec<usize> = repro::select_targets(findings, findings.len())
+    let mut model: Vec<usize> = repro::select_targets(findings, findings.len(), min_severity)
         .into_iter()
         .filter(|&index| !has_patch(&findings[index]))
         // A test that passed on the changed code argues against the finding.
@@ -69,7 +70,7 @@ pub(super) fn fix_findings(
     let review = run.review;
     let repo = &review.options.repo_root;
     let env = &prepared.env;
-    let (mechanical, model) = targets(findings, env.config.fix.max_fixes);
+    let (mechanical, model) = targets(findings, env.config.fix.max_fixes, env.config.min_severity);
     if mechanical.is_empty() && model.is_empty() {
         return Ok(());
     }

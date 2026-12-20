@@ -6,7 +6,7 @@ review missed.
 
 `--execute repro` backs model findings with code that ran.
 For each finding the correctness specialist reports (whatever category the
-model gives it) at medium severity
+model gives it) at `minSeverity` (default medium)
 or above, autoreview asks the model for the smallest test that fails because
 of the finding, runs it, and attaches what happened to the finding. The
 tests are throwaway: they run in scratch checkouts and are never written to
@@ -211,6 +211,7 @@ A test run executes code from the reviewed change, build scripts included.
 ```yaml
 execution:
   maxTargets: 5        # findings tested, and probes written, per review
+  minSeverity: medium  # lowest severity of a correctness finding that gets a test (low, medium, high)
   probeTiers: [deep]   # triage tiers that get probe tests
   runTimeoutSec: 120   # per test run, build included
   flakeRuns: 3         # head runs that must all fail
@@ -220,7 +221,7 @@ execution:
   sandbox: auto        # none: run tests directly (the review is already sandboxed)
   commands:            # replaces the built-in command for a language
     rust: "cargo test --offline --quiet {name}"
-    go: "go test {dir} -count=1 -run '^{name}$'"
+    go: "go test {dir} -count=1{race} -run '^{name}$'"
     python: "python -m pytest -q -p no:cacheprovider {file}::{name}"
     typescript: "npx --no-install vitest run {file} -t '{name}'"
     java: "mvn -q -o test -Dtest={name}"   # Java and Kotlin have no default
@@ -236,7 +237,10 @@ Placeholders: `{file}` and `{dir}` are relative to the directory the
 command runs in, which is the nearest directory above the test file holding
 the language's manifest (`Cargo.toml`, `go.mod`, `package.json`,
 `pyproject.toml`, `pom.xml`, ...). `{name}` is the test name, `{stem}` the
-file name without its extension. JavaScript and TypeScript use Jest instead
+file name without its extension. `{race}` becomes ` -race` when the writer
+says the finding is a Go data race (the race detector needs cgo and a C
+compiler) and is empty otherwise; a race test whose command has no `{race}`
+is reported inconclusive rather than not reproduced. JavaScript and TypeScript use Jest instead
 of Vitest when `package.json` names Jest but not Vitest.
 
 Build caches (`CARGO_TARGET_DIR`, `GOCACHE`, npm, `XDG_CACHE_HOME`) are

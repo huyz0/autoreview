@@ -49,6 +49,10 @@ pub struct ReproTest {
     pub mode: PlaceMode,
     pub code: String,
     pub command: String,
+    /// Run under Go's race detector: the finding is a data race, which a
+    /// plain run cannot show.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub race: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -118,25 +122,21 @@ impl Reproduction {
 
 /// Findings worth a test, best first: findings from the correctness
 /// specialist (by aspect: the model picks its own category, such as
-/// `resource-leak` or `logic`) at
-/// medium severity or above, in a language with a test runner.
-pub fn select_targets(findings: &[Finding], limit: usize) -> Vec<usize> {
+/// `resource-leak` or `logic`) at `min_severity` or above (never info), in
+/// a language with a test runner.
+pub fn select_targets(findings: &[Finding], limit: usize, min_severity: Severity) -> Vec<usize> {
     let mut picked: Vec<usize> = findings
         .iter()
         .enumerate()
         .filter(|(_, finding)| {
             matches!(finding.source.kind, FindingSourceKind::Agent)
                 && finding.source.aspect.as_deref() == Some("correctness")
-                && matches!(finding.severity, Severity::Blocker | Severity::High | Severity::Medium)
+                && finding.severity != Severity::Info
+                && rank(&finding.severity) <= rank(&min_severity)
                 && language_for_path(&finding.location.path).is_some()
         })
         .map(|(index, _)| index)
         .collect();
-    let rank = |severity: &Severity| match severity {
-        Severity::Blocker => 0,
-        Severity::High => 1,
-        _ => 2,
-    };
     picked.sort_by(|&a, &b| {
         let (a, b) = (&findings[a], &findings[b]);
         rank(&a.severity)
@@ -145,6 +145,17 @@ pub fn select_targets(findings: &[Finding], limit: usize) -> Vec<usize> {
     });
     picked.truncate(limit);
     picked
+}
+
+/// Most severe first.
+fn rank(severity: &Severity) -> u8 {
+    match severity {
+        Severity::Blocker => 0,
+        Severity::High => 1,
+        Severity::Medium => 2,
+        Severity::Low => 3,
+        Severity::Info => 4,
+    }
 }
 
 /// Stores `reproduction` on the finding, raising its confidence when the
@@ -191,6 +202,8 @@ pub(super) struct Draft {
     pub(super) name: String,
     #[serde(default)]
     pub(super) code: String,
+    #[serde(default)]
+    pub(super) race: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -206,7 +219,7 @@ struct Verdict {
 pub(super) fn language_guide(language: TestLanguage) -> &'static str {
     match language {
         TestLanguage::Rust => "Rust: to reach private items, use mode \"append\" on the source file that defines them and add `#[cfg(test)] mod autoreview_repro { use super::*; #[test] fn autoreview_repro_<what>() { ... } }`. For public API, create a new file in the crate's `tests/` directory. `name` is the test function name, which must start with `autoreview_repro_`. Use only dependencies the crate already has.",
-        TestLanguage::Go => "Go: create a new `<topic>_autoreview_test.go` file in the same directory and package as the code under test, so unexported identifiers are reachable. `name` is the test function, starting with `TestAutoreviewRepro`.",
+        TestLanguage::Go => "Go: create a new `<topic>_autoreview_test.go` file in the same directory and package as the code under test, so unexported identifiers are reachable. `name` is the test function, starting with `TestAutoreviewRepro`. For a data race, add \"race\": true to the JSON so the test runs under the race detector, and make the racing accesses happen in the test.",
         TestLanguage::Python => "Python: create a new `test_autoreview_repro_<topic>.py` file in the project's test directory (or next to the module when there is none), importing the module the way the existing tests do. `name` is the pytest function name, starting with `test_autoreview_repro_`.",
         TestLanguage::JavaScript | TestLanguage::TypeScript => "JavaScript/TypeScript: create a new `<topic>.autoreview.test.<ext>` file next to the module, using the test framework the project already uses. The test title must be one word with no spaces, starting with `autoreview_repro_`; `name` is that title.",
         TestLanguage::Java | TestLanguage::Kotlin => "Java/Kotlin: create a new test class under the module's test source root, in the same package as the code under test. `name` is `<ClassName>` or `<ClassName>#<method>` as the configured command expects.",
@@ -297,7 +310,7 @@ pub(super) fn side_result(run: &TestRun) -> SideResult {
 /// Runs the placed test on `side` once.
 pub(super) fn run_on(env: &ExecutionEnv, side: Side, test: &ReproTest) -> anyhow::Result<TestRun> {
     let _placed = place_test(env.checkout(side), &test.file, &test.code, test.mode)?;
-    Ok(env.run(side, &test.file, &test.name)?.1)
+    Ok(env.run(side, &test.file, &test.name, test.race)?.1)
 }
 
 /// Tries to reproduce `finding` with a test. Never fails: every problem
@@ -380,16 +393,25 @@ impl Session<'_> {
         if draft.skip {
             return Ok(Step::Done(Reproduction::inconclusive(format!("not testable: {}", draft.reason), attempt)));
         }
-        let command = match self.env.command(Side::Head, &draft.file, &draft.name) {
+        let command = match self.env.command(Side::Head, &draft.file, &draft.name, draft.race) {
             Ok(command) => command,
             Err(err) => return Ok(Step::Retry(RetryReason::NoCommand, format!("The test could not be run: {err}."))),
         };
+        // A race test passes without the detector, which would read as
+        // "not reproduced"; say instead that it could not be run as needed.
+        if draft.race && !command.shell.contains("-race") {
+            return Ok(Step::Done(Reproduction::inconclusive(
+                "the test needs Go's race detector, and the configured go command has no {race} placeholder",
+                attempt,
+            )));
+        }
         let test = ReproTest {
             file: draft.file,
             name: draft.name,
             mode: draft.mode.unwrap_or(PlaceMode::Create),
             code: draft.code,
             command: command.shell,
+            race: draft.race,
         };
         let head = match run_on(self.env, Side::Head, &test) {
             Ok(run) => run,

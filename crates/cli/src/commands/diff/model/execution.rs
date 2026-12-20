@@ -112,7 +112,7 @@ fn prepare(
         println!("  [note] execution settings in the reviewed commit's config are ignored; using {source}");
     }
     let targets = if review.options.execute.repro {
-        repro::select_targets(findings, config.max_targets)
+        repro::select_targets(findings, config.max_targets, config.min_severity)
     } else {
         Vec::new()
     };

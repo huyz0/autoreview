@@ -43,4 +43,3 @@ pub(super) fn load(repo: &Path, head: &str, bare: bool) -> anyhow::Result<Autore
     config.storage.sync = local.storage.sync;
     Ok(config)
 }
-
