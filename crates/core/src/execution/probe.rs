@@ -264,6 +264,7 @@ impl Session<'_> {
             head: Some(side_result(&head)),
             base: base.as_ref().map(side_result),
             attempts: 1,
+            retries: Vec::new(),
         };
         let finding = probe_finding(&probe, &judgement, &reproduction);
         Ok((result(ProbeOutcome::Caught, judgement.reason), Some(finding)))
