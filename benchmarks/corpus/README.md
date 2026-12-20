@@ -192,6 +192,18 @@ cost $17.28 in total; the median review took 161 seconds (maximum 487, deep tier
 about 4 minutes). Reported input tokens (2,464) leave out cached prompt tokens,
 so the dollar figure is the better cost measure.
 
+### Execution-verified mode
+
+`execution.py` reviews the same reverse fix pairs with `--execute repro`
+(see `docs/execution-verified-review.md`) and records, for every finding a
+test was written for, whether the test reproduced it and whether the finding
+matches a labelled defect line. The number to read is the reproduction rate
+of matched findings against unmatched ones: reproduction is worth acting on
+only if matched findings reproduce clearly more often. It needs backend
+credentials and the projects' toolchains. Java and Kotlin have no built-in
+test command, so pass one with `--settings` or expect those cases to come
+back inconclusive. No results are recorded here yet.
+
 ## Reproducing
 
 The miners need full clones under one working directory, named
@@ -219,6 +231,9 @@ python3 benchmarks/corpus/build.py --workdir $work
 
 # Review the fix pairs with models enabled (needs backend credentials).
 python3 benchmarks/corpus/assisted.py --workdir $work --out /tmp/assisted.jsonl --autoreview target/release/autoreview
+
+# Check model findings by running throwaway tests (needs credentials and toolchains).
+python3 benchmarks/corpus/execution.py --workdir $work --out /tmp/execution.jsonl --autoreview target/release/autoreview --only .go
 
 # Measure which findings authors resolve before merging (training split).
 python3 benchmarks/mining/resolution.py --workdir $work --out /tmp/resolution.jsonl --per-repo 30
