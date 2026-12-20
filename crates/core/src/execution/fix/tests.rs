@@ -133,6 +133,7 @@ fn finding(reproduced: bool) -> Finding {
                 mode: PlaceMode::Create,
                 code: REPRO_TEST.into(),
                 command: String::new(),
+                race: false,
             }),
             head: None,
             base: None,

@@ -12,7 +12,7 @@ use autoreview_core::Usage;
 use autoreview_schema::{AnalysisCoverageIssue, Finding, SandboxMode};
 
 use super::super::super::revision::{checkout_snapshot, git_path_value, merge_base_snapshot};
-use super::super::config::load_execution;
+use super::super::super::execution_settings::load_execution;
 use super::{build_backend, cheap_model_for, record_gap, ModelCosts, ModelRun};
 
 const STAGE: &str = "execution";
@@ -104,7 +104,7 @@ fn prepare(
         println!("  [note] execution settings in the reviewed commit's config are ignored; using {source}");
     }
     let targets = if review.options.execute.repro {
-        repro::select_targets(findings, config.max_targets)
+        repro::select_targets(findings, config.max_targets, config.min_severity)
     } else {
         Vec::new()
     };

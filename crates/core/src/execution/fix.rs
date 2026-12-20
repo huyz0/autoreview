@@ -299,7 +299,7 @@ fn repro_test(env: &ExecutionEnv, checkout: &Path, finding: &Finding) -> FixChec
     let mut command = None;
     for _ in 0..runs {
         let result = env
-            .command(Side::Head, &test.file, &test.name)
+            .command(Side::Head, &test.file, &test.name, test.race)
             .map_err(anyhow::Error::from)
             .and_then(|command| {
                 let run = env.run_command(checkout, &command)?;

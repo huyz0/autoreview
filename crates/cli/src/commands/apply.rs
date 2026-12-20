@@ -372,6 +372,7 @@ mod tests {
                 mode: autoreview_core::execution::PlaceMode::Create,
                 code: "package clamp\n".into(),
                 command: "go test . -count=1 -run '^TestClampKeepsHi$'".into(),
+                race: false,
             }),
             head: None,
             base: None,
