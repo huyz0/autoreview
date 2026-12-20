@@ -20,18 +20,24 @@ pub enum PlaceMode {
 /// Restores the file to what it was when dropped.
 pub struct PlacedTest {
     path: PathBuf,
-    original: Option<Vec<u8>>,
+    existed: bool,
+    original: Vec<u8>,
+}
+
+impl PlacedTest {
+    fn restore(&self) -> std::io::Result<()> {
+        if self.existed {
+            std::fs::write(&self.path, &self.original)
+        } else {
+            std::fs::remove_file(&self.path)
+        }
+    }
 }
 
 impl Drop for PlacedTest {
     fn drop(&mut self) {
-        match &self.original {
-            Some(bytes) => {
-                let _ = std::fs::write(&self.path, bytes);
-            }
-            None => {
-                let _ = std::fs::remove_file(&self.path);
-            }
+        if let Err(err) = self.restore() {
+            eprintln!("  [warn] could not remove the generated test {}: {err}", self.path.display());
         }
     }
 }
@@ -77,7 +83,11 @@ pub fn place_test(checkout: &Path, file: &str, code: &str, mode: PlaceMode) -> a
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let placed = PlacedTest { path: path.clone(), original: existing };
+    let placed = PlacedTest {
+        path: path.clone(),
+        existed: existing.is_some(),
+        original: existing.unwrap_or_default(),
+    };
     std::fs::write(&path, contents)?;
     Ok(placed)
 }
