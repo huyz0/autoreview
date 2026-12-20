@@ -184,7 +184,8 @@ struct DiffArgs {
     backend: Option<String>,
     /// Run throwaway tests (comma-separated): `repro` writes a test per
     /// correctness finding and runs it on base and head; `probe` writes
-    /// tests for the change's intent and reports the ones that fail
+    /// tests for the change's intent and reports the ones that fail; `fix`
+    /// checks tool patches and writes checked model fixes for findings
     #[arg(long, value_delimiter = ',', conflicts_with = "static_only")]
     execute: Vec<String>,
     /// Allow --execute to run tests without a sandbox when neither bwrap

@@ -126,6 +126,11 @@ model for one and runs the same checks, sending a failed check's output
 back for another try. `--apply` writes the fix when no check failed. A
 model's fix without a reproduced test stops at `builds`.
 
+`--execute fix` on `autoreview diff` does the same during the review:
+tool patches are checked, the fixer writes up to `execution.fix.maxFixes`
+fixes, and each finding shows `fix verified`, `fix builds` or `fix
+rejected`. Only `verified` tool patches are marked safe-autofix.
+
 For a finding with the `reproduced` tag (from `--execute`), `autoreview
 apply <id> --keep-test` adds the test that reproduced it to the working
 tree as a regression test instead of applying a patch.

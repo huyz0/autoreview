@@ -69,6 +69,9 @@ fn render_finding(f: &Finding) -> String {
         out.push_str(&format!("```\n{}\n```\n\n", f.location.snippet));
     }
     out.push_str(&render_reproduction(f));
+    if let Some(verification) = autoreview_schema::FixVerification::of(f) {
+        out.push_str(&format!("**Checked fix:** {}\n\n", verification.summary()));
+    }
     if let Some(suggestion) = &f.suggestion {
         out.push_str(&format!("**Suggestion:** {}\n\n", suggestion.description));
         if let Some(patch) = &suggestion.patch {

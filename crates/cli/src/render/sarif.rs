@@ -21,6 +21,99 @@ fn rule_id_for(finding: &autoreview_schema::Finding) -> String {
         .unwrap_or_else(|| format!("{}/{}", finding.source.tool, finding.category))
 }
 
+/// One replacement in SARIF terms: old lines `start..start+deleted` give
+/// way to `inserted`. A pure insertion deletes nothing before `start`.
+struct Replacement {
+    start: u32,
+    deleted: u32,
+    inserted: String,
+}
+
+impl Replacement {
+    fn to_json(&self) -> serde_json::Value {
+        let region = if self.deleted == 0 {
+            serde_json::json!({ "startLine": self.start, "startColumn": 1, "endLine": self.start, "endColumn": 1 })
+        } else {
+            serde_json::json!({ "startLine": self.start, "endLine": self.start + self.deleted - 1 })
+        };
+        serde_json::json!({ "deletedRegion": region, "insertedContent": { "text": self.inserted } })
+    }
+}
+
+/// Splits a unified diff into per-file replacements, one per run of
+/// changed lines.
+fn replacements(patch: &str) -> Vec<(String, Vec<Replacement>)> {
+    let mut files: Vec<(String, Vec<Replacement>)> = Vec::new();
+    let mut line = 0u32;
+    let mut current: Option<Replacement> = None;
+    let flush = |current: &mut Option<Replacement>, files: &mut Vec<(String, Vec<Replacement>)>| {
+        if let (Some(done), Some((_, list))) = (current.take(), files.last_mut()) {
+            list.push(done);
+        }
+    };
+    for text in patch.lines() {
+        if let Some(path) = text.strip_prefix("+++ b/") {
+            flush(&mut current, &mut files);
+            files.push((path.to_string(), Vec::new()));
+        } else if text.starts_with("+++ ") || text.starts_with("--- ") || text.starts_with("diff ")
+        {
+            flush(&mut current, &mut files);
+        } else if let Some(hunk) = text.strip_prefix("@@ -") {
+            flush(&mut current, &mut files);
+            line = hunk
+                .split([',', ' '])
+                .next()
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(1);
+        } else if text.starts_with('-') {
+            current
+                .get_or_insert(Replacement {
+                    start: line,
+                    deleted: 0,
+                    inserted: String::new(),
+                })
+                .deleted += 1;
+            line += 1;
+        } else if let Some(added) = text.strip_prefix('+') {
+            let replacement = current.get_or_insert(Replacement {
+                start: line,
+                deleted: 0,
+                inserted: String::new(),
+            });
+            replacement.inserted.push_str(added);
+            replacement.inserted.push('\n');
+        } else {
+            flush(&mut current, &mut files);
+            line += 1;
+        }
+    }
+    flush(&mut current, &mut files);
+    files
+}
+
+/// SARIF `fixes` for a finding whose fix was verified. Fixes that only
+/// build, or were never run, stay in report.json and the markdown report.
+fn sarif_fixes(finding: &autoreview_schema::Finding) -> Option<serde_json::Value> {
+    let verification = autoreview_schema::FixVerification::of(finding)?;
+    if verification.label != autoreview_schema::FixLabel::Verified {
+        return None;
+    }
+    let suggestion = finding.suggestion.as_ref()?;
+    let changes: Vec<serde_json::Value> = replacements(suggestion.patch.as_deref()?)
+        .into_iter()
+        .filter(|(_, list)| !list.is_empty())
+        .map(|(path, list)| {
+            serde_json::json!({
+                "artifactLocation": { "uri": path },
+                "replacements": list.iter().map(Replacement::to_json).collect::<Vec<_>>()
+            })
+        })
+        .collect();
+    (!changes.is_empty()).then(|| {
+        serde_json::json!([{ "description": { "text": suggestion.description }, "artifactChanges": changes }])
+    })
+}
+
 pub fn render_sarif(report: &ReviewReport) -> String {
     let mut rule_ids: Vec<String> = report.findings.iter().map(rule_id_for).collect();
     rule_ids.sort();
@@ -39,7 +132,7 @@ pub fn render_sarif(report: &ReviewReport) -> String {
         .findings
         .iter()
         .map(|finding| {
-            serde_json::json!({
+            let mut result = serde_json::json!({
                 "ruleId": rule_id_for(finding),
                 "level": sarif_level(finding.severity),
                 "message": { "text": finding.message },
@@ -56,7 +149,11 @@ pub fn render_sarif(report: &ReviewReport) -> String {
                     "category": finding.category,
                     "confidence": finding.confidence
                 }
-            })
+            });
+            if let Some(fixes) = sarif_fixes(finding) {
+                result["fixes"] = fixes;
+            }
+            result
         })
         .collect();
 
@@ -198,6 +295,56 @@ mod tests {
             1
         );
         assert_eq!(doc["runs"][0]["results"].as_array().unwrap().len(), 2);
+    }
+
+    /// `finding` with a stored fix verification that passed `checks`.
+    fn checked(mut finding: Finding, label: &str, checks: &[&str]) -> Finding {
+        let checks: Vec<serde_json::Value> = checks
+            .iter()
+            .map(|kind| serde_json::json!({ "kind": kind, "status": "passed" }))
+            .collect();
+        let value = serde_json::json!({ "label": label, "checks": checks, "rounds": 1 });
+        finding.meta = Some(
+            [(autoreview_schema::FIX_META_KEY.to_string(), value)]
+                .into_iter()
+                .collect(),
+        );
+        finding
+    }
+
+    #[test]
+    fn a_verified_fix_becomes_sarif_replacements() {
+        use autoreview_schema::{PatchSafety, Suggestion};
+        let mut finding = make_finding(Severity::Low, Some("r"), "a.rs", 3);
+        finding.suggestion = Some(Suggestion {
+            description: "use x".into(),
+            patch: Some("diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -2,4 +2,4 @@\n one\n-two\n+TWO\n three\n+four\n five\n".into()),
+            safety: PatchSafety::SafeAutofix,
+        });
+        let verified = checked(
+            finding.clone(),
+            "verified",
+            &["applies", "finding_gone", "existing_tests"],
+        );
+        let doc: serde_json::Value =
+            serde_json::from_str(&render_sarif(&make_report(vec![verified]))).unwrap();
+        let change = &doc["runs"][0]["results"][0]["fixes"][0]["artifactChanges"][0];
+        assert_eq!(change["artifactLocation"]["uri"], "a.rs");
+        let replacements = change["replacements"].as_array().unwrap();
+        assert_eq!(
+            replacements[0]["deletedRegion"],
+            serde_json::json!({"startLine": 3, "endLine": 3})
+        );
+        assert_eq!(replacements[0]["insertedContent"]["text"], "TWO\n");
+        assert_eq!(replacements[1]["deletedRegion"]["startLine"], 5);
+        assert_eq!(replacements[1]["deletedRegion"]["endColumn"], 1);
+        assert_eq!(replacements[1]["insertedContent"]["text"], "four\n");
+
+        // A fix that only builds is left out.
+        let builds = checked(finding, "builds", &["applies", "finding_gone", "builds"]);
+        let doc: serde_json::Value =
+            serde_json::from_str(&render_sarif(&make_report(vec![builds]))).unwrap();
+        assert!(doc["runs"][0]["results"][0].get("fixes").is_none());
     }
 
     #[test]

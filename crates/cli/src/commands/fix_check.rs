@@ -282,7 +282,7 @@ pub(crate) fn compare(
 /// Check 2: commits the patched checkout and runs `autoreview diff
 /// --static-only` on it, as a child process with its own cache directory
 /// so the scratch run never lands in the repository's review history.
-fn finding_gone(
+pub(crate) fn finding_gone(
     patched: &Path,
     merge_base: &str,
     original: &Finding,
