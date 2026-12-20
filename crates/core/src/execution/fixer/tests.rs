@@ -247,3 +247,18 @@ fn edits_must_match_exactly_once() {
         .unwrap_err()
         .contains("empty"));
 }
+
+#[test]
+fn answers_with_raw_tabs_or_backticks_in_strings_are_read() {
+    let tabs = "Fix:\n```json\n{\"skip\": false, \"reason\": \"r\", \"edits\": [{\"file\": \"a.go\", \"old\": \"\tx := 1\n\", \"new\": \"\tx := 2\n\"}]}\n```";
+    let draft = parse_draft(tabs).unwrap();
+    assert_eq!(draft.edits[0].old, "\tx := 1\n");
+    let backticks = "```json\n{\"skip\": false, \"reason\": \"r\", \"edits\": [{\"file\": \"a.go\", \"old\": \"s := `a`\", \"new\": \"s := ```\"}]}\n```";
+    assert_eq!(parse_draft(backticks).unwrap().edits[0].new, "s := ```");
+    assert!(parse_draft("no block here")
+        .unwrap_err()
+        .contains("no ```json"));
+    assert!(parse_draft("```json\n{\"edits\": [}\n```")
+        .unwrap_err()
+        .contains("invalid JSON"));
+}

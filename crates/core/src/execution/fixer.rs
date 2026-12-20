@@ -123,12 +123,16 @@ impl Session<'_> {
             };
             let result = options.backend.invoke(&request)?;
             run.usage.add(&result.usage);
-            let draft = extract_last_fenced_block(&result.final_text)
-                .and_then(|block| serde_json::from_str::<Draft>(block).ok());
-            let Some(draft) = draft else {
-                run.retries.push("no JSON answer".into());
-                feedback = Some("The answer did not end with the required JSON block.".into());
-                continue;
+            let draft = match parse_draft(&result.final_text) {
+                Ok(draft) => draft,
+                Err(problem) => {
+                    run.retries.push(format!("unreadable answer: {problem}"));
+                    feedback = Some(format!(
+                        "Your answer could not be read ({problem}). End with exactly one fenced ```json block \
+                         holding valid JSON: escape tabs, newlines and quotes inside strings."
+                    ));
+                    continue;
+                }
             };
             if draft.skip {
                 run.reason = format!("no fix: {}", draft.reason);
@@ -177,6 +181,66 @@ impl Session<'_> {
         }
         Ok(())
     }
+}
+
+/// Reads the fixer's JSON answer. Models often put raw tabs or newlines
+/// from the code inside JSON strings, and Go raw strings can hold
+/// backticks that end the fence early, so both are tolerated.
+fn parse_draft(text: &str) -> Result<Draft, String> {
+    let mut candidates: Vec<&str> = Vec::new();
+    if let Some(block) = extract_last_fenced_block(text) {
+        candidates.push(block);
+    }
+    // From the opening brace after the last ```json to the last closing brace.
+    if let Some(open) = text.rfind("```json") {
+        let rest = &text[open..];
+        if let (Some(start), Some(end)) = (rest.find('{'), rest.rfind('}')) {
+            if start < end {
+                candidates.push(&rest[start..=end]);
+            }
+        }
+    }
+    if candidates.is_empty() {
+        return Err("no ```json block".into());
+    }
+    let mut error = String::new();
+    for candidate in candidates {
+        match serde_json::from_str::<Draft>(&escape_controls_in_strings(candidate)) {
+            Ok(draft) => return Ok(draft),
+            Err(err) if error.is_empty() => error = format!("invalid JSON: {err}"),
+            Err(_) => {}
+        }
+    }
+    Err(error)
+}
+
+/// Escapes raw control characters inside JSON string literals, which
+/// strict JSON forbids.
+fn escape_controls_in_strings(json: &str) -> String {
+    let mut out = String::with_capacity(json.len());
+    let (mut in_string, mut escaped) = (false, false);
+    for c in json.chars() {
+        match c {
+            _ if escaped => {
+                escaped = false;
+                out.push(c);
+            }
+            '\\' if in_string => {
+                escaped = true;
+                out.push(c);
+            }
+            '"' => {
+                in_string = !in_string;
+                out.push(c);
+            }
+            '\n' if in_string => out.push_str("\\n"),
+            '\t' if in_string => out.push_str("\\t"),
+            '\r' if in_string => out.push_str("\\r"),
+            c if in_string && c.is_control() => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// "<check>: <first line>" for the last verification's failed check.
