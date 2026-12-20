@@ -192,6 +192,15 @@ cost $17.28 in total; the median review took 161 seconds (maximum 487, deep tier
 about 4 minutes). Reported input tokens (2,464) leave out cached prompt tokens,
 so the dollar figure is the better cost measure.
 
+Until 2026-12-20 the reviewed change was a commit on top of the real fix,
+titled "reintroduce the defect", so the model could read the fix and its
+message from the history, and some findings cited it. Both scripts now review
+in a fresh repository with only a neutral two-commit history (`blind_pair` in
+`assisted.py`). A blind rerun of the 15 Go cases with `execution.py` changed
+little: 9 of 21 labelled lines caught within 3 lines (10 before), 13 within 10
+lines (15 before), and the same 15 findings reproduced. The figures above
+have not been rerun blind.
+
 ### Execution-verified mode
 
 `execution.py` reviews the same reverse fix pairs with `--execute repro`

@@ -35,7 +35,7 @@ import time
 import yaml
 
 sys.path.insert(0, str(Path(__file__).parent))
-from assisted import HERE, REPORT_LINE, clone, full_commits, git, resolve  # noqa: E402
+from assisted import HERE, REPORT_LINE, blind_pair, clone, full_commits, git, resolve  # noqa: E402
 
 DEFAULT_SETTINGS = {"network": False, "runTimeoutSec": 600, "maxTargets": 5}
 
@@ -108,12 +108,9 @@ def tested(report, entry, slack):
 def run_case(args, commits, entry, config_home):
     commit = resolve(commits, entry["repo"], entry["commit"])
     repo = clone(args.workdir, entry["repo"], commit)
-    fixed = git(repo, "rev-parse", f"{commit}^{{commit}}")
-    tree = git(repo, "rev-parse", f"{fixed}^^{{tree}}")
-    reverse = git(repo, "-c", "user.name=corpus", "-c", "user.email=corpus@example.invalid",
-                  "commit-tree", tree, "-p", fixed, "-m", "reintroduce the defect")
+    repo, base, reverse = blind_pair(args.workdir, repo, commit)
     prefetch_error = prefetch_go(repo, reverse, entry["path"]) if args.prefetch and entry["path"].endswith(".go") else None
-    command = [args.autoreview, "diff", "--base", fixed, "--head", reverse, "--no-finding-details",
+    command = [args.autoreview, "diff", "--base", base, "--head", reverse, "--no-finding-details",
                "--execute", "repro"]
     if args.backend:
         command += ["--backend", args.backend]
