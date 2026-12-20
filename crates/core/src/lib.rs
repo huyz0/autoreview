@@ -3,6 +3,7 @@ pub mod analyzers;
 pub mod auth;
 pub mod config;
 pub mod context;
+pub mod execution;
 pub mod patch_check;
 pub mod report;
 pub mod rule_factory;

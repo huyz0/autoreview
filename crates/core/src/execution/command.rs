@@ -1,0 +1,273 @@
+//! Test command templates. The template comes from trusted config or the
+//! built-in defaults; the model supplies only a test file and a test name,
+//! and both are checked against a strict character set before they reach a
+//! shell, so a model (or a prompt-injected diff) can't append commands.
+
+use std::collections::BTreeMap;
+use std::path::{Component, Path, PathBuf};
+
+/// A language autoreview knows how to run one test for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TestLanguage {
+    Rust,
+    Go,
+    Python,
+    JavaScript,
+    TypeScript,
+    Java,
+    Kotlin,
+}
+
+impl TestLanguage {
+    pub fn for_path(path: &str) -> Option<Self> {
+        let extension = Path::new(path).extension()?.to_str()?;
+        Some(match extension {
+            "rs" => Self::Rust,
+            "go" => Self::Go,
+            "py" => Self::Python,
+            "js" | "jsx" | "mjs" | "cjs" => Self::JavaScript,
+            "ts" | "tsx" | "mts" | "cts" => Self::TypeScript,
+            "java" => Self::Java,
+            "kt" => Self::Kotlin,
+            _ => return None,
+        })
+    }
+
+    /// The key under `execution.commands` in config.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Rust => "rust",
+            Self::Go => "go",
+            Self::Python => "python",
+            Self::JavaScript => "javascript",
+            Self::TypeScript => "typescript",
+            Self::Java => "java",
+            Self::Kotlin => "kotlin",
+        }
+    }
+
+    /// Files that mark the directory a test command runs in.
+    fn manifests(self) -> &'static [&'static str] {
+        match self {
+            Self::Rust => &["Cargo.toml"],
+            Self::Go => &["go.mod"],
+            Self::Python => &["pyproject.toml", "setup.cfg", "setup.py", "pytest.ini", "tox.ini"],
+            Self::JavaScript | Self::TypeScript => &["package.json"],
+            Self::Java | Self::Kotlin => &["pom.xml", "build.gradle", "build.gradle.kts"],
+        }
+    }
+
+    /// The built-in command, or `None` where no default is safe to guess.
+    /// `project` is the directory the command will run in.
+    fn default_template(self, project: &Path) -> Option<&'static str> {
+        Some(match self {
+            Self::Rust => "cargo test --offline --quiet {name}",
+            Self::Go => "go test {dir} -count=1 -run '^{name}$'",
+            Self::Python => "python -m pytest -q -p no:cacheprovider {file}::{name}",
+            Self::JavaScript | Self::TypeScript => {
+                if uses_jest(project) {
+                    "npx --no-install jest {file} -t '{name}'"
+                } else {
+                    "npx --no-install vitest run {file} -t '{name}'"
+                }
+            }
+            Self::Java | Self::Kotlin => return None,
+        })
+    }
+}
+
+fn uses_jest(project: &Path) -> bool {
+    std::fs::read_to_string(project.join("package.json"))
+        .is_ok_and(|manifest| manifest.contains("\"jest\"") && !manifest.contains("\"vitest\""))
+}
+
+/// One test, ready to run: the shell command and the directory to run it in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TestCommand {
+    pub language: TestLanguage,
+    pub shell: String,
+    /// Absolute: the checkout joined with the project directory.
+    pub cwd: PathBuf,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CommandError {
+    UnsafePath(String),
+    UnsafeName(String),
+    UnknownLanguage(String),
+    NoCommand(&'static str),
+}
+
+impl std::fmt::Display for CommandError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::UnsafePath(path) => write!(f, "test file path '{path}' is not a plain relative path"),
+            Self::UnsafeName(name) => write!(f, "test name '{name}' has characters outside [A-Za-z0-9_.:/-]"),
+            Self::UnknownLanguage(path) => write!(f, "no test language for '{path}'"),
+            Self::NoCommand(language) => {
+                write!(f, "no test command for {language}; set execution.commands.{language}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for CommandError {}
+
+/// A path inside the checkout: relative, no `..`, and only characters that
+/// need no shell quoting.
+pub fn check_relative_path(path: &str) -> Result<(), CommandError> {
+    let plain = !path.is_empty()
+        && path.len() <= 240
+        && path
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '/'))
+        && Path::new(path)
+            .components()
+            .all(|component| matches!(component, Component::Normal(_)));
+    if plain {
+        Ok(())
+    } else {
+        Err(CommandError::UnsafePath(path.to_string()))
+    }
+}
+
+/// A test name: identifiers joined by `::`, `.` or `/`.
+pub fn check_test_name(name: &str) -> Result<(), CommandError> {
+    let plain = !name.is_empty()
+        && name.len() <= 200
+        && !name.starts_with('-')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | ':' | '/'));
+    if plain {
+        Ok(())
+    } else {
+        Err(CommandError::UnsafeName(name.to_string()))
+    }
+}
+
+/// The nearest directory at or above `file`'s directory, inside the
+/// checkout, that holds one of the language's manifests; the checkout root
+/// when none does. Returned relative to the checkout.
+fn project_dir(checkout: &Path, file: &Path, language: TestLanguage) -> PathBuf {
+    let mut dir = file.parent().map(Path::to_path_buf).unwrap_or_default();
+    loop {
+        if language
+            .manifests()
+            .iter()
+            .any(|manifest| checkout.join(&dir).join(manifest).is_file())
+        {
+            return dir;
+        }
+        if !dir.pop() {
+            return PathBuf::new();
+        }
+    }
+}
+
+/// Fills in the template for `file` and `name`. `overrides` are the
+/// trusted `execution.commands` entries.
+pub fn build_test_command(
+    checkout: &Path,
+    file: &str,
+    name: &str,
+    overrides: &BTreeMap<String, String>,
+) -> Result<TestCommand, CommandError> {
+    check_relative_path(file)?;
+    check_test_name(name)?;
+    let language =
+        TestLanguage::for_path(file).ok_or_else(|| CommandError::UnknownLanguage(file.to_string()))?;
+    let file_path = Path::new(file);
+    let project = project_dir(checkout, file_path, language);
+    let cwd = checkout.join(&project);
+    let template = match overrides.get(language.key()) {
+        Some(template) => template.as_str(),
+        None => language
+            .default_template(&cwd)
+            .ok_or(CommandError::NoCommand(language.key()))?,
+    };
+    let relative = file_path.strip_prefix(&project).unwrap_or(file_path);
+    let relative_text = relative.to_string_lossy();
+    let dir = match relative.parent().map(|dir| dir.to_string_lossy().into_owned()) {
+        Some(dir) if !dir.is_empty() => format!("./{dir}"),
+        _ => ".".to_string(),
+    };
+    let stem = relative
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let shell = template
+        .replace("{file}", &relative_text)
+        .replace("{name}", name)
+        .replace("{stem}", &stem)
+        .replace("{dir}", &dir);
+    Ok(TestCommand { language, shell, cwd })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_paths_that_leave_the_checkout_or_need_quoting() {
+        for path in ["../x_test.go", "/etc/passwd", "a/../../b.py", "a b.py", "x.py;rm -rf ~", "$(id).rs", ""] {
+            assert!(check_relative_path(path).is_err(), "{path}");
+        }
+        assert!(check_relative_path("crates/core/tests/autoreview_repro.rs").is_ok());
+    }
+
+    #[test]
+    fn rejects_names_that_could_inject() {
+        for name in ["a b", "x;id", "x' || id #", "$(id)", "-rf", "a\nb", ""] {
+            assert!(check_test_name(name).is_err(), "{name:?}");
+        }
+        assert!(check_test_name("TestParse/empty_input").is_ok());
+        assert!(check_test_name("TestCache::test_eviction").is_ok());
+    }
+
+    #[test]
+    fn go_runs_in_the_module_directory() {
+        let checkout = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(checkout.path().join("svc/internal/cache")).unwrap();
+        std::fs::write(checkout.path().join("svc/go.mod"), "module svc\n").unwrap();
+        let command = build_test_command(
+            checkout.path(),
+            "svc/internal/cache/lru_autoreview_test.go",
+            "TestAutoreviewEviction",
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        assert_eq!(command.cwd, checkout.path().join("svc"));
+        assert_eq!(command.shell, "go test ./internal/cache -count=1 -run '^TestAutoreviewEviction$'");
+    }
+
+    #[test]
+    fn config_overrides_the_default() {
+        let checkout = tempfile::tempdir().unwrap();
+        std::fs::write(checkout.path().join("Cargo.toml"), "[package]\n").unwrap();
+        let overrides = BTreeMap::from([(
+            "rust".to_string(),
+            "cargo nextest run --test {stem} {name}".to_string(),
+        )]);
+        let command =
+            build_test_command(checkout.path(), "tests/repro.rs", "repro_overflow", &overrides).unwrap();
+        assert_eq!(command.shell, "cargo nextest run --test repro repro_overflow");
+        assert_eq!(command.cwd, checkout.path().join(""));
+    }
+
+    #[test]
+    fn java_needs_a_configured_command() {
+        let checkout = tempfile::tempdir().unwrap();
+        let error = build_test_command(checkout.path(), "src/test/java/FooTest.java", "FooTest", &BTreeMap::new())
+            .unwrap_err();
+        assert_eq!(error, CommandError::NoCommand("java"));
+    }
+
+    #[test]
+    fn javascript_picks_jest_only_when_vitest_is_absent() {
+        let checkout = tempfile::tempdir().unwrap();
+        std::fs::write(checkout.path().join("package.json"), r#"{"devDependencies":{"jest":"29"}}"#).unwrap();
+        let command = build_test_command(checkout.path(), "src/a.test.ts", "parses", &BTreeMap::new()).unwrap();
+        assert!(command.shell.starts_with("npx --no-install jest src/a.test.ts"));
+    }
+}

@@ -1,0 +1,243 @@
+//! Runs one test command with a time limit and sorts the result into
+//! passed, failed, did-not-build or did-not-run. Only a real assertion
+//! failure is evidence; a build error or an empty test filter says nothing
+//! about the code under review.
+
+use std::io::Read;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use super::command::TestLanguage;
+
+/// Kept from a run's combined output: the head and the tail, where build
+/// errors and assertion messages land.
+const OUTPUT_HEAD: usize = 16 * 1024;
+const OUTPUT_TAIL: usize = 48 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TestOutcome {
+    Passed,
+    /// The test ran and an assertion (or panic) failed.
+    Failed,
+    /// The test or the code under it did not compile, import or load.
+    BuildError,
+    /// The command succeeded but no test matched the name.
+    NotRun,
+    TimedOut,
+}
+
+#[derive(Debug, Clone)]
+pub struct TestRun {
+    pub outcome: TestOutcome,
+    pub exit_code: Option<i32>,
+    pub output: String,
+    pub wall_ms: u64,
+}
+
+fn drain<R: Read + Send + 'static>(source: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut buffer = Vec::new();
+        if let Some(mut source) = source {
+            let _ = source.read_to_end(&mut buffer);
+        }
+        buffer
+    })
+}
+
+#[cfg(unix)]
+fn start(command: &mut Command) -> std::io::Result<Child> {
+    use std::os::unix::process::CommandExt;
+    // Its own process group, so a timeout can stop the build tools the
+    // shell started, not just the shell.
+    command.process_group(0).spawn()
+}
+
+#[cfg(not(unix))]
+fn start(command: &mut Command) -> std::io::Result<Child> {
+    command.spawn()
+}
+
+fn stop(child: &mut Child) {
+    #[cfg(unix)]
+    {
+        let _ = Command::new("kill")
+            .args(["-s", "KILL", "--", &format!("-{}", child.id())])
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+fn trim_output(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    if text.len() <= OUTPUT_HEAD + OUTPUT_TAIL {
+        return text.into_owned();
+    }
+    let mut head_end = OUTPUT_HEAD;
+    while !text.is_char_boundary(head_end) {
+        head_end -= 1;
+    }
+    let mut tail_start = text.len() - OUTPUT_TAIL;
+    while !text.is_char_boundary(tail_start) {
+        tail_start += 1;
+    }
+    format!(
+        "{}\n[... {} bytes omitted ...]\n{}",
+        &text[..head_end],
+        tail_start - head_end,
+        &text[tail_start..]
+    )
+}
+
+/// Runs `command` (already sandboxed) until it exits or `timeout` passes.
+pub fn run_test(mut command: Command, language: TestLanguage, timeout: Duration) -> anyhow::Result<TestRun> {
+    let started = Instant::now();
+    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = start(&mut command)?;
+    let stdout = drain(child.stdout.take());
+    let stderr = drain(child.stderr.take());
+    let deadline = started + timeout;
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break Some(status);
+        }
+        if Instant::now() >= deadline {
+            stop(&mut child);
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let mut combined = stdout.join().unwrap_or_default();
+    combined.extend(stderr.join().unwrap_or_default());
+    let output = trim_output(&combined);
+    let wall_ms = started.elapsed().as_millis() as u64;
+    let Some(status) = status else {
+        return Ok(TestRun { outcome: TestOutcome::TimedOut, exit_code: None, output, wall_ms });
+    };
+    let exit_code = status.code();
+    let outcome = classify(language, exit_code, &output);
+    Ok(TestRun { outcome, exit_code, output, wall_ms })
+}
+
+/// Sorts a finished run. Build and collection errors are told apart from
+/// assertion failures by each test runner's own markers.
+pub fn classify(language: TestLanguage, exit_code: Option<i32>, output: &str) -> TestOutcome {
+    let has = |needles: &[&str]| needles.iter().any(|needle| output.contains(needle));
+    if exit_code == Some(0) {
+        let none_ran = match language {
+            TestLanguage::Rust => !rust_ran_some(output),
+            TestLanguage::Go => has(&["no tests to run", "[no test files]"]),
+            TestLanguage::Python => has(&["no tests ran", "collected 0 items"]),
+            TestLanguage::JavaScript | TestLanguage::TypeScript => {
+                has(&["No test files found", "No tests found"]) || !has(&[" passed"])
+            }
+            TestLanguage::Java | TestLanguage::Kotlin => has(&["No tests found", "No tests were executed"]),
+        };
+        return if none_ran { TestOutcome::NotRun } else { TestOutcome::Passed };
+    }
+    let build_error = match language {
+        TestLanguage::Rust => has(&["error[E", "error: could not compile", "error: no matching package", "error: failed to"]),
+        TestLanguage::Go => has(&["[build failed]", "[setup failed]", "build failed", "cannot find package"]),
+        TestLanguage::Python => {
+            matches!(exit_code, Some(2..=5))
+                || has(&["ERROR collecting", "ImportError", "ModuleNotFoundError", "SyntaxError"])
+        }
+        TestLanguage::JavaScript | TestLanguage::TypeScript => has(&[
+            "Failed to load",
+            "Cannot find module",
+            "SyntaxError",
+            "Transform failed",
+            "Test suite failed to run",
+            "No test files found",
+            "command not found",
+            "could not determine executable",
+        ]),
+        TestLanguage::Java | TestLanguage::Kotlin => has(&["COMPILATION ERROR", "Compilation failed", "error: cannot find symbol"]),
+    };
+    if build_error || has(&["command not found", "No such file or directory (os error 2)"]) {
+        TestOutcome::BuildError
+    } else {
+        TestOutcome::Failed
+    }
+}
+
+/// `cargo test` prints a `test result` line per test binary; any binary
+/// with a passed test means the filter matched.
+fn rust_ran_some(output: &str) -> bool {
+    output.lines().any(|line| {
+            line.contains("test result:")
+                && line
+                    .split(';')
+                    .next()
+                    .and_then(|part| part.split_whitespace().rev().nth(1))
+                    .and_then(|count| count.parse::<u32>().ok())
+                    .is_some_and(|passed| passed > 0)
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rust_assertion_failure_is_a_failure() {
+        let output = "running 1 test\ntest repro ... FAILED\n\nthread 'repro' panicked at src/lib.rs:9:5:\nassertion `left == right` failed\ntest result: FAILED. 0 passed; 1 failed;";
+        assert_eq!(classify(TestLanguage::Rust, Some(101), output), TestOutcome::Failed);
+    }
+
+    #[test]
+    fn rust_compile_error_is_a_build_error() {
+        let output = "error[E0425]: cannot find function `parse` in this scope\nerror: could not compile `demo`";
+        assert_eq!(classify(TestLanguage::Rust, Some(101), output), TestOutcome::BuildError);
+    }
+
+    #[test]
+    fn rust_filter_that_matched_nothing_did_not_run() {
+        let output = "running 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 12 filtered out";
+        assert_eq!(classify(TestLanguage::Rust, Some(0), output), TestOutcome::NotRun);
+        let ran = "running 1 test\ntest repro ... ok\n\ntest result: ok. 1 passed; 0 failed; 0 ignored";
+        assert_eq!(classify(TestLanguage::Rust, Some(0), ran), TestOutcome::Passed);
+    }
+
+    #[test]
+    fn go_outcomes() {
+        assert_eq!(classify(TestLanguage::Go, Some(0), "ok  \tsvc/cache\t0.01s [no tests to run]"), TestOutcome::NotRun);
+        assert_eq!(classify(TestLanguage::Go, Some(0), "ok  \tsvc/cache\t0.01s"), TestOutcome::Passed);
+        assert_eq!(
+            classify(TestLanguage::Go, Some(1), "--- FAIL: TestX (0.00s)\n    x_test.go:9: got 1, want 2\nFAIL"),
+            TestOutcome::Failed
+        );
+        assert_eq!(
+            classify(TestLanguage::Go, Some(1), "# svc/cache\n./x_test.go:9:2: undefined: Foo\nFAIL\tsvc/cache [build failed]"),
+            TestOutcome::BuildError
+        );
+    }
+
+    #[test]
+    fn pytest_collection_errors_are_build_errors() {
+        assert_eq!(classify(TestLanguage::Python, Some(2), "ERROR collecting test_x.py"), TestOutcome::BuildError);
+        assert_eq!(classify(TestLanguage::Python, Some(1), "E   assert 1 == 2\n1 failed"), TestOutcome::Failed);
+        assert_eq!(classify(TestLanguage::Python, Some(0), "1 passed in 0.01s"), TestOutcome::Passed);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_hung_test_is_stopped_with_its_children() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "sleep 30 & sleep 30"]);
+        let started = Instant::now();
+        let run = run_test(command, TestLanguage::Go, Duration::from_millis(300)).unwrap();
+        assert_eq!(run.outcome, TestOutcome::TimedOut);
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn long_output_keeps_head_and_tail() {
+        let text = format!("start{}end", "x".repeat(200_000));
+        let trimmed = trim_output(text.as_bytes());
+        assert!(trimmed.starts_with("start") && trimmed.ends_with("end"));
+        assert!(trimmed.len() < 70_000);
+    }
+}

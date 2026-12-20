@@ -681,4 +681,6 @@ pub struct AutoreviewConfig {
     pub mine_from_llm_patterns: crate::mining_config::MineFromLlmPatternsConfig,
     #[serde(default)]
     pub auth: crate::auth_config::AuthConfig,
+    #[serde(default)]
+    pub execution: crate::execution_config::ExecutionConfig,
 }
