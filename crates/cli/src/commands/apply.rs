@@ -15,7 +15,8 @@ use autoreview_core::execution::repro::{ReproStatus, Reproduction};
 use autoreview_core::parses_cleanly;
 use autoreview_schema::Finding;
 
-use super::history::{find_finding_in_run_reports, history_dir_for};
+use super::fix_check;
+use super::history::{find_finding_in_run_reports, find_finding_with_target, history_dir_for};
 
 fn patched_file_paths(
     repo_root: &Path,
@@ -152,7 +153,39 @@ pub fn apply_patch_to_repo(repo_root: &Path, patch: &str) -> anyhow::Result<Appl
     }
 }
 
-pub fn run_apply(repo_root: &Path, finding_id: &str) -> anyhow::Result<()> {
+/// `apply --check`: run the patch before writing it.
+pub struct CheckOptions {
+    pub sandbox: Option<autoreview_schema::SandboxMode>,
+    pub untrusted: bool,
+}
+
+/// Runs the check ladder for `patch`; `false` when the fix was rejected.
+fn check_before_applying(
+    repo_root: &Path,
+    history_dir: &Path,
+    finding: &Finding,
+    patch: &str,
+    options: &CheckOptions,
+) -> anyhow::Result<bool> {
+    let Some((_, target, run_id)) = find_finding_with_target(history_dir, &finding.id, None)? else {
+        anyhow::bail!("the report for finding {} is gone", finding.id);
+    };
+    let report_path = history_dir.join("runs").join(&run_id).join("report.json");
+    let report: autoreview_schema::ReviewReport = serde_json::from_slice(&std::fs::read(&report_path)?)?;
+    println!("Checking the fix for finding {} ({}) in a scratch checkout of the reviewed head...", finding.id, finding.title);
+    let context = fix_check::CheckContext {
+        repo: repo_root,
+        target: &target,
+        report_findings: &report.findings,
+        sandbox: options.sandbox,
+        untrusted: options.untrusted,
+    };
+    let verification = fix_check::check(&context, finding, patch, 1)?;
+    fix_check::print_verification(&verification);
+    Ok(verification.label != autoreview_schema::FixLabel::Rejected)
+}
+
+pub fn run_apply(repo_root: &Path, finding_id: &str, check: Option<CheckOptions>) -> anyhow::Result<()> {
     let history_dir = history_dir_for(repo_root);
     let finding = match find_finding_in_run_reports(&history_dir, finding_id)? {
         Some(f) => f,
@@ -177,6 +210,13 @@ pub fn run_apply(repo_root: &Path, finding_id: &str) -> anyhow::Result<()> {
         );
         return Ok(());
     };
+
+    if let Some(options) = &check {
+        if !check_before_applying(repo_root, &history_dir, &finding, patch, options)? {
+            println!("The fix failed a check, so it was not applied.");
+            std::process::exit(1);
+        }
+    }
 
     match apply_patch_to_repo(repo_root, patch)? {
         ApplyOutcome::Applied => {

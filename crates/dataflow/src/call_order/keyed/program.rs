@@ -74,7 +74,7 @@ pub(in crate::call_order) struct Frame<'spec, 'src, 'graph> {
     unsupported_rust_line: Option<u32>,
     declined_cleanup: Option<(u32, bool)>,
     declined_contract: Option<u32>,
-    rust_pattern_projections: Vec<(&'static str, u32)>,
+    rust_pattern_projections: Vec<crate::lower::rust::ProjectionSite>,
     pub(in crate::call_order) params: Vec<String>,
 }
 
@@ -137,7 +137,7 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
             .associated
             .lookup(frame.unit, frame.export.as_ref(), name, arity)
         {
-            if target.is_none() {
+            if target.is_none() && !self.unreachable_member(name) {
                 self.unresolved
                     .borrow_mut()
                     .insert((from, site.start, "unresolved_helper_target"));
@@ -166,6 +166,19 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
                 .is_some_and(|names| !names.contains(member)),
             None => false,
         }
+    }
+
+    /// Whether no function named like the member of `Owner::member` can
+    /// reach the rule's API, so an ambiguous local associated call, such as
+    /// a trait method a non-standard derive provides (`Cli::parse()`), is
+    /// not a helper the rule must follow.
+    fn unreachable_member(&self, name: &str) -> bool {
+        let Some((_, member)) = name.split_once("::") else {
+            return false;
+        };
+        self.relevant_names
+            .as_ref()
+            .is_some_and(|names| !member.contains(':') && !names.contains(member))
     }
 
     fn unshadowed_root<'name>(
@@ -300,10 +313,10 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
             self.frames[frame]
                 .rust_pattern_projections
                 .iter()
-                .map(move |&(reason, line)| super::KeyedLimitation {
-                    reason,
+                .map(move |site| super::KeyedLimitation {
+                    reason: site.reason,
                     path: self.path(self.frames[frame].unit),
-                    line: Some(line),
+                    line: Some(site.line),
                 })
         }));
         limitations.extend(self.unresolved.borrow().iter().filter_map(
