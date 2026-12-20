@@ -1,4 +1,5 @@
 use super::{branch_value, conditional, destructuring, let_else, match_flow, Node};
+use crate::lower::site::children;
 
 /// Whether this function's body can be lowered from syntax alone.
 pub fn supports_function(function: Node<'_>) -> bool {
@@ -118,18 +119,108 @@ pub fn match_binding_lines_with_source(function: Node<'_>, source: &[u8]) -> Vec
     .collect()
 }
 
+/// A pattern whose bound names the lowering tracks as fresh identities.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct ProjectionSite {
+    pub(crate) reason: &'static str,
+    pub(crate) line: u32,
+    /// Byte spans that hold every value the names can be bound from, when
+    /// the matched value has no other source: the scrutinee and the
+    /// initializer of the immutable local it reads. A value the rule tracks
+    /// can reach the names only through one of these.
+    pub(crate) inputs: Option<Vec<(usize, usize)>>,
+}
+
 pub(crate) fn pattern_projection_sites(
     function: Node<'_>,
     source: &[u8],
     unresolved_aggregate: impl Fn(Node<'_>) -> bool,
-) -> Vec<(&'static str, u32)> {
+) -> Vec<ProjectionSite> {
     binding_sites(function, |node| {
         if super::stages_aggregate(node) && unresolved_aggregate(node) {
-            Some("rust_aggregate_element_projection")
+            Some(("rust_aggregate_element_projection", None))
         } else {
-            projection_reason(node, source)
+            let reason = projection_reason(node, source)?;
+            let inputs = (node.kind() == "match_expression")
+                .then(|| match_inputs(node, source))
+                .flatten();
+            Some((reason, inputs))
         }
     })
+    .into_iter()
+    .map(|((reason, inputs), line)| ProjectionSite {
+        reason,
+        line,
+        inputs,
+    })
+    .collect()
+}
+
+/// The scrutinee and its local's initializer, when the match reads a place
+/// rooted at an immutable `let` binding declared in an enclosing block.
+fn match_inputs(node: Node<'_>, source: &[u8]) -> Option<Vec<(usize, usize)>> {
+    let value = node.child_by_field_name("value")?;
+    let mut root = value;
+    loop {
+        root = match root.kind() {
+            "identifier" => break,
+            "field_expression" => root.child_by_field_name("value")?,
+            "reference_expression" | "parenthesized_expression" => root
+                .child_by_field_name("value")
+                .or_else(|| children(root).next())?,
+            _ => return None,
+        };
+    }
+    let initializer = local_initializer(node, root.utf8_text(source).ok()?, source)?;
+    let span = |node: Node<'_>| (node.start_byte(), node.end_byte());
+    Some(vec![span(value), span(initializer)])
+}
+
+fn local_initializer<'tree>(node: Node<'tree>, name: &str, source: &[u8]) -> Option<Node<'tree>> {
+    let mut current = node;
+    loop {
+        let parent = current.parent()?;
+        match parent.kind() {
+            "expression_statement" => {}
+            "block" => {
+                let earlier = children(parent)
+                    .take_while(|statement| statement.start_byte() < current.start_byte())
+                    .collect::<Vec<_>>();
+                for statement in earlier.into_iter().rev() {
+                    if statement.kind() != "let_declaration" || !binds(statement, name, source) {
+                        continue;
+                    }
+                    let pattern = statement.child_by_field_name("pattern")?;
+                    let immutable = !statement
+                        .children(&mut statement.walk())
+                        .any(|part| part.kind() == "mutable_specifier");
+                    return (pattern.kind() == "identifier"
+                        && immutable
+                        && statement.child_by_field_name("alternative").is_none())
+                    .then(|| statement.child_by_field_name("value"))
+                    .flatten();
+                }
+            }
+            _ => return None,
+        }
+        current = parent;
+    }
+}
+
+fn binds(declaration: Node<'_>, name: &str, source: &[u8]) -> bool {
+    let Some(pattern) = declaration.child_by_field_name("pattern") else {
+        return false;
+    };
+    let mut pending = vec![pattern];
+    while let Some(node) = pending.pop() {
+        if matches!(node.kind(), "identifier" | "shorthand_field_identifier")
+            && node.utf8_text(source) == Ok(name)
+        {
+            return true;
+        }
+        pending.extend(children(node));
+    }
+    false
 }
 
 fn projection_reason(node: Node<'_>, source: &[u8]) -> Option<&'static str> {

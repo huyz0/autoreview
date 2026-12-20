@@ -3066,7 +3066,7 @@ fn rust_exhaustive_local_enum_preserves_arm_calls_and_results() {
 
 #[test]
 fn rust_enum_exhaustiveness_requires_unconditional_whole_variants() {
-    for (declaration, first, last) in [
+    for case in [
         (
             "enum Choice { A(u8), B, C }",
             "self::Choice::A(_)",
@@ -3097,9 +3097,36 @@ fn rust_enum_exhaustiveness_requires_unconditional_whole_variants() {
             "self::Choice::A(_)",
             "self::Choice::B",
         ),
-        ("enum Choice { A(u8), B }", "Choice::A(_)", "Choice::B"),
+        (
+            "enum Choice { A(u8), B }",
+            "self::Choice::A(VALUE)",
+            "self::Choice::B",
+        ),
+        (
+            "enum Choice { A { key: u8, other: u8 }, B }",
+            "self::Choice::A { key }",
+            "self::Choice::B",
+        ),
+        (
+            "enum Choice { A { key: u8 }, B }",
+            "self::Choice::A { key: 0 }",
+            "self::Choice::B",
+        ),
+        (
+            "#[rewrite]\nenum Choice { A(u8), B }",
+            "self::Choice::A(_)",
+            "self::Choice::B",
+        ),
+        (
+            "#[cfg_attr(test, derive(Debug))]\nenum Choice { A(u8), B }",
+            "self::Choice::A(_)",
+            "self::Choice::B",
+        ),
     ] {
-        let source = format!("{declaration}\nfn run(choice: Choice) {{ match choice {{ {first} => {{}}, {last} => {{}} }}; }}\n");
+        let source = format!(
+            "{}\nfn run(choice: Choice) {{ match choice {{ {} => {{}}, {} => {{}} }}; }}\n",
+            case.0, case.1, case.2
+        );
         assert_rust_control_flow_incomplete(&source);
     }
 }
@@ -3187,6 +3214,124 @@ fn rust_or_patterns_keep_inconsistent_and_guarded_bindings_incomplete() {
         );
         assert_rust_control_flow_incomplete(&source);
     }
+}
+
+#[test]
+fn rust_derived_command_enum_match_lowers_without_gaps() {
+    let source = concat!(
+        "use std::fs::remove_file;\n",
+        "#[derive(Parser)]\n",
+        "struct Cli { command: Commands }\n",
+        "/// Subcommands.\n",
+        "#[derive(Subcommand, Debug)]\n",
+        "#[allow(dead_code)]\n",
+        "enum Commands {\n",
+        "    /// Check tools\n",
+        "    Doctor,\n",
+        "    Diff(DiffArgs),\n",
+        "    Apply { finding_id: String, keep_test: bool },\n",
+        "    Explain { finding_id: String, verbose: bool },\n",
+        "}\n",
+        "fn main() -> std::io::Result<()> {\n",
+        "    let cli = Cli::parse();\n",
+        "    match cli.command {\n",
+        "        Commands::Doctor => doctor(),\n",
+        "        Commands::Diff(args) => review(args)?,\n",
+        "        Commands::Apply { finding_id, keep_test } => {\n",
+        "            if keep_test { keep(&finding_id)? } else { remove_file(&finding_id); }\n",
+        "        }\n",
+        "        Commands::Explain { ref finding_id, .. } => remove_file(finding_id)?,\n",
+        "    }\n",
+        "    Ok(())\n",
+        "}\n",
+    );
+    let root = write_single_file("main.rs", source);
+    assert_helper_locations(
+        root.path(),
+        "main.rs",
+        "rust-discarded-remove-file-result",
+        &[("main.rs", 20)],
+    );
+    let report =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["main.rs".into()], &[]);
+    assert!(
+        !report
+            .coverage
+            .iter()
+            .any(|issue| issue.rule.as_deref() == Some("rust-discarded-remove-file-result")),
+        "{:?}",
+        report.coverage
+    );
+}
+
+#[test]
+fn rust_match_bindings_from_api_values_keep_projection_gaps() {
+    let header = "use std::fs::remove_file;\nenum Choice { Done(std::io::Result<()>), Skip }\n";
+    for (setup, scrutinee) in [
+        ("let choice = Choice::Done(remove_file(\"a\"));", "choice"),
+        ("let mut choice = make(); choice = Choice::Done(remove_file(\"a\"));", "choice"),
+        ("remove_file(\"a\");", "made()"),
+    ] {
+        let source = format!(
+            "{header}fn run() {{\n {setup}\n match {scrutinee} {{\n  Choice::Done(result) => {{ result; }}\n  Choice::Skip => {{}}\n }}\n}}\n"
+        );
+        let root = write_single_file("lib.rs", &source);
+        let report =
+            run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+        assert!(
+            report
+                .coverage
+                .iter()
+                .any(|issue| issue.reason == "rust_match_binding_projection"
+                    && issue.line == Some(5)),
+            "{source}: {:?}",
+            report.coverage
+        );
+    }
+}
+
+#[test]
+fn rust_bare_enum_paths_need_an_unshadowed_module_enum() {
+    for body in [
+        "use other::Choice; match choice { Choice::A(_) => {}, Choice::B => {} };",
+        "use other::*; match choice { Choice::A(_) => {}, Choice::B => {} };",
+        "enum Choice { A(u8), B } match choice { Choice::A(_) => {}, Choice::B => {} };",
+    ] {
+        let source = format!("enum Choice {{ A(u8), B }}\nfn run(choice: Choice) {{ {body} }}\n");
+        assert_rust_control_flow_incomplete(&source);
+    }
+    let source = "enum Choice { A(u8), B }\nfn run(choice: Choice) { match choice { Choice::A(_) => {}, Choice::B => {} }; }\n";
+    let root = write_single_file("lib.rs", &reaching_remove_file(source));
+    let report =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    assert!(
+        !report
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unsupported_rust_control_flow"),
+        "{:?}",
+        report.coverage
+    );
+}
+
+#[test]
+fn rust_local_associated_call_stays_a_gap_when_its_name_reaches_the_api() {
+    let source = concat!(
+        "#[derive(Parser)]\nstruct Cli { path: String }\n",
+        "fn parse() { std::fs::remove_file(\"x\"); }\n",
+        "fn run() { let cli = Cli::parse(); std::fs::remove_file(\"y\"); }\n",
+    );
+    let root = write_single_file("lib.rs", source);
+    let report =
+        run_dataflow_check_with_coverage(root.path(), root.path(), &["lib.rs".into()], &[]);
+    assert!(
+        report
+            .coverage
+            .iter()
+            .any(|issue| issue.reason == "unresolved_helper_target" && issue.line == Some(4)),
+        "{:?}",
+        report.coverage
+    );
 }
 
 fn assert_rust_control_flow_incomplete(source: &str) {
