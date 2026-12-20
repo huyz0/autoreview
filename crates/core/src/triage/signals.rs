@@ -68,7 +68,7 @@ fn is_source_path(path: &str) -> bool {
         && (extension_language(path).is_some() || language_for_path(Path::new(path)).is_some())
 }
 
-fn is_test_path(path: &str) -> bool {
+pub(crate) fn is_test_path(path: &str) -> bool {
     let lower = path.to_lowercase();
     lower.contains("/test/")
         || lower.contains("/tests/")
