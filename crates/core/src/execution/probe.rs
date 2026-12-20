@@ -194,7 +194,7 @@ impl Session<'_> {
     /// the test as it finally ran and the head run, or why it never ran.
     fn run_head(&mut self, mut probe: Probe) -> anyhow::Result<Result<(Probe, ReproTest, TestRun), String>> {
         for round in 0..=self.env.config.repair_rounds {
-            let command = match self.env.command(Side::Head, &probe.file, &probe.name) {
+            let command = match self.env.command(Side::Head, &probe.file, &probe.name, false) {
                 Ok(command) => command,
                 Err(err) => return Ok(Err(err.to_string())),
             };
@@ -204,6 +204,7 @@ impl Session<'_> {
                 mode: probe.mode.unwrap_or(PlaceMode::Create),
                 code: probe.code.clone(),
                 command: command.shell,
+                race: false,
             };
             let head = match run_on(self.env, Side::Head, &test) {
                 Ok(run) => run,

@@ -185,6 +185,26 @@ fn a_missing_test_program_is_inconclusive_without_a_retry() {
 }
 
 #[test]
+fn a_race_test_without_the_race_detector_is_inconclusive() {
+    let scratch = tempfile::tempdir().unwrap();
+    let mut config = ExecutionConfig::default();
+    config.commands.insert("go".into(), "go test {dir} -count=1 -run '^{name}$'".into());
+    let env = ExecutionEnv {
+        base: scratch.path().join("base"),
+        head: scratch.path().join("head"),
+        cache: scratch.path().join("cache"),
+        sandbox: SandboxKind::None,
+        config,
+    };
+    let json = serde_json::json!({"file": "x_autoreview_test.go", "name": "TestAutoreviewReproRace", "race": true, "code": "package x"});
+    let backend = Scripted::new(&[format!("```json\n{json}\n```")]);
+    let run = reproduce(&backend, &env, &finding("x.go", Severity::Low, 0.4), "diff", &options());
+    assert_eq!(run.reproduction.status, ReproStatus::Inconclusive, "{:?}", run.reproduction);
+    assert!(run.reproduction.reason.contains("race detector"), "{}", run.reproduction.reason);
+    assert!(!env.head.join("x_autoreview_test.go").exists(), "nothing runs");
+}
+
+#[test]
 fn a_passing_test_does_not_reproduce_and_leaves_the_finding_alone() {
     let Some((_scratch, env)) = go_env() else { return };
     let backend = Scripted::new(&[draft(PASSING_TEST)]);

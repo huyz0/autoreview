@@ -62,7 +62,7 @@ impl TestLanguage {
     fn default_template(self, project: &Path) -> Option<&'static str> {
         Some(match self {
             Self::Rust => "cargo test --offline --quiet {name}",
-            Self::Go => "go test {dir} -count=1 -run '^{name}$'",
+            Self::Go => "go test {dir} -count=1{race} -run '^{name}$'",
             Self::Python => "python -m pytest -q -p no:cacheprovider {file}::{name}",
             Self::JavaScript | Self::TypeScript => {
                 if uses_jest(project) {
@@ -171,11 +171,14 @@ fn project_dir(checkout: &Path, file: &Path, language: TestLanguage) -> PathBuf 
 }
 
 /// Fills in the template for `file` and `name`. `overrides` are the
-/// trusted `execution.commands` entries.
+/// trusted `execution.commands` entries. `race` turns on Go's race
+/// detector where the template has a `{race}` placeholder (the built-in Go
+/// one does); a template without it runs as written.
 pub fn build_test_command(
     checkout: &Path,
     file: &str,
     name: &str,
+    race: bool,
     overrides: &BTreeMap<String, String>,
 ) -> Result<TestCommand, CommandError> {
     check_relative_path(file)?;
@@ -205,7 +208,8 @@ pub fn build_test_command(
         .replace("{file}", &relative_text)
         .replace("{name}", name)
         .replace("{stem}", &stem)
-        .replace("{dir}", &dir);
+        .replace("{dir}", &dir)
+        .replace("{race}", if race { " -race" } else { "" });
     Ok(TestCommand { language, shell, cwd })
 }
 
@@ -239,11 +243,21 @@ mod tests {
             checkout.path(),
             "svc/internal/cache/lru_autoreview_test.go",
             "TestAutoreviewEviction",
+            false,
             &BTreeMap::new(),
         )
         .unwrap();
         assert_eq!(command.cwd, checkout.path().join("svc"));
         assert_eq!(command.shell, "go test ./internal/cache -count=1 -run '^TestAutoreviewEviction$'");
+        let raced = build_test_command(
+            checkout.path(),
+            "svc/internal/cache/lru_autoreview_test.go",
+            "TestAutoreviewEviction",
+            true,
+            &BTreeMap::new(),
+        )
+        .unwrap();
+        assert_eq!(raced.shell, "go test ./internal/cache -count=1 -race -run '^TestAutoreviewEviction$'");
     }
 
     #[test]
@@ -255,7 +269,7 @@ mod tests {
             "cargo nextest run --test {stem} {name}".to_string(),
         )]);
         let command =
-            build_test_command(checkout.path(), "tests/repro.rs", "repro_overflow", &overrides).unwrap();
+            build_test_command(checkout.path(), "tests/repro.rs", "repro_overflow", false, &overrides).unwrap();
         assert_eq!(command.shell, "cargo nextest run --test repro repro_overflow");
         assert_eq!(command.cwd, checkout.path().join(""));
     }
@@ -263,7 +277,7 @@ mod tests {
     #[test]
     fn java_needs_a_configured_command() {
         let checkout = tempfile::tempdir().unwrap();
-        let error = build_test_command(checkout.path(), "src/test/java/FooTest.java", "FooTest", &BTreeMap::new())
+        let error = build_test_command(checkout.path(), "src/test/java/FooTest.java", "FooTest", false, &BTreeMap::new())
             .unwrap_err();
         assert_eq!(error, CommandError::NoCommand("java"));
     }
@@ -272,7 +286,7 @@ mod tests {
     fn javascript_picks_jest_only_when_vitest_is_absent() {
         let checkout = tempfile::tempdir().unwrap();
         std::fs::write(checkout.path().join("package.json"), r#"{"devDependencies":{"jest":"29"}}"#).unwrap();
-        let command = build_test_command(checkout.path(), "src/a.test.ts", "parses", &BTreeMap::new()).unwrap();
+        let command = build_test_command(checkout.path(), "src/a.test.ts", "parses", false, &BTreeMap::new()).unwrap();
         assert!(command.shell.starts_with("npx --no-install jest src/a.test.ts"));
     }
 }

@@ -78,13 +78,13 @@ impl ExecutionEnv {
             .collect()
     }
 
-    pub fn command(&self, side: Side, file: &str, name: &str) -> Result<TestCommand, CommandError> {
-        build_test_command(self.checkout(side), file, name, &self.config.commands)
+    pub fn command(&self, side: Side, file: &str, name: &str, race: bool) -> Result<TestCommand, CommandError> {
+        build_test_command(self.checkout(side), file, name, race, &self.config.commands)
     }
 
     /// Runs one test in one checkout, inside the sandbox.
-    pub fn run(&self, side: Side, file: &str, name: &str) -> anyhow::Result<(TestCommand, TestRun)> {
-        let test = self.command(side, file, name)?;
+    pub fn run(&self, side: Side, file: &str, name: &str, race: bool) -> anyhow::Result<(TestCommand, TestRun)> {
+        let test = self.command(side, file, name, race)?;
         let writable = [self.checkout(side).to_path_buf(), self.cache.clone()];
         let env = self.env();
         let readable = self.readable();
@@ -146,7 +146,7 @@ mod tests {
         let name = "TestAutoreviewClampAtLimit";
         let outcome = |side| {
             let _placed = place_test(env.checkout(side), file, test, PlaceMode::Create).unwrap();
-            env.run(side, file, name).unwrap().1
+            env.run(side, file, name, false).unwrap().1
         };
         assert_eq!(outcome(Side::Base).outcome, TestOutcome::Passed);
         let head = outcome(Side::Head);
@@ -167,7 +167,7 @@ mod tests {
         let mut config = ExecutionConfig::default();
         config.commands.insert("python".into(), format!("cat {}/token", secret.path().display()));
         let env = env(scratch.path(), SandboxKind::Bubblewrap, config);
-        let (_, run) = env.run(Side::Head, "test_x.py", "test_x").unwrap();
+        let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
         assert!(!run.output.contains("s3cret"), "{}", run.output);
     }
 
@@ -185,7 +185,7 @@ mod tests {
             format!("touch {}; touch inside; exit 1", marker.display()),
         );
         let env = env(scratch.path(), SandboxKind::Bubblewrap, config);
-        let (_, run) = env.run(Side::Head, "test_x.py", "test_x").unwrap();
+        let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
         assert_ne!(run.outcome, TestOutcome::Passed);
         assert!(!marker.exists(), "a sandboxed test wrote outside its checkout");
         assert!(env.head.join("inside").exists());

@@ -127,7 +127,7 @@ execution:
   sandbox: auto        # none: run tests directly (the review is already sandboxed)
   commands:            # replaces the built-in command for a language
     rust: "cargo test --offline --quiet {name}"
-    go: "go test {dir} -count=1 -run '^{name}$'"
+    go: "go test {dir} -count=1{race} -run '^{name}$'"
     python: "python -m pytest -q -p no:cacheprovider {file}::{name}"
     typescript: "npx --no-install vitest run {file} -t '{name}'"
     java: "mvn -q -o test -Dtest={name}"   # Java and Kotlin have no default
@@ -137,7 +137,10 @@ Placeholders: `{file}` and `{dir}` are relative to the directory the
 command runs in, which is the nearest directory above the test file holding
 the language's manifest (`Cargo.toml`, `go.mod`, `package.json`,
 `pyproject.toml`, `pom.xml`, ...). `{name}` is the test name, `{stem}` the
-file name without its extension. JavaScript and TypeScript use Jest instead
+file name without its extension. `{race}` becomes ` -race` when the writer
+says the finding is a Go data race (the race detector needs cgo and a C
+compiler) and is empty otherwise; a race test whose command has no `{race}`
+is reported inconclusive rather than not reproduced. JavaScript and TypeScript use Jest instead
 of Vitest when `package.json` names Jest but not Vitest.
 
 Build caches (`CARGO_TARGET_DIR`, `GOCACHE`, npm, `XDG_CACHE_HOME`) are

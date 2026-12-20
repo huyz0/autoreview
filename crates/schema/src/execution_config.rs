@@ -46,8 +46,9 @@ pub struct ExecutionConfig {
     /// Test command templates by language, replacing the built-in ones.
     /// Placeholders: `{file}` (the test file, relative to `{project}`),
     /// `{name}` (the test name), `{stem}` (the file name without its
-    /// extension) and `{dir}` (the file's directory, relative to
-    /// `{project}`, starting with `./`). The command runs in the nearest
+    /// extension), `{dir}` (the file's directory, relative to
+    /// `{project}`, starting with `./`) and `{race}` (` -race` for a Go
+    /// data-race test, else empty). The command runs in the nearest
     /// directory above the test file that holds the language's manifest.
     #[serde(default)]
     pub commands: BTreeMap<String, String>,
