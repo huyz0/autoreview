@@ -33,6 +33,11 @@ pub struct ExecutionConfig {
     /// executes code from the reviewed change.
     #[serde(default)]
     pub network: bool,
+    /// Directories under the home directory a test may read besides the
+    /// toolchain ones autoreview keeps (`~/` is expanded). The rest of the
+    /// home directory is hidden from tests.
+    #[serde(default)]
+    pub readable_paths: Vec<String>,
     /// Test command templates by language, replacing the built-in ones.
     /// Placeholders: `{file}` (the test file, relative to `{project}`),
     /// `{name}` (the test name), `{stem}` (the file name without its
@@ -72,6 +77,7 @@ impl Default for ExecutionConfig {
             repair_rounds: default_repair_rounds(),
             probe_tiers: default_probe_tiers(),
             network: false,
+            readable_paths: Vec::new(),
             commands: BTreeMap::new(),
         }
     }

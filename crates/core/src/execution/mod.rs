@@ -63,6 +63,19 @@ impl ExecutionEnv {
         ]
     }
 
+    /// `execution.readablePaths`, with a leading `~/` expanded.
+    fn readable(&self) -> Vec<PathBuf> {
+        let home = dirs::home_dir();
+        self.config
+            .readable_paths
+            .iter()
+            .filter_map(|path| match path.strip_prefix("~/") {
+                Some(rest) => home.as_ref().map(|home| home.join(rest)),
+                None => Some(PathBuf::from(path)),
+            })
+            .collect()
+    }
+
     pub fn command(&self, side: Side, file: &str, name: &str) -> Result<TestCommand, CommandError> {
         build_test_command(self.checkout(side), file, name, &self.config.commands)
     }
@@ -72,12 +85,14 @@ impl ExecutionEnv {
         let test = self.command(side, file, name)?;
         let writable = [self.checkout(side).to_path_buf(), self.cache.clone()];
         let env = self.env();
+        let readable = self.readable();
         let spec = sandbox::SandboxSpec {
             kind: self.sandbox,
             cwd: &test.cwd,
             writable: &writable,
             network: self.config.network,
             env: &env,
+            readable: &readable,
         };
         let process = sandbox::command(&test.shell, &spec);
         let run = run_test(process, test.language, Duration::from_secs(self.config.run_timeout_sec))?;
@@ -136,6 +151,22 @@ mod tests {
         assert_eq!(head.outcome, TestOutcome::Failed, "{}", head.output);
         assert!(head.output.contains("Clamp(5, 5) = 4, want 5"));
         assert!(!env.head.join(file).exists());
+    }
+
+    #[test]
+    fn bubblewrap_hides_the_home_directory() {
+        let Some(home) = dirs::home_dir() else { return };
+        if detect_sandbox() != SandboxKind::Bubblewrap {
+            return;
+        }
+        let secret = tempfile::Builder::new().prefix(".autoreview-secret").tempdir_in(&home).unwrap();
+        std::fs::write(secret.path().join("token"), "s3cret").unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let mut config = ExecutionConfig::default();
+        config.commands.insert("python".into(), format!("cat {}/token", secret.path().display()));
+        let env = env(scratch.path(), SandboxKind::Bubblewrap, config);
+        let (_, run) = env.run(Side::Head, "test_x.py", "test_x").unwrap();
+        assert!(!run.output.contains("s3cret"), "{}", run.output);
     }
 
     #[test]
