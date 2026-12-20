@@ -194,6 +194,8 @@ fn write_prompt(finding: &Finding, diff: &str, language: TestLanguage, feedback:
         The change under review:\n```diff\n{}\n```\n\n\
         How to work:\n\
         - Read the code under test, its callers and the existing tests before writing anything; follow the existing tests' imports, helpers and style.\n\
+        - Call the code under test and check what it does. Never read, parse or grep source files to look for a line of code: that shows the text changed, not that the code misbehaves.\n\
+        - Use the repository's normal test setup (fixtures, test databases, build tags in existing tests) so the test also builds and runs on the commit before the change.\n\
         - Test exactly the input or state the finding describes. Keep the test small: one scenario, one clear assertion with a message that names the expected and actual values.\n\
         - Do not change any non-test code, and do not depend on the network, the clock, randomness or files outside the repository.\n\
         - If the problem cannot be shown by a unit test (it needs a real database, network, concurrency timing or a full deployment), or the finding is wrong, set \"skip\": true and say why.\n\
@@ -227,7 +229,7 @@ fn judge_prompt(finding: &Finding, test: &ReproTest, head: &SideResult, base: Op
         "A code review flagged this problem:\n- title: {}\n- message: {}\n- location: {}:{}\n\n\
         A test was written to demonstrate it:\n```\n{}\n```\n\n\
         On the changed code it fails with:\n```\n{}\n```\n\n{}\n\n\
-        Does this failure demonstrate the problem the finding describes? Answer no if the test fails for another reason: a wrong expectation about intended behavior, a misuse of the API, a setup or environment problem, or a different bug.\n\n\
+        Does this failure demonstrate the problem the finding describes? Answer no if the test inspects source text instead of running the code, or if it fails for another reason: a wrong expectation about intended behavior, a misuse of the API, a setup or environment problem, or a different bug.\n\n\
         Respond with ONLY a fenced ```json block: {{\"demonstrates\": true|false, \"reason\": \"<one sentence>\"}}",
         finding.title,
         finding.message,
@@ -359,7 +361,7 @@ impl Session<'_> {
             Err(err) => return Ok(Step::Retry(format!("The test file could not be placed: {err:#}."))),
         };
         if head.outcome == TestOutcome::Failed {
-            return self.confirm(test, &head, attempt).map(Step::Done);
+            return self.confirm(test, &head, attempt, last);
         }
         let mut result = Reproduction::inconclusive(String::new(), attempt);
         result.head = Some(side_result(&head));
@@ -386,7 +388,7 @@ impl Session<'_> {
 
     /// A first failure on head: check it is stable, see what base does,
     /// and ask the judge whether it is the finding's bug.
-    fn confirm(&mut self, test: ReproTest, head: &TestRun, attempt: u32) -> anyhow::Result<Reproduction> {
+    fn confirm(&mut self, test: ReproTest, head: &TestRun, attempt: u32, last: bool) -> anyhow::Result<Step> {
         let mut result = Reproduction::inconclusive(String::new(), attempt);
         result.head = Some(side_result(head));
         for _ in 1..self.env.config.flake_runs {
@@ -394,20 +396,34 @@ impl Session<'_> {
             if again.outcome != TestOutcome::Failed {
                 result.reason = format!("flaky: a repeat run on head ended {:?}", again.outcome);
                 result.test = Some(test);
-                return Ok(result);
+                return Ok(Step::Done(result));
             }
         }
         // `None` when the test needs code the change added, or appends to
         // a file that is new: base can't tell us anything then.
-        result.base = run_on(self.env, Side::Base, &test)
+        let base = run_on(self.env, Side::Base, &test)
             .ok()
-            .filter(|run| matches!(run.outcome, TestOutcome::Passed | TestOutcome::Failed))
-            .map(|run| side_result(&run));
+            .filter(|run| matches!(run.outcome, TestOutcome::Passed | TestOutcome::Failed));
+        // Failing before the change too means the test trips on something
+        // else (usually its setup), so it says nothing about the finding.
+        if let Some(base) = base.as_ref().filter(|run| run.outcome == TestOutcome::Failed) {
+            if !last {
+                return Ok(Step::Retry(format!(
+                    "The test also fails on the commit before the change, so it does not isolate the problem. Fix what makes it fail there (often setup: fixtures, build tags, a missing driver) so it passes before the change. Output on that commit:\n```\n{}\n```",
+                    excerpt(base)
+                )));
+            }
+            result.base = Some(side_result(base));
+            result.reason = "the test also fails before the change".into();
+            result.test = Some(test);
+            return Ok(Step::Done(result));
+        }
+        result.base = base.as_ref().map(side_result);
         let (status, reason) = self.judge(&test, &result)?;
         result.status = status;
         result.reason = reason;
         result.test = Some(test);
-        Ok(result)
+        Ok(Step::Done(result))
     }
 
     fn judge(&mut self, test: &ReproTest, result: &Reproduction) -> anyhow::Result<(ReproStatus, String)> {

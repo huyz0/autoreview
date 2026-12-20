@@ -128,6 +128,29 @@ fn a_failing_test_the_judge_accepts_reproduces_the_finding() {
     assert_eq!(Reproduction::of(&target), Some(reproduction));
 }
 
+const SETUP_FAILURE_TEST: &str = "package demo\n\nimport \"testing\"\n\nfunc TestAutoreviewReproClamp(t *testing.T) {\n\tt.Fatal(\"sql: unknown driver\")\n}\n";
+
+#[test]
+fn a_test_that_also_fails_before_the_change_is_repaired() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let backend = Scripted::new(&[draft(SETUP_FAILURE_TEST), draft(GOOD_TEST), verdict(true)]);
+    let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
+    assert_eq!(run.reproduction.status, ReproStatus::Reproduced, "{:?}", run.reproduction);
+    let prompts = backend.prompts.lock().unwrap();
+    assert!(prompts[1].contains("also fails on the commit before the change"), "{}", prompts[1]);
+    assert!(prompts[1].contains("unknown driver"));
+}
+
+#[test]
+fn a_test_that_keeps_failing_before_the_change_is_inconclusive_without_a_judge() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let backend = Scripted::new(&[draft(SETUP_FAILURE_TEST), draft(SETUP_FAILURE_TEST)]);
+    let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
+    assert_eq!(run.reproduction.status, ReproStatus::Inconclusive, "{:?}", run.reproduction);
+    assert_eq!(run.reproduction.base.as_ref().unwrap().outcome, TestOutcome::Failed);
+    assert_eq!(backend.prompts.lock().unwrap().len(), 2, "no judge call");
+}
+
 #[test]
 fn a_build_error_goes_back_to_the_model_once() {
     let Some((_scratch, env)) = go_env() else { return };
