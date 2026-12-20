@@ -24,6 +24,9 @@ pub enum TestOutcome {
     BuildError,
     /// The command succeeded but no test matched the name.
     NotRun,
+    /// The test command's program is not installed (for example `npx` or
+    /// `go`), so no test could run on either side.
+    MissingTool,
     TimedOut,
 }
 
@@ -125,6 +128,9 @@ pub fn run_test(mut command: Command, language: TestLanguage, timeout: Duration)
 /// assertion failures by each test runner's own markers.
 pub fn classify(language: TestLanguage, exit_code: Option<i32>, output: &str) -> TestOutcome {
     let has = |needles: &[&str]| needles.iter().any(|needle| output.contains(needle));
+    if missing_tool(exit_code, output) {
+        return TestOutcome::MissingTool;
+    }
     if exit_code == Some(0) {
         let none_ran = match language {
             TestLanguage::Rust => !rust_ran_some(output),
@@ -151,16 +157,28 @@ pub fn classify(language: TestLanguage, exit_code: Option<i32>, output: &str) ->
             "Transform failed",
             "Test suite failed to run",
             "No test files found",
-            "command not found",
-            "could not determine executable",
         ]),
         TestLanguage::Java | TestLanguage::Kotlin => has(&["COMPILATION ERROR", "Compilation failed", "error: cannot find symbol"]),
     };
-    if build_error || has(&["command not found", "No such file or directory (os error 2)"]) {
+    if build_error {
         TestOutcome::BuildError
     } else {
         TestOutcome::Failed
     }
+}
+
+/// The shell's "not found" for the command's program: exit status 127, or
+/// a `sh:`/`bash:` line saying so, or the spawn error for a missing binary.
+fn missing_tool(exit_code: Option<i32>, output: &str) -> bool {
+    exit_code == Some(127)
+        || output.contains("command not found")
+        || output.contains("could not determine executable")
+        || output.contains("No such file or directory (os error 2)")
+        || output.lines().any(|line| {
+            let line = line.trim_start();
+            (line.starts_with("sh:") || line.starts_with("/bin/sh:") || line.starts_with("bash:"))
+                && line.ends_with("not found")
+        })
 }
 
 /// `cargo test` prints a `test result` line per test binary; any binary
@@ -218,6 +236,18 @@ mod tests {
     #[test]
     fn pytest_collection_errors_are_build_errors() {
         assert_eq!(classify(TestLanguage::Python, Some(2), "ERROR collecting test_x.py"), TestOutcome::BuildError);
+    }
+
+    #[test]
+    fn a_missing_program_is_its_own_outcome() {
+        assert_eq!(classify(TestLanguage::TypeScript, Some(127), "sh: 1: npx: not found"), TestOutcome::MissingTool);
+        assert_eq!(classify(TestLanguage::Go, Some(1), "sh: 1: go: not found"), TestOutcome::MissingTool);
+        assert_eq!(classify(TestLanguage::Python, Some(1), "bash: pytest: command not found"), TestOutcome::MissingTool);
+        // An assertion message that happens to say "not found" is still a failure.
+        assert_eq!(
+            classify(TestLanguage::Go, Some(1), "--- FAIL: TestX\n    x_test.go:9: key: not found\nFAIL"),
+            TestOutcome::Failed
+        );
         assert_eq!(classify(TestLanguage::Python, Some(1), "E   assert 1 == 2\n1 failed"), TestOutcome::Failed);
         assert_eq!(classify(TestLanguage::Python, Some(0), "1 passed in 0.01s"), TestOutcome::Passed);
     }

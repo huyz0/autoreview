@@ -173,6 +173,18 @@ fn a_build_error_goes_back_to_the_model_once() {
 }
 
 #[test]
+fn a_missing_test_program_is_inconclusive_without_a_retry() {
+    let Some((_scratch, mut env)) = go_env() else { return };
+    env.config.commands.insert("go".into(), "autoreview-no-such-program test {dir} -run '^{name}$'".into());
+    let backend = Scripted::new(&[draft(GOOD_TEST)]);
+    let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
+    assert_eq!(run.reproduction.status, ReproStatus::Inconclusive, "{:?}", run.reproduction);
+    assert!(run.reproduction.reason.contains("not installed"), "{}", run.reproduction.reason);
+    assert!(run.reproduction.retries.is_empty());
+    assert_eq!(backend.prompts.lock().unwrap().len(), 1, "no repair or judge call");
+}
+
+#[test]
 fn a_passing_test_does_not_reproduce_and_leaves_the_finding_alone() {
     let Some((_scratch, env)) = go_env() else { return };
     let backend = Scripted::new(&[draft(PASSING_TEST)]);
