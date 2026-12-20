@@ -5,7 +5,8 @@
 review missed.
 
 `--execute repro` backs model findings with code that ran.
-For each correctness finding a model specialist reports at medium severity
+For each finding the correctness specialist reports (whatever category the
+model gives it) at medium severity
 or above, autoreview asks the model for the smallest test that fails because
 of the finding, runs it, and attaches what happened to the finding. The
 tests are throwaway: they run in scratch checkouts and are never written to
