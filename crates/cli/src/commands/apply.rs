@@ -336,6 +336,7 @@ mod tests {
             head: None,
             base: None,
             attempts: 1,
+            retries: Vec::new(),
         };
         let value = serde_json::to_value(&reproduction).unwrap();
         finding.meta = Some([("reproduction".to_string(), value)].into_iter().collect());

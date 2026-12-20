@@ -121,6 +121,7 @@ fn a_failing_test_the_judge_accepts_reproduces_the_finding() {
     assert!(reproduction.head.as_ref().unwrap().excerpt.contains("want 5"));
     assert!(!env.head.join("clamp_autoreview_test.go").exists(), "the test must be removed");
     assert!(!env.base.join("clamp_autoreview_test.go").exists(), "the test must be removed");
+    assert!(reproduction.retries.is_empty());
 
     attach(&mut target, &reproduction);
     assert_eq!(target.confidence, 0.95);
@@ -136,6 +137,7 @@ fn a_test_that_also_fails_before_the_change_is_repaired() {
     let backend = Scripted::new(&[draft(SETUP_FAILURE_TEST), draft(GOOD_TEST), verdict(true)]);
     let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
     assert_eq!(run.reproduction.status, ReproStatus::Reproduced, "{:?}", run.reproduction);
+    assert_eq!(run.reproduction.retries, vec![RetryReason::FailsOnBase]);
     let prompts = backend.prompts.lock().unwrap();
     assert!(prompts[1].contains("also fails on the commit before the change"), "{}", prompts[1]);
     assert!(prompts[1].contains("unknown driver"));
@@ -158,6 +160,7 @@ fn a_build_error_goes_back_to_the_model_once() {
     let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
     assert_eq!(run.reproduction.status, ReproStatus::Reproduced);
     assert_eq!(run.reproduction.attempts, 2);
+    assert_eq!(run.reproduction.retries, vec![RetryReason::BuildError]);
     let prompts = backend.prompts.lock().unwrap();
     assert!(prompts[1].contains("did not build"), "{}", prompts[1]);
     assert!(prompts[1].contains("Clampp"));
@@ -217,6 +220,7 @@ fn an_unsafe_name_is_sent_back_instead_of_run() {
     let backend = Scripted::new(&[format!("```json\n{json}\n```")]);
     let run = reproduce(&backend, &env, &finding("x.go", Severity::High, 0.7), "diff", &options());
     assert_eq!(run.reproduction.status, ReproStatus::Inconclusive);
+    assert_eq!(run.reproduction.retries, vec![RetryReason::NoCommand]);
     assert!(!env.head.join("x_test.go").exists());
 }
 
