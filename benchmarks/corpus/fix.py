@@ -99,7 +99,10 @@ def fix_targets(report, entry, slack, per_case):
     def status(finding):
         return ((finding.get("meta") or {}).get("reproduction") or {}).get("status")
     candidates = [f for f in report["findings"] if near(f, entry, slack) and not (f.get("suggestion") or {}).get("patch")]
-    candidates.sort(key=lambda f: (status(f) != "reproduced", f["severity"] != "high"))
+    def distance(finding):
+        line = finding["location"]["range"]["startLine"]
+        return min(abs(line - labelled) for labelled in entry["before"])
+    candidates.sort(key=lambda f: (status(f) != "reproduced", distance(f), f["severity"] != "high"))
     return candidates[:per_case]
 
 
