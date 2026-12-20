@@ -6,7 +6,8 @@ use autoreview_schema::{
 
 use super::*;
 use crate::agents::claude_code::InvokeResult;
-use crate::execution::{detect_sandbox, ExecutionEnv};
+use crate::execution::sandbox::{detect, SandboxKind};
+use crate::execution::ExecutionEnv;
 
 struct Scripted {
     responses: Mutex<Vec<String>>,
@@ -91,7 +92,7 @@ fn go_env() -> Option<(tempfile::TempDir, ExecutionEnv)> {
         base: scratch.path().join("base"),
         head: scratch.path().join("head"),
         cache: scratch.path().join("cache"),
-        sandbox: detect_sandbox(),
+        sandbox: detect(),
         config: ExecutionConfig { flake_runs: 2, repair_rounds: 1, ..Default::default() },
     };
     for (dir, body) in [(&env.base, BASE), (&env.head, HEAD)] {
@@ -166,7 +167,7 @@ fn skip_and_model_failures_are_inconclusive() {
         base: scratch.path().join("base"),
         head: scratch.path().join("head"),
         cache: scratch.path().join("cache"),
-        sandbox: SandboxKindForTests::None,
+        sandbox: SandboxKind::None,
         config: ExecutionConfig::default(),
     };
     let skip = Scripted::new(&["```json\n{\"skip\": true, \"reason\": \"needs a database\"}\n```".to_string()]);
@@ -186,7 +187,7 @@ fn an_unsafe_name_is_sent_back_instead_of_run() {
         base: scratch.path().join("base"),
         head: scratch.path().join("head"),
         cache: scratch.path().join("cache"),
-        sandbox: SandboxKindForTests::None,
+        sandbox: SandboxKind::None,
         config: ExecutionConfig { repair_rounds: 0, ..Default::default() },
     };
     let json = serde_json::json!({"file": "x_test.go", "name": "Test; touch /tmp/pwned", "code": "package x"});
@@ -195,8 +196,6 @@ fn an_unsafe_name_is_sent_back_instead_of_run() {
     assert_eq!(run.reproduction.status, ReproStatus::Inconclusive);
     assert!(!env.head.join("x_test.go").exists());
 }
-
-use crate::execution::SandboxKind as SandboxKindForTests;
 
 #[test]
 fn targets_are_agent_correctness_findings_by_severity_then_confidence() {

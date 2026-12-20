@@ -13,7 +13,10 @@ use serde::{Deserialize, Serialize};
 
 use autoreview_schema::{Finding, FindingSourceKind, Severity};
 
-use super::{place_test, ExecutionEnv, PlaceMode, Side, TestLanguage, TestOutcome, TestRun};
+use super::command::TestLanguage;
+use super::runner::{TestOutcome, TestRun};
+use super::workspace::{place_test, PlaceMode};
+use super::{ExecutionEnv, Side};
 use crate::agents::claude_code::{AgentBackend, InvokeRequest, Usage, READ_ONLY_BASH_PREFIXES};
 use crate::agents::contract::extract_last_fenced_block;
 
@@ -254,12 +257,6 @@ fn read_only_tools() -> Vec<String> {
     tools
 }
 
-fn invoke(backend: &dyn AgentBackend, request: InvokeRequest, usage: &mut Usage) -> anyhow::Result<String> {
-    let result = backend.invoke(&request)?;
-    usage.add(&result.usage);
-    Ok(result.final_text)
-}
-
 fn side_result(run: &TestRun) -> SideResult {
     SideResult { outcome: run.outcome, excerpt: excerpt(run) }
 }
@@ -279,150 +276,159 @@ pub fn reproduce(
     diff: &str,
     options: &ReproOptions<'_>,
 ) -> ReproRun {
-    let mut usage = Usage::default();
-    let reproduction = match reproduce_inner(backend, env, finding, diff, options, &mut usage) {
-        Ok(reproduction) => reproduction,
-        Err(err) => Reproduction::inconclusive(format!("{err:#}"), 0),
-    };
-    ReproRun { reproduction, usage }
+    let mut session = Session { backend, env, finding, diff, options, usage: Usage::default() };
+    let reproduction = session.run().unwrap_or_else(|err| Reproduction::inconclusive(format!("{err:#}"), 0));
+    ReproRun { reproduction, usage: session.usage }
 }
 
-fn reproduce_inner(
-    backend: &dyn AgentBackend,
-    env: &ExecutionEnv,
-    finding: &Finding,
-    diff: &str,
-    options: &ReproOptions<'_>,
-    usage: &mut Usage,
-) -> anyhow::Result<Reproduction> {
-    let language = TestLanguage::for_path(&finding.location.path)
-        .ok_or_else(|| anyhow::anyhow!("no test runner for {}", finding.location.path))?;
-    let rounds = 1 + env.config.repair_rounds;
-    let mut feedback: Option<String> = None;
-    for attempt in 1..=rounds {
+/// What one write-and-run attempt led to.
+enum Step {
+    Done(Reproduction),
+    /// Try again, telling the model this.
+    Retry(String),
+}
+
+struct Session<'a> {
+    backend: &'a dyn AgentBackend,
+    env: &'a ExecutionEnv,
+    finding: &'a Finding,
+    diff: &'a str,
+    options: &'a ReproOptions<'a>,
+    usage: Usage,
+}
+
+impl Session<'_> {
+    fn invoke(&mut self, request: InvokeRequest) -> anyhow::Result<String> {
+        let result = self.backend.invoke(&request)?;
+        self.usage.add(&result.usage);
+        Ok(result.final_text)
+    }
+
+    fn run(&mut self) -> anyhow::Result<Reproduction> {
+        let path = &self.finding.location.path;
+        let language = TestLanguage::for_path(path).ok_or_else(|| anyhow::anyhow!("no test runner for {path}"))?;
+        let rounds = 1 + self.env.config.repair_rounds;
+        let mut feedback: Option<String> = None;
+        for attempt in 1..=rounds {
+            let draft = self.draft(language, feedback.as_deref())?;
+            let step = match draft {
+                Some(draft) => self.attempt(draft, attempt, attempt == rounds)?,
+                None => Step::Retry("The answer did not end with the required JSON block.".into()),
+            };
+            match step {
+                Step::Done(reproduction) => return Ok(reproduction),
+                Step::Retry(next) => feedback = Some(next),
+            }
+        }
+        Ok(Reproduction::inconclusive(format!("no runnable test after {rounds} attempt(s)"), rounds))
+    }
+
+    fn draft(&mut self, language: TestLanguage, feedback: Option<&str>) -> anyhow::Result<Option<Draft>> {
         let request = InvokeRequest {
-            prompt: write_prompt(finding, diff, language, feedback.as_deref()),
+            prompt: write_prompt(self.finding, self.diff, language, feedback),
             system_prompt: "You write minimal, deterministic regression tests that demonstrate a reported bug.".into(),
             allowed_tools: read_only_tools(),
-            max_turns: options.max_turns,
-            model: options.writer_model.to_string(),
-            cwd: env.head.clone(),
-            deadline: options.deadline,
+            max_turns: self.options.max_turns,
+            model: self.options.writer_model.to_string(),
+            cwd: self.env.head.clone(),
+            deadline: self.options.deadline,
         };
-        let text = invoke(backend, request, usage)?;
-        let Some(draft) = extract_last_fenced_block(&text).and_then(|block| serde_json::from_str::<Draft>(block).ok())
-        else {
-            feedback = Some("The answer did not end with the required JSON block.".into());
-            continue;
-        };
+        let text = self.invoke(request)?;
+        Ok(extract_last_fenced_block(&text).and_then(|block| serde_json::from_str::<Draft>(block).ok()))
+    }
+
+    fn attempt(&mut self, draft: Draft, attempt: u32, last: bool) -> anyhow::Result<Step> {
         if draft.skip {
-            return Ok(Reproduction::inconclusive(format!("not testable: {}", draft.reason), attempt));
+            return Ok(Step::Done(Reproduction::inconclusive(format!("not testable: {}", draft.reason), attempt)));
         }
-        let mode = draft.mode.unwrap_or(PlaceMode::Create);
-        let command = match env.command(Side::Head, &draft.file, &draft.name) {
+        let command = match self.env.command(Side::Head, &draft.file, &draft.name) {
             Ok(command) => command,
-            Err(err) => {
-                feedback = Some(format!("The test could not be run: {err}."));
-                continue;
-            }
+            Err(err) => return Ok(Step::Retry(format!("The test could not be run: {err}."))),
         };
-        let test = ReproTest { file: draft.file, name: draft.name, mode, code: draft.code, command: command.shell };
-        let head = match run_on(env, Side::Head, &test) {
+        let test = ReproTest {
+            file: draft.file,
+            name: draft.name,
+            mode: draft.mode.unwrap_or(PlaceMode::Create),
+            code: draft.code,
+            command: command.shell,
+        };
+        let head = match run_on(self.env, Side::Head, &test) {
             Ok(run) => run,
-            Err(err) => {
-                feedback = Some(format!("The test file could not be placed: {err:#}."));
-                continue;
-            }
+            Err(err) => return Ok(Step::Retry(format!("The test file could not be placed: {err:#}."))),
         };
-        match head.outcome {
-            TestOutcome::BuildError | TestOutcome::NotRun => {
-                let what = if head.outcome == TestOutcome::NotRun {
-                    "No test matched the name; check `name` matches the test exactly."
-                } else {
-                    "The test did not build or load."
-                };
-                feedback = Some(format!("{what} Output:\n```\n{}\n```", excerpt(&head)));
-                if attempt == rounds {
-                    let mut result = Reproduction::inconclusive(format!("{what} after {attempt} attempt(s)"), attempt);
-                    result.head = Some(side_result(&head));
-                    result.test = Some(test);
-                    return Ok(result);
-                }
+        if head.outcome == TestOutcome::Failed {
+            return self.confirm(test, &head, attempt).map(Step::Done);
+        }
+        let mut result = Reproduction::inconclusive(String::new(), attempt);
+        result.head = Some(side_result(&head));
+        result.test = Some(test);
+        let what = match head.outcome {
+            TestOutcome::Failed | TestOutcome::Passed => {
+                result.status = ReproStatus::NotReproduced;
+                result.reason = format!("the test passed on the changed code ({})", draft.reason);
+                return Ok(Step::Done(result));
             }
             TestOutcome::TimedOut => {
-                let mut result = Reproduction::inconclusive("the test run timed out", attempt);
+                result.reason = "the test run timed out".into();
+                return Ok(Step::Done(result));
+            }
+            TestOutcome::NotRun => "No test matched the name; check `name` matches the test exactly.",
+            TestOutcome::BuildError => "The test did not build or load.",
+        };
+        if last {
+            result.reason = format!("{what} after {attempt} attempt(s)");
+            return Ok(Step::Done(result));
+        }
+        Ok(Step::Retry(format!("{what} Output:\n```\n{}\n```", excerpt(&head))))
+    }
+
+    /// A first failure on head: check it is stable, see what base does,
+    /// and ask the judge whether it is the finding's bug.
+    fn confirm(&mut self, test: ReproTest, head: &TestRun, attempt: u32) -> anyhow::Result<Reproduction> {
+        let mut result = Reproduction::inconclusive(String::new(), attempt);
+        result.head = Some(side_result(head));
+        for _ in 1..self.env.config.flake_runs {
+            let again = run_on(self.env, Side::Head, &test)?;
+            if again.outcome != TestOutcome::Failed {
+                result.reason = format!("flaky: a repeat run on head ended {:?}", again.outcome);
                 result.test = Some(test);
                 return Ok(result);
             }
-            TestOutcome::Passed => {
-                return Ok(Reproduction {
-                    status: ReproStatus::NotReproduced,
-                    reason: format!("the test passed on the changed code ({})", draft.reason),
-                    head: Some(side_result(&head)),
-                    test: Some(test),
-                    base: None,
-                    attempts: attempt,
-                });
-            }
-            TestOutcome::Failed => return confirm(backend, env, finding, test, head, attempt, options, usage),
         }
+        // `None` when the test needs code the change added, or appends to
+        // a file that is new: base can't tell us anything then.
+        result.base = run_on(self.env, Side::Base, &test)
+            .ok()
+            .filter(|run| matches!(run.outcome, TestOutcome::Passed | TestOutcome::Failed))
+            .map(|run| side_result(&run));
+        let (status, reason) = self.judge(&test, &result)?;
+        result.status = status;
+        result.reason = reason;
+        result.test = Some(test);
+        Ok(result)
     }
-    Ok(Reproduction::inconclusive(
-        format!("no runnable test after {rounds} attempt(s)"),
-        rounds,
-    ))
-}
 
-/// A first failure on head: check it is stable, see what base does, and
-/// ask the judge whether it is the finding's bug.
-#[allow(clippy::too_many_arguments)]
-fn confirm(
-    backend: &dyn AgentBackend,
-    env: &ExecutionEnv,
-    finding: &Finding,
-    test: ReproTest,
-    head: TestRun,
-    attempt: u32,
-    options: &ReproOptions<'_>,
-    usage: &mut Usage,
-) -> anyhow::Result<Reproduction> {
-    let head_result = side_result(&head);
-    for _ in 1..env.config.flake_runs {
-        let again = run_on(env, Side::Head, &test)?;
-        if again.outcome != TestOutcome::Failed {
-            return Ok(Reproduction {
-                status: ReproStatus::Inconclusive,
-                reason: format!("flaky: a repeat run on head ended {:?}", again.outcome),
-                head: Some(head_result),
-                test: Some(test),
-                base: None,
-                attempts: attempt,
-            });
-        }
+    fn judge(&mut self, test: &ReproTest, result: &Reproduction) -> anyhow::Result<(ReproStatus, String)> {
+        let head = result.head.as_ref().ok_or_else(|| anyhow::anyhow!("no head result to judge"))?;
+        let request = InvokeRequest {
+            prompt: judge_prompt(self.finding, test, head, result.base.as_ref()),
+            system_prompt: "You judge whether a failing test demonstrates a reported bug. You are strict.".into(),
+            allowed_tools: Vec::new(),
+            max_turns: 1,
+            model: self.options.judge_model.to_string(),
+            cwd: self.env.head.clone(),
+            deadline: self.options.deadline,
+        };
+        let text = self.invoke(request)?;
+        let verdict = extract_last_fenced_block(&text).and_then(|block| serde_json::from_str::<Verdict>(block).ok());
+        Ok(match verdict {
+            Some(Verdict { demonstrates: true, reason }) => (ReproStatus::Reproduced, reason),
+            Some(Verdict { demonstrates: false, reason }) => {
+                (ReproStatus::NotReproduced, format!("the test failed for another reason: {reason}"))
+            }
+            None => (ReproStatus::Inconclusive, "the judge's answer did not match the contract".to_string()),
+        })
     }
-    let base = match run_on(env, Side::Base, &test) {
-        Ok(run) if matches!(run.outcome, TestOutcome::Passed | TestOutcome::Failed) => Some(side_result(&run)),
-        // The test needs code the change added, or the file it appends to
-        // is new: base can't tell us anything.
-        _ => None,
-    };
-    let request = InvokeRequest {
-        prompt: judge_prompt(finding, &test, &head_result, base.as_ref()),
-        system_prompt: "You judge whether a failing test demonstrates a reported bug. You are strict.".into(),
-        allowed_tools: Vec::new(),
-        max_turns: 1,
-        model: options.judge_model.to_string(),
-        cwd: env.head.clone(),
-        deadline: options.deadline,
-    };
-    let text = invoke(backend, request, usage)?;
-    let verdict = extract_last_fenced_block(&text).and_then(|block| serde_json::from_str::<Verdict>(block).ok());
-    let (status, reason) = match verdict {
-        Some(Verdict { demonstrates: true, reason }) => (ReproStatus::Reproduced, reason),
-        Some(Verdict { demonstrates: false, reason }) => (ReproStatus::NotReproduced, format!("the test failed for another reason: {reason}")),
-        None => (ReproStatus::Inconclusive, "the judge's answer did not match the contract".to_string()),
-    };
-    Ok(Reproduction { status, reason, test: Some(test), head: Some(head_result), base, attempts: attempt })
 }
 
 #[cfg(test)]
