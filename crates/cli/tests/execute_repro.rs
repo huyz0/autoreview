@@ -34,7 +34,7 @@ elif "You are testing a code change before it lands" in prompt:
 elif "Is this failure a real bug in the change" in prompt:
     body = {"bug": True, "severity": "high", "reason": "values equal to hi must be kept"}
 elif "Does this failure demonstrate" in prompt:
-    body = {"demonstrates": True, "reason": "Clamp(5, 5) returned 4"}
+    body = {"demonstrates": True, "at_location": True, "reason": "Clamp(5, 5) returned 4"}
 elif "skeptical verifier" in prompt:
     body = {"keep": True, "reason": "real"}
 elif "# Correctness review" in system:
