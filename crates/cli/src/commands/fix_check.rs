@@ -1,0 +1,454 @@
+//! Runs the fix check ladder (`autoreview_core::execution::fix`) for a
+//! finding from a saved report: a scratch checkout of the reviewed head,
+//! the trusted execution settings, and check 2, "finding gone", which
+//! re-runs autoreview's static review on the patched commit.
+
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use autoreview_core::execution::fix::{check_fix, output_tail};
+use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
+use autoreview_schema::{
+    Finding, FindingSourceKind, FixCheck, FixCheckKind, FixCheckStatus, FixVerification,
+    ReviewReport, ReviewTarget, SandboxMode,
+};
+
+use super::execution_settings::load_execution;
+use super::revision::{checkout_snapshot, git_path_value, merge_base};
+
+/// Lines away from the original finding that still count as "the same
+/// place" when the rule fires again after the fix moved code around.
+const SAME_PLACE_LINES: u32 = 3;
+
+/// The reviewed commits for a saved report: the merge base and head.
+pub(crate) fn reviewed_commits(
+    repo: &Path,
+    target: &ReviewTarget,
+) -> anyhow::Result<(String, String)> {
+    let (base, head) = match &target.commits {
+        Some(commits) => (commits.base.clone(), commits.head.clone()),
+        None => (
+            git_path_value(
+                repo,
+                &[
+                    "rev-parse",
+                    "--verify",
+                    &format!("{}^{{commit}}", target.base_ref),
+                ],
+            )?,
+            git_path_value(
+                repo,
+                &[
+                    "rev-parse",
+                    "--verify",
+                    &format!("{}^{{commit}}", target.head_ref),
+                ],
+            )?,
+        ),
+    };
+    Ok((merge_base(repo, &base, &head)?, head))
+}
+
+/// What `check` needs besides the finding and its patch.
+pub(crate) struct CheckContext<'a> {
+    pub repo: &'a Path,
+    pub target: &'a ReviewTarget,
+    /// Every finding of the report the finding came from, so the fix is
+    /// not blamed for findings that were already there.
+    pub report_findings: &'a [Finding],
+    /// `--sandbox`, overriding `execution.sandbox`.
+    pub sandbox: Option<SandboxMode>,
+    pub untrusted: bool,
+}
+
+/// Checks `patch` for `finding` and returns what the checks showed.
+pub(crate) fn check(
+    context: &CheckContext<'_>,
+    finding: &Finding,
+    patch: &str,
+    rounds: u32,
+) -> anyhow::Result<FixVerification> {
+    let (merge_base, head) = reviewed_commits(context.repo, context.target)?;
+    let (config, source) = load_execution(context.repo, &merge_base, &head)?;
+    let wanted = context.sandbox.unwrap_or(config.sandbox);
+    let sandbox = if wanted == SandboxMode::None {
+        SandboxKind::None
+    } else {
+        execution::detect_sandbox()
+    };
+    anyhow::ensure!(
+        sandbox != SandboxKind::None || wanted == SandboxMode::None || context.untrusted,
+        "neither bwrap nor unshare works here, so the fix can't be built or tested in a sandbox. \
+         Install bubblewrap, pass --untrusted, or pass --sandbox none if this already runs in a sandbox."
+    );
+    println!("  settings: {source}; sandbox: {}", sandbox.label());
+    let checkout = checkout_snapshot(context.repo, &head)?;
+    let cache = tempfile::tempdir()?;
+    let env = ExecutionEnv {
+        base: checkout.path().to_path_buf(),
+        head: checkout.path().to_path_buf(),
+        cache: cache.path().to_path_buf(),
+        sandbox,
+        config,
+    };
+    let mut gone = |patched: &Path, _paths: &[String]| {
+        finding_gone(patched, &merge_base, finding, context.report_findings)
+    };
+    check_fix(&env, finding, patch, rounds, &mut gone)
+}
+
+fn failed(detail: String) -> FixCheck {
+    FixCheck {
+        kind: FixCheckKind::FindingGone,
+        status: FixCheckStatus::Failed,
+        command: None,
+        detail,
+    }
+}
+
+fn skipped(detail: String) -> FixCheck {
+    FixCheck {
+        kind: FixCheckKind::FindingGone,
+        status: FixCheckStatus::Skipped,
+        command: None,
+        detail,
+    }
+}
+
+fn snapshot_git(dir: &Path, args: &[&str]) -> anyhow::Result<String> {
+    let output = Command::new("git")
+        .current_dir(dir)
+        .args([
+            "-c",
+            "user.name=autoreview",
+            "-c",
+            "user.email=autoreview@localhost",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+        ])
+        .args(args)
+        .output()?;
+    anyhow::ensure!(
+        output.status.success(),
+        "git {} failed: {}",
+        args.join(" "),
+        String::from_utf8_lossy(&output.stderr).trim()
+    );
+    Ok(String::from_utf8(output.stdout)?.trim().to_string())
+}
+
+/// New-side line numbers each file gained in `HEAD~1..HEAD`.
+pub(crate) fn added_lines(diff: &str) -> BTreeMap<String, BTreeSet<u32>> {
+    let mut added: BTreeMap<String, BTreeSet<u32>> = BTreeMap::new();
+    let mut path: Option<String> = None;
+    let mut line = 0u32;
+    for text in diff.lines() {
+        if let Some(rest) = text.strip_prefix("+++ ") {
+            path = rest.strip_prefix("b/").map(str::to_string);
+        } else if let Some(hunk) = text.strip_prefix("@@ ") {
+            // @@ -a,b +c,d @@
+            line = hunk
+                .split_whitespace()
+                .find_map(|part| part.strip_prefix('+'))
+                .and_then(|range| range.split(',').next())
+                .and_then(|start| start.parse().ok())
+                .unwrap_or(0);
+        } else if text.starts_with('+') {
+            if let Some(path) = &path {
+                added.entry(path.clone()).or_default().insert(line);
+            }
+            line += 1;
+        } else if text.starts_with(' ') {
+            line += 1;
+        }
+    }
+    added
+}
+
+/// Whether `after` is the original finding firing again.
+fn same_finding(original: &Finding, after: &Finding) -> bool {
+    let rule = original.source.rule_id.as_deref();
+    rule.is_some()
+        && after.source.rule_id.as_deref() == rule
+        && after.location.path == original.location.path
+        && (after.fingerprints.primary == original.fingerprints.primary
+            || after
+                .location
+                .range
+                .start_line
+                .abs_diff(original.location.range.start_line)
+                <= SAME_PLACE_LINES)
+}
+
+fn describe(finding: &Finding) -> String {
+    format!(
+        "{} at {}:{}: {}",
+        finding
+            .source
+            .rule_id
+            .as_deref()
+            .unwrap_or(&finding.source.tool),
+        finding.location.path,
+        finding.location.range.start_line,
+        finding.title
+    )
+}
+
+/// Compares the static review of the patched commit with the original
+/// report: the finding's rule must not fire at its place again, and no
+/// finding the report didn't have may sit on a line the fix wrote.
+pub(crate) fn compare(
+    original: &Finding,
+    report_findings: &[Finding],
+    after: &[Finding],
+    added: &BTreeMap<String, BTreeSet<u32>>,
+) -> FixCheck {
+    let static_finding =
+        original.source.kind != FindingSourceKind::Agent && original.source.rule_id.is_some();
+    if static_finding {
+        if let Some(again) = after.iter().find(|after| same_finding(original, after)) {
+            return failed(format!("the rule still fires: {}", describe(again)));
+        }
+    }
+    let known: HashSet<&str> = report_findings
+        .iter()
+        .map(|finding| finding.fingerprints.primary.as_str())
+        .collect();
+    let new: Vec<String> = after
+        .iter()
+        .filter(|finding| !known.contains(finding.fingerprints.primary.as_str()))
+        .filter(|finding| {
+            added
+                .get(&finding.location.path)
+                .is_some_and(|lines| lines.contains(&finding.location.range.start_line))
+        })
+        .take(5)
+        .map(describe)
+        .collect();
+    if !new.is_empty() {
+        return failed(format!("the fix adds static findings:\n{}", new.join("\n")));
+    }
+    let detail = if static_finding {
+        format!(
+            "{} no longer fires there; no new static findings",
+            original.source.rule_id.as_deref().unwrap_or_default()
+        )
+    } else {
+        "no new static findings (a model finding has no rule to re-run)".to_string()
+    };
+    FixCheck {
+        kind: FixCheckKind::FindingGone,
+        status: FixCheckStatus::Passed,
+        command: None,
+        detail,
+    }
+}
+
+/// Check 2: commits the patched checkout and runs `autoreview diff
+/// --static-only` on it, as a child process with its own cache directory
+/// so the scratch run never lands in the repository's review history.
+fn finding_gone(
+    patched: &Path,
+    merge_base: &str,
+    original: &Finding,
+    report_findings: &[Finding],
+) -> FixCheck {
+    let run = || -> anyhow::Result<FixCheck> {
+        snapshot_git(patched, &["add", "-A"])?;
+        snapshot_git(
+            patched,
+            &["commit", "-q", "--no-verify", "-m", "autoreview fix check"],
+        )?;
+        let commit = snapshot_git(patched, &["rev-parse", "HEAD"])?;
+        let diff = snapshot_git(patched, &["diff", "-U0", "--no-color", "HEAD~1", "HEAD"])?;
+        let scratch = tempfile::tempdir()?;
+        let report_path: PathBuf = scratch.path().join("report.json");
+        let exe = std::env::current_exe()?;
+        let output = Command::new(exe)
+            .current_dir(patched)
+            .env("XDG_CACHE_HOME", scratch.path().join("cache"))
+            .args([
+                "diff",
+                "--static-only",
+                "--no-finding-details",
+                "--base",
+                merge_base,
+                "--head",
+                &commit,
+                "--report-json",
+            ])
+            .arg(&report_path)
+            .output()?;
+        let Ok(bytes) = std::fs::read(&report_path) else {
+            return Ok(skipped(format!(
+                "the static review of the fix wrote no report: {}",
+                output_tail(&String::from_utf8_lossy(&output.stderr))
+            )));
+        };
+        let report: ReviewReport = serde_json::from_slice(&bytes)?;
+        Ok(compare(
+            original,
+            report_findings,
+            &report.findings,
+            &added_lines(&diff),
+        ))
+    };
+    match run() {
+        Ok(check) => FixCheck {
+            command: Some("autoreview diff --static-only".into()),
+            ..check
+        },
+        Err(err) => skipped(format!("could not re-run the static review: {err:#}")),
+    }
+}
+
+/// Prints one line per check, with a failure's detail indented under it.
+pub(crate) fn print_verification(verification: &FixVerification) {
+    for check in &verification.checks {
+        let (mark, name) = (
+            match check.status {
+                FixCheckStatus::Passed => "✓",
+                FixCheckStatus::Failed => "✗",
+                FixCheckStatus::Skipped => "·",
+            },
+            match check.kind {
+                FixCheckKind::Applies => "applies",
+                FixCheckKind::FindingGone => "finding gone",
+                FixCheckKind::Builds => "builds",
+                FixCheckKind::ReproTest => "repro test",
+                FixCheckKind::ExistingTests => "existing tests",
+            },
+        );
+        let summary = match (&check.command, check.status) {
+            (_, FixCheckStatus::Skipped) => format!("skipped: {}", check.detail),
+            (Some(command), _) => command.clone(),
+            (None, _) => check.detail.clone(),
+        };
+        println!(
+            "  {mark} {name:<15} {}",
+            summary.lines().next().unwrap_or_default()
+        );
+        if check.status == FixCheckStatus::Failed {
+            // Without a command, the summary already showed the first line.
+            let skip = usize::from(check.command.is_none());
+            for line in check.detail.lines().skip(skip).take(20) {
+                println!("      {line}");
+            }
+        }
+    }
+    println!("  label: {}", verification.label.as_str());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use autoreview_schema::{
+        FindingFingerprints, FindingSource, Location, LocationRange, Severity, Side,
+    };
+
+    fn finding(
+        rule: Option<&str>,
+        kind: FindingSourceKind,
+        path: &str,
+        line: u32,
+        fingerprint: &str,
+    ) -> Finding {
+        Finding {
+            id: fingerprint.into(),
+            fingerprints: FindingFingerprints {
+                primary: fingerprint.into(),
+                secondary: None,
+            },
+            source: FindingSource {
+                kind,
+                tool: "ast-grep".into(),
+                rule_id: rule.map(str::to_string),
+                aspect: None,
+                backend: None,
+            },
+            category: "bug".into(),
+            severity: Severity::Medium,
+            confidence: 1.0,
+            title: "t".into(),
+            message: "m".into(),
+            location: Location {
+                path: path.into(),
+                range: LocationRange {
+                    start_line: line,
+                    ..Default::default()
+                },
+                snippet: String::new(),
+                side: Side::New,
+            },
+            related_locations: None,
+            suggestion: None,
+            tags: None,
+            meta: None,
+        }
+    }
+
+    #[test]
+    fn reads_added_lines_from_a_zero_context_diff() {
+        let diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -4 +4,2 @@\n-x\n+y\n+z\n@@ -9,0 +11 @@\n+w\n";
+        let added = added_lines(diff);
+        assert_eq!(added["a.go"], BTreeSet::from([4, 5, 11]));
+    }
+
+    #[test]
+    fn a_static_finding_must_stop_firing_near_its_old_place() {
+        let original = finding(
+            Some("go-exit"),
+            FindingSourceKind::Analyzer,
+            "a.go",
+            10,
+            "fp1",
+        );
+        let moved = finding(
+            Some("go-exit"),
+            FindingSourceKind::Analyzer,
+            "a.go",
+            12,
+            "fp2",
+        );
+        let elsewhere = finding(
+            Some("go-exit"),
+            FindingSourceKind::Analyzer,
+            "a.go",
+            40,
+            "fp3",
+        );
+        let added = BTreeMap::new();
+        let report = [original.clone()];
+        assert_eq!(
+            compare(&original, &report, &[moved], &added).status,
+            FixCheckStatus::Failed
+        );
+        assert_eq!(
+            compare(&original, &report, &[elsewhere], &added).status,
+            FixCheckStatus::Passed
+        );
+    }
+
+    #[test]
+    fn a_new_finding_on_a_line_the_fix_wrote_fails_the_check() {
+        let original = finding(None, FindingSourceKind::Agent, "a.go", 10, "fp1");
+        let known = finding(Some("r1"), FindingSourceKind::Analyzer, "a.go", 10, "known");
+        let fresh = finding(Some("r2"), FindingSourceKind::Analyzer, "a.go", 11, "fresh");
+        let untouched = finding(Some("r3"), FindingSourceKind::Analyzer, "a.go", 30, "old");
+        let added = BTreeMap::from([("a.go".to_string(), BTreeSet::from([10, 11]))]);
+        let report = [original.clone(), known.clone()];
+        let check = compare(
+            &original,
+            &report,
+            &[known.clone(), untouched.clone()],
+            &added,
+        );
+        assert_eq!(check.status, FixCheckStatus::Passed, "{}", check.detail);
+        let check = compare(&original, &report, &[known, fresh, untouched], &added);
+        assert_eq!(check.status, FixCheckStatus::Failed);
+        assert!(check.detail.contains("r2 at a.go:11"), "{}", check.detail);
+    }
+}

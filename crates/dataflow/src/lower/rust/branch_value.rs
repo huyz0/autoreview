@@ -83,7 +83,28 @@ pub(super) fn is_discarded_statement(node: Node<'_>) -> bool {
             && (has_semicolon(statement)
                 || !last_statement(statement)
                 || super::let_else::is_fallback(parent))
-    })
+    }) || is_discarded_arm_value(statement)
+}
+
+/// The value of a match arm, or the tail of an unlabeled block that is one,
+/// when the match itself is a discarded statement.
+fn is_discarded_arm_value(node: Node<'_>) -> bool {
+    let Some(parent) = node.parent() else {
+        return false;
+    };
+    let arm = if parent.kind() == "block"
+        && !super::is_labeled_block(parent)
+        && !has_semicolon(node)
+        && last_statement(node)
+    {
+        parent.parent().filter(|arm| arm.child_by_field_name("value") == Some(parent))
+    } else {
+        Some(parent).filter(|arm| arm.child_by_field_name("value") == Some(node))
+    };
+    arm.filter(|arm| arm.kind() == "match_arm")
+        .and_then(|arm| arm.parent())
+        .and_then(|body| body.parent())
+        .is_some_and(|matched| matched.kind() == "match_expression" && is_discarded_statement(matched))
 }
 
 fn has_semicolon(node: Node<'_>) -> bool {

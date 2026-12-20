@@ -56,6 +56,66 @@ pub struct ExecutionConfig {
     /// or throwaway container, where nesting one adds nothing.
     #[serde(default)]
     pub sandbox: SandboxMode,
+    /// Checked fixes: how a suggested patch is built and tested before it
+    /// is offered.
+    #[serde(default)]
+    pub fix: FixConfig,
+}
+
+/// `execution.fix`: settings for checking (and later writing) fixes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FixConfig {
+    /// Most model-written fixes tried in one review.
+    #[serde(default = "default_max_fixes")]
+    pub max_fixes: usize,
+    /// Retries a fixer gets with the failing check's output.
+    #[serde(default = "default_fix_rounds")]
+    pub fix_rounds: u32,
+    /// Which existing tests must still pass.
+    #[serde(default)]
+    pub test_scope: FixTestScope,
+    /// Compile-check templates by language, replacing the built-in ones.
+    /// Placeholders: `{dir}` (the changed file's directory relative to the
+    /// project, starting with `./`). Runs in the project directory.
+    #[serde(default)]
+    pub build_commands: BTreeMap<String, String>,
+    /// Package test templates by language, replacing the built-in ones.
+    /// Same placeholders and directory as `buildCommands`.
+    #[serde(default)]
+    pub test_commands: BTreeMap<String, String>,
+}
+
+/// Which existing tests a fix must keep passing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FixTestScope {
+    /// The tests of each package (Go package, Rust crate, Python or
+    /// JavaScript directory) the fix changes.
+    #[default]
+    Package,
+    /// No existing tests are run.
+    None,
+}
+
+fn default_max_fixes() -> usize {
+    3
+}
+
+fn default_fix_rounds() -> u32 {
+    2
+}
+
+impl Default for FixConfig {
+    fn default() -> Self {
+        Self {
+            max_fixes: default_max_fixes(),
+            fix_rounds: default_fix_rounds(),
+            test_scope: FixTestScope::Package,
+            build_commands: BTreeMap::new(),
+            test_commands: BTreeMap::new(),
+        }
+    }
 }
 
 /// Whether test runs get autoreview's own sandbox.
@@ -115,6 +175,7 @@ impl Default for ExecutionConfig {
             readable_paths: Vec::new(),
             commands: BTreeMap::new(),
             sandbox: SandboxMode::Auto,
+            fix: FixConfig::default(),
         }
     }
 }
@@ -134,6 +195,19 @@ mod tests {
         assert!(!config.network);
         assert_eq!(config.commands["rust"], "cargo nextest run {name}");
         assert_eq!(config.sandbox, SandboxMode::Auto);
+        assert_eq!(config.fix, FixConfig::default());
+    }
+
+    #[test]
+    fn fix_settings_parse() {
+        let config: ExecutionConfig = serde_yaml::from_str(
+            "fix:\n  fixRounds: 1\n  testScope: none\n  buildCommands:\n    go: go vet {dir}\n",
+        )
+        .unwrap();
+        assert_eq!(config.fix.fix_rounds, 1);
+        assert_eq!(config.fix.max_fixes, 3);
+        assert_eq!(config.fix.test_scope, FixTestScope::None);
+        assert_eq!(config.fix.build_commands["go"], "go vet {dir}");
     }
 
     #[test]
