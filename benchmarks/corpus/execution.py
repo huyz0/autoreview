@@ -15,8 +15,10 @@ ones, a reproduced test is a confidence signal worth acting on.
 Run it where the configured backend has credentials and the projects'
 toolchains (Go, a JDK, Node) are installed. Results go to --out as JSON
 lines, one per case, and a summary is printed. Execution settings come from
---settings (YAML, the `execution` section of autoreview's config); the
-default allows the network so builds can fetch dependencies.
+--settings (YAML, the `execution` section of autoreview's config). Tests run
+with the network off, so dependencies must already be in the local caches:
+--prefetch runs `go mod download` for each Go case's module first, outside
+the sandbox.
 """
 
 import argparse
@@ -34,7 +36,40 @@ import yaml
 sys.path.insert(0, str(Path(__file__).parent))
 from assisted import HERE, REPORT_LINE, clone, full_commits, git, resolve  # noqa: E402
 
-DEFAULT_SETTINGS = {"network": True, "runTimeoutSec": 600, "maxTargets": 5}
+DEFAULT_SETTINGS = {"network": False, "runTimeoutSec": 600, "maxTargets": 5}
+
+
+def execution_gaps(report):
+    return [gap for gap in report.get("analysisCoverage", []) if gap.get("analyzer") == "execution"]
+
+
+def go_module_dir(repo, commit, path):
+    """The directory of the nearest go.mod above `path` at `commit`, or None."""
+    parts = Path(path).parent.parts
+    for depth in range(len(parts), -1, -1):
+        candidate = "/".join(parts[:depth] + ("go.mod",))
+        if subprocess.run(["git", "cat-file", "-e", f"{commit}:{candidate}"], cwd=repo,
+                          stderr=subprocess.DEVNULL).returncode == 0:
+            return "/".join(parts[:depth])
+    return None
+
+
+def prefetch_go(repo, commit, path):
+    """Download a Go case's module dependencies into the module cache, so a
+    sandboxed test with no network can build. Returns an error or None."""
+    module = go_module_dir(repo, commit, path)
+    if module is None:
+        return "no go.mod above the file"
+    with tempfile.TemporaryDirectory() as scratch:
+        prefix = f"{module}/" if module else ""
+        for name in ("go.mod", "go.sum"):
+            shown = subprocess.run(["git", "show", f"{commit}:{prefix}{name}"], cwd=repo,
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            if shown.returncode == 0:
+                (Path(scratch) / name).write_bytes(shown.stdout)
+        done = subprocess.run(["go", "mod", "download"], cwd=scratch, text=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        return None if done.returncode == 0 else done.stdout[-500:]
 
 
 def tested(report, entry, slack):
@@ -66,6 +101,7 @@ def run_case(args, commits, entry, config_home):
     tree = git(repo, "rev-parse", f"{fixed}^^{{tree}}")
     reverse = git(repo, "-c", "user.name=corpus", "-c", "user.email=corpus@example.invalid",
                   "commit-tree", tree, "-p", fixed, "-m", "reintroduce the defect")
+    prefetch_error = prefetch_go(repo, reverse, entry["path"]) if args.prefetch and entry["path"].endswith(".go") else None
     command = [args.autoreview, "diff", "--base", fixed, "--head", reverse, "--no-finding-details",
                "--execute", "repro"]
     if args.backend:
@@ -77,6 +113,8 @@ def run_case(args, commits, entry, config_home):
                             timeout=7200, env={**os.environ, "XDG_CONFIG_HOME": config_home})
     record = {"repo": entry["repo"], "commit": entry["commit"], "path": entry["path"],
               "labelled": entry["before"], "seconds": round(time.monotonic() - started, 1)}
+    if prefetch_error:
+        record["prefetchError"] = prefetch_error
     match = REPORT_LINE.search(result.stdout)
     if not match:
         record["error"] = result.stdout[-1500:]
@@ -87,7 +125,7 @@ def run_case(args, commits, entry, config_home):
         "tested": tested(report, entry, args.slack),
         "costs": report["costs"]["total"],
         "execution": stages.get("execution"),
-        "gaps": [gap for gap in report.get("analysisCoverage", []) if gap.get("analyzer") == "execution"],
+        "gaps": execution_gaps(report),
     })
     return record
 
@@ -121,6 +159,8 @@ def main():
     parser.add_argument("--autoreview", default="autoreview")
     parser.add_argument("--backend", help="override agents.backend, e.g. claude-code")
     parser.add_argument("--settings", type=Path, help="YAML for the execution section (default: network on)")
+    parser.add_argument("--prefetch", action="store_true",
+                        help="download each Go case's module dependencies before its review")
     parser.add_argument("--untrusted", action="store_true", help="pass --execute-untrusted (no sandbox here)")
     parser.add_argument("--slack", type=int, default=3)
     parser.add_argument("--limit", type=int)

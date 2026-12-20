@@ -233,7 +233,7 @@ python3 benchmarks/corpus/build.py --workdir $work
 python3 benchmarks/corpus/assisted.py --workdir $work --out /tmp/assisted.jsonl --autoreview target/release/autoreview
 
 # Check model findings by running throwaway tests (needs credentials and toolchains).
-python3 benchmarks/corpus/execution.py --workdir $work --out /tmp/execution.jsonl --autoreview target/release/autoreview --only .go
+python3 benchmarks/corpus/execution.py --workdir $work --out /tmp/execution.jsonl --autoreview target/release/autoreview --only .go --prefetch
 
 # Measure which findings authors resolve before merging (training split).
 python3 benchmarks/mining/resolution.py --workdir $work --out /tmp/resolution.jsonl --per-repo 30
