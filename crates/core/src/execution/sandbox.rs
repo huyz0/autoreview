@@ -58,6 +58,49 @@ pub struct SandboxSpec<'a> {
     pub writable: &'a [PathBuf],
     pub network: bool,
     pub env: &'a [(String, String)],
+    /// Extra directories under the home directory to keep readable.
+    pub readable: &'a [PathBuf],
+}
+
+/// Directories under the home directory that build toolchains read. The
+/// rest of the home directory (keys, tokens, browser profiles, mail) is
+/// hidden from tests. `.cargo` is listed by part because
+/// `.cargo/credentials.toml` holds a registry token, and `.m2` and
+/// `.gradle` because their settings files can hold passwords.
+pub const TOOLCHAIN_HOME_DIRS: &[&str] = &[
+    ".cargo/bin",
+    ".cargo/registry",
+    ".cargo/git",
+    ".rustup",
+    "go/pkg/mod",
+    "go/bin",
+    ".local/go",
+    ".local/bin",
+    ".local/lib",
+    ".pyenv",
+    ".nvm",
+    ".volta",
+    ".bun",
+    ".deno",
+    ".sdkman",
+    ".m2/repository",
+    ".gradle/caches",
+    ".gradle/wrapper",
+    ".konan",
+    ".cache/ms-playwright",
+];
+
+/// bwrap arguments that replace the home directory with an empty one and
+/// put back the toolchain directories, read-only.
+fn hide_home(bwrap: &mut Command, home: &Path, readable: &[PathBuf]) {
+    if home.parent().is_none() {
+        return;
+    }
+    bwrap.arg("--tmpfs").arg(home);
+    let toolchains = TOOLCHAIN_HOME_DIRS.iter().map(|dir| home.join(dir));
+    for dir in toolchains.chain(readable.iter().cloned()) {
+        bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
+    }
 }
 
 /// A `Command` that runs `shell` through `sh -c` inside the sandbox.
@@ -67,6 +110,11 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
             let mut bwrap = Command::new("bwrap");
             bwrap.args(["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]);
             bwrap.args(["--tmpfs", "/tmp"]);
+            if let Some(home) = dirs::home_dir() {
+                hide_home(&mut bwrap, &home, spec.readable);
+            }
+            // Bound last, so a checkout under /tmp or the home directory
+            // shows through the empty directories mounted above.
             for dir in spec.writable {
                 bwrap.arg("--bind").arg(dir).arg(dir);
             }
@@ -107,6 +155,7 @@ mod tests {
             writable: &writable,
             network: false,
             env: &[],
+            readable: &[],
         };
         let command = command("cargo test x", &spec);
         let args: Vec<_> = command.get_args().map(|arg| arg.to_string_lossy().into_owned()).collect();
@@ -114,6 +163,13 @@ mod tests {
         assert!(args.windows(3).any(|w| w == ["--bind", "/tmp/scratch/head", "/tmp/scratch/head"]));
         assert!(args.contains(&"--unshare-net".to_string()));
         assert_eq!(args[args.len() - 3..], ["sh", "-c", "cargo test x"]);
+        if let Some(home) = dirs::home_dir() {
+            let home = home.to_string_lossy().into_owned();
+            let hidden = args.windows(2).position(|w| w == ["--tmpfs", home.as_str()]).expect("home is hidden");
+            let writable = args.iter().position(|arg| arg == "--bind").unwrap();
+            assert!(hidden < writable, "writable dirs are bound after the home directory is hidden");
+            assert!(!args.iter().any(|arg| arg.ends_with("/.cargo") || arg.ends_with(".ssh")));
+        }
     }
 
     #[test]
@@ -124,6 +180,7 @@ mod tests {
             writable: &[],
             network: true,
             env: &[],
+            readable: &[],
         };
         assert_eq!(command("true", &spec).get_program(), "sh");
     }
