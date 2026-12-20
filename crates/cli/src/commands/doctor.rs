@@ -131,6 +131,23 @@ fn check_auth_openai_compatible() -> CheckResult {
     }
 }
 
+/// Informational: only `--execute` runs tests, and it refuses to run them
+/// without a sandbox unless the user passes `--execute-untrusted`.
+fn check_sandbox() -> CheckResult {
+    let kind = autoreview_core::execution::detect_sandbox();
+    let detail = match kind {
+        autoreview_core::execution::SandboxKind::None => {
+            "none — `--execute` needs bubblewrap (bwrap) or unshare, or `--execute-untrusted`".to_string()
+        }
+        kind => kind.label().to_string(),
+    };
+    CheckResult {
+        name: "test-sandbox",
+        ok: true,
+        detail,
+    }
+}
+
 fn check_config(repo_root: &Path) -> CheckResult {
     let config_path = repo_root.join(".autoreview").join("config.yaml");
     if config_path.exists() {
@@ -160,6 +177,7 @@ pub fn run_doctor(repo_root: &Path) {
         check_auth_github(),
         check_auth_bitbucket(),
         check_auth_openai_compatible(),
+        check_sandbox(),
         check_config(repo_root),
     ];
 

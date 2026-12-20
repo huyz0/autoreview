@@ -1,0 +1,100 @@
+//! Settings for execution-verified review: throwaway tests that autoreview
+//! writes, runs against the base and head commits, and then deletes.
+//!
+//! The reviewed commit must never choose what runs, so the CLI ignores
+//! this section in the head commit's config and reads it only from the
+//! user's own config or the merge base's committed config.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::Tier;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExecutionConfig {
+    /// Most findings and probe risks tested in one review.
+    #[serde(default = "default_max_targets")]
+    pub max_targets: usize,
+    /// Wall-clock limit for one test run, build included.
+    #[serde(default = "default_run_timeout_sec")]
+    pub run_timeout_sec: u64,
+    /// How many runs on head must all fail before a failure counts.
+    #[serde(default = "default_flake_runs")]
+    pub flake_runs: u32,
+    /// Rounds the model gets to fix a test that does not build.
+    #[serde(default = "default_repair_rounds")]
+    pub repair_rounds: u32,
+    /// Triage tiers that get probe tests.
+    #[serde(default = "default_probe_tiers")]
+    pub probe_tiers: Vec<Tier>,
+    /// Allow tests to reach the network. Off by default: a test run
+    /// executes code from the reviewed change.
+    #[serde(default)]
+    pub network: bool,
+    /// Directories under the home directory a test may read besides the
+    /// toolchain ones autoreview keeps (`~/` is expanded). The rest of the
+    /// home directory is hidden from tests.
+    #[serde(default)]
+    pub readable_paths: Vec<String>,
+    /// Test command templates by language, replacing the built-in ones.
+    /// Placeholders: `{file}` (the test file, relative to `{project}`),
+    /// `{name}` (the test name), `{stem}` (the file name without its
+    /// extension) and `{dir}` (the file's directory, relative to
+    /// `{project}`, starting with `./`). The command runs in the nearest
+    /// directory above the test file that holds the language's manifest.
+    #[serde(default)]
+    pub commands: BTreeMap<String, String>,
+}
+
+fn default_max_targets() -> usize {
+    5
+}
+
+fn default_run_timeout_sec() -> u64 {
+    120
+}
+
+fn default_flake_runs() -> u32 {
+    3
+}
+
+fn default_repair_rounds() -> u32 {
+    3
+}
+
+fn default_probe_tiers() -> Vec<Tier> {
+    vec![Tier::Deep]
+}
+
+impl Default for ExecutionConfig {
+    fn default() -> Self {
+        Self {
+            max_targets: default_max_targets(),
+            run_timeout_sec: default_run_timeout_sec(),
+            flake_runs: default_flake_runs(),
+            repair_rounds: default_repair_rounds(),
+            probe_tiers: default_probe_tiers(),
+            network: false,
+            readable_paths: Vec::new(),
+            commands: BTreeMap::new(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_fields_take_defaults() {
+        let config: ExecutionConfig =
+            serde_yaml::from_str("commands:\n  rust: cargo nextest run {name}\n").unwrap();
+        assert_eq!(config.max_targets, 5);
+        assert_eq!(config.flake_runs, 3);
+        assert_eq!(config.probe_tiers, vec![Tier::Deep]);
+        assert!(!config.network);
+        assert_eq!(config.commands["rust"], "cargo nextest run {name}");
+    }
+}
