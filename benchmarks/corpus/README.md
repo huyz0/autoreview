@@ -213,6 +213,19 @@ credentials and the projects' toolchains. Java and Kotlin have no built-in
 test command, so pass one with `--settings` or expect those cases to come
 back inconclusive. No results are recorded here yet.
 
+### Checked fixes
+
+`fix.py` reviews the same blind fix pairs with `--execute repro`, then runs
+`apply --check` on every tool patch (clippy, golangci-lint, ast-grep `fix:`)
+and `autoreview fix` on the findings nearest the labelled defect,
+reproduced ones first. For each model fix it records the label (`verified`,
+`builds`, `rejected` or no fix), the tries it took, its reported usage,
+whether it touches the labelled lines and whether it leaves the file exactly
+as the developer's own fix did. Correctness needs a person: hand labels go
+in a YAML file passed with `--labels`, and the summary counts wrong
+`verified` fixes. `--max-usd` (default 10) stops starting new cases once
+the reported usage passes it. No results are recorded here yet.
+
 ## Reproducing
 
 The miners need full clones under one working directory, named
@@ -243,6 +256,10 @@ python3 benchmarks/corpus/assisted.py --workdir $work --out /tmp/assisted.jsonl 
 
 # Check model findings by running throwaway tests (needs credentials and toolchains).
 python3 benchmarks/corpus/execution.py --workdir $work --out /tmp/execution.jsonl --autoreview target/release/autoreview --only .go --prefetch
+
+# Check fixes: tool patches with apply --check, model fixes with autoreview fix.
+python3 benchmarks/corpus/fix.py --workdir $work --out /tmp/fix.jsonl --autoreview target/release/autoreview --only .go --prefetch --max-usd 10
+python3 benchmarks/corpus/fix.py --workdir $work --out /tmp/fix.jsonl --summary-only --labels /tmp/fix-labels.yaml
 
 # Measure which findings authors resolve before merging (training split).
 python3 benchmarks/mining/resolution.py --workdir $work --out /tmp/resolution.jsonl --per-repo 30
