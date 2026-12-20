@@ -21,7 +21,9 @@ pub(crate) use destructuring::{
     iterator_bindings, literal_projection, projects_constructor_argument,
 };
 pub(crate) use loops::{block_binding, is_labeled_block, supports_label};
-pub(crate) use support::{discards_match, lexical_bindings, pattern_projection_sites};
+pub(crate) use support::{
+    discards_match, lexical_bindings, pattern_projection_sites, ProjectionSite,
+};
 pub use support::{match_arm_bindings, match_binding_lines, supports_function, supports_match};
 pub use support::{
     match_arm_bindings_with_source, match_binding_lines_with_source, supports_function_with_source,

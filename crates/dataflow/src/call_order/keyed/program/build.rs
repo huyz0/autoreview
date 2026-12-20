@@ -117,11 +117,24 @@ impl<'spec, 'src, 'graph> Program<'spec, 'src, 'graph> {
                 names.insert(name.to_owned());
             }
         }
+        // A match whose names can only be bound from a value built without
+        // the API cannot project a tracked result either.
+        let name_set: BTreeSet<&str> = names.iter().map(String::as_str).collect();
+        let units = &self.units;
         for (frame, relevant) in self.frames.iter_mut().zip(relevant) {
             if !relevant {
                 frame.unsupported_rust_line = None;
                 frame.rust_pattern_projections.clear();
+                continue;
             }
+            let source = units[frame.unit].source;
+            frame.rust_pattern_projections.retain(|site| {
+                site.inputs.as_ref().is_none_or(|spans| {
+                    spans.iter().any(|&(start, end)| {
+                        mentions_any(source.get(start..end).unwrap_or_default(), &name_set)
+                    })
+                })
+            });
         }
         self.relevant_names = Some(names);
     }

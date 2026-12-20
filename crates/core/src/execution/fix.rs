@@ -238,6 +238,14 @@ fn build(env: &ExecutionEnv, checkout: &Path, paths: &[String]) -> FixCheck {
                     "timed out; raise execution.runTimeoutSec",
                 );
             }
+            Ok(run) if run.outcome == TestOutcome::MissingTool => {
+                return check(
+                    FixCheckKind::Builds,
+                    FixCheckStatus::Skipped,
+                    Some(text),
+                    "the build command's program is not installed",
+                );
+            }
             Ok(run) => {
                 return check(
                     FixCheckKind::Builds,
@@ -318,6 +326,14 @@ fn repro_test(env: &ExecutionEnv, checkout: &Path, finding: &Finding) -> FixChec
                     FixCheckStatus::Skipped,
                     Some(text),
                     "the test filter matched no test",
+                );
+            }
+            TestOutcome::MissingTool => {
+                return check(
+                    FixCheckKind::ReproTest,
+                    FixCheckStatus::Skipped,
+                    Some(text),
+                    "the test command's program is not installed",
                 );
             }
             TestOutcome::TimedOut => {
@@ -447,6 +463,9 @@ fn existing_tests(
         match run.outcome {
             TestOutcome::Passed => runs.passed.push(text),
             TestOutcome::NotRun => {}
+            TestOutcome::MissingTool => {
+                return skipped(Some(text), "the test command's program is not installed".into());
+            }
             TestOutcome::TimedOut => {
                 return skipped(
                     Some(text),
