@@ -519,11 +519,7 @@ fn main() -> anyhow::Result<()> {
             if keep_test {
                 run_keep_test(&repo, &finding_id)?
             } else {
-                let check = check.then(|| commands::apply::CheckOptions {
-                    sandbox: sandbox.as_deref().and_then(autoreview_schema::SandboxMode::parse),
-                    untrusted,
-                });
-                run_apply(&repo, &finding_id, check)?
+                run_apply(&repo, &finding_id, check_options(check, sandbox, untrusted))?
             }
         }
         Commands::Explain { finding_id } => run_explain(&repo, &finding_id)?,
@@ -538,6 +534,16 @@ fn main() -> anyhow::Result<()> {
         Commands::Auth { action } => run_auth(&repo, action)?,
     }
     Ok(())
+}
+
+/// `apply --check`'s options, or `None` without `--check`.
+fn check_options(
+    check: bool,
+    sandbox: Option<String>,
+    untrusted: bool,
+) -> Option<commands::apply::CheckOptions> {
+    let sandbox = sandbox.as_deref().and_then(autoreview_schema::SandboxMode::parse);
+    check.then_some(commands::apply::CheckOptions { sandbox, untrusted })
 }
 
 fn run_review(repo: std::path::PathBuf, args: DiffArgs) -> anyhow::Result<()> {
