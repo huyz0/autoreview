@@ -27,13 +27,16 @@ Design and prior art: [execution-verified review design doc](https://claude.ai/a
    fails there trips on something else (usually its setup), so it goes back
    to the model too.
 4. The judge model (the `cheap` model) decides whether the failure shows the
-   finding's bug or something else.
+   finding's bug or something else, and whether the test runs the code at
+   the finding's location. A test that shows the same bug in similar code
+   elsewhere (another file, another implementation of the interface) does
+   not reproduce the finding.
 
 | Result | What it means | Effect on the finding |
 |---|---|---|
 | `reproduced` | Failed on every head run and the judge agreed | Confidence raised to 0.95, `reproduced` tag, test and failure in `meta.reproduction` |
-| `not_reproduced` | Passed on head, or failed for another reason | Unchanged; the reason is in `meta.reproduction` |
-| `inconclusive` | Not testable, never built, flaky, timed out, or the model call failed | Unchanged |
+| `not_reproduced` | Passed on head, failed for another reason, or ran other code than the finding's | Unchanged; the reason is in `meta.reproduction` |
+| `inconclusive` | Not testable, never built, flaky, timed out, the test program is not installed, or the model call failed | Unchanged |
 
 `meta.reproduction.retries` lists why each earlier attempt was sent back,
 in order: `no_answer` (no JSON block), `no_command` (no test command for

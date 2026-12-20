@@ -211,7 +211,18 @@ of matched findings against unmatched ones: reproduction is worth acting on
 only if matched findings reproduce clearly more often. It needs backend
 credentials and the projects' toolchains. Java and Kotlin have no built-in
 test command, so pass one with `--settings` or expect those cases to come
-back inconclusive. No results are recorded here yet.
+back inconclusive. A finding matches when it starts within 10 lines of a
+labelled line in the same file (`--slack`); 3 lines missed findings that
+pointed at the call or declaration next to the fixed line. The summary also
+counts why attempts were retried (`meta.reproduction.retries`).
+
+Fix pairs only contain changes known to add a defect, so they cannot show
+whether execution confirms false findings. `execution_prs.py` reviews
+ordinary merged changes instead (recent first-parent commits that do not
+look like fixes), records every finding execution tested with its test and
+failure, writes label stubs with `--template`, and with `--labels` reports
+how often real and false findings were reproduced. A reproduced false
+finding is the failure that matters: a false alarm made to look confirmed.
 
 ### Checked fixes
 
@@ -273,6 +284,11 @@ python3 benchmarks/corpus/execution.py --workdir $work --out /tmp/execution.json
 # Check fixes: tool patches with apply --check, model fixes with autoreview fix.
 python3 benchmarks/corpus/fix.py --workdir $work --out /tmp/fix.jsonl --autoreview target/release/autoreview --only .go --prefetch --max-usd 10
 python3 benchmarks/corpus/fix.py --workdir $work --out /tmp/fix.jsonl --summary-only --labels /tmp/fix-labels.yaml
+
+# Measure false alarms on ordinary merged changes, then label and score them.
+python3 benchmarks/corpus/execution_prs.py --workdir $work --out /tmp/prs.jsonl --autoreview target/release/autoreview --repos gin-gonic/gin caddyserver/caddy --prefetch
+python3 benchmarks/corpus/execution_prs.py --workdir $work --out /tmp/prs.jsonl --template /tmp/prs-labels.yaml
+python3 benchmarks/corpus/execution_prs.py --workdir $work --out /tmp/prs.jsonl --labels /tmp/prs-labels.yaml
 
 # Measure which findings authors resolve before merging (training split).
 python3 benchmarks/mining/resolution.py --workdir $work --out /tmp/resolution.jsonl --per-repo 30
