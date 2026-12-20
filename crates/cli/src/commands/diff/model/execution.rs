@@ -12,7 +12,7 @@ use autoreview_core::Usage;
 use autoreview_schema::{AnalysisCoverageIssue, Finding, SandboxMode};
 
 use super::super::super::revision::{checkout_snapshot, git_path_value, merge_base_snapshot};
-use super::super::config::load_execution;
+use super::super::super::execution_settings::load_execution;
 use super::{build_backend, cheap_model_for, record_gap, ModelCosts, ModelRun};
 
 const STAGE: &str = "execution";

@@ -43,5 +43,3 @@ pub(super) fn load(repo: &Path, head: &str, bare: bool) -> anyhow::Result<Autore
     config.storage.sync = local.storage.sync;
     Ok(config)
 }
-
-pub(super) use super::super::execution_settings::load_execution;
