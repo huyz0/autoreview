@@ -1,0 +1,214 @@
+use std::sync::Mutex;
+
+use autoreview_schema::{
+    ExecutionConfig, FindingFingerprints, FindingSource, Location, LocationRange, Side as LineSide,
+};
+
+use super::*;
+use crate::agents::claude_code::InvokeResult;
+use crate::execution::{detect_sandbox, ExecutionEnv};
+
+struct Scripted {
+    responses: Mutex<Vec<String>>,
+    prompts: Mutex<Vec<String>>,
+}
+
+impl Scripted {
+    fn new(responses: &[String]) -> Self {
+        Self { responses: Mutex::new(responses.to_vec()), prompts: Mutex::new(Vec::new()) }
+    }
+}
+
+impl AgentBackend for Scripted {
+    fn invoke(&self, req: &InvokeRequest) -> anyhow::Result<InvokeResult> {
+        self.prompts.lock().unwrap().push(req.prompt.clone());
+        let mut responses = self.responses.lock().unwrap();
+        anyhow::ensure!(!responses.is_empty(), "no more scripted responses");
+        Ok(InvokeResult { final_text: responses.remove(0), usage: Usage::default(), wall_ms: 1 })
+    }
+}
+
+fn finding(path: &str, severity: Severity, confidence: f64) -> Finding {
+    Finding {
+        id: path.to_string(),
+        fingerprints: FindingFingerprints { primary: path.to_string(), secondary: None },
+        source: FindingSource {
+            kind: FindingSourceKind::Agent,
+            tool: "claude-code".into(),
+            rule_id: None,
+            aspect: Some("correctness".into()),
+            backend: None,
+        },
+        category: "correctness".into(),
+        severity,
+        confidence,
+        title: "Clamp returns hi-1 at the limit".into(),
+        message: "Clamp(5, 5) returns 4; values equal to hi should be kept.".into(),
+        location: Location {
+            path: path.into(),
+            range: LocationRange { start_line: 4, ..Default::default() },
+            snippet: "if v >= hi {".into(),
+            side: LineSide::New,
+        },
+        related_locations: None,
+        suggestion: None,
+        tags: None,
+        meta: None,
+    }
+}
+
+const BASE: &str = "package demo\n\nfunc Clamp(v, hi int) int {\n\tif v > hi {\n\t\treturn hi\n\t}\n\treturn v\n}\n";
+const HEAD: &str = "package demo\n\nfunc Clamp(v, hi int) int {\n\tif v >= hi {\n\t\treturn hi - 1\n\t}\n\treturn v\n}\n";
+const GOOD_TEST: &str = "package demo\n\nimport \"testing\"\n\nfunc TestAutoreviewReproClamp(t *testing.T) {\n\tif got := Clamp(5, 5); got != 5 {\n\t\tt.Fatalf(\"Clamp(5, 5) = %d, want 5\", got)\n\t}\n}\n";
+const BROKEN_TEST: &str = "package demo\n\nimport \"testing\"\n\nfunc TestAutoreviewReproClamp(t *testing.T) {\n\tif got := Clampp(5, 5); got != 5 {\n\t\tt.Fatal(got)\n\t}\n}\n";
+const PASSING_TEST: &str = "package demo\n\nimport \"testing\"\n\nfunc TestAutoreviewReproClamp(t *testing.T) {\n\tif got := Clamp(1, 5); got != 1 {\n\t\tt.Fatal(got)\n\t}\n}\n";
+
+fn draft(code: &str) -> String {
+    let json = serde_json::json!({
+        "skip": false,
+        "reason": "Clamp at the limit",
+        "file": "clamp_autoreview_test.go",
+        "mode": "create",
+        "name": "TestAutoreviewReproClamp",
+        "code": code,
+    });
+    format!("I read clamp.go.\n```json\n{json}\n```")
+}
+
+fn verdict(demonstrates: bool) -> String {
+    format!("```json\n{{\"demonstrates\": {demonstrates}, \"reason\": \"the assertion shows hi-1\"}}\n```")
+}
+
+/// Base and head checkouts of a one-function Go module, or `None` when Go
+/// is not installed.
+fn go_env() -> Option<(tempfile::TempDir, ExecutionEnv)> {
+    let go = std::process::Command::new("go").arg("version").output();
+    if !go.is_ok_and(|output| output.status.success()) {
+        return None;
+    }
+    let scratch = tempfile::tempdir().unwrap();
+    let env = ExecutionEnv {
+        base: scratch.path().join("base"),
+        head: scratch.path().join("head"),
+        cache: scratch.path().join("cache"),
+        sandbox: detect_sandbox(),
+        config: ExecutionConfig { flake_runs: 2, repair_rounds: 1, ..Default::default() },
+    };
+    for (dir, body) in [(&env.base, BASE), (&env.head, HEAD)] {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join("go.mod"), "module demo\n\ngo 1.21\n").unwrap();
+        std::fs::write(dir.join("clamp.go"), body).unwrap();
+    }
+    std::fs::create_dir_all(&env.cache).unwrap();
+    Some((scratch, env))
+}
+
+fn options() -> ReproOptions<'static> {
+    ReproOptions { writer_model: "writer", judge_model: "judge", max_turns: 4, deadline: None }
+}
+
+#[test]
+fn a_failing_test_the_judge_accepts_reproduces_the_finding() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let backend = Scripted::new(&[draft(GOOD_TEST), verdict(true)]);
+    let mut target = finding("clamp.go", Severity::High, 0.7);
+    let run = reproduce(&backend, &env, &target, "diff", &options());
+    let reproduction = run.reproduction;
+    assert_eq!(reproduction.status, ReproStatus::Reproduced, "{reproduction:?}");
+    assert_eq!(reproduction.head.as_ref().unwrap().outcome, TestOutcome::Failed);
+    assert_eq!(reproduction.base.as_ref().unwrap().outcome, TestOutcome::Passed);
+    assert!(reproduction.head.as_ref().unwrap().excerpt.contains("want 5"));
+    assert!(!env.head.join("clamp_autoreview_test.go").exists(), "the test must be removed");
+    assert!(!env.base.join("clamp_autoreview_test.go").exists(), "the test must be removed");
+
+    attach(&mut target, &reproduction);
+    assert_eq!(target.confidence, 0.95);
+    assert_eq!(target.tags.as_deref(), Some(&["reproduced".to_string()][..]));
+    assert_eq!(Reproduction::of(&target), Some(reproduction));
+}
+
+#[test]
+fn a_build_error_goes_back_to_the_model_once() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let backend = Scripted::new(&[draft(BROKEN_TEST), draft(GOOD_TEST), verdict(true)]);
+    let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
+    assert_eq!(run.reproduction.status, ReproStatus::Reproduced);
+    assert_eq!(run.reproduction.attempts, 2);
+    let prompts = backend.prompts.lock().unwrap();
+    assert!(prompts[1].contains("did not build"), "{}", prompts[1]);
+    assert!(prompts[1].contains("Clampp"));
+}
+
+#[test]
+fn a_passing_test_does_not_reproduce_and_leaves_the_finding_alone() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let backend = Scripted::new(&[draft(PASSING_TEST)]);
+    let mut target = finding("clamp.go", Severity::High, 0.7);
+    let run = reproduce(&backend, &env, &target, "diff", &options());
+    assert_eq!(run.reproduction.status, ReproStatus::NotReproduced);
+    attach(&mut target, &run.reproduction);
+    assert_eq!(target.confidence, 0.7);
+    assert!(target.tags.is_none());
+}
+
+#[test]
+fn a_judge_no_is_not_reproduced() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let backend = Scripted::new(&[draft(GOOD_TEST), verdict(false)]);
+    let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
+    assert_eq!(run.reproduction.status, ReproStatus::NotReproduced);
+}
+
+#[test]
+fn skip_and_model_failures_are_inconclusive() {
+    let scratch = tempfile::tempdir().unwrap();
+    let env = ExecutionEnv {
+        base: scratch.path().join("base"),
+        head: scratch.path().join("head"),
+        cache: scratch.path().join("cache"),
+        sandbox: SandboxKindForTests::None,
+        config: ExecutionConfig::default(),
+    };
+    let skip = Scripted::new(&["```json\n{\"skip\": true, \"reason\": \"needs a database\"}\n```".to_string()]);
+    let run = reproduce(&skip, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
+    assert_eq!(run.reproduction.status, ReproStatus::Inconclusive);
+    assert!(run.reproduction.reason.contains("needs a database"));
+
+    let silent = Scripted::new(&[]);
+    let run = reproduce(&silent, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
+    assert_eq!(run.reproduction.status, ReproStatus::Inconclusive);
+}
+
+#[test]
+fn an_unsafe_name_is_sent_back_instead_of_run() {
+    let scratch = tempfile::tempdir().unwrap();
+    let env = ExecutionEnv {
+        base: scratch.path().join("base"),
+        head: scratch.path().join("head"),
+        cache: scratch.path().join("cache"),
+        sandbox: SandboxKindForTests::None,
+        config: ExecutionConfig { repair_rounds: 0, ..Default::default() },
+    };
+    let json = serde_json::json!({"file": "x_test.go", "name": "Test; touch /tmp/pwned", "code": "package x"});
+    let backend = Scripted::new(&[format!("```json\n{json}\n```")]);
+    let run = reproduce(&backend, &env, &finding("x.go", Severity::High, 0.7), "diff", &options());
+    assert_eq!(run.reproduction.status, ReproStatus::Inconclusive);
+    assert!(!env.head.join("x_test.go").exists());
+}
+
+use crate::execution::SandboxKind as SandboxKindForTests;
+
+#[test]
+fn targets_are_agent_correctness_findings_by_severity_then_confidence() {
+    let mut findings = vec![
+        finding("a.go", Severity::Medium, 0.9),
+        finding("b.go", Severity::High, 0.5),
+        finding("c.go", Severity::High, 0.8),
+        finding("d.go", Severity::Low, 0.9),
+        finding("e.md", Severity::Blocker, 0.9),
+        finding("f.go", Severity::Blocker, 0.9),
+    ];
+    findings[5].category = "security".into();
+    assert_eq!(select_targets(&findings, 10), vec![2, 1, 0]);
+    assert_eq!(select_targets(&findings, 2), vec![2, 1]);
+}

@@ -347,6 +347,14 @@ fn record_specialist(
 /// overriding whatever tier-based alias `plan_review` resolved (Claude
 /// Code model aliases like "haiku"/"sonnet" mean nothing to either of
 /// them).
+pub(super) fn model_for(
+    kind: AgentBackendKind,
+    config: &AutoreviewConfig,
+    planned_model: &str,
+) -> String {
+    specialist_model_for(kind, config, planned_model)
+}
+
 fn specialist_model_for(
     kind: AgentBackendKind,
     config: &AutoreviewConfig,

@@ -50,6 +50,29 @@ pub struct DiffCommandOptions {
     pub context_files: Vec<PathBuf>,
     pub audit_rust_deps: bool,
     pub backend: Option<AgentBackendKind>,
+    pub execute: ExecuteModes,
+    pub execute_untrusted: bool,
+}
+
+/// Which execution checks `--execute` turned on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ExecuteModes {
+    /// Write and run a test for each selected correctness finding.
+    pub repro: bool,
+}
+
+impl ExecuteModes {
+    pub fn parse(values: &[String]) -> anyhow::Result<Self> {
+        let mut modes = Self::default();
+        for value in values.iter().map(|value| value.trim()) {
+            match value {
+                "repro" => modes.repro = true,
+                "" => {}
+                other => anyhow::bail!("unknown --execute mode '{other}' (expected: repro)"),
+            }
+        }
+        Ok(modes)
+    }
 }
 
 struct ReviewRun<'a> {
@@ -803,6 +826,8 @@ mod watch_tests {
             context_files: Vec::new(),
             audit_rust_deps: false,
             backend: None,
+            execute: ExecuteModes::default(),
+            execute_untrusted: false,
         };
         run_diff_watch(options, std::time::Duration::from_millis(1), Some(3)).unwrap();
     }

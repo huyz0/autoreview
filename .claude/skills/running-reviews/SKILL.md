@@ -55,6 +55,7 @@ diff` reviews the current branch. Flags that matter:
 | `--audit-rust-deps` | Audit changed `Cargo.lock` files using installed `cargo-audit` and its local RustSec database. |
 | `--incremental` | Suppress findings already reported in the previous run on this repo — good for re-reviewing after a fixup commit. |
 | `--backend` | `claude-code` (default), `pi`, `local-llm`, `openai-compatible`. |
+| `--execute repro` | Write and run a throwaway test for each medium-or-worse correctness finding from a model specialist, in sandboxed scratch checkouts. A finding the test reproduces gets confidence 0.95, the `reproduced` tag and the test in `meta.reproduction`. This runs code from the change: keep it off for untrusted PRs. See `docs/execution-verified-review.md`. |
 | `--watch` | Re-run whenever `base...head` changes. Interactive use only, never in CI. |
 
 The run prints its triage score, the tier it picked, the budget, and
