@@ -24,6 +24,31 @@ fn severity_label(s: Severity) -> &'static str {
     }
 }
 
+/// The test `--execute repro` ran for a finding: the code and the failure
+/// when it reproduced, one line otherwise.
+fn render_reproduction(f: &Finding) -> String {
+    use autoreview_core::execution::repro::{ReproStatus, Reproduction};
+    let Some(reproduction) = Reproduction::of(f) else {
+        return String::new();
+    };
+    match (reproduction.status, &reproduction.test, &reproduction.head) {
+        (ReproStatus::Reproduced, Some(test), Some(head)) => {
+            use autoreview_core::execution::TestOutcome;
+            let base = match reproduction.base.as_ref().map(|base| base.outcome) {
+                Some(TestOutcome::Passed) => " It passes on the base commit.",
+                Some(TestOutcome::Failed) => " It also fails on the base commit, so the bug predates this change.",
+                _ => "",
+            };
+            format!(
+                "**Reproduced by a test.** `{}` in `{}` fails on the changed code.{base} {}\n\n```\n{}\n```\n\nFailure:\n\n```\n{}\n```\n\n",
+                test.name, test.file, reproduction.reason, test.code.trim_end(), head.excerpt.trim_end()
+            )
+        }
+        (ReproStatus::NotReproduced, ..) => format!("**Not reproduced by a test:** {}\n\n", reproduction.reason),
+        _ => format!("**Test inconclusive:** {}\n\n", reproduction.reason),
+    }
+}
+
 fn render_finding(f: &Finding) -> String {
     let mut out = String::new();
     let rule = f
@@ -43,6 +68,7 @@ fn render_finding(f: &Finding) -> String {
     if !f.location.snippet.is_empty() {
         out.push_str(&format!("```\n{}\n```\n\n", f.location.snippet));
     }
+    out.push_str(&render_reproduction(f));
     if let Some(suggestion) = &f.suggestion {
         out.push_str(&format!("**Suggestion:** {}\n\n", suggestion.description));
         if let Some(patch) = &suggestion.patch {

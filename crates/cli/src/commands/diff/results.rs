@@ -416,6 +416,30 @@ fn matches_false_positive(run: &ReviewRun<'_>, store: &HistoryStore, finding: &F
     fp >= run.config.storage.fp_block_threshold && tp < run.config.storage.tp_override_threshold
 }
 
+/// One line on what `--execute repro` found for this finding.
+fn reproduction_line(finding: &Finding) -> Option<String> {
+    use autoreview_core::execution::repro::{ReproStatus, Reproduction};
+    let reproduction = Reproduction::of(finding)?;
+    let test = reproduction
+        .test
+        .as_ref()
+        .map(|test| format!("{}::{}", test.file, test.name))
+        .unwrap_or_default();
+    Some(match reproduction.status {
+        ReproStatus::Reproduced => {
+            use autoreview_core::execution::TestOutcome;
+            let base = match reproduction.base.as_ref().map(|base| base.outcome) {
+                Some(TestOutcome::Passed) => ", passes on base",
+                Some(TestOutcome::Failed) => ", also fails on base",
+                _ => "",
+            };
+            format!("✓ reproduced by {test} (fails on head{base}): {}", reproduction.reason)
+        }
+        ReproStatus::NotReproduced => format!("· not reproduced by a test: {}", reproduction.reason),
+        ReproStatus::Inconclusive => format!("? test inconclusive: {}", reproduction.reason),
+    })
+}
+
 fn print_findings(findings: &[Finding]) {
     for finding in findings {
         println!(
@@ -427,6 +451,9 @@ fn print_findings(findings: &[Finding]) {
             finding.location.range.start_line
         );
         println!("    {}", finding.message);
+        if let Some(line) = reproduction_line(finding) {
+            println!("    {line}");
+        }
     }
     if !findings.is_empty() {
         println!("\n  (use `autoreview feedback <id> --fp|--tp` to record feedback on a finding above — or --doesnt-apply/--accepted-risk/--fix-in-followup for a more specific reason)");

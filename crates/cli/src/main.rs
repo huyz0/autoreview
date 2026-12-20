@@ -145,6 +145,14 @@ struct DiffArgs {
     /// Which agent backend drives specialists: claude-code (default), pi, local-llm, or openai-compatible
     #[arg(long)]
     backend: Option<String>,
+    /// Run throwaway tests to check findings: `repro` writes a test per
+    /// correctness finding and runs it on base and head (comma-separated)
+    #[arg(long, value_delimiter = ',', conflicts_with = "static_only")]
+    execute: Vec<String>,
+    /// Allow --execute to run tests without a sandbox when neither bwrap
+    /// nor unshare works here. Tests run code from the reviewed change.
+    #[arg(long, requires = "execute")]
+    execute_untrusted: bool,
     /// Re-run automatically whenever base...head changes (e.g. a new
     /// commit lands on head) instead of running once and exiting
     #[arg(long)]
@@ -543,6 +551,8 @@ fn run_review(repo: std::path::PathBuf, args: DiffArgs) -> anyhow::Result<()> {
             context_files: args.context_file,
             audit_rust_deps: args.audit_rust_deps,
             backend,
+            execute: commands::diff::ExecuteModes::parse(&args.execute)?,
+            execute_untrusted: args.execute_untrusted,
         },
         args.watch,
         args.watch_interval,

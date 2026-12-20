@@ -76,6 +76,11 @@ impl TestLanguage {
     }
 }
 
+/// The test language for a source or test file, by extension.
+pub fn language_for_path(path: &str) -> Option<TestLanguage> {
+    TestLanguage::for_path(path)
+}
+
 fn uses_jest(project: &Path) -> bool {
     std::fs::read_to_string(project.join("package.json"))
         .is_ok_and(|manifest| manifest.contains("\"jest\"") && !manifest.contains("\"vitest\""))

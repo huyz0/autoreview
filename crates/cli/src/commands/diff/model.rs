@@ -1,3 +1,4 @@
+mod execution;
 mod judges;
 mod specialists;
 mod invariants;
@@ -62,6 +63,15 @@ impl ModelCosts {
             self.usd.is_some(),
             limit,
         )
+    }
+
+    /// `at_limit`, counting `pending` spend not yet recorded.
+    fn at_limit_with(&self, limit: Option<f64>, pending: &Usage) -> bool {
+        let spent = match (self.usd, pending.usd) {
+            (None, None) => None,
+            (a, b) => Some(a.unwrap_or_default() + b.unwrap_or_default()),
+        };
+        autoreview_core::should_stop_for_budget(spent.unwrap_or_default(), spent.is_some(), limit)
     }
 
     fn finish(self) -> RunCosts {
@@ -139,6 +149,10 @@ impl ModelRun<'_> {
         (budget.max_concurrency as usize).max(1)
     }
 
+    fn backend_available(&self) -> bool {
+        backend_available(self.kind, self.review.config)
+    }
+
     fn judge_available(&self) -> bool {
         !self.review.options.static_only
             && self.plan.tier != Tier::Quick
@@ -201,6 +215,7 @@ pub(super) fn review(
     );
     let (findings, suppressed) =
         judges::verify_findings(&model, findings, &mut costs, &mut coverage);
+    let findings = execution::reproduce_findings(&model, findings, &mut costs, &mut coverage);
     let criteria = judges::verify_spec(&model, &mut costs, &mut coverage);
     let invariant_verdicts = invariants::verify(&model, &mut costs, &mut coverage);
     ModelReview {
