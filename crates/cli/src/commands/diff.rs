@@ -59,6 +59,8 @@ pub struct DiffCommandOptions {
 pub struct ExecuteModes {
     /// Write and run a test for each selected correctness finding.
     pub repro: bool,
+    /// Write tests for the change's intent and report the ones that fail.
+    pub probe: bool,
 }
 
 impl ExecuteModes {
@@ -67,8 +69,9 @@ impl ExecuteModes {
         for value in values.iter().map(|value| value.trim()) {
             match value {
                 "repro" => modes.repro = true,
+                "probe" => modes.probe = true,
                 "" => {}
-                other => anyhow::bail!("unknown --execute mode '{other}' (expected: repro)"),
+                other => anyhow::bail!("unknown --execute mode '{other}' (expected: repro, probe)"),
             }
         }
         Ok(modes)

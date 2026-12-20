@@ -145,8 +145,9 @@ struct DiffArgs {
     /// Which agent backend drives specialists: claude-code (default), pi, local-llm, or openai-compatible
     #[arg(long)]
     backend: Option<String>,
-    /// Run throwaway tests to check findings: `repro` writes a test per
-    /// correctness finding and runs it on base and head (comma-separated)
+    /// Run throwaway tests (comma-separated): `repro` writes a test per
+    /// correctness finding and runs it on base and head; `probe` writes
+    /// tests for the change's intent and reports the ones that fail
     #[arg(long, value_delimiter = ',', conflicts_with = "static_only")]
     execute: Vec<String>,
     /// Allow --execute to run tests without a sandbox when neither bwrap

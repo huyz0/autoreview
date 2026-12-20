@@ -154,19 +154,19 @@ pub struct ReproRun {
 }
 
 #[derive(Debug, Deserialize)]
-struct Draft {
+pub(super) struct Draft {
     #[serde(default)]
-    skip: bool,
+    pub(super) skip: bool,
     #[serde(default)]
-    reason: String,
+    pub(super) reason: String,
     #[serde(default)]
-    file: String,
+    pub(super) file: String,
     #[serde(default)]
-    mode: Option<PlaceMode>,
+    pub(super) mode: Option<PlaceMode>,
     #[serde(default)]
-    name: String,
+    pub(super) name: String,
     #[serde(default)]
-    code: String,
+    pub(super) code: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -175,7 +175,7 @@ struct Verdict {
     reason: String,
 }
 
-fn language_guide(language: TestLanguage) -> &'static str {
+pub(super) fn language_guide(language: TestLanguage) -> &'static str {
     match language {
         TestLanguage::Rust => "Rust: to reach private items, use mode \"append\" on the source file that defines them and add `#[cfg(test)] mod autoreview_repro { use super::*; #[test] fn autoreview_repro_<what>() { ... } }`. For public API, create a new file in the crate's `tests/` directory. `name` is the test function name, which must start with `autoreview_repro_`. Use only dependencies the crate already has.",
         TestLanguage::Go => "Go: create a new `<topic>_autoreview_test.go` file in the same directory and package as the code under test, so unexported identifiers are reachable. `name` is the test function, starting with `TestAutoreviewRepro`.",
@@ -251,18 +251,18 @@ pub fn excerpt(run: &TestRun) -> String {
     tail[start..].to_string()
 }
 
-fn read_only_tools() -> Vec<String> {
+pub(super) fn read_only_tools() -> Vec<String> {
     let mut tools = vec!["Read".to_string(), "Grep".to_string(), "Glob".to_string()];
     tools.extend(READ_ONLY_BASH_PREFIXES.iter().map(|prefix| format!("Bash({prefix}:*)")));
     tools
 }
 
-fn side_result(run: &TestRun) -> SideResult {
+pub(super) fn side_result(run: &TestRun) -> SideResult {
     SideResult { outcome: run.outcome, excerpt: excerpt(run) }
 }
 
 /// Runs the placed test on `side` once.
-fn run_on(env: &ExecutionEnv, side: Side, test: &ReproTest) -> anyhow::Result<TestRun> {
+pub(super) fn run_on(env: &ExecutionEnv, side: Side, test: &ReproTest) -> anyhow::Result<TestRun> {
     let _placed = place_test(env.checkout(side), &test.file, &test.code, test.mode)?;
     Ok(env.run(side, &test.file, &test.name)?.1)
 }

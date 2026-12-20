@@ -215,7 +215,7 @@ pub(super) fn review(
     );
     let (findings, suppressed) =
         judges::verify_findings(&model, findings, &mut costs, &mut coverage);
-    let findings = execution::reproduce_findings(&model, findings, &mut costs, &mut coverage);
+    let findings = execution::run_execution(&model, findings, &mut costs, &mut coverage);
     let criteria = judges::verify_spec(&model, &mut costs, &mut coverage);
     let invariant_verdicts = invariants::verify(&model, &mut costs, &mut coverage);
     ModelReview {

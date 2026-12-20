@@ -1,6 +1,10 @@
 # Execution-verified review
 
-`autoreview diff --execute repro` backs model findings with code that ran.
+`autoreview diff --execute repro,probe` backs review with code that ran.
+`repro` checks findings the review already made; `probe` looks for bugs the
+review missed.
+
+`--execute repro` backs model findings with code that ran.
 For each correctness finding a model specialist reports at medium severity
 or above, autoreview asks the model for the smallest test that fails because
 of the finding, runs it, and attaches what happened to the finding. The
@@ -31,13 +35,41 @@ Design and prior art: [execution-verified review design doc](https://claude.ai/a
 Execution never removes a finding. A test that does not reproduce a finding
 may simply have tested the wrong path.
 
+## Probe tests (`--execute probe`)
+
+On reviews whose triage tier is in `probeTiers` (default: `deep`), the
+writer model reads the change and the commit messages since the merge base,
+states the change's intent, names up to `maxTargets` ways the changed code
+could be wrong, and writes one test per risk that asserts the intended
+behavior. This is the "intent-aware" mode of Meta's just-in-time catching
+tests ([arXiv 2601.22832](https://arxiv.org/pdf/2601.22832)).
+
+A probe becomes a finding only when all of these hold:
+
+1. It builds (after up to `repairRounds` repair rounds) and fails on head on
+   every one of `flakeRuns` runs.
+2. It does not also fail on the merge base. A probe that can't run on base,
+   because it needs code the change added, goes to the judge without that
+   check.
+3. The judge model agrees the failure is a bug in the change, not a
+   deliberate change of behavior or a wrong expectation.
+
+Probe findings come from tool `autoreview-execution` (aspect `probe`),
+category `correctness`, confidence 0.9, severity from the judge but never
+above `high`, with the tags `probe-test` and `reproduced` and the test in
+`meta.reproduction`. They are placed and filtered like specialist findings,
+so `--changed-lines` applies. Meta saw about 6% of such tests catch
+something; most probes pass, which costs a test run and nothing else.
+
 ## Safety
 
 A test run executes code from the reviewed change, build scripts included.
 
 - Off unless `--execute` is passed.
 - Tests run under `bwrap` (read-only filesystem except the scratch
-  checkouts and build caches, no network, own PID namespace) or, failing
+  checkouts and build caches, the home directory hidden except toolchain
+  caches such as `~/.cargo/registry`, `~/go/pkg/mod` and `~/.m2/repository`,
+  no network, own PID namespace) or, failing
   that, `unshare -rn` (no network only). With neither, autoreview refuses
   unless you also pass `--execute-untrusted`. `autoreview doctor` shows
   which sandbox works on this machine.
@@ -54,11 +86,13 @@ A test run executes code from the reviewed change, build scripts included.
 
 ```yaml
 execution:
-  maxTargets: 5        # findings tested per review
+  maxTargets: 5        # findings tested, and probes written, per review
+  probeTiers: [deep]   # triage tiers that get probe tests
   runTimeoutSec: 120   # per test run, build included
   flakeRuns: 3         # head runs that must all fail
   repairRounds: 3      # rounds to fix a test that does not build
   network: false
+  readablePaths: []    # more home-directory paths tests may read, e.g. ~/.config/pip
   commands:            # replaces the built-in command for a language
     rust: "cargo test --offline --quiet {name}"
     go: "go test {dir} -count=1 -run '^{name}$'"
@@ -81,6 +115,9 @@ network, dependencies must already be in the local caches (`cargo fetch`,
 config.
 
 ## Cost
+
+A probe pass costs one planning call, a repair call per broken probe, one
+judge call per probe that fails on head, and the test runs.
 
 Each tested finding costs one to `1 + repairRounds` writer calls, one judge
 call, and up to `flakeRuns + 1` test runs. The stage appears as `execution`

@@ -1,64 +1,93 @@
-//! `--execute repro`: after verify, write a throwaway test for each
-//! selected correctness finding and run it on scratch checkouts of the
-//! merge base and head. Only adds evidence; never drops a finding.
+//! `--execute`: throwaway tests run on scratch checkouts of the merge base
+//! and head. `repro` writes a test for each selected correctness finding
+//! and only adds evidence to it; `probe` writes tests for the change's
+//! intent and reports the ones that fail as new findings.
 
 use std::time::{Duration, Instant};
 
+use autoreview_core::execution::probe::{self, ProbeOutcome};
 use autoreview_core::execution::repro::{self, ReproStatus};
 use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
 use autoreview_core::Usage;
 use autoreview_schema::{AnalysisCoverageIssue, Finding};
 
-use super::super::super::revision::{checkout_snapshot, merge_base_snapshot};
+use super::super::super::revision::{checkout_snapshot, git_path_value, merge_base_snapshot};
 use super::super::config::load_execution;
 use super::{build_backend, cheap_model_for, record_gap, ModelCosts, ModelRun};
 
 const STAGE: &str = "execution";
+/// Turns the test writer gets to read code before answering.
+const WRITER_TURNS: u32 = 12;
 
-/// Scratch checkouts and settings for one run of the stage. The temp dirs
-/// are deleted when this is dropped.
+/// Scratch checkouts, settings and the work to do for one run of the
+/// stage. The temp dirs are deleted when this is dropped.
 struct Prepared {
     env: ExecutionEnv,
     source: String,
+    targets: Vec<usize>,
+    probe: bool,
     _dirs: [tempfile::TempDir; 3],
 }
 
-pub(super) fn reproduce_findings(
+struct Models {
+    writer: String,
+    judge: String,
+}
+
+pub(super) fn run_execution(
     run: &ModelRun<'_>,
     mut findings: Vec<Finding>,
     costs: &mut ModelCosts,
     coverage: &mut Vec<AnalysisCoverageIssue>,
 ) -> Vec<Finding> {
     let options = run.review.options;
-    if !options.execute.repro || options.static_only {
+    if !(options.execute.repro || options.execute.probe) || options.static_only {
         return findings;
     }
     let Some(prepared) = prepare(run, &findings, costs, coverage) else {
         return findings;
     };
-    let targets = repro::select_targets(&findings, prepared.env.config.max_targets);
     println!(
-        "\n  execution:      testing {} finding(s) (sandbox: {}, settings: {})...",
-        targets.len(),
+        "\n  execution:      sandbox: {}, settings: {}",
         prepared.env.sandbox.label(),
         prepared.source,
     );
+    let config = run.review.config;
+    let models = Models {
+        writer: super::specialists::model_for(run.kind, config, &config.budgets.models.standard),
+        judge: cheap_model_for(run.kind, config).to_string(),
+    };
+    // Builds take longer than model calls; this stage gets its own clock
+    // so a slow specialist pass doesn't leave it no time at all.
+    let env = &prepared.env;
+    let per_target = env.config.run_timeout_sec * u64::from(env.config.flake_runs + env.config.repair_rounds + 2);
+    let work = prepared.targets.len() + if prepared.probe { env.config.max_targets } else { 0 };
+    let deadline = Instant::now() + Duration::from_secs(per_target * work as u64);
     let started = Instant::now();
-    let (usage, untested) = run_targets(run, &prepared.env, &targets, &mut findings, costs);
+    let mut usage = Usage::default();
+    let untested = reproduce(run, &prepared, &models, deadline, &mut findings, costs, &mut usage);
     if untested > 0 {
         record_gap(
             coverage,
             STAGE,
             "budget_exhausted",
-            format!("{untested} of {} selected finding(s) were not tested.", targets.len()),
+            format!("{untested} of {} selected finding(s) were not tested.", prepared.targets.len()),
         );
+    }
+    if prepared.probe {
+        if Instant::now() >= deadline || costs.at_limit_with(options.max_usd, &usage) {
+            record_gap(coverage, STAGE, "budget_exhausted", "No probe tests were run.".into());
+        } else {
+            findings.extend(probe_change(run, &prepared, &models, deadline, &mut usage, coverage));
+        }
     }
     costs.record(STAGE.into(), &usage, started.elapsed().as_millis() as u64);
     findings
 }
 
-/// Loads trusted settings and makes the checkouts, or records why the
-/// stage can't run. `None` also when there is nothing to test.
+/// Loads trusted settings, decides what to run and makes the checkouts,
+/// or records why the stage can't run. `None` also when there is nothing
+/// to do.
 fn prepare(
     run: &ModelRun<'_>,
     findings: &[Finding],
@@ -74,25 +103,31 @@ fn prepare(
     if review.config.execution != config && review.config.execution != Default::default() {
         println!("  [note] execution settings in the reviewed commit's config are ignored; using {source}");
     }
-    let count = repro::select_targets(findings, config.max_targets).len();
-    if count == 0 {
+    let targets = if review.options.execute.repro {
+        repro::select_targets(findings, config.max_targets)
+    } else {
+        Vec::new()
+    };
+    let probe = review.options.execute.probe && config.probe_tiers.contains(&run.plan.tier);
+    if targets.is_empty() && !probe {
         return None;
     }
     let blocked = if !run.backend_available() {
-        Some(("backend_unavailable", format!("{count} finding(s) were not tested.")))
+        Some("backend_unavailable")
     } else if costs.at_limit(review.options.max_usd) {
-        Some(("budget_exhausted", format!("{count} finding(s) were not tested.")))
+        Some("budget_exhausted")
     } else {
         None
     };
     let sandbox = execution::detect_sandbox();
-    let blocked = blocked.or_else(|| {
-        (sandbox == SandboxKind::None && !review.options.execute_untrusted).then(|| {
-            ("no_sandbox", "Neither bwrap nor unshare works here, so no test was run. Install bubblewrap or pass --execute-untrusted.".to_string())
-        })
-    });
-    if let Some((reason, detail)) = blocked {
-        record_gap(coverage, STAGE, reason, detail);
+    let blocked = blocked.or_else(|| (sandbox == SandboxKind::None && !review.options.execute_untrusted).then_some("no_sandbox"));
+    if let Some(reason) = blocked {
+        let detail = if reason == "no_sandbox" {
+            "Neither bwrap nor unshare works here, so no test was run. Install bubblewrap or pass --execute-untrusted."
+        } else {
+            "No test was run."
+        };
+        record_gap(coverage, STAGE, reason, detail.into());
         return None;
     }
     let dirs = (|| -> anyhow::Result<_> {
@@ -107,38 +142,38 @@ fn prepare(
         sandbox,
         config,
     };
-    Some(Prepared { env, source: source.to_string(), _dirs: dirs })
+    Some(Prepared { env, source: source.to_string(), targets, probe, _dirs: dirs })
 }
 
-/// Tests each target in turn. Returns the model usage and how many
-/// targets were left untested when time or money ran out.
-fn run_targets(
+/// Tests each repro target in turn. Returns how many targets were left
+/// untested when time or money ran out.
+fn reproduce(
     run: &ModelRun<'_>,
-    env: &ExecutionEnv,
-    targets: &[usize],
+    prepared: &Prepared,
+    models: &Models,
+    deadline: Instant,
     findings: &mut [Finding],
     costs: &ModelCosts,
-) -> (Usage, usize) {
-    let config = run.review.config;
-    let backend = build_backend(run.kind, config);
-    let writer_model = super::specialists::model_for(run.kind, config, &config.budgets.models.standard);
-    // Builds take longer than model calls; this stage gets its own clock
-    // so a slow specialist pass doesn't leave it no time at all.
-    let per_target = env.config.run_timeout_sec * u64::from(env.config.flake_runs + env.config.repair_rounds + 2);
-    let deadline = Instant::now() + Duration::from_secs(per_target * targets.len() as u64);
+    usage: &mut Usage,
+) -> usize {
+    let targets = &prepared.targets;
+    if targets.is_empty() {
+        return 0;
+    }
+    println!("  repro:          testing {} finding(s)...", targets.len());
+    let backend = build_backend(run.kind, run.review.config);
     let options = repro::ReproOptions {
-        writer_model: &writer_model,
-        judge_model: cheap_model_for(run.kind, config),
-        max_turns: 12,
+        writer_model: &models.writer,
+        judge_model: &models.judge,
+        max_turns: WRITER_TURNS,
         deadline: Some(deadline),
     };
     let diff = run.diff();
-    let mut usage = Usage::default();
     for (done, &index) in targets.iter().enumerate() {
-        if Instant::now() >= deadline || costs.at_limit_with(run.review.options.max_usd, &usage) {
-            return (usage, targets.len() - done);
+        if Instant::now() >= deadline || costs.at_limit_with(run.review.options.max_usd, usage) {
+            return targets.len() - done;
         }
-        let result = repro::reproduce(backend.as_ref(), env, &findings[index], &diff, &options);
+        let result = repro::reproduce(backend.as_ref(), &prepared.env, &findings[index], &diff, &options);
         usage.add(&result.usage);
         let finding = &mut findings[index];
         let marker = match result.reproduction.status {
@@ -149,5 +184,58 @@ fn run_targets(
         println!("    {marker}: {} — {}", finding.title, result.reproduction.reason);
         repro::attach(finding, &result.reproduction);
     }
-    (usage, 0)
+    0
+}
+
+/// What the author says the change is for: the commit messages between
+/// the merge base and head.
+fn stated_intent(run: &ModelRun<'_>) -> String {
+    let facts = run.review.facts;
+    let range = format!("{}..{}", facts.base_ref, facts.head_ref);
+    git_path_value(&run.review.options.repo_root, &["log", "--format=%B", "--max-count=20", &range])
+        .ok()
+        .filter(|messages| !messages.trim().is_empty())
+        .unwrap_or_else(|| "(no commit message; infer the intent from the change)".into())
+}
+
+/// Writes and runs probe tests for the change; returns the probes that
+/// caught a bug, as findings.
+fn probe_change(
+    run: &ModelRun<'_>,
+    prepared: &Prepared,
+    models: &Models,
+    deadline: Instant,
+    usage: &mut Usage,
+    coverage: &mut Vec<AnalysisCoverageIssue>,
+) -> Vec<Finding> {
+    println!("  probe:          writing tests for the change's intent...");
+    let backend = build_backend(run.kind, run.review.config);
+    let options = probe::ProbeOptions {
+        writer_model: &models.writer,
+        judge_model: &models.judge,
+        max_turns: WRITER_TURNS,
+        deadline: Some(deadline),
+        max_probes: prepared.env.config.max_targets,
+    };
+    let result = probe::run_probes(backend.as_ref(), &prepared.env, &run.diff(), &stated_intent(run), &options);
+    usage.add(&result.usage);
+    for item in &result.results {
+        let marker = match item.outcome {
+            ProbeOutcome::Caught => "✓ caught",
+            ProbeOutcome::Passed => "· passed",
+            ProbeOutcome::Dismissed => "· dismissed",
+            ProbeOutcome::Inconclusive => "? inconclusive",
+        };
+        println!("    {marker}: {} — {}", item.title, item.reason);
+    }
+    let (findings, dropped) = super::specialists::place_findings(run.review, result.findings);
+    if dropped > 0 {
+        record_gap(
+            coverage,
+            STAGE,
+            "location_invalid",
+            format!("Discarded {dropped} probe finding(s) whose location is not in the change."),
+        );
+    }
+    findings
 }

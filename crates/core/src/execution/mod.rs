@@ -5,6 +5,7 @@
 //! built-in defaults, never from the reviewed change.
 
 pub mod command;
+pub mod probe;
 pub mod repro;
 pub mod runner;
 pub mod sandbox;
