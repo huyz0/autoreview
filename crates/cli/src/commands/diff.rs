@@ -52,6 +52,8 @@ pub struct DiffCommandOptions {
     pub backend: Option<AgentBackendKind>,
     pub execute: ExecuteModes,
     pub execute_untrusted: bool,
+    /// From `--execute-sandbox`; `None` uses the config's setting.
+    pub execute_sandbox: Option<autoreview_schema::SandboxMode>,
 }
 
 /// Which execution checks `--execute` turned on.
@@ -831,6 +833,7 @@ mod watch_tests {
             backend: None,
             execute: ExecuteModes::default(),
             execute_untrusted: false,
+            execute_sandbox: None,
         };
         run_diff_watch(options, std::time::Duration::from_millis(1), Some(3)).unwrap();
     }

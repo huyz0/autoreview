@@ -89,6 +89,10 @@ A test run executes code from the reviewed change, build scripts included.
   that, `unshare -rn` (no network only). With neither, autoreview refuses
   unless you also pass `--execute-untrusted`. `autoreview doctor` shows
   which sandbox works on this machine.
+- When the review itself already runs inside a sandbox or a throwaway
+  container (a CI job, a cloud agent), nesting one adds nothing: set
+  `sandbox: none` in the settings or pass `--execute-sandbox none`, and
+  tests run directly, with the container's network and filesystem.
 - The model supplies only a test path and name. Both must be plain relative
   paths and identifiers, so they can't add shell commands.
 - The `execution` settings come from your own
@@ -109,6 +113,7 @@ execution:
   repairRounds: 3      # rounds to fix a test that does not build
   network: false
   readablePaths: []    # more home-directory paths tests may read, e.g. ~/.config/pip
+  sandbox: auto        # none: run tests directly (the review is already sandboxed)
   commands:            # replaces the built-in command for a language
     rust: "cargo test --offline --quiet {name}"
     go: "go test {dir} -count=1 -run '^{name}$'"

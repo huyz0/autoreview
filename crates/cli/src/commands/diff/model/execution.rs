@@ -9,7 +9,7 @@ use autoreview_core::execution::probe::{self, ProbeOutcome};
 use autoreview_core::execution::repro::{self, ReproStatus};
 use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
 use autoreview_core::Usage;
-use autoreview_schema::{AnalysisCoverageIssue, Finding};
+use autoreview_schema::{AnalysisCoverageIssue, Finding, SandboxMode};
 
 use super::super::super::revision::{checkout_snapshot, git_path_value, merge_base_snapshot};
 use super::super::config::load_execution;
@@ -119,11 +119,17 @@ fn prepare(
     } else {
         None
     };
-    let sandbox = execution::detect_sandbox();
-    let blocked = blocked.or_else(|| (sandbox == SandboxKind::None && !review.options.execute_untrusted).then_some("no_sandbox"));
+    // `none` is for reviews that already run in a sandbox or container.
+    let wanted = review.options.execute_sandbox.unwrap_or(config.sandbox);
+    let sandbox = if wanted == SandboxMode::None { SandboxKind::None } else { execution::detect_sandbox() };
+    let unsandboxed_ok = wanted == SandboxMode::None || review.options.execute_untrusted;
+    let blocked = blocked.or_else(|| (sandbox == SandboxKind::None && !unsandboxed_ok).then_some("no_sandbox"));
+    if blocked.is_none() && wanted == SandboxMode::None {
+        println!("  [note] --execute runs tests without autoreview's sandbox (sandbox: none)");
+    }
     if let Some(reason) = blocked {
         let detail = if reason == "no_sandbox" {
-            "Neither bwrap nor unshare works here, so no test was run. Install bubblewrap or pass --execute-untrusted."
+            "Neither bwrap nor unshare works here, so no test was run. Install bubblewrap, pass --execute-untrusted, or pass --execute-sandbox none if the review already runs inside a sandbox."
         } else {
             "No test was run."
         };

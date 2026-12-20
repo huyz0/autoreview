@@ -160,6 +160,11 @@ struct DiffArgs {
     /// nor unshare works here. Tests run code from the reviewed change.
     #[arg(long, requires = "execute")]
     execute_untrusted: bool,
+    /// `auto` (default) runs --execute tests in bwrap or unshare; `none`
+    /// runs them directly, for reviews already inside a sandbox or
+    /// throwaway container. Overrides `execution.sandbox` in config.
+    #[arg(long, requires = "execute", value_parser = ["auto", "none"])]
+    execute_sandbox: Option<String>,
     /// Re-run automatically whenever base...head changes (e.g. a new
     /// commit lands on head) instead of running once and exiting
     #[arg(long)]
@@ -569,6 +574,7 @@ fn run_review(repo: std::path::PathBuf, args: DiffArgs) -> anyhow::Result<()> {
             backend,
             execute: commands::diff::ExecuteModes::parse(&args.execute)?,
             execute_untrusted: args.execute_untrusted,
+            execute_sandbox: args.execute_sandbox.as_deref().and_then(autoreview_schema::SandboxMode::parse),
         },
         args.watch,
         args.watch_interval,
