@@ -23,15 +23,25 @@ Design and prior art: [execution-verified review design doc](https://claude.ai/a
    runs it with the language's test command. A build error or a name that
    matched no test goes back to the model, up to `repairRounds` times.
 3. A test that fails is run again until `flakeRuns` runs have all failed,
-   then run once on a scratch checkout of the merge base.
+   then run once on a scratch checkout of the merge base. A test that also
+   fails there trips on something else (usually its setup), so it goes back
+   to the model too.
 4. The judge model (the `cheap` model) decides whether the failure shows the
-   finding's bug or something else.
+   finding's bug or something else, and whether the test runs the code at
+   the finding's location. A test that shows the same bug in similar code
+   elsewhere (another file, another implementation of the interface) does
+   not reproduce the finding.
 
 | Result | What it means | Effect on the finding |
 |---|---|---|
 | `reproduced` | Failed on every head run and the judge agreed | Confidence raised to 0.95, `reproduced` tag, test and failure in `meta.reproduction` |
-| `not_reproduced` | Passed on head, or failed for another reason | Unchanged; the reason is in `meta.reproduction` |
-| `inconclusive` | Not testable, never built, flaky, timed out, or the model call failed | Unchanged |
+| `not_reproduced` | Passed on head, failed for another reason, or ran other code than the finding's | Unchanged; the reason is in `meta.reproduction` |
+| `inconclusive` | Not testable, never built, flaky, timed out, the test program is not installed, or the model call failed | Unchanged |
+
+`meta.reproduction.retries` lists why each earlier attempt was sent back,
+in order: `no_answer` (no JSON block), `no_command` (no test command for
+that file and name), `not_placed`, `no_test_matched`, `build_error` or
+`fails_on_base`.
 
 Execution never removes a finding. A test that does not reproduce a finding
 may simply have tested the wrong path.

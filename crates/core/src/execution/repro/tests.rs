@@ -77,7 +77,13 @@ fn draft(code: &str) -> String {
 }
 
 fn verdict(demonstrates: bool) -> String {
-    format!("```json\n{{\"demonstrates\": {demonstrates}, \"reason\": \"the assertion shows hi-1\"}}\n```")
+    judged(demonstrates, true)
+}
+
+fn judged(demonstrates: bool, at_location: bool) -> String {
+    format!(
+        "```json\n{{\"demonstrates\": {demonstrates}, \"at_location\": {at_location}, \"reason\": \"the assertion shows hi-1\"}}\n```"
+    )
 }
 
 /// Base and head checkouts of a one-function Go module, or `None` when Go
@@ -121,6 +127,7 @@ fn a_failing_test_the_judge_accepts_reproduces_the_finding() {
     assert!(reproduction.head.as_ref().unwrap().excerpt.contains("want 5"));
     assert!(!env.head.join("clamp_autoreview_test.go").exists(), "the test must be removed");
     assert!(!env.base.join("clamp_autoreview_test.go").exists(), "the test must be removed");
+    assert!(reproduction.retries.is_empty());
 
     attach(&mut target, &reproduction);
     assert_eq!(target.confidence, 0.95);
@@ -136,6 +143,7 @@ fn a_test_that_also_fails_before_the_change_is_repaired() {
     let backend = Scripted::new(&[draft(SETUP_FAILURE_TEST), draft(GOOD_TEST), verdict(true)]);
     let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
     assert_eq!(run.reproduction.status, ReproStatus::Reproduced, "{:?}", run.reproduction);
+    assert_eq!(run.reproduction.retries, vec![RetryReason::FailsOnBase]);
     let prompts = backend.prompts.lock().unwrap();
     assert!(prompts[1].contains("also fails on the commit before the change"), "{}", prompts[1]);
     assert!(prompts[1].contains("unknown driver"));
@@ -158,9 +166,22 @@ fn a_build_error_goes_back_to_the_model_once() {
     let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
     assert_eq!(run.reproduction.status, ReproStatus::Reproduced);
     assert_eq!(run.reproduction.attempts, 2);
+    assert_eq!(run.reproduction.retries, vec![RetryReason::BuildError]);
     let prompts = backend.prompts.lock().unwrap();
     assert!(prompts[1].contains("did not build"), "{}", prompts[1]);
     assert!(prompts[1].contains("Clampp"));
+}
+
+#[test]
+fn a_missing_test_program_is_inconclusive_without_a_retry() {
+    let Some((_scratch, mut env)) = go_env() else { return };
+    env.config.commands.insert("go".into(), "autoreview-no-such-program test {dir} -run '^{name}$'".into());
+    let backend = Scripted::new(&[draft(GOOD_TEST)]);
+    let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
+    assert_eq!(run.reproduction.status, ReproStatus::Inconclusive, "{:?}", run.reproduction);
+    assert!(run.reproduction.reason.contains("not installed"), "{}", run.reproduction.reason);
+    assert!(run.reproduction.retries.is_empty());
+    assert_eq!(backend.prompts.lock().unwrap().len(), 1, "no repair or judge call");
 }
 
 #[test]
@@ -181,6 +202,20 @@ fn a_judge_no_is_not_reproduced() {
     let backend = Scripted::new(&[draft(GOOD_TEST), verdict(false)]);
     let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
     assert_eq!(run.reproduction.status, ReproStatus::NotReproduced);
+}
+
+#[test]
+fn a_failure_in_other_code_than_the_finding_is_not_reproduced() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let backend = Scripted::new(&[draft(GOOD_TEST), judged(true, false)]);
+    let mut target = finding("clamp.go", Severity::High, 0.7);
+    let run = reproduce(&backend, &env, &target, "diff", &options());
+    assert_eq!(run.reproduction.status, ReproStatus::NotReproduced, "{:?}", run.reproduction);
+    assert!(run.reproduction.reason.contains("other code than clamp.go:"), "{}", run.reproduction.reason);
+    let prompts = backend.prompts.lock().unwrap();
+    assert!(prompts[1].contains("at_location"));
+    attach(&mut target, &run.reproduction);
+    assert_eq!(target.confidence, 0.7);
 }
 
 #[test]
@@ -217,6 +252,7 @@ fn an_unsafe_name_is_sent_back_instead_of_run() {
     let backend = Scripted::new(&[format!("```json\n{json}\n```")]);
     let run = reproduce(&backend, &env, &finding("x.go", Severity::High, 0.7), "diff", &options());
     assert_eq!(run.reproduction.status, ReproStatus::Inconclusive);
+    assert_eq!(run.reproduction.retries, vec![RetryReason::NoCommand]);
     assert!(!env.head.join("x_test.go").exists());
 }
 

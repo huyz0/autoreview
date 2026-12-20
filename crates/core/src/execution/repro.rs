@@ -73,6 +73,27 @@ pub struct Reproduction {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base: Option<SideResult>,
     pub attempts: u32,
+    /// Why each earlier attempt was sent back to the writer, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub retries: Vec<RetryReason>,
+}
+
+/// Why an attempt did not count and the writer was asked to try again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RetryReason {
+    /// The answer did not end with the required JSON block.
+    NoAnswer,
+    /// No test command could be built for the file and name given.
+    NoCommand,
+    /// The test file could not be written into the checkout.
+    NotPlaced,
+    /// The command ran but no test matched the name.
+    NoTestMatched,
+    /// The test did not build or load.
+    BuildError,
+    /// The test failed on the commit before the change too.
+    FailsOnBase,
 }
 
 impl Reproduction {
@@ -84,6 +105,7 @@ impl Reproduction {
             head: None,
             base: None,
             attempts,
+            retries: Vec::new(),
         }
     }
 
@@ -174,6 +196,10 @@ pub(super) struct Draft {
 #[derive(Debug, Deserialize)]
 struct Verdict {
     demonstrates: bool,
+    /// Whether the test runs the code at the finding's location, rather
+    /// than similar code elsewhere (another file, another implementation
+    /// of the same interface).
+    at_location: bool,
     reason: String,
 }
 
@@ -196,6 +222,7 @@ fn write_prompt(finding: &Finding, diff: &str, language: TestLanguage, feedback:
         - Read the code under test, its callers and the existing tests before writing anything; follow the existing tests' imports, helpers and style.\n\
         - Call the code under test and check what it does. Never read, parse or grep source files to look for a line of code: that shows the text changed, not that the code misbehaves.\n\
         - Use the repository's normal test setup (fixtures, test databases, build tags in existing tests) so the test also builds and runs on the commit before the change.\n\
+        - Exercise the code at the finding's location. Similar code elsewhere (another file, another implementation of the same interface) does not count, even if it has the same bug.\n\
         - Test exactly the input or state the finding describes. Keep the test small: one scenario, one clear assertion with a message that names the expected and actual values.\n\
         - Do not change any non-test code, and do not depend on the network, the clock, randomness or files outside the repository.\n\
         - If the problem cannot be shown by a unit test (it needs a real database, network, concurrency timing or a full deployment), or the finding is wrong, set \"skip\": true and say why.\n\
@@ -226,15 +253,17 @@ fn judge_prompt(finding: &Finding, test: &ReproTest, head: &SideResult, base: Op
         None => "The test was not run on the base commit (it needs code the change added).".to_string(),
     };
     format!(
-        "A code review flagged this problem:\n- title: {}\n- message: {}\n- location: {}:{}\n\n\
+        "A code review flagged this problem:\n- title: {}\n- message: {}\n- location: {}:{}\n- code at that location:\n{}\n\n\
         A test was written to demonstrate it:\n```\n{}\n```\n\n\
         On the changed code it fails with:\n```\n{}\n```\n\n{}\n\n\
         Does this failure demonstrate the problem the finding describes? Answer no if the test inspects source text instead of running the code, or if it fails for another reason: a wrong expectation about intended behavior, a misuse of the API, a setup or environment problem, or a different bug.\n\n\
-        Respond with ONLY a fenced ```json block: {{\"demonstrates\": true|false, \"reason\": \"<one sentence>\"}}",
+        Separately, does the test run the code at the finding's location? Answer no for at_location if it calls similar code elsewhere instead (another file, another implementation of the same interface), even when that code has the same bug.\n\n\
+        Respond with ONLY a fenced ```json block: {{\"demonstrates\": true|false, \"at_location\": true|false, \"reason\": \"<one sentence>\"}}",
         finding.title,
         finding.message,
         finding.location.path,
         finding.location.range.start_line,
+        finding.location.snippet,
         test.code,
         head.excerpt,
         base_line,
@@ -289,7 +318,7 @@ pub fn reproduce(
 enum Step {
     Done(Reproduction),
     /// Try again, telling the model this.
-    Retry(String),
+    Retry(RetryReason, String),
 }
 
 struct Session<'a> {
@@ -313,18 +342,24 @@ impl Session<'_> {
         let language = language_for_path(path).ok_or_else(|| anyhow::anyhow!("no test runner for {path}"))?;
         let rounds = 1 + self.env.config.repair_rounds;
         let mut feedback: Option<String> = None;
+        let mut retries = Vec::new();
         for attempt in 1..=rounds {
             let draft = self.draft(language, feedback.as_deref())?;
             let step = match draft {
                 Some(draft) => self.attempt(draft, attempt, attempt == rounds)?,
-                None => Step::Retry("The answer did not end with the required JSON block.".into()),
+                None => Step::Retry(RetryReason::NoAnswer, "The answer did not end with the required JSON block.".into()),
             };
             match step {
-                Step::Done(reproduction) => return Ok(reproduction),
-                Step::Retry(next) => feedback = Some(next),
+                Step::Done(reproduction) => return Ok(Reproduction { retries, ..reproduction }),
+                Step::Retry(reason, next) => {
+                    retries.push(reason);
+                    feedback = Some(next);
+                }
             }
         }
-        Ok(Reproduction::inconclusive(format!("no runnable test after {rounds} attempt(s)"), rounds))
+        let mut reproduction = Reproduction::inconclusive(format!("no runnable test after {rounds} attempt(s)"), rounds);
+        reproduction.retries = retries;
+        Ok(reproduction)
     }
 
     fn draft(&mut self, language: TestLanguage, feedback: Option<&str>) -> anyhow::Result<Option<Draft>> {
@@ -347,7 +382,7 @@ impl Session<'_> {
         }
         let command = match self.env.command(Side::Head, &draft.file, &draft.name) {
             Ok(command) => command,
-            Err(err) => return Ok(Step::Retry(format!("The test could not be run: {err}."))),
+            Err(err) => return Ok(Step::Retry(RetryReason::NoCommand, format!("The test could not be run: {err}."))),
         };
         let test = ReproTest {
             file: draft.file,
@@ -358,7 +393,7 @@ impl Session<'_> {
         };
         let head = match run_on(self.env, Side::Head, &test) {
             Ok(run) => run,
-            Err(err) => return Ok(Step::Retry(format!("The test file could not be placed: {err:#}."))),
+            Err(err) => return Ok(Step::Retry(RetryReason::NotPlaced, format!("The test file could not be placed: {err:#}."))),
         };
         if head.outcome == TestOutcome::Failed {
             return self.confirm(test, &head, attempt, last);
@@ -366,7 +401,7 @@ impl Session<'_> {
         let mut result = Reproduction::inconclusive(String::new(), attempt);
         result.head = Some(side_result(&head));
         result.test = Some(test);
-        let what = match head.outcome {
+        let (retry, what) = match head.outcome {
             TestOutcome::Failed | TestOutcome::Passed => {
                 result.status = ReproStatus::NotReproduced;
                 result.reason = format!("the test passed on the changed code ({})", draft.reason);
@@ -376,14 +411,23 @@ impl Session<'_> {
                 result.reason = "the test run timed out".into();
                 return Ok(Step::Done(result));
             }
-            TestOutcome::NotRun => "No test matched the name; check `name` matches the test exactly.",
-            TestOutcome::BuildError => "The test did not build or load.",
+            // No rewrite of the test can install the program, so a retry
+            // would only spend model calls.
+            TestOutcome::MissingTool => {
+                let line = head.output.lines().find(|line| line.contains("not found")).unwrap_or("").trim();
+                result.reason = format!("the test command's program is not installed: {line}");
+                return Ok(Step::Done(result));
+            }
+            TestOutcome::NotRun => {
+                (RetryReason::NoTestMatched, "No test matched the name; check `name` matches the test exactly.")
+            }
+            TestOutcome::BuildError => (RetryReason::BuildError, "The test did not build or load."),
         };
         if last {
             result.reason = format!("{what} after {attempt} attempt(s)");
             return Ok(Step::Done(result));
         }
-        Ok(Step::Retry(format!("{what} Output:\n```\n{}\n```", excerpt(&head))))
+        Ok(Step::Retry(retry, format!("{what} Output:\n```\n{}\n```", excerpt(&head))))
     }
 
     /// A first failure on head: check it is stable, see what base does,
@@ -408,10 +452,13 @@ impl Session<'_> {
         // else (usually its setup), so it says nothing about the finding.
         if let Some(base) = base.as_ref().filter(|run| run.outcome == TestOutcome::Failed) {
             if !last {
-                return Ok(Step::Retry(format!(
-                    "The test also fails on the commit before the change, so it does not isolate the problem. Fix what makes it fail there (often setup: fixtures, build tags, a missing driver) so it passes before the change. Output on that commit:\n```\n{}\n```",
-                    excerpt(base)
-                )));
+                return Ok(Step::Retry(
+                    RetryReason::FailsOnBase,
+                    format!(
+                        "The test also fails on the commit before the change, so it does not isolate the problem. Fix what makes it fail there (often setup: fixtures, build tags, a missing driver) so it passes before the change. Output on that commit:\n```\n{}\n```",
+                        excerpt(base)
+                    ),
+                ));
             }
             result.base = Some(side_result(base));
             result.reason = "the test also fails before the change".into();
@@ -440,8 +487,15 @@ impl Session<'_> {
         let text = self.invoke(request)?;
         let verdict = extract_last_fenced_block(&text).and_then(|block| serde_json::from_str::<Verdict>(block).ok());
         Ok(match verdict {
-            Some(Verdict { demonstrates: true, reason }) => (ReproStatus::Reproduced, reason),
-            Some(Verdict { demonstrates: false, reason }) => {
+            Some(Verdict { demonstrates: true, at_location: true, reason }) => (ReproStatus::Reproduced, reason),
+            Some(Verdict { demonstrates: true, at_location: false, reason }) => (
+                ReproStatus::NotReproduced,
+                format!(
+                    "the test runs other code than {}:{}: {reason}",
+                    self.finding.location.path, self.finding.location.range.start_line
+                ),
+            ),
+            Some(Verdict { demonstrates: false, reason, .. }) => {
                 (ReproStatus::NotReproduced, format!("the test failed for another reason: {reason}"))
             }
             None => (ReproStatus::Inconclusive, "the judge's answer did not match the contract".to_string()),
