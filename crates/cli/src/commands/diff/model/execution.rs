@@ -12,8 +12,10 @@ use autoreview_core::Usage;
 use autoreview_schema::{AnalysisCoverageIssue, Finding, SandboxMode};
 
 use super::super::super::revision::{checkout_snapshot, git_path_value, merge_base_snapshot};
-use super::super::config::load_execution;
+use super::super::super::execution_settings::load_execution;
 use super::{build_backend, cheap_model_for, record_gap, ModelCosts, ModelRun};
+
+mod fixes;
 
 const STAGE: &str = "execution";
 /// Turns the test writer gets to read code before answering.
@@ -41,7 +43,7 @@ pub(super) fn run_execution(
     coverage: &mut Vec<AnalysisCoverageIssue>,
 ) -> Vec<Finding> {
     let options = run.review.options;
-    if !(options.execute.repro || options.execute.probe) || options.static_only {
+    if !(options.execute.repro || options.execute.probe || options.execute.fix) || options.static_only {
         return findings;
     }
     let Some(prepared) = prepare(run, &findings, costs, coverage) else {
@@ -81,6 +83,12 @@ pub(super) fn run_execution(
             findings.extend(probe_change(run, &prepared, &models, deadline, &mut usage, coverage));
         }
     }
+    if options.execute.fix {
+        let fix_deadline = Instant::now() + Duration::from_secs(per_target * env.config.fix.max_fixes as u64 * 2);
+        if let Err(err) = fixes::fix_findings(run, &prepared, &models, fix_deadline, &mut findings, costs, &mut usage) {
+            record_gap(coverage, STAGE, "fix_failed", format!("{err:#}"));
+        }
+    }
     costs.record(STAGE.into(), &usage, started.elapsed().as_millis() as u64);
     findings
 }
@@ -109,7 +117,7 @@ fn prepare(
         Vec::new()
     };
     let probe = review.options.execute.probe && config.probe_tiers.contains(&run.plan.tier);
-    if targets.is_empty() && !probe {
+    if targets.is_empty() && !probe && !review.options.execute.fix {
         return None;
     }
     let blocked = if !run.backend_available() {

@@ -63,6 +63,8 @@ pub struct ExecuteModes {
     pub repro: bool,
     /// Write tests for the change's intent and report the ones that fail.
     pub probe: bool,
+    /// Check tool patches and write checked model fixes for findings.
+    pub fix: bool,
 }
 
 impl ExecuteModes {
@@ -72,8 +74,9 @@ impl ExecuteModes {
             match value {
                 "repro" => modes.repro = true,
                 "probe" => modes.probe = true,
+                "fix" => modes.fix = true,
                 "" => {}
-                other => anyhow::bail!("unknown --execute mode '{other}' (expected: repro, probe)"),
+                other => anyhow::bail!("unknown --execute mode '{other}' (expected: repro, probe, fix)"),
             }
         }
         Ok(modes)

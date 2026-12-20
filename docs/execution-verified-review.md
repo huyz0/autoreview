@@ -155,6 +155,29 @@ The patch and its checks are saved as `fixes/<id>.patch` and
 `fixes/<id>.json` in the report's run directory. The command exits 1 when
 there is no fix or every try was rejected.
 
+## Fixing during a review (`--execute fix`)
+
+`--execute fix` (alone or with `repro`/`probe`) runs the checks during
+`autoreview diff`:
+
+```bash
+autoreview diff --base origin/main --execute repro,fix
+```
+
+- Every tool patch (clippy, golangci-lint, an ast-grep rule's `fix:`) goes
+  through the checks as it is. One that comes out `verified` is marked
+  `safe-autofix`.
+- For findings with no patch, the fixer writes one, reproduced findings
+  first, then other correctness findings a test did not rule out. A fixer
+  patch that no check failed becomes the finding's suggestion.
+- Each stage handles at most `execution.fix.maxFixes` findings (default 3),
+  and model fixes stop at `--max-usd`.
+
+Every checked finding gets `meta.fixVerification` in report.json (label,
+checks and rounds), a "fix …" line in the terminal and a **Checked fix**
+line in report.md. SARIF carries `fixes` only for `verified` fixes, so code
+scanning never offers a fix that only built.
+
 ## Safety
 
 A test run executes code from the reviewed change, build scripts included.

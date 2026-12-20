@@ -160,6 +160,20 @@ impl FixVerification {
     }
 
     /// The first failed check, if any.
+    /// One sentence on what the checks showed, for reports.
+    pub fn summary(&self) -> String {
+        match (self.label, self.failure()) {
+            (_, Some(check)) => format!("rejected: it failed the {} check", check.kind.label()),
+            (FixLabel::Verified, _) => {
+                "verified: it applies, the finding is gone and the tests pass".into()
+            }
+            (FixLabel::Builds, _) => {
+                "builds: it applies, the finding is gone and it compiles, but no test showed the bug is gone".into()
+            }
+            _ => "unchecked: nothing failed, but no build or test ran".into(),
+        }
+    }
+
     pub fn failure(&self) -> Option<&FixCheck> {
         self.checks
             .iter()

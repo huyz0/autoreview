@@ -219,7 +219,7 @@ fn git(checkout: &Path, args: &[&str]) -> anyhow::Result<String> {
 /// Puts the scratch checkout back to `commit`, dropping the last attempt
 /// (and anything the finding-gone check committed on top of it). Ignored
 /// build output stays, so builds stay warm.
-fn reset(checkout: &Path, commit: &str) -> anyhow::Result<()> {
+pub fn reset(checkout: &Path, commit: &str) -> anyhow::Result<()> {
     git(checkout, &["reset", "-q", "--hard", commit])?;
     git(checkout, &["clean", "-q", "-f", "-d"])?;
     Ok(())

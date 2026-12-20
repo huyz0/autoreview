@@ -454,6 +454,14 @@ fn print_findings(findings: &[Finding]) {
         if let Some(line) = reproduction_line(finding) {
             println!("    {line}");
         }
+        if let Some(verification) = autoreview_schema::FixVerification::of(finding) {
+            let apply = if verification.label == autoreview_schema::FixLabel::Rejected {
+                String::new()
+            } else {
+                format!(" (`autoreview apply {}`)", finding.id)
+            };
+            println!("    fix {}{apply}", verification.summary());
+        }
     }
     if !findings.is_empty() {
         println!("\n  (use `autoreview feedback <id> --fp|--tp` to record feedback on a finding above — or --doesnt-apply/--accepted-risk/--fix-in-followup for a more specific reason)");
