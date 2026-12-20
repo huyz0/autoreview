@@ -269,6 +269,9 @@ fn targets_are_agent_correctness_findings_by_severity_then_confidence() {
     // The model names its own category; the reviewer that raised it decides.
     findings[0].category = "resource-leak".into();
     findings[5].source.aspect = Some("security".into());
-    assert_eq!(select_targets(&findings, 10), vec![2, 1, 0]);
-    assert_eq!(select_targets(&findings, 2), vec![2, 1]);
+    assert_eq!(select_targets(&findings, 10, Severity::Medium), vec![2, 1, 0]);
+    assert_eq!(select_targets(&findings, 2, Severity::Medium), vec![2, 1]);
+    assert_eq!(select_targets(&findings, 10, Severity::Low), vec![2, 1, 0, 3]);
+    assert_eq!(select_targets(&findings, 10, Severity::High), vec![2, 1]);
+    assert_eq!(select_targets(&findings, 10, Severity::Info), vec![2, 1, 0, 3], "info findings are never tested");
 }

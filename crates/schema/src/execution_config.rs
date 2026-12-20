@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::Tier;
+use crate::{Severity, Tier};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -17,6 +17,11 @@ pub struct ExecutionConfig {
     /// Most findings and probe risks tested in one review.
     #[serde(default = "default_max_targets")]
     pub max_targets: usize,
+    /// Lowest severity of a correctness finding that gets a test. `low`
+    /// also tests findings the model was unsure mattered, which costs more
+    /// but shows how often execution confirms a doubtful finding.
+    #[serde(default = "default_min_severity")]
+    pub min_severity: Severity,
     /// Wall-clock limit for one test run, build included.
     #[serde(default = "default_run_timeout_sec")]
     pub run_timeout_sec: u64,
@@ -77,6 +82,10 @@ fn default_max_targets() -> usize {
     5
 }
 
+fn default_min_severity() -> Severity {
+    Severity::Medium
+}
+
 fn default_run_timeout_sec() -> u64 {
     120
 }
@@ -97,6 +106,7 @@ impl Default for ExecutionConfig {
     fn default() -> Self {
         Self {
             max_targets: default_max_targets(),
+            min_severity: default_min_severity(),
             run_timeout_sec: default_run_timeout_sec(),
             flake_runs: default_flake_runs(),
             repair_rounds: default_repair_rounds(),
@@ -118,11 +128,18 @@ mod tests {
         let config: ExecutionConfig =
             serde_yaml::from_str("commands:\n  rust: cargo nextest run {name}\n").unwrap();
         assert_eq!(config.max_targets, 5);
+        assert_eq!(config.min_severity, Severity::Medium);
         assert_eq!(config.flake_runs, 3);
         assert_eq!(config.probe_tiers, vec![Tier::Deep]);
         assert!(!config.network);
         assert_eq!(config.commands["rust"], "cargo nextest run {name}");
         assert_eq!(config.sandbox, SandboxMode::Auto);
+    }
+
+    #[test]
+    fn low_severity_findings_can_be_tested() {
+        let config: ExecutionConfig = serde_yaml::from_str("minSeverity: low\n").unwrap();
+        assert_eq!(config.min_severity, Severity::Low);
     }
 
     #[test]

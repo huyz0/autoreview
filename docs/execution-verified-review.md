@@ -6,7 +6,7 @@ review missed.
 
 `--execute repro` backs model findings with code that ran.
 For each finding the correctness specialist reports (whatever category the
-model gives it) at medium severity
+model gives it) at `minSeverity` (default medium)
 or above, autoreview asks the model for the smallest test that fails because
 of the finding, runs it, and attaches what happened to the finding. The
 tests are throwaway: they run in scratch checkouts and are never written to
@@ -117,6 +117,7 @@ A test run executes code from the reviewed change, build scripts included.
 ```yaml
 execution:
   maxTargets: 5        # findings tested, and probes written, per review
+  minSeverity: medium  # lowest severity of a correctness finding that gets a test (low, medium, high)
   probeTiers: [deep]   # triage tiers that get probe tests
   runTimeoutSec: 120   # per test run, build included
   flakeRuns: 3         # head runs that must all fail

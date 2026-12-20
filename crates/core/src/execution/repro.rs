@@ -118,25 +118,21 @@ impl Reproduction {
 
 /// Findings worth a test, best first: findings from the correctness
 /// specialist (by aspect: the model picks its own category, such as
-/// `resource-leak` or `logic`) at
-/// medium severity or above, in a language with a test runner.
-pub fn select_targets(findings: &[Finding], limit: usize) -> Vec<usize> {
+/// `resource-leak` or `logic`) at `min_severity` or above (never info), in
+/// a language with a test runner.
+pub fn select_targets(findings: &[Finding], limit: usize, min_severity: Severity) -> Vec<usize> {
     let mut picked: Vec<usize> = findings
         .iter()
         .enumerate()
         .filter(|(_, finding)| {
             matches!(finding.source.kind, FindingSourceKind::Agent)
                 && finding.source.aspect.as_deref() == Some("correctness")
-                && matches!(finding.severity, Severity::Blocker | Severity::High | Severity::Medium)
+                && finding.severity != Severity::Info
+                && rank(&finding.severity) <= rank(&min_severity)
                 && language_for_path(&finding.location.path).is_some()
         })
         .map(|(index, _)| index)
         .collect();
-    let rank = |severity: &Severity| match severity {
-        Severity::Blocker => 0,
-        Severity::High => 1,
-        _ => 2,
-    };
     picked.sort_by(|&a, &b| {
         let (a, b) = (&findings[a], &findings[b]);
         rank(&a.severity)
@@ -145,6 +141,17 @@ pub fn select_targets(findings: &[Finding], limit: usize) -> Vec<usize> {
     });
     picked.truncate(limit);
     picked
+}
+
+/// Most severe first.
+fn rank(severity: &Severity) -> u8 {
+    match severity {
+        Severity::Blocker => 0,
+        Severity::High => 1,
+        Severity::Medium => 2,
+        Severity::Low => 3,
+        Severity::Info => 4,
+    }
 }
 
 /// Stores `reproduction` on the finding, raising its confidence when the
