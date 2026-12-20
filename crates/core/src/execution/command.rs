@@ -76,6 +76,66 @@ impl TestLanguage {
     }
 }
 
+/// What a fix check runs for a project: a compile check, or the tests of
+/// the package a file is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProjectCommand {
+    Build,
+    PackageTests,
+}
+
+impl TestLanguage {
+    /// The built-in fix-check command, or `None` where no default is safe.
+    fn default_project_template(self, kind: ProjectCommand, project: &Path) -> Option<&'static str> {
+        Some(match (kind, self) {
+            (ProjectCommand::Build, Self::Rust) => "cargo check --offline --quiet --all-targets",
+            (ProjectCommand::Build, Self::Go) => "go build {dir} && go vet {dir}",
+            (ProjectCommand::Build, Self::Python) => "python -m compileall -q {dir}",
+            (ProjectCommand::Build, Self::TypeScript) => "npx --no-install tsc --noEmit -p .",
+            (ProjectCommand::PackageTests, Self::Rust) => "cargo test --offline --quiet",
+            (ProjectCommand::PackageTests, Self::Go) => "go test {dir} -count=1",
+            (ProjectCommand::PackageTests, Self::Python) => "python -m pytest -q -p no:cacheprovider",
+            (ProjectCommand::PackageTests, Self::JavaScript | Self::TypeScript) => {
+                if uses_jest(project) {
+                    "npx --no-install jest {dir}"
+                } else {
+                    "npx --no-install vitest run --dir {dir}"
+                }
+            }
+            _ => return None,
+        })
+    }
+}
+
+/// The compile check or package tests for the project `file` is in.
+/// `Ok(None)` when the language has no such command and config sets none.
+pub fn project_command(
+    checkout: &Path,
+    file: &str,
+    kind: ProjectCommand,
+    overrides: &BTreeMap<String, String>,
+) -> Result<Option<TestCommand>, CommandError> {
+    check_relative_path(file)?;
+    let language =
+        TestLanguage::for_path(file).ok_or_else(|| CommandError::UnknownLanguage(file.to_string()))?;
+    let file_path = Path::new(file);
+    let project = project_dir(checkout, file_path, language);
+    let cwd = checkout.join(&project);
+    let template = match overrides.get(language.key()) {
+        Some(template) => template.as_str(),
+        None => match language.default_project_template(kind, &cwd) {
+            Some(template) => template,
+            None => return Ok(None),
+        },
+    };
+    let relative = file_path.strip_prefix(&project).unwrap_or(file_path);
+    let dir = match relative.parent().map(|dir| dir.to_string_lossy().into_owned()) {
+        Some(dir) if !dir.is_empty() => format!("./{dir}"),
+        _ => ".".to_string(),
+    };
+    Ok(Some(TestCommand { language, shell: template.replace("{dir}", &dir), cwd }))
+}
+
 /// The test language for a source or test file, by extension.
 pub fn language_for_path(path: &str) -> Option<TestLanguage> {
     TestLanguage::for_path(path)
@@ -258,6 +318,25 @@ mod tests {
             build_test_command(checkout.path(), "tests/repro.rs", "repro_overflow", &overrides).unwrap();
         assert_eq!(command.shell, "cargo nextest run --test repro repro_overflow");
         assert_eq!(command.cwd, checkout.path().join(""));
+    }
+
+    #[test]
+    fn fix_checks_build_and_test_the_go_package() {
+        let checkout = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(checkout.path().join("svc/internal/cache")).unwrap();
+        std::fs::write(checkout.path().join("svc/go.mod"), "module svc\n").unwrap();
+        let file = "svc/internal/cache/lru.go";
+        let none = BTreeMap::new();
+        let build = project_command(checkout.path(), file, ProjectCommand::Build, &none).unwrap().unwrap();
+        assert_eq!(build.cwd, checkout.path().join("svc"));
+        assert_eq!(build.shell, "go build ./internal/cache && go vet ./internal/cache");
+        let tests = project_command(checkout.path(), file, ProjectCommand::PackageTests, &none).unwrap().unwrap();
+        assert_eq!(tests.shell, "go test ./internal/cache -count=1");
+        let java = project_command(checkout.path(), "src/Main.java", ProjectCommand::Build, &none).unwrap();
+        assert!(java.is_none());
+        let custom = BTreeMap::from([("go".to_string(), "make vet DIR={dir}".to_string())]);
+        let build = project_command(checkout.path(), file, ProjectCommand::Build, &custom).unwrap().unwrap();
+        assert_eq!(build.shell, "make vet DIR=./internal/cache");
     }
 
     #[test]

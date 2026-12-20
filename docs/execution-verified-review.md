@@ -87,6 +87,50 @@ one), and prints the command that runs it. It refuses a test that did not
 reproduce, a new file that already exists, and paths through symbolic
 links. The test fails on the reviewed code until the finding is fixed.
 
+## Checking a fix (`apply --check`)
+
+A suggested patch that applies cleanly is not proven to be correct.
+`apply --check` runs it before writing it:
+
+```bash
+autoreview apply f-4ef61ae0720e6748 --check
+```
+
+The patch goes into a scratch checkout of the reviewed head, and these
+checks run in order, stopping at the first failure:
+
+1. **applies**: `git apply` accepts the patch and every changed file still
+   parses.
+2. **finding gone**: autoreview's static review runs again on the patched
+   commit. The finding's rule must not fire within 3 lines of where it
+   did, and no finding that the original report didn't have may sit on
+   a line the patch wrote. A model finding has no rule to re-run, so only
+   the second part applies to it.
+3. **builds**: each touched project's compile check passes (`cargo check
+   --all-targets`, `go build` + `go vet` on the package, `python -m
+   compileall`, `tsc --noEmit`).
+4. **repro test**: for a finding that `--execute repro` reproduced, its
+   test now passes `flakeRuns` times.
+5. **existing tests**: each touched package's tests pass (`cargo test` for
+   the crate, `go test` for the package, pytest, or Vitest/Jest on the
+   directory). If they also fail without the fix, they are skipped, not
+   held against it.
+
+The result is a label:
+
+| Label | Meaning |
+| --- | --- |
+| `verified` | Checks 1 and 2 passed, at least one test run passed, and nothing failed |
+| `builds` | Checks 1 to 3 passed, but no test ran |
+| `unchecked` | Nothing failed, but the static re-run or every build and test was skipped (no command for the language, a timeout) |
+| `rejected` | A check failed. The patch is not applied |
+
+Builds and tests run in the same sandbox as `--execute`, with the same
+settings. `--sandbox none` and `--untrusted` work like `--execute-sandbox
+none` and `--execute-untrusted`. Check 2 runs autoreview's static analyzers
+on the patched code outside the sandbox, as a normal `autoreview diff`
+would.
+
 ## Safety
 
 A test run executes code from the reviewed change, build scripts included.
@@ -130,6 +174,12 @@ execution:
     python: "python -m pytest -q -p no:cacheprovider {file}::{name}"
     typescript: "npx --no-install vitest run {file} -t '{name}'"
     java: "mvn -q -o test -Dtest={name}"   # Java and Kotlin have no default
+  fix:                 # apply --check
+    testScope: package # package: run the touched packages' tests; none: skip
+    buildCommands:     # replaces the built-in compile check for a language
+      go: "go vet {dir}"
+    testCommands:      # replaces the built-in package tests for a language
+      python: "python -m pytest -q -p no:cacheprovider tests"
 ```
 
 Placeholders: `{file}` and `{dir}` are relative to the directory the
