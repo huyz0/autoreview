@@ -224,7 +224,20 @@ whether it touches the labelled lines and whether it leaves the file exactly
 as the developer's own fix did. Correctness needs a person: hand labels go
 in a YAML file passed with `--labels`, and the summary counts wrong
 `verified` fixes. `--max-usd` (default 10) stops starting new cases once
-the reported usage passes it. No results are recorded here yet.
+the reported usage passes it.
+
+First run (2026-12-20, 15 Go fix pairs, $4.31 of reported usage, 35 min):
+the fixer tried 10 findings. 2 came out `verified`, 4 `builds`, 1
+`rejected`, and 3 got no fix. Both verified fixes were the reproduced
+defect, and both were hand-checked as correct. One of them left the file
+exactly as the developer's fix did. Of the 6 findings that were the labelled
+defect itself, 5 got a usable fix that a hand check found right. The other
+4 were nearby lint findings. That is short of the default-on bar (at least
+1/3 verified, at least 10 hand-checked), so `--execute fix` stays opt-in.
+The run surfaced three bugs, now fixed: one-hunk patches 100 times the
+size of the change, 7 of 17 tries lost to unreadable JSON answers, and
+targets not sorted by distance. Mechanical fixes weren't measured, because
+golangci-lint and ast-grep weren't installed.
 
 ## Reproducing
 
