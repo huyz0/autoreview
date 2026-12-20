@@ -46,6 +46,31 @@ pub struct ExecutionConfig {
     /// directory above the test file that holds the language's manifest.
     #[serde(default)]
     pub commands: BTreeMap<String, String>,
+    /// `auto` runs tests in bwrap (or unshare) when one works here. `none`
+    /// runs them directly, for reviews that already run inside a sandbox
+    /// or throwaway container, where nesting one adds nothing.
+    #[serde(default)]
+    pub sandbox: SandboxMode,
+}
+
+/// Whether test runs get autoreview's own sandbox.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SandboxMode {
+    #[default]
+    Auto,
+    None,
+}
+
+impl SandboxMode {
+    /// Parses a command-line value: `auto` or `none`.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "auto" => Some(Self::Auto),
+            "none" => Some(Self::None),
+            _ => None,
+        }
+    }
 }
 
 fn default_max_targets() -> usize {
@@ -79,6 +104,7 @@ impl Default for ExecutionConfig {
             network: false,
             readable_paths: Vec::new(),
             commands: BTreeMap::new(),
+            sandbox: SandboxMode::Auto,
         }
     }
 }
@@ -96,5 +122,14 @@ mod tests {
         assert_eq!(config.probe_tiers, vec![Tier::Deep]);
         assert!(!config.network);
         assert_eq!(config.commands["rust"], "cargo nextest run {name}");
+        assert_eq!(config.sandbox, SandboxMode::Auto);
+    }
+
+    #[test]
+    fn the_sandbox_can_be_turned_off() {
+        let config: ExecutionConfig = serde_yaml::from_str("sandbox: none\n").unwrap();
+        assert_eq!(config.sandbox, SandboxMode::None);
+        assert_eq!(SandboxMode::parse("none"), Some(SandboxMode::None));
+        assert_eq!(SandboxMode::parse("off"), None);
     }
 }

@@ -55,7 +55,7 @@ diff` reviews the current branch. Flags that matter:
 | `--audit-rust-deps` | Audit changed `Cargo.lock` files using installed `cargo-audit` and its local RustSec database. |
 | `--incremental` | Suppress findings already reported in the previous run on this repo — good for re-reviewing after a fixup commit. |
 | `--backend` | `claude-code` (default), `pi`, `local-llm`, `openai-compatible`. |
-| `--execute repro` | Write and run a throwaway test for each medium-or-worse correctness finding from a model specialist, in sandboxed scratch checkouts. A finding the test reproduces gets confidence 0.95, the `reproduced` tag and the test in `meta.reproduction`. `--execute probe` (deep tier by default) writes tests for the change's intent and reports the ones that fail on head but not on base, as `autoreview-execution` findings. Both run code from the change: keep them off for untrusted PRs. See `docs/execution-verified-review.md`. |
+| `--execute repro` | Write and run a throwaway test for each medium-or-worse correctness finding from a model specialist, in sandboxed scratch checkouts. A finding the test reproduces gets confidence 0.95, the `reproduced` tag and the test in `meta.reproduction`. `--execute probe` (deep tier by default) writes tests for the change's intent and reports the ones that fail on head but not on base, as `autoreview-execution` findings. Both run code from the change: keep them off for untrusted PRs. Tests run in bwrap when available; `--execute-sandbox none` skips that when the review already runs in a sandbox or container. See `docs/execution-verified-review.md`. |
 | `--watch` | Re-run whenever `base...head` changes. Interactive use only, never in CI. |
 
 The run prints its triage score, the tier it picked, the budget, and

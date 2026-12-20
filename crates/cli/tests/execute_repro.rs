@@ -75,6 +75,11 @@ fn fake_claude(dir: &Path) {
 /// python3 is missing.
 #[cfg(unix)]
 fn review(tier: &str, mode: &str) -> Option<(String, Value, autoreview_test_support::TestRepo)> {
+    review_with(tier, mode, &["--execute-untrusted"])
+}
+
+#[cfg(unix)]
+fn review_with(tier: &str, mode: &str, extra: &[&str]) -> Option<(String, Value, autoreview_test_support::TestRepo)> {
     if !have("go") || !have("python3") {
         return None;
     }
@@ -91,7 +96,9 @@ fn review(tier: &str, mode: &str) -> Option<(String, Value, autoreview_test_supp
         .env("PATH", path)
         .env("XDG_CONFIG_HOME", config_home.path())
         .args(["diff", "--base", "HEAD~1", "--tier", tier, "--aspects", "correctness"])
-        .args(["--execute", mode, "--execute-untrusted", "--report-json"])
+        .args(["--execute", mode])
+        .args(extra)
+        .arg("--report-json")
         .arg(&report)
         .output()
         .unwrap();
@@ -121,6 +128,15 @@ fn a_reproduced_finding_carries_its_test_and_gains_confidence() {
     assert!(report["costs"]["perStage"]["execution"].is_object(), "{}", report["costs"]);
     // The user's tree is never touched.
     assert!(!repo.path().join("clamp_autoreview_test.go").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn sandbox_none_runs_tests_directly() {
+    let Some((stdout, report, _repo)) = review_with("standard", "repro", &["--execute-sandbox", "none"]) else { return };
+    assert!(stdout.contains("without autoreview's sandbox"), "{stdout}");
+    assert!(stdout.contains("✓ reproduced by"), "{stdout}");
+    assert!(report["analysisCoverage"].as_array().unwrap().iter().all(|gap| gap["reason"] != "no_sandbox"));
 }
 
 #[cfg(unix)]
