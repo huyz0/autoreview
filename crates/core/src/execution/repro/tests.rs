@@ -77,7 +77,13 @@ fn draft(code: &str) -> String {
 }
 
 fn verdict(demonstrates: bool) -> String {
-    format!("```json\n{{\"demonstrates\": {demonstrates}, \"reason\": \"the assertion shows hi-1\"}}\n```")
+    judged(demonstrates, true)
+}
+
+fn judged(demonstrates: bool, at_location: bool) -> String {
+    format!(
+        "```json\n{{\"demonstrates\": {demonstrates}, \"at_location\": {at_location}, \"reason\": \"the assertion shows hi-1\"}}\n```"
+    )
 }
 
 /// Base and head checkouts of a one-function Go module, or `None` when Go
@@ -184,6 +190,20 @@ fn a_judge_no_is_not_reproduced() {
     let backend = Scripted::new(&[draft(GOOD_TEST), verdict(false)]);
     let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
     assert_eq!(run.reproduction.status, ReproStatus::NotReproduced);
+}
+
+#[test]
+fn a_failure_in_other_code_than_the_finding_is_not_reproduced() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let backend = Scripted::new(&[draft(GOOD_TEST), judged(true, false)]);
+    let mut target = finding("clamp.go", Severity::High, 0.7);
+    let run = reproduce(&backend, &env, &target, "diff", &options());
+    assert_eq!(run.reproduction.status, ReproStatus::NotReproduced, "{:?}", run.reproduction);
+    assert!(run.reproduction.reason.contains("other code than clamp.go:"), "{}", run.reproduction.reason);
+    let prompts = backend.prompts.lock().unwrap();
+    assert!(prompts[1].contains("at_location"));
+    attach(&mut target, &run.reproduction);
+    assert_eq!(target.confidence, 0.7);
 }
 
 #[test]
