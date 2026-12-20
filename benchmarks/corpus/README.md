@@ -224,6 +224,32 @@ failure, writes label stubs with `--template`, and with `--labels` reports
 how often real and false findings were reproduced. A reproduced false
 finding is the failure that matters: a false alarm made to look confirmed.
 
+### Checked fixes
+
+`fix.py` reviews the same blind fix pairs with `--execute repro`, then runs
+`apply --check` on every tool patch (clippy, golangci-lint, ast-grep `fix:`)
+and `autoreview fix` on the findings nearest the labelled defect,
+reproduced ones first. For each model fix it records the label (`verified`,
+`builds`, `rejected` or no fix), the tries it took, its reported usage,
+whether it touches the labelled lines and whether it leaves the file exactly
+as the developer's own fix did. Correctness needs a person: hand labels go
+in a YAML file passed with `--labels`, and the summary counts wrong
+`verified` fixes. `--max-usd` (default 10) stops starting new cases once
+the reported usage passes it.
+
+First run (2026-12-20, 15 Go fix pairs, $4.31 of reported usage, 35 min):
+the fixer tried 10 findings. 2 came out `verified`, 4 `builds`, 1
+`rejected`, and 3 got no fix. Both verified fixes were the reproduced
+defect, and both were hand-checked as correct. One of them left the file
+exactly as the developer's fix did. Of the 6 findings that were the labelled
+defect itself, 5 got a usable fix that a hand check found right. The other
+4 were nearby lint findings. That is short of the default-on bar (at least
+1/3 verified, at least 10 hand-checked), so `--execute fix` stays opt-in.
+The run surfaced three bugs, now fixed: one-hunk patches 100 times the
+size of the change, 7 of 17 tries lost to unreadable JSON answers, and
+targets not sorted by distance. Mechanical fixes weren't measured, because
+golangci-lint and ast-grep weren't installed.
+
 ## Reproducing
 
 The miners need full clones under one working directory, named
@@ -254,6 +280,10 @@ python3 benchmarks/corpus/assisted.py --workdir $work --out /tmp/assisted.jsonl 
 
 # Check model findings by running throwaway tests (needs credentials and toolchains).
 python3 benchmarks/corpus/execution.py --workdir $work --out /tmp/execution.jsonl --autoreview target/release/autoreview --only .go --prefetch
+
+# Check fixes: tool patches with apply --check, model fixes with autoreview fix.
+python3 benchmarks/corpus/fix.py --workdir $work --out /tmp/fix.jsonl --autoreview target/release/autoreview --only .go --prefetch --max-usd 10
+python3 benchmarks/corpus/fix.py --workdir $work --out /tmp/fix.jsonl --summary-only --labels /tmp/fix-labels.yaml
 
 # Measure false alarms on ordinary merged changes, then label and score them.
 python3 benchmarks/corpus/execution_prs.py --workdir $work --out /tmp/prs.jsonl --autoreview target/release/autoreview --repos gin-gonic/gin caddyserver/caddy --prefetch
