@@ -5,6 +5,7 @@ pub mod config;
 pub mod context;
 pub mod execution;
 pub mod patch_check;
+pub mod text_edits;
 pub mod report;
 pub mod rule_factory;
 pub mod rule_packs;

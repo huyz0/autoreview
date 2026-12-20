@@ -24,6 +24,16 @@ struct ClippyDiagnostic {
     message: String,
     code: Option<ClippyCode>,
     spans: Vec<ClippySpan>,
+    /// `help:` sub-diagnostics, which carry the suggested replacements.
+    #[serde(default)]
+    children: Vec<ClippyChild>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ClippyChild {
+    message: String,
+    #[serde(default)]
+    spans: Vec<ClippySpan>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -41,6 +51,37 @@ struct ClippySpan {
     column_end: u32,
     #[serde(default)]
     text: Vec<ClippySourceLine>,
+    #[serde(default)]
+    byte_start: usize,
+    #[serde(default)]
+    byte_end: usize,
+    #[serde(default)]
+    suggested_replacement: Option<String>,
+    #[serde(default)]
+    suggestion_applicability: Option<String>,
+}
+
+/// The fix rustc or clippy rates safe to apply mechanically
+/// (`MachineApplicable`), as a patch against `path`.
+fn machine_fix(repo_root: &Path, diagnostic: &ClippyDiagnostic, path: &str) -> Option<autoreview_schema::Suggestion> {
+    let mut description = None;
+    let mut edits = Vec::new();
+    for child in &diagnostic.children {
+        for span in &child.spans {
+            let (Some(text), Some("MachineApplicable")) =
+                (&span.suggested_replacement, span.suggestion_applicability.as_deref())
+            else {
+                continue;
+            };
+            if span.file_name.replace(std::path::MAIN_SEPARATOR, "/") != path {
+                return None;
+            }
+            description.get_or_insert_with(|| child.message.clone());
+            edits.push(crate::text_edits::TextEdit { start: span.byte_start, end: span.byte_end, text: text.clone() });
+        }
+    }
+    let patch = crate::text_edits::patch_for_edits(repo_root, path, &edits)?;
+    Some(crate::text_edits::tool_suggestion(description?, patch))
 }
 
 #[derive(Debug, Deserialize)]
@@ -106,7 +147,7 @@ fn is_relevant_source_file(path: &str) -> bool {
     Path::new(path).extension().and_then(|e| e.to_str()) == Some("rs")
 }
 
-fn parse_clippy_output(stdout: &str, changed_files: &HashSet<&str>) -> Vec<AgentFinding> {
+fn parse_clippy_output(repo_root: &Path, stdout: &str, changed_files: &HashSet<&str>) -> Vec<AgentFinding> {
     let mut findings = Vec::new();
     let mut seen = HashSet::new();
     for line in stdout.lines() {
@@ -150,6 +191,7 @@ fn parse_clippy_output(stdout: &str, changed_files: &HashSet<&str>) -> Vec<Agent
             continue;
         }
 
+        let suggestion = machine_fix(repo_root, &diagnostic, &path);
         findings.push(AgentFinding {
             source: FindingSource {
                 kind: FindingSourceKind::Analyzer,
@@ -180,7 +222,7 @@ fn parse_clippy_output(stdout: &str, changed_files: &HashSet<&str>) -> Vec<Agent
                 side: Side::New,
             },
             related_locations: None,
-            suggestion: None,
+            suggestion,
             tags: None,
             meta: None,
             suggested_patch: None,
@@ -287,11 +329,11 @@ pub fn run_clippy_with_status(
     // Keep production findings even when an additional target fails to start.
     let production = command.output()?;
     let mut result = ClippyRun::default();
-    collect_output(&mut result, production, "production", &relevant);
+    collect_output(repo_root, &mut result, production, "production", &relevant);
     let extra = additional_targets(repo_root, &relevant);
     if !extra.is_empty() {
         match command.args(extra).output() {
-            Ok(output) => collect_output(&mut result, output, "additional targets", &relevant),
+            Ok(output) => collect_output(repo_root, &mut result, output, "additional targets", &relevant),
             Err(error) => result.failures.push(format!(
                 "cargo clippy additional targets could not start: {error}"
             )),
@@ -301,12 +343,14 @@ pub fn run_clippy_with_status(
 }
 
 fn collect_output(
+    repo_root: &Path,
     result: &mut ClippyRun,
     output: std::process::Output,
     phase: &str,
     relevant: &HashSet<&str>,
 ) {
     result.findings.extend(parse_clippy_output(
+        repo_root,
         &String::from_utf8_lossy(&output.stdout),
         relevant,
     ));
@@ -359,7 +403,7 @@ mod tests {
     fn parses_a_real_compiler_message_line_into_a_finding() {
         let line = r#"{"reason":"compiler-message","package_id":"x","manifest_path":"x","target":{"kind":["lib"],"crate_types":["lib"],"name":"x","src_path":"x","edition":"2021","doc":true,"doctest":true,"test":true},"message":{"rendered":"warning: this could be simplified","message":"this could be simplified","code":{"code":"clippy::needless_return","explanation":null},"level":"warning","spans":[{"file_name":"src/lib.rs","byte_start":0,"byte_end":1,"line_start":10,"line_end":10,"column_start":5,"column_end":20,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[],"$message_type":"diagnostic"}}"#;
         let changed = std::collections::HashSet::from(["src/lib.rs"]);
-        let findings = parse_clippy_output(line, &changed);
+        let findings = parse_clippy_output(Path::new("."), line, &changed);
         assert_eq!(findings.len(), 1);
         assert_eq!(
             findings[0].source.rule_id.as_deref(),
@@ -373,21 +417,21 @@ mod tests {
     fn ignores_messages_for_files_outside_the_changed_set() {
         let line = r#"{"reason":"compiler-message","package_id":"x","manifest_path":"x","target":{"kind":["lib"],"crate_types":["lib"],"name":"x","src_path":"x","edition":"2021","doc":true,"doctest":true,"test":true},"message":{"rendered":"x","message":"x","code":{"code":"clippy::needless_return","explanation":null},"level":"warning","spans":[{"file_name":"src/other.rs","byte_start":0,"byte_end":1,"line_start":1,"line_end":1,"column_start":1,"column_end":1,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[],"$message_type":"diagnostic"}}"#;
         let changed = std::collections::HashSet::from(["src/lib.rs"]);
-        assert!(parse_clippy_output(line, &changed).is_empty());
+        assert!(parse_clippy_output(Path::new("."), line, &changed).is_empty());
     }
 
     #[test]
     fn ignores_non_compiler_message_lines() {
         let line = r#"{"reason":"compiler-artifact"}"#;
         let changed = std::collections::HashSet::from(["src/lib.rs"]);
-        assert!(parse_clippy_output(line, &changed).is_empty());
+        assert!(parse_clippy_output(Path::new("."), line, &changed).is_empty());
     }
 
     #[test]
     fn ignores_non_clippy_lint_codes() {
         let line = r#"{"reason":"compiler-message","package_id":"x","manifest_path":"x","target":{"kind":["lib"],"crate_types":["lib"],"name":"x","src_path":"x","edition":"2021","doc":true,"doctest":true,"test":true},"message":{"rendered":"x","message":"unused variable","code":{"code":"unused_variables","explanation":null},"level":"warning","spans":[{"file_name":"src/lib.rs","byte_start":0,"byte_end":1,"line_start":1,"line_end":1,"column_start":1,"column_end":1,"is_primary":true,"text":[],"label":null,"suggested_replacement":null,"suggestion_applicability":null,"expansion":null}],"children":[],"$message_type":"diagnostic"}}"#;
         let changed = std::collections::HashSet::from(["src/lib.rs"]);
-        assert!(parse_clippy_output(line, &changed).is_empty());
+        assert!(parse_clippy_output(Path::new("."), line, &changed).is_empty());
     }
 
     #[test]
@@ -426,6 +470,13 @@ mod tests {
                 .any(|f| f.source.rule_id.as_deref() == Some("clippy::needless_return")),
             "got: {findings:#?}"
         );
+        // Clippy rates this fix machine-applicable, so it comes with a patch.
+        let finding = findings
+            .iter()
+            .find(|f| f.source.rule_id.as_deref() == Some("clippy::needless_return"))
+            .unwrap();
+        let patch = finding.suggestion.as_ref().and_then(|s| s.patch.as_deref()).unwrap();
+        assert!(patch.contains("-    return x + 1;\n+    x + 1\n"), "{patch}");
     }
 
     #[test]

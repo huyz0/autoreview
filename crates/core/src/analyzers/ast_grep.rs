@@ -20,11 +20,12 @@ use include_dir::{include_dir, Dir};
 use autoreview_langsupport::Language;
 use autoreview_schema::{
     AgentFinding, AnalysisCoverageIssue, FindingSource, FindingSourceKind, Location, LocationRange,
-    Severity, Side,
+    Severity, Side, Suggestion,
 };
 
 use super::rule_pack::{run_ast_grep_scan, write_rule_file, write_scoped_rule_file};
 use crate::rule_packs::{ResolvedRulePack, MANIFEST_FILE_NAME};
+use crate::text_edits::{patch_for_edits, tool_suggestion, TextEdit};
 
 /// One source of rule files to scan: the compiled-in builtin pack, or a
 /// registered external pack resolved to a real directory on disk. Every
@@ -208,6 +209,7 @@ pub fn run_ast_grep_scoped(
         .iter()
         .filter_map(|m| {
             let mut finding = match_to_finding(m, &categories, &metadata, &pack_provenance)?;
+            finding.suggestion = rule_fix(repo_root, m, &finding.location.path);
             if finding.source.rule_id.as_deref() == Some("java-tls-verification-disabled")
                 && !pack_provenance.contains_key("java-tls-verification-disabled")
                 && m.pointer("/metaVariables/single/TRUST_CALLBACK").is_some()
@@ -404,6 +406,21 @@ fn extract_pattern_rules_disk_inner(
         *written += 1;
     }
     Ok(())
+}
+
+/// Turns a rule's `fix:` (ast-grep's `replacement` and `replacementOffsets`)
+/// into a patch. The rule decides the text; nothing here checks that it is right.
+fn rule_fix(repo_root: &Path, m: &serde_json::Value, path: &str) -> Option<Suggestion> {
+    let text = m.get("replacement")?.as_str()?.to_string();
+    let start = m.pointer("/replacementOffsets/start")?.as_u64()?;
+    let end = m.pointer("/replacementOffsets/end")?.as_u64()?;
+    let edit = TextEdit {
+        start: usize::try_from(start).ok()?,
+        end: usize::try_from(end).ok()?,
+        text,
+    };
+    let patch = patch_for_edits(repo_root, path, &[edit])?;
+    Some(tool_suggestion("Apply the rule's fix.", patch))
 }
 
 fn match_to_finding(
@@ -673,6 +690,26 @@ func run(ctx context.Context, w worker) error {
         )
         .unwrap();
         assert_eq!(written, 0);
+    }
+
+    #[test]
+    fn a_rule_fix_becomes_a_patch() {
+        if !ast_grep_available() {
+            eprintln!("skipping: ast-grep not on PATH");
+            return;
+        }
+        let dir = write_repo(&[(
+            "Rate.java",
+            "import java.math.BigDecimal;\n\nclass Rate {\n    BigDecimal rate = new BigDecimal(1_000.25);\n}\n",
+        )]);
+        let findings = run_ast_grep(dir.path(), &["Rate.java".to_string()], &[]).unwrap();
+        let finding = findings
+            .iter()
+            .find(|f| f.source.rule_id.as_deref() == Some("java-bigdecimal-from-decimal-literal"))
+            .expect("the BigDecimal rule fires");
+        let patch = finding.suggestion.as_ref().and_then(|s| s.patch.as_deref()).unwrap();
+        assert!(patch.contains("-    BigDecimal rate = new BigDecimal(1_000.25);\n"), "{patch}");
+        assert!(patch.contains("+    BigDecimal rate = new BigDecimal(\"1000.25\");\n"), "{patch}");
     }
 
     #[test]
