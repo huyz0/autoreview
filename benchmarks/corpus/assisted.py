@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Measure assisted (model) review on the corpus fix pairs.
 
-For each `kind: fix` entry in labels.yaml, the script builds a commit that
-reintroduces the defect (its tree is the fix's parent, its parent is the fix)
-and reviews that change with `autoreview diff`, models enabled. A labelled
+For each `kind: fix` entry in labels.yaml, the script builds a change that
+reintroduces the defect (see `blind_pair`: the fixed tree, then the defect's
+tree on top, in a fresh repository with neutral commit messages, so the
+reviewer cannot read the answer from the history) and reviews that change with `autoreview diff`, models enabled. A labelled
 defect line counts as detected when a finding from a model stage, or from a
 static rule, starts within --slack lines of it in the same file. Everything
 else the review reports is counted but not labelled, so the output gives
@@ -18,6 +19,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -68,6 +70,82 @@ def clone(workdir, slug, commit):
     return repo
 
 
+def fresh_dir(workdir, repo, fixed):
+    """An empty directory for `blind_pair`, and the clone's absolute path."""
+    blind = workdir / "blind" / f"{repo.name}-{fixed[:12]}"
+    shutil.rmtree(blind, ignore_errors=True)
+    blind.mkdir(parents=True)
+    return blind, str(repo.resolve())
+
+
+def blind_pair(workdir, repo, commit):
+    """A fresh repository holding only two commits, base (the fixed tree, no
+    parent) and head (the tree before the fix), both with neutral messages.
+
+    Reviewing in the clone itself would let the model read the real fix and
+    its message from `git log`, which inflates detection.
+    Returns (repository path, base, head)."""
+    fixed = git(repo, "rev-parse", f"{commit}^{{commit}}")
+    ident = ["-c", "user.name=corpus", "-c", "user.email=corpus@example.invalid"]
+    base = git(repo, *ident, "commit-tree", f"{fixed}^{{tree}}", "-m", "Snapshot")
+    head = git(repo, *ident, "commit-tree", f"{fixed}^^{{tree}}", "-p", base, "-m", "Update")
+    blind, source = fresh_dir(workdir, repo, fixed)
+    git(blind, "init", "--quiet")
+    git(repo, "update-ref", "refs/corpus/blind", head)
+    git(blind, "fetch", "--quiet", source, "refs/corpus/blind")
+    git(repo, "update-ref", "-d", "refs/corpus/blind")
+    git(blind, "checkout", "--quiet", "--detach", head)
+    return blind, base, head
+
+
+def score(record, entry, report_path, slack):
+    """Adds detection counts from a saved report to `record`."""
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    findings = [{"kind": f["source"].get("kind"), "tool": f["source"].get("tool"),
+                 "rule": f["source"].get("ruleId"), "path": f["location"]["path"],
+                 "line": f["location"]["range"]["startLine"], "title": f.get("title")}
+                for f in report["findings"]]
+    def hit(line, static):
+        return any(f["path"] == entry["path"] and abs(f["line"] - line) <= slack
+                   and (f["kind"] == "analyzer") == static for f in findings)
+    record.update({
+        "modelDetected": [line for line in entry["before"] if hit(line, False)],
+        "staticDetected": [line for line in entry["before"] if hit(line, True)],
+        "modelFindings": sum(f["kind"] != "analyzer" for f in findings),
+        "staticFindings": sum(f["kind"] == "analyzer" for f in findings),
+        "costs": report["costs"]["total"],
+        # Zero tokens means the model stage did not run (for example, no credentials).
+        "modelRan": report["costs"]["total"].get("inputTokens", 0) > 0, "tier": report.get("plan", {}).get("tier"),
+        "findings": findings,
+    })
+
+
+def review_case(args, commits, entry):
+    """Reviews one fix pair and returns its result record."""
+    commit = resolve(commits, entry["repo"], entry["commit"])
+    repo = clone(args.workdir, entry["repo"], commit)
+    repo, base, reverse = blind_pair(args.workdir, repo, commit)
+    command = [args.autoreview, "diff", "--base", base, "--head", reverse, "--no-finding-details"]
+    if args.backend:
+        command += ["--backend", args.backend]
+    started = time.monotonic()
+    result = subprocess.run(command, cwd=repo, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            timeout=3600)
+    record = {"repo": entry["repo"], "commit": entry["commit"], "path": entry["path"], "rule": entry["rule"]["id"],
+              "labelled": entry["before"], "seconds": round(time.monotonic() - started, 1)}
+    match = REPORT_LINE.search(result.stdout)
+    if not match:
+        record["error"] = result.stdout[-1500:]
+    else:
+        score(record, entry, Path(match[1]), args.slack)
+    return record
+
+
+def append_record(out, record):
+    with out.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(record) + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workdir", type=Path, required=True)
@@ -90,44 +168,8 @@ def main():
         key = (entry["repo"], entry["commit"], entry["path"])
         if key in done:
             continue
-        commit = resolve(commits, entry["repo"], entry["commit"])
-        repo = clone(args.workdir, entry["repo"], commit)
-        fixed = git(repo, "rev-parse", f"{commit}^{{commit}}")
-        tree = git(repo, "rev-parse", f"{fixed}^^{{tree}}")
-        reverse = git(repo, "-c", "user.name=corpus", "-c", "user.email=corpus@example.invalid",
-                      "commit-tree", tree, "-p", fixed, "-m", "reintroduce the defect")
-        command = [args.autoreview, "diff", "--base", fixed, "--head", reverse, "--no-finding-details"]
-        if args.backend:
-            command += ["--backend", args.backend]
-        started = time.monotonic()
-        result = subprocess.run(command, cwd=repo, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                timeout=3600)
-        record = {"repo": entry["repo"], "commit": entry["commit"], "path": entry["path"], "rule": entry["rule"]["id"],
-                  "labelled": entry["before"], "seconds": round(time.monotonic() - started, 1)}
-        match = REPORT_LINE.search(result.stdout)
-        if not match:
-            record["error"] = result.stdout[-1500:]
-        else:
-            report = json.loads(Path(match[1]).read_text(encoding="utf-8"))
-            findings = [{"kind": f["source"].get("kind"), "tool": f["source"].get("tool"),
-                         "rule": f["source"].get("ruleId"), "path": f["location"]["path"],
-                         "line": f["location"]["range"]["startLine"], "title": f.get("title")}
-                        for f in report["findings"]]
-            def hit(line, static):
-                return any(f["path"] == entry["path"] and abs(f["line"] - line) <= args.slack
-                           and (f["kind"] == "analyzer") == static for f in findings)
-            record.update({
-                "modelDetected": [line for line in entry["before"] if hit(line, False)],
-                "staticDetected": [line for line in entry["before"] if hit(line, True)],
-                "modelFindings": sum(f["kind"] != "analyzer" for f in findings),
-                "staticFindings": sum(f["kind"] == "analyzer" for f in findings),
-                "costs": report["costs"]["total"],
-                # Zero tokens means the model stage did not run (for example, no credentials).
-                "modelRan": report["costs"]["total"].get("inputTokens", 0) > 0, "tier": report.get("plan", {}).get("tier"),
-                "findings": findings,
-            })
-        with args.out.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record) + "\n")
+        record = review_case(args, commits, entry)
+        append_record(args.out, record)
         print(f"{entry['repo']} {entry['commit']} {entry['path']}: "
               f"{record.get('modelDetected', 'error')} of {entry['before']}", flush=True)
 
