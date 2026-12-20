@@ -3,6 +3,8 @@ pub mod auth;
 pub mod backend;
 pub mod diff;
 mod diff_lines;
+pub(crate) mod execution_settings;
+pub(crate) mod fix_check;
 pub mod doctor;
 pub mod explain;
 pub mod feedback;

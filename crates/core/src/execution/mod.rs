@@ -5,6 +5,7 @@
 //! built-in defaults, never from the reviewed change.
 
 pub mod command;
+pub mod fix;
 pub mod probe;
 pub mod repro;
 pub mod runner;
@@ -16,7 +17,7 @@ use std::time::Duration;
 
 use autoreview_schema::ExecutionConfig;
 
-pub use command::{build_test_command, check_relative_path, check_test_name, CommandError, TestCommand, TestLanguage};
+pub use command::{build_test_command, project_command, ProjectCommand, check_relative_path, check_test_name, CommandError, TestCommand, TestLanguage};
 pub use runner::{classify, run_test, TestOutcome, TestRun};
 pub use sandbox::{detect as detect_sandbox, SandboxKind};
 pub use workspace::{keep_test, place_test, PlaceMode, PlacedTest};
@@ -85,7 +86,14 @@ impl ExecutionEnv {
     /// Runs one test in one checkout, inside the sandbox.
     pub fn run(&self, side: Side, file: &str, name: &str) -> anyhow::Result<(TestCommand, TestRun)> {
         let test = self.command(side, file, name)?;
-        let writable = [self.checkout(side).to_path_buf(), self.cache.clone()];
+        let run = self.run_command(self.checkout(side), &test)?;
+        Ok((test, run))
+    }
+
+    /// Runs a ready command, inside the sandbox, with `checkout` and the
+    /// shared cache writable.
+    pub fn run_command(&self, checkout: &Path, test: &TestCommand) -> anyhow::Result<TestRun> {
+        let writable = [checkout.to_path_buf(), self.cache.clone()];
         let env = self.env();
         let readable = self.readable();
         let spec = sandbox::SandboxSpec {
@@ -97,8 +105,7 @@ impl ExecutionEnv {
             readable: &readable,
         };
         let process = sandbox::command(&test.shell, &spec);
-        let run = run_test(process, test.language, Duration::from_secs(self.config.run_timeout_sec))?;
-        Ok((test, run))
+        run_test(process, test.language, Duration::from_secs(self.config.run_timeout_sec))
     }
 }
 

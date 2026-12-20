@@ -114,6 +114,13 @@ syntax check before the working tree is written. Review the resulting
 diff yourself before committing it; a patch that applies cleanly is not
 automatically a patch that is correct.
 
+`autoreview apply <id> --check` runs the patch first, in a scratch checkout
+of the reviewed head: the finding must be gone on a static re-run, the
+code must build, and the reproduced test and the touched packages' tests
+must pass. It prints a label (`verified`, `builds`, `unchecked` or
+`rejected`) and does not apply a rejected patch. Prefer it whenever the
+finding's language has a toolchain on this machine.
+
 For a finding with the `reproduced` tag (from `--execute`), `autoreview
 apply <id> --keep-test` adds the test that reproduced it to the working
 tree as a regression test instead of applying a patch.

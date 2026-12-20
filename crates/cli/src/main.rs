@@ -44,8 +44,21 @@ enum Commands {
         finding_id: String,
         /// Instead of the patch, add the test that reproduced the finding
         /// (`--execute repro` or `probe`) to the working tree as a regression test
-        #[arg(long)]
+        #[arg(long, conflicts_with = "check")]
         keep_test: bool,
+        /// Before writing the patch, run it in a scratch checkout of the
+        /// reviewed head: it must apply, the finding must be gone, the code
+        /// must build and the tests must pass. A rejected fix is not applied.
+        #[arg(long)]
+        check: bool,
+        /// With --check: `auto` (default) builds and tests in bwrap or
+        /// unshare; `none` runs them directly. Overrides `execution.sandbox`.
+        #[arg(long, requires = "check", value_parser = ["auto", "none"])]
+        sandbox: Option<String>,
+        /// With --check: allow running the build and tests without a sandbox
+        /// when neither bwrap nor unshare works here.
+        #[arg(long, requires = "check")]
+        untrusted: bool,
     },
     /// Show why a finding fired: its recorded source, and (for a
     /// deterministic rule) the exact rule definition it matched
@@ -499,11 +512,18 @@ fn main() -> anyhow::Result<()> {
         Commands::Apply {
             finding_id,
             keep_test,
+            check,
+            sandbox,
+            untrusted,
         } => {
             if keep_test {
                 run_keep_test(&repo, &finding_id)?
             } else {
-                run_apply(&repo, &finding_id)?
+                let check = check.then(|| commands::apply::CheckOptions {
+                    sandbox: sandbox.as_deref().and_then(autoreview_schema::SandboxMode::parse),
+                    untrusted,
+                });
+                run_apply(&repo, &finding_id, check)?
             }
         }
         Commands::Explain { finding_id } => run_explain(&repo, &finding_id)?,
