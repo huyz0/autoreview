@@ -1,0 +1,156 @@
+use std::sync::Mutex;
+
+use autoreview_schema::ExecutionConfig;
+
+use super::*;
+use crate::agents::claude_code::InvokeResult;
+use crate::execution::ExecutionEnv;
+
+struct Scripted {
+    responses: Mutex<Vec<String>>,
+}
+
+impl AgentBackend for Scripted {
+    fn invoke(&self, _req: &InvokeRequest) -> anyhow::Result<InvokeResult> {
+        let mut responses = self.responses.lock().unwrap();
+        anyhow::ensure!(!responses.is_empty(), "no more scripted responses");
+        Ok(InvokeResult { final_text: responses.remove(0), usage: Usage::default(), wall_ms: 1 })
+    }
+}
+
+fn scripted(responses: &[String]) -> Scripted {
+    Scripted { responses: Mutex::new(responses.to_vec()) }
+}
+
+const BASE: &str = "package demo\n\n// Clamp limits v to at most hi.\nfunc Clamp(v, hi int) int {\n\tif v > hi {\n\t\treturn hi\n\t}\n\treturn v\n}\n\nfunc Double(v int) int {\n\treturn v * 2\n}\n";
+const HEAD: &str = "package demo\n\n// Clamp limits v to at most hi.\nfunc Clamp(v, hi int) int {\n\tif v >= hi {\n\t\treturn hi - 1\n\t}\n\treturn v\n}\n\nfunc Double(v int) int {\n\treturn v * 3\n}\n";
+
+fn go_test(name: &str, body: &str) -> String {
+    format!("package demo\n\nimport \"testing\"\n\nfunc {name}(t *testing.T) {{\n{body}\n}}\n")
+}
+
+fn probe(title: &str, file: &str, name: &str, code: &str, line: u32, snippet: &str) -> serde_json::Value {
+    serde_json::json!({
+        "title": title, "risk": format!("{title}."), "file": file, "mode": "create", "name": name, "code": code,
+        "location": {"path": "clamp.go", "line": line, "snippet": snippet},
+    })
+}
+
+fn plan(probes: Vec<serde_json::Value>) -> String {
+    let json = serde_json::json!({"intent": "Clamp values to hi", "probes": probes});
+    format!("```json\n{json}\n```")
+}
+
+fn judge(bug: bool) -> String {
+    format!("```json\n{{\"bug\": {bug}, \"severity\": \"blocker\", \"reason\": \"values equal to hi must be kept\"}}\n```")
+}
+
+fn go_env() -> Option<(tempfile::TempDir, ExecutionEnv)> {
+    let go = std::process::Command::new("go").arg("version").output();
+    if !go.is_ok_and(|output| output.status.success()) {
+        return None;
+    }
+    let scratch = tempfile::tempdir().unwrap();
+    let env = ExecutionEnv {
+        base: scratch.path().join("base"),
+        head: scratch.path().join("head"),
+        cache: scratch.path().join("cache"),
+        sandbox: crate::execution::detect_sandbox(),
+        config: ExecutionConfig { flake_runs: 2, repair_rounds: 1, ..Default::default() },
+    };
+    for (dir, body) in [(&env.base, BASE), (&env.head, HEAD)] {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join("go.mod"), "module demo\n\ngo 1.21\n").unwrap();
+        std::fs::write(dir.join("clamp.go"), body).unwrap();
+    }
+    std::fs::create_dir_all(&env.cache).unwrap();
+    Some((scratch, env))
+}
+
+fn options() -> ProbeOptions<'static> {
+    ProbeOptions { writer_model: "w", judge_model: "j", max_turns: 4, deadline: None, max_probes: 5 }
+}
+
+#[test]
+fn a_probe_that_fails_only_on_head_becomes_a_finding() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let catches = go_test("TestProbeClampLimit", "\tif got := Clamp(5, 5); got != 5 {\n\t\tt.Fatalf(\"Clamp(5, 5) = %d, want 5\", got)\n\t}");
+    let passes = go_test("TestProbeClampBelow", "\tif got := Clamp(1, 5); got != 1 {\n\t\tt.Fatal(got)\n\t}");
+    let backend = scripted(&[
+        plan(vec![
+            probe("Clamp drops values equal to hi", "limit_probe_test.go", "TestProbeClampLimit", &catches, 5, "\tif v >= hi {"),
+            probe("Clamp changes values below hi", "below_probe_test.go", "TestProbeClampBelow", &passes, 5, "\tif v >= hi {"),
+        ]),
+        judge(true),
+    ]);
+    let run = run_probes(&backend, &env, "+++ b/clamp.go\n", "Clamp values", &options());
+    assert_eq!(run.results.len(), 2);
+    assert_eq!(run.results[0].outcome, ProbeOutcome::Caught);
+    assert_eq!(run.results[1].outcome, ProbeOutcome::Passed);
+    let [finding] = run.findings.as_slice() else { panic!("{:?}", run.results) };
+    assert_eq!(finding.source.tool, TOOL);
+    assert_eq!(finding.severity, Severity::High, "blocker is capped at high");
+    assert_eq!(finding.location.range.start_line, 5);
+    let reproduction: Reproduction =
+        serde_json::from_value(finding.meta.as_ref().unwrap()[META_KEY].clone()).unwrap();
+    assert_eq!(reproduction.base.unwrap().outcome, TestOutcome::Passed);
+    assert!(!env.head.join("limit_probe_test.go").exists());
+}
+
+#[test]
+fn a_probe_that_also_fails_on_base_is_dismissed_without_asking_the_judge() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let always = go_test("TestProbeDouble", "\tif got := Double(2); got != 5 {\n\t\tt.Fatalf(\"Double(2) = %d\", got)\n\t}");
+    let backend = scripted(&[plan(vec![probe("Double is wrong", "double_probe_test.go", "TestProbeDouble", &always, 12, "\treturn v * 3")])]);
+    let run = run_probes(&backend, &env, "", "", &options());
+    assert_eq!(run.results[0].outcome, ProbeOutcome::Dismissed, "{:?}", run.results);
+    assert!(run.findings.is_empty());
+}
+
+#[test]
+fn a_judge_no_dismisses_an_intended_change() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let changed = go_test("TestProbeDoubleOld", "\tif got := Double(2); got != 4 {\n\t\tt.Fatalf(\"Double(2) = %d, want 4\", got)\n\t}");
+    let backend = scripted(&[
+        plan(vec![probe("Double no longer doubles", "double_probe_test.go", "TestProbeDoubleOld", &changed, 12, "\treturn v * 3")]),
+        judge(false),
+    ]);
+    let run = run_probes(&backend, &env, "", "Triple instead of double", &options());
+    assert_eq!(run.results[0].outcome, ProbeOutcome::Dismissed);
+    assert!(run.findings.is_empty());
+}
+
+#[test]
+fn a_broken_probe_is_repaired_once() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let broken = go_test("TestProbeClampLimit", "\tif got := Clampp(5, 5); got != 5 {\n\t\tt.Fatal(got)\n\t}");
+    let fixed = go_test("TestProbeClampLimit", "\tif got := Clamp(5, 5); got != 5 {\n\t\tt.Fatal(got)\n\t}");
+    let repair = format!("```json\n{}\n```", serde_json::json!({"skip": false, "code": fixed}));
+    let backend = scripted(&[
+        plan(vec![probe("Clamp drops values equal to hi", "limit_probe_test.go", "TestProbeClampLimit", &broken, 5, "\tif v >= hi {")]),
+        repair,
+        judge(true),
+    ]);
+    let run = run_probes(&backend, &env, "", "", &options());
+    assert_eq!(run.results[0].outcome, ProbeOutcome::Caught, "{:?}", run.results);
+}
+
+#[test]
+fn no_plan_means_no_probes() {
+    let scratch = tempfile::tempdir().unwrap();
+    let env = ExecutionEnv {
+        base: scratch.path().join("base"),
+        head: scratch.path().join("head"),
+        cache: scratch.path().join("cache"),
+        sandbox: crate::execution::SandboxKind::None,
+        config: ExecutionConfig::default(),
+    };
+    let run = run_probes(&scripted(&["no json here".to_string()]), &env, "", "", &options());
+    assert!(run.results.is_empty() && run.findings.is_empty());
+}
+
+#[test]
+fn guides_follow_the_changed_languages() {
+    let guides = guides_for("+++ b/a.go\n+++ b/b.go\n+++ b/c.py\n+++ b/README.md\n");
+    assert!(guides.contains("Go:") && guides.contains("Python:") && !guides.contains("Rust:"));
+}

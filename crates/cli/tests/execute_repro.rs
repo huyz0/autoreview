@@ -25,6 +25,14 @@ prompt = sys.stdin.read()
 if "Write the smallest automated test" in prompt:
     test = 'package demo\n\nimport "testing"\n\nfunc TestAutoreviewReproClamp(t *testing.T) {\n\tif got := Clamp(5, 5); got != 5 {\n\t\tt.Fatalf("Clamp(5, 5) = %d, want 5", got)\n\t}\n}\n'
     body = {"skip": False, "reason": "Clamp at the limit", "file": "clamp_autoreview_test.go", "mode": "create", "name": "TestAutoreviewReproClamp", "code": test}
+elif "You are testing a code change before it lands" in prompt:
+    test = 'package demo\n\nimport "testing"\n\nfunc TestProbeClampLimit(t *testing.T) {\n\tif got := Clamp(5, 5); got != 5 {\n\t\tt.Fatalf("Clamp(5, 5) = %d, want 5", got)\n\t}\n}\n'
+    body = {"intent": "clamp at the limit", "probes": [{
+        "title": "Clamp lowers values equal to hi", "risk": "Clamp(5, 5) should stay 5.",
+        "file": "limit_probe_test.go", "mode": "create", "name": "TestProbeClampLimit", "code": test,
+        "location": {"path": "clamp.go", "line": 5, "snippet": "\t\treturn hi - 1"}}]}
+elif "Is this failure a real bug in the change" in prompt:
+    body = {"bug": True, "severity": "high", "reason": "values equal to hi must be kept"}
 elif "Does this failure demonstrate" in prompt:
     body = {"demonstrates": True, "reason": "Clamp(5, 5) returned 4"}
 elif "skeptical verifier" in prompt:
@@ -62,11 +70,13 @@ fn fake_claude(dir: &Path) {
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
+/// Reviews a one-commit Go change with the fake model and `--execute
+/// <mode>`. Returns stdout and the JSON report, or `None` when Go or
+/// python3 is missing.
 #[cfg(unix)]
-#[test]
-fn a_reproduced_finding_carries_its_test_and_gains_confidence() {
+fn review(tier: &str, mode: &str) -> Option<(String, Value, autoreview_test_support::TestRepo)> {
     if !have("go") || !have("python3") {
-        return;
+        return None;
     }
     let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", BASE)]);
     repo.commit(&[("clamp.go", HEAD)], "clamp at the limit");
@@ -80,14 +90,22 @@ fn a_reproduced_finding_carries_its_test_and_gains_confidence() {
         .current_dir(repo.path())
         .env("PATH", path)
         .env("XDG_CONFIG_HOME", config_home.path())
-        .args(["diff", "--base", "HEAD~1", "--tier", "standard", "--aspects", "correctness"])
-        .args(["--execute", "repro", "--execute-untrusted", "--report-json"])
+        .args(["diff", "--base", "HEAD~1", "--tier", tier, "--aspects", "correctness"])
+        .args(["--execute", mode, "--execute-untrusted", "--report-json"])
         .arg(&report)
         .output()
         .unwrap();
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("✓ reproduced by clamp_autoreview_test.go::TestAutoreviewReproClamp"), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(report.exists(), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
     let report: Value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
+    Some((stdout, report, repo))
+}
+
+#[cfg(unix)]
+#[test]
+fn a_reproduced_finding_carries_its_test_and_gains_confidence() {
+    let Some((stdout, report, repo)) = review("standard", "repro") else { return };
+    assert!(stdout.contains("✓ reproduced by clamp_autoreview_test.go::TestAutoreviewReproClamp"), "{stdout}");
     let finding = report["findings"]
         .as_array()
         .unwrap()
@@ -103,4 +121,30 @@ fn a_reproduced_finding_carries_its_test_and_gains_confidence() {
     assert!(report["costs"]["perStage"]["execution"].is_object(), "{}", report["costs"]);
     // The user's tree is never touched.
     assert!(!repo.path().join("clamp_autoreview_test.go").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failing_probe_on_a_deep_review_is_reported_as_a_finding() {
+    let Some((stdout, report, repo)) = review("deep", "probe") else { return };
+    assert!(stdout.contains("✓ caught: Clamp lowers values equal to hi"), "{stdout}");
+    let finding = report["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|finding| finding["source"]["tool"] == "autoreview-execution")
+        .unwrap_or_else(|| panic!("no probe finding in {}", report["findings"]));
+    assert_eq!(finding["title"], "Clamp lowers values equal to hi");
+    assert_eq!(finding["location"]["range"]["startLine"], 5);
+    assert_eq!(finding["meta"]["reproduction"]["base"]["outcome"], "passed");
+    assert!(finding["tags"].as_array().unwrap().contains(&Value::from("probe-test")));
+    assert!(!repo.path().join("limit_probe_test.go").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn probes_skip_tiers_outside_probe_tiers() {
+    let Some((stdout, report, _repo)) = review("standard", "probe") else { return };
+    assert!(!stdout.contains("probe:"), "{stdout}");
+    assert!(report["findings"].as_array().unwrap().iter().all(|f| f["source"]["tool"] != "autoreview-execution"));
 }

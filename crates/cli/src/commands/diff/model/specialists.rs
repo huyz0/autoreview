@@ -90,6 +90,15 @@ pub(super) fn run_specialists(
     assign_fingerprints(findings).into_iter().map(to_finding).collect()
 }
 
+/// Places findings from another model stage the way specialist findings
+/// are placed, and fingerprints them. Returns them with how many could not
+/// be placed or fell outside `--changed-lines`.
+pub(super) fn place_findings(review: &ReviewRun<'_>, mut findings: Vec<AgentFinding>) -> (Vec<Finding>, usize) {
+    let discarded = ground_findings(review, &mut findings);
+    let placed = assign_fingerprints(findings).into_iter().map(to_finding).collect();
+    (placed, discarded.unlocated + discarded.outside_change)
+}
+
 /// Reads a repo-relative path from the checkout. `None` for a missing file
 /// or a path that is absolute or climbs out with `..`.
 fn read_checkout_file(root: &std::path::Path, path: &str) -> Option<String> {
