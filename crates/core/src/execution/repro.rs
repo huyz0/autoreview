@@ -94,7 +94,9 @@ impl Reproduction {
     }
 }
 
-/// Findings worth a test, best first: agent correctness findings at
+/// Findings worth a test, best first: findings from the correctness
+/// specialist (by aspect: the model picks its own category, such as
+/// `resource-leak` or `logic`) at
 /// medium severity or above, in a language with a test runner.
 pub fn select_targets(findings: &[Finding], limit: usize) -> Vec<usize> {
     let mut picked: Vec<usize> = findings
@@ -102,7 +104,7 @@ pub fn select_targets(findings: &[Finding], limit: usize) -> Vec<usize> {
         .enumerate()
         .filter(|(_, finding)| {
             matches!(finding.source.kind, FindingSourceKind::Agent)
-                && finding.category == "correctness"
+                && finding.source.aspect.as_deref() == Some("correctness")
                 && matches!(finding.severity, Severity::Blocker | Severity::High | Severity::Medium)
                 && language_for_path(&finding.location.path).is_some()
         })

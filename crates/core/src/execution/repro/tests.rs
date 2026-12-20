@@ -207,7 +207,9 @@ fn targets_are_agent_correctness_findings_by_severity_then_confidence() {
         finding("e.md", Severity::Blocker, 0.9),
         finding("f.go", Severity::Blocker, 0.9),
     ];
-    findings[5].category = "security".into();
+    // The model names its own category; the reviewer that raised it decides.
+    findings[0].category = "resource-leak".into();
+    findings[5].source.aspect = Some("security".into());
     assert_eq!(select_targets(&findings, 10), vec![2, 1, 0]);
     assert_eq!(select_targets(&findings, 2), vec![2, 1]);
 }
