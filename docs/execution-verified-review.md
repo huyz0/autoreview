@@ -243,8 +243,10 @@ compiler) and is empty otherwise; a race test whose command has no `{race}`
 is reported inconclusive rather than not reproduced. JavaScript and TypeScript use Jest instead
 of Vitest when `package.json` names Jest but not Vitest.
 
-Build caches (`CARGO_TARGET_DIR`, `GOCACHE`, npm, `XDG_CACHE_HOME`) are
-shared between the two checkouts for the run and deleted afterwards. With no
+Build caches (`CARGO_TARGET_DIR`, `GOCACHE`, npm, `XDG_CACHE_HOME`) last for
+the run and are deleted afterwards. The two checkouts share them, except
+`CARGO_TARGET_DIR`: Cargo can mistake one checkout's build for the other's, so
+each side builds in its own directory. With no
 network, dependencies must already be in the local caches (`cargo fetch`,
 `go mod download`, `npm ci` beforehand), or set `network: true` in your own
 config.
