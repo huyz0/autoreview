@@ -41,6 +41,8 @@ pub struct ExecutionEnv {
     pub cache: PathBuf,
     pub sandbox: SandboxKind,
     pub config: ExecutionConfig,
+    /// What tests run in instead of the checkouts, under bubblewrap.
+    pub copies: workspace::Copies,
 }
 
 impl ExecutionEnv {
@@ -107,22 +109,19 @@ impl ExecutionEnv {
     /// run's cache writable.
     ///
     /// Under bubblewrap the test gets a copy of the checkout, shown at the
-    /// checkout's own path and deleted afterwards. autoreview runs git and
+    /// checkout's own path. autoreview runs git and
     /// writes files in the real checkout, outside the sandbox, so nothing a
     /// test wrote may reach it: a `.git/config` there names programs for git
     /// to start, and a symbolic link turns a write into one somewhere else.
     /// The other sandbox kinds don't isolate the file system, so a copy
     /// would protect nothing.
     pub fn run_command(&self, checkout: &Path, test: &TestCommand) -> anyhow::Result<TestRun> {
-        let copy = match self.sandbox {
-            SandboxKind::Bubblewrap => Some(workspace::CheckoutCopy::new(checkout)?),
-            SandboxKind::Unshare | SandboxKind::None => None,
+        let from = match self.sandbox {
+            SandboxKind::Bubblewrap => self.copies.refresh(checkout)?,
+            SandboxKind::Unshare | SandboxKind::None => checkout.to_path_buf(),
         };
         let writable = [
-            sandbox::Writable {
-                from: copy.as_ref().map_or(checkout, |copy| copy.path()).to_path_buf(),
-                at: checkout.to_path_buf(),
-            },
+            sandbox::Writable { from, at: checkout.to_path_buf() },
             sandbox::Writable { from: self.cache.clone(), at: self.cache.clone() },
         ];
         let env = self.env(checkout);
@@ -151,6 +150,13 @@ mod tests {
             .is_ok_and(|output| output.status.success())
     }
 
+    fn rust_package(dir: &Path, lib: &str) {
+        let manifest = "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("Cargo.toml"), manifest).unwrap();
+        std::fs::write(dir.join("src/lib.rs"), lib).unwrap();
+    }
+
     fn go_module(dir: &Path, body: &str) {
         std::fs::write(dir.join("go.mod"), "module demo\n\ngo 1.21\n").unwrap();
         std::fs::write(dir.join("clamp.go"), body).unwrap();
@@ -163,6 +169,7 @@ mod tests {
             cache: scratch.join("cache"),
             sandbox,
             config,
+            copies: Default::default(),
         };
         for dir in [&env.base, &env.head, &env.cache] {
             std::fs::create_dir_all(dir).unwrap();
@@ -204,13 +211,7 @@ mod tests {
             let scratch = tempfile::tempdir().unwrap();
             let env = env(scratch.path(), detect_sandbox(), ExecutionConfig::default());
             for (dir, value) in [(&env.base, 1), (&env.head, 2)] {
-                std::fs::create_dir_all(dir.join("src")).unwrap();
-                std::fs::write(
-                    dir.join("Cargo.toml"),
-                    "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
-                )
-                .unwrap();
-                std::fs::write(dir.join("src/lib.rs"), format!("pub fn value() -> u32 {{ {value} }}\n")).unwrap();
+                rust_package(dir, &format!("pub fn value() -> u32 {{ {value} }}\n"));
             }
             let file = "tests/autoreview_repro.rs";
             let name = "autoreview_repro_value";
@@ -262,30 +263,60 @@ mod tests {
     }
 
     /// What a hostile test would do to the checkout before autoreview runs
-    /// git and restores files there, and what the next test would see of it.
+    /// git and restores files there. Every run still sees the checkout's
+    /// own files as they are now.
     #[test]
     fn bubblewrap_keeps_a_test_out_of_the_checkout() {
         if detect_sandbox() != SandboxKind::Bubblewrap {
             return;
         }
-        let scratch = tempfile::tempdir().unwrap();
-        let mut config = ExecutionConfig::default();
-        let attack = "ls -A; umount .; echo x >> .git/config; rm lib.py; ln -s /etc/passwd lib.py; \
-                      mkdir locked; touch locked/x; chmod 0 locked; echo done";
-        config.commands.insert("python".into(), attack.into());
-        let env = env(scratch.path(), SandboxKind::Bubblewrap, config);
-        std::fs::create_dir(env.head.join(".git")).unwrap();
-        std::fs::write(env.head.join(".git/config"), "[core]\n").unwrap();
-        std::fs::write(env.head.join("lib.py"), "original").unwrap();
-        for _ in 0..2 {
-            let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
-            assert!(run.output.starts_with(".git\nlib.py\n") && run.output.contains("done"), "{}", run.output);
-            assert_eq!(std::fs::read_to_string(env.head.join(".git/config")).unwrap(), "[core]\n");
-            assert!(!env.head.join("lib.py").symlink_metadata().unwrap().is_symlink());
+        let attacks = [
+            "umount .; echo x >> .git/config; rm lib.py; ln -s /etc/passwd lib.py; mkdir a; touch a/x; chmod 0 a",
+            "rm -r .git; ln -s /etc .git",
+            "rm lib.py; mkdir -p lib.py/x; chmod 0 lib.py",
+            "d=$(printf 'd/%.0s' $(seq 1500)); mkdir -p $d; cd $d; mkdir -p $d",
+        ];
+        for attack in attacks {
+            let scratch = tempfile::tempdir().unwrap();
+            let mut config = ExecutionConfig::default();
+            config.commands.insert("python".into(), format!("cat .git/config *.py; echo end; {attack}; exit 1"));
+            let env = env(scratch.path(), SandboxKind::Bubblewrap, config);
+            std::fs::create_dir(env.head.join(".git")).unwrap();
+            std::fs::write(env.head.join(".git/config"), "[core]\n").unwrap();
+            std::fs::write(env.head.join("lib.py"), "original\n").unwrap();
+            std::fs::write(env.head.join("test_x.py"), "placed\n").unwrap();
+            let see = |expected: &str| {
+                let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
+                assert!(run.output.starts_with(expected), "{attack}: {}", run.output);
+                assert_eq!(std::fs::read_to_string(env.head.join(".git/config")).unwrap(), "[core]\n");
+                assert!(std::fs::symlink_metadata(env.head.join("lib.py")).unwrap().is_file());
+            };
+            see("[core]\noriginal\nplaced\nend");
+            std::fs::remove_file(env.head.join("test_x.py")).unwrap();
+            see("[core]\noriginal\nend");
             assert_eq!(std::fs::read_dir(&env.head).unwrap().count(), 2);
+            let copy = env.copies.refresh(&env.head).unwrap();
+            drop(env);
+            assert!(!copy.exists(), "{attack}: the copy is deleted");
         }
-        let mut left: Vec<_> = std::fs::read_dir(scratch.path()).unwrap().map(|entry| entry.unwrap().file_name()).collect();
-        left.sort();
-        assert_eq!(left, ["base", "cache", "head"], "the copies are deleted");
+    }
+
+    /// Cargo runs a build script once and expects what it wrote to stay.
+    #[test]
+    fn a_later_run_finds_what_an_earlier_build_wrote() {
+        if !tool("cargo") {
+            return;
+        }
+        let scratch = tempfile::tempdir().unwrap();
+        let env = env(scratch.path(), detect_sandbox(), ExecutionConfig::default());
+        rust_package(&env.head, "mod gen;\n#[test]\nfn t() { assert_eq!(gen::N, 1) }\n");
+        std::fs::write(env.head.join("schema.txt"), "1").unwrap();
+        let build = "fn main() {\n    println!(\"cargo:rerun-if-changed=schema.txt\");\n    \
+                     std::fs::write(\"src/gen.rs\", \"pub const N: u8 = 1;\").unwrap();\n}\n";
+        std::fs::write(env.head.join("build.rs"), build).unwrap();
+        for _ in 0..2 {
+            let (_, run) = env.run(Side::Head, "src/lib.rs", "t", false).unwrap();
+            assert_eq!(run.outcome, TestOutcome::Passed, "{}", run.output);
+        }
     }
 }

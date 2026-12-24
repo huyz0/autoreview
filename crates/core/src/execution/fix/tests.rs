@@ -86,6 +86,7 @@ fn go_env(extra: &[(&str, &str)]) -> Option<(tempfile::TempDir, ExecutionEnv)> {
             flake_runs: 1,
             ..Default::default()
         },
+        copies: Default::default(),
     };
     Some((scratch, env))
 }

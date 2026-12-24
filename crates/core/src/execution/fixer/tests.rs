@@ -93,6 +93,7 @@ fn go_env() -> Option<(tempfile::TempDir, ExecutionEnv)> {
         cache: scratch.path().join("cache"),
         sandbox: SandboxKind::None,
         config,
+        copies: Default::default(),
     };
     Some((scratch, env))
 }

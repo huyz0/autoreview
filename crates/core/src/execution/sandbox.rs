@@ -112,6 +112,16 @@ fn hide_home(bwrap: &mut Command, home: &Path, readable: &[PathBuf]) {
     }
 }
 
+/// A bubblewrap `Command`, still without a program, for autoreview's own
+/// work in `dir`. Whatever links a test left there, only `dir` can change.
+pub fn writing_only(dir: &Path) -> Command {
+    let mut bwrap = Command::new("bwrap");
+    bwrap.args(["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]);
+    bwrap.arg("--bind").arg(dir).arg(dir);
+    bwrap.args(["--unshare-pid", "--unshare-net", "--die-with-parent", "--cap-drop", "ALL", "--"]);
+    bwrap
+}
+
 /// A `Command` that runs `shell` through `sh -c` inside the sandbox.
 pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
     let mut command = match spec.kind {

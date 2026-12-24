@@ -195,12 +195,11 @@ A test run executes code from the reviewed change, build scripts included.
   unless you also pass `--execute-untrusted`. `autoreview doctor` shows
   which sandbox works on this machine.
 - autoreview runs git and restores files in the scratch checkouts, outside
-  the sandbox. So under `bwrap` each test run gets its own copy of the
-  checkout, deleted afterwards, and nothing a test writes reaches the
-  checkout. This costs a copy of the repository per run, and what a build
-  leaves in the checkout, such as Maven's `target`, is built again each time.
-  `unshare` and `none` don't isolate the file system, so there tests run in
-  the checkout itself.
+  the sandbox. So under `bwrap` tests run in a copy of the checkout, and
+  nothing they write reaches the checkout itself. Before each run the copy
+  gets the checkout's current files; what earlier builds and tests added
+  stays. This costs copying the repository for each run. `unshare` and `none`
+  don't isolate the file system, so there tests run in the checkout itself.
 - Under `bwrap` a test has no capabilities, even when autoreview runs as
   root, so one that needs `chown` or `mount` fails.
 - When the review itself already runs inside a sandbox or a throwaway

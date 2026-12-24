@@ -155,6 +155,7 @@ fn prepare(
         cache: dirs[2].path().to_path_buf(),
         sandbox,
         config,
+        copies: Default::default(),
     };
     Some(Prepared { env, source: source.to_string(), targets, probe, _dirs: dirs })
 }
