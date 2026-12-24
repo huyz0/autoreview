@@ -3,6 +3,7 @@
 //! bubblewrap is installed, with the filesystem read-only except for the
 //! scratch checkouts and caches.
 
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -66,7 +67,8 @@ pub struct SandboxSpec<'a> {
     /// Directories the test may write: the checkout and the caches.
     pub writable: &'a [Writable],
     pub network: bool,
-    pub env: &'a [(String, String)],
+    /// The whole environment: nothing else is passed on.
+    pub env: &'a [(OsString, OsString)],
     /// Extra directories under the home directory to keep readable.
     pub readable: &'a [PathBuf],
 }
@@ -98,6 +100,33 @@ pub const TOOLCHAIN_HOME_DIRS: &[&str] = &[
     ".konan",
     ".cache/ms-playwright",
 ];
+
+/// What stays visible below `/run`: the files that name the DNS servers,
+/// without the resolver's socket beside them, and NixOS's programs.
+const RUN_PATHS: &[&str] = &[
+    "/run/systemd/resolve/resolv.conf",
+    "/run/systemd/resolve/stub-resolv.conf",
+    "/run/resolvconf/resolv.conf",
+    "/run/NetworkManager/resolv.conf",
+    "/run/current-system",
+    "/run/opengl-driver",
+];
+
+/// bwrap arguments that hide the sockets of running services: Docker, the
+/// desktop session, an agent. A read-only file system and a network of its
+/// own do not stop a test from connecting to a socket file.
+fn hide_services(bwrap: &mut Command, env: &[(OsString, OsString)]) {
+    for dir in ["/run", "/var/run"] {
+        if Path::new(dir).symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
+            bwrap.args(["--tmpfs", dir]);
+        }
+    }
+    // fnm keeps the link to the current Node there.
+    let fnm = env.iter().filter(|(name, _)| name == "FNM_MULTISHELL_PATH").map(|(_, value)| Path::new(value));
+    for path in RUN_PATHS.iter().map(Path::new).chain(fnm.filter(|path| path.starts_with("/run"))) {
+        bwrap.arg("--ro-bind-try").arg(path).arg(path);
+    }
+}
 
 /// bwrap arguments that replace the home directory with an empty one and
 /// put back the toolchain directories, read-only.
@@ -147,6 +176,7 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
         SandboxKind::Bubblewrap => {
             let mut bwrap = read_only_system();
             bwrap.args(["--tmpfs", "/tmp"]);
+            hide_services(&mut bwrap, spec.env);
             if let Some(home) = dirs::home_dir() {
                 hide_home(&mut bwrap, &home, spec.readable);
             }
@@ -175,6 +205,7 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
         }
     };
     command.current_dir(spec.cwd);
+    command.env_clear();
     command.envs(spec.env.iter().map(|(key, value)| (key, value)));
     command
 }
@@ -211,6 +242,23 @@ mod tests {
             assert!(hidden < writable, "writable dirs are bound after the home directory is hidden");
             assert!(!args.iter().any(|arg| arg.ends_with("/.cargo") || arg.ends_with(".ssh")));
         }
+    }
+
+    #[test]
+    fn bubblewrap_shows_fnms_link_but_no_socket_below_run() {
+        let link = "/run/user/1000/fnm_multishells/1_2";
+        let spec = SandboxSpec {
+            kind: SandboxKind::Bubblewrap,
+            cwd: Path::new("/"),
+            writable: &[],
+            network: true,
+            env: &[("FNM_MULTISHELL_PATH".into(), link.into())],
+            readable: &[],
+        };
+        let command = command("true", &spec);
+        let args: Vec<_> = command.get_args().map(|arg| arg.to_string_lossy().into_owned()).collect();
+        assert!(args.windows(3).any(|w| w == ["--ro-bind-try", link, link]));
+        assert!(!args.contains(&"/run/systemd/resolve".to_string()));
     }
 
     #[test]

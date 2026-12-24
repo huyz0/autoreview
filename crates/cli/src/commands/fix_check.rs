@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use autoreview_core::execution::fix::{check_fix, output_tail};
+use autoreview_core::execution::workspace::elsewhere;
 use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
 use autoreview_schema::{
     Finding, FindingSourceKind, FixCheck, FixCheckKind, FixCheckStatus, FixVerification,
@@ -150,7 +151,7 @@ fn skipped(detail: String) -> FixCheck {
 }
 
 fn snapshot_git(dir: &Path, args: &[&str]) -> anyhow::Result<String> {
-    let output = Command::new("git")
+    let output = elsewhere(Command::new("git"))
         .current_dir(dir)
         .args([
             "-c",
@@ -161,6 +162,9 @@ fn snapshot_git(dir: &Path, args: &[&str]) -> anyhow::Result<String> {
             "commit.gpgsign=false",
             "-c",
             "core.hooksPath=/dev/null",
+            // It would go on changing `.git` in the background.
+            "-c",
+            "maintenance.auto=false",
         ])
         .args(args)
         .output()?;
@@ -300,7 +304,7 @@ pub(crate) fn finding_gone(
         let scratch = tempfile::tempdir()?;
         let report_path: PathBuf = scratch.path().join("report.json");
         let exe = std::env::current_exe()?;
-        let output = Command::new(exe)
+        let output = elsewhere(Command::new(exe))
             .current_dir(patched)
             .env("XDG_CACHE_HOME", scratch.path().join("cache"))
             .args([

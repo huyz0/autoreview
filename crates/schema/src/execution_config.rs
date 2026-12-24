@@ -38,11 +38,16 @@ pub struct ExecutionConfig {
     /// executes code from the reviewed change.
     #[serde(default)]
     pub network: bool,
-    /// Directories under the home directory a test may read besides the
-    /// toolchain ones autoreview keeps (`~/` is expanded). The rest of the
-    /// home directory is hidden from tests.
+    /// Directories under the home directory or `/run` a test may read
+    /// besides the toolchain ones autoreview keeps (`~/` is expanded). The
+    /// rest of both is hidden from tests.
     #[serde(default)]
     pub readable_paths: Vec<String>,
+    /// Environment variables a test gets besides the ones build tools need.
+    /// The rest of the environment, tokens and passwords included, is
+    /// withheld. Exact names only.
+    #[serde(default)]
+    pub pass_env: Vec<String>,
     /// Test command templates by language, replacing the built-in ones.
     /// Placeholders: `{file}` (the test file, relative to `{project}`),
     /// `{name}` (the test name), `{stem}` (the file name without its
@@ -174,6 +179,7 @@ impl Default for ExecutionConfig {
             probe_tiers: default_probe_tiers(),
             network: false,
             readable_paths: Vec::new(),
+            pass_env: Vec::new(),
             commands: BTreeMap::new(),
             sandbox: SandboxMode::Auto,
             fix: FixConfig::default(),
@@ -194,6 +200,7 @@ mod tests {
         assert_eq!(config.flake_runs, 3);
         assert_eq!(config.probe_tiers, vec![Tier::Deep]);
         assert!(!config.network);
+        assert!(config.pass_env.is_empty());
         assert_eq!(config.commands["rust"], "cargo nextest run {name}");
         assert_eq!(config.sandbox, SandboxMode::Auto);
         assert_eq!(config.fix, FixConfig::default());

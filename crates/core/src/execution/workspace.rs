@@ -9,9 +9,10 @@ use std::io::{Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, PoisonError};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
-use super::command::check_relative_path;
+use super::command::{check_relative_path, TestLanguage};
+use super::runner::{run_test, TestOutcome};
 use super::sandbox;
 
 /// How a generated test enters the tree.
@@ -23,6 +24,23 @@ pub enum PlaceMode {
     /// Appended to an existing file, for tests that must live next to
     /// private code (a Rust `#[cfg(test)]` module).
     Append,
+}
+
+/// Makes `command`, git or one that runs git, work in a scratch checkout
+/// whatever repository autoreview was started for: a git hook sets these,
+/// and `git reset` would then reset the user's own repository.
+pub fn elsewhere(mut command: Command) -> Command {
+    for name in [
+        "GIT_DIR",
+        "GIT_COMMON_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    ] {
+        command.env_remove(name);
+    }
+    command
 }
 
 /// The copies that tests ran in so far, by checkout. Deleted when dropped.
@@ -88,6 +106,8 @@ impl Copies {
     }
 }
 
+const INDEX_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 10 } else { 120 });
+
 /// Brings the copy `$2` up to date with the checkout, the current
 /// directory, using the lists in `$1`.
 const UPDATE: &str = r#"
@@ -116,7 +136,8 @@ impl CheckoutCopy {
         // built in an earlier run.
         finish(Command::new("cp").args(["-a", "-T", "--"]).arg(checkout).arg(&copy.path))?;
         copy.made = FileState::of(&tempfile::tempfile()?.metadata()?).changed;
-        copy.refresh_index(checkout)?;
+        // Only `git diff-index` minds an old index.
+        let _ = copy.refresh_index(checkout);
         Ok(copy)
     }
 
@@ -126,7 +147,7 @@ impl CheckoutCopy {
     fn refresh_index(&self, checkout: &Path) -> anyhow::Result<()> {
         let checkout = &checkout.canonicalize()?;
         let index = self.path.join(".git/index");
-        let mut command = sandbox::writing_only(&self.path, &[checkout]);
+        let mut command = elsewhere(sandbox::writing_only(&self.path, &[checkout]));
         command.arg("env").arg(argument("GIT_INDEX_FILE=", &index)).arg("git");
         command.arg(argument("--git-dir=", &checkout.join(".git"))).arg(argument("--work-tree=", &self.path));
         // All facts that git can compare, whatever the user's own setting: a
@@ -137,7 +158,10 @@ impl CheckoutCopy {
         command.args(["-c", "filter.lfs.clean=", "-c", "filter.lfs.process=", "-c", "filter.lfs.required=false"]);
         // Without git, or in a checkout that isn't a repository, there is
         // nothing to refresh.
-        command.args(["update-index", "-q", "--refresh"]).current_dir(&self.path).output()?;
+        command.args(["update-index", "-q", "--refresh"]).current_dir(&self.path);
+        // A test can leave a pipe that git waits on for ever.
+        let run = run_test(command, TestLanguage::Go, INDEX_TIMEOUT, str::to_string)?;
+        anyhow::ensure!(run.outcome != TestOutcome::TimedOut, "git did not finish with its index");
         Ok(())
     }
 
@@ -235,7 +259,7 @@ fn ignored(checkout: &Path, entries: &[&Entry]) -> anyhow::Result<HashSet<Vec<u8
     if paths.is_empty() {
         return Ok(HashSet::new());
     }
-    let mut git = Command::new("git");
+    let mut git = elsewhere(Command::new("git"));
     git.args(["check-ignore", "--no-index", "-z", "--stdin"]).current_dir(checkout);
     let output = with_paths(&mut git, &paths)?.output()?;
     // 1 means that none is ignored.
@@ -477,6 +501,12 @@ pub fn place_test(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn git_works_elsewhere_than_in_the_repository_of_a_hook() {
+        let git = elsewhere(Command::new("git"));
+        assert!(git.get_envs().any(|(name, value)| name == "GIT_DIR" && value.is_none()));
+    }
 
     #[test]
     fn created_file_is_removed_on_drop() {

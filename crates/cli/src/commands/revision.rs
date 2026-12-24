@@ -2,6 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use autoreview_core::execution::workspace::elsewhere;
+
 pub(crate) fn repository_root(cwd: &Path) -> Option<PathBuf> {
     let output = Command::new("git")
         .args(["rev-parse", "--show-toplevel"])
@@ -249,7 +251,7 @@ pub(super) fn checkout_snapshot(repo_root: &Path, head: &str) -> anyhow::Result<
         ],
     )?;
 
-    let init = snapshot_git()
+    let init = elsewhere(Command::new("git"))
         .current_dir(snapshot.path())
         .args([
             "init",
@@ -273,7 +275,7 @@ pub(super) fn checkout_snapshot(repo_root: &Path, head: &str) -> anyhow::Result<
         Err(err) => return Err(err.into()),
     }
 
-    let checkout = snapshot_git()
+    let checkout = elsewhere(Command::new("git"))
         .current_dir(snapshot.path())
         .args([
             "-c",
@@ -314,19 +316,4 @@ pub(super) fn git_bytes(repo_root: &Path, args: &[&str]) -> anyhow::Result<Vec<u
         String::from_utf8_lossy(&output.stderr).trim()
     );
     Ok(output.stdout)
-}
-
-fn snapshot_git() -> Command {
-    let mut git = Command::new("git");
-    for name in [
-        "GIT_DIR",
-        "GIT_COMMON_DIR",
-        "GIT_WORK_TREE",
-        "GIT_INDEX_FILE",
-        "GIT_OBJECT_DIRECTORY",
-        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    ] {
-        git.env_remove(name);
-    }
-    git
 }
