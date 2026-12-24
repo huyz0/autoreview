@@ -5,6 +5,7 @@
 
 use std::time::{Duration, Instant};
 
+use autoreview_core::execution::packages::link_all;
 use autoreview_core::execution::probe::{self, ProbeOutcome};
 use autoreview_core::execution::repro::{self, ReproStatus};
 use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
@@ -149,6 +150,13 @@ fn prepare(
     })()
     .map_err(|err| record_gap(coverage, STAGE, "checkout_failed", format!("{err:#}")))
     .ok()?;
+    let packages = match link_all(repo, &[dirs[0].path(), dirs[1].path()]) {
+        Ok(packages) => packages,
+        Err(err) => {
+            record_gap(coverage, STAGE, "packages_unavailable", format!("{err:#}"));
+            Vec::new()
+        }
+    };
     let env = ExecutionEnv {
         base: dirs[0].path().to_path_buf(),
         head: dirs[1].path().to_path_buf(),
@@ -156,6 +164,7 @@ fn prepare(
         sandbox,
         config,
         copies: Default::default(),
+        packages,
     };
     Some(Prepared { env, source: source.to_string(), targets, probe, _dirs: dirs })
 }

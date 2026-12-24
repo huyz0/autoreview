@@ -94,6 +94,7 @@ fn go_env() -> Option<(tempfile::TempDir, ExecutionEnv)> {
         sandbox: SandboxKind::None,
         config,
         copies: Default::default(),
+        packages: Vec::new(),
     };
     Some((scratch, env))
 }

@@ -11,6 +11,18 @@ use serde_json::Value;
 const BASE: &str = "package demo\n\nfunc Clamp(v, hi int) int {\n\tif v > hi {\n\t\treturn hi\n\t}\n\treturn v\n}\n";
 const HEAD: &str = "package demo\n\nfunc Clamp(v, hi int) int {\n\tif v >= hi {\n\t\treturn hi - 1\n\t}\n\treturn v\n}\n";
 
+/// Stands in for Vitest: runs the test file it is given.
+const FAKE_VITEST: &str = r#"#!/usr/bin/env node
+import { resolve } from "node:path";
+try {
+  await import(resolve(process.argv[3]));
+  console.log("Tests  1 passed");
+} catch (error) {
+  console.log(`Tests  1 failed\n${error}`);
+  process.exit(1);
+}
+"#;
+
 /// Answers each kind of prompt the review sends: one correctness finding
 /// from the correctness specialist, keep from the verifier, a Go test from
 /// the repro writer, and yes from the repro judge.
@@ -25,6 +37,9 @@ prompt = sys.stdin.read()
 if "Write the smallest automated test" in prompt:
     test = 'package demo\n\nimport "testing"\n\nfunc TestAutoreviewReproClamp(t *testing.T) {\n\tif got := Clamp(5, 5); got != 5 {\n\t\tt.Fatalf("Clamp(5, 5) = %d, want 5", got)\n\t}\n}\n'
     body = {"skip": False, "reason": "Clamp at the limit", "file": "clamp_autoreview_test.go", "mode": "create", "name": "TestAutoreviewReproClamp", "code": test}
+    if "clamp.js" in prompt:
+        test = 'import { clamp } from "@w/clamp";\nif (clamp(5, 5) !== 5) throw new Error(`clamp(5, 5) = ${clamp(5, 5)}, want 5`);\n'
+        body |= {"file": "clamp_autoreview.test.js", "name": "clamp-at-the-limit", "code": test}
 elif "You are testing a code change before it lands" in prompt:
     test = 'package demo\n\nimport "testing"\n\nfunc TestProbeClampLimit(t *testing.T) {\n\tif got := Clamp(5, 5); got != 5 {\n\t\tt.Fatalf("Clamp(5, 5) = %d, want 5", got)\n\t}\n}\n'
     body = {"intent": "clamp at the limit", "probes": [{
@@ -44,6 +59,8 @@ elif "# Correctness review" in system:
         "message": "Clamp(5, 5) returns 4: a value equal to hi should be kept.",
         "location": {"path": "clamp.go", "range": {"startLine": 4, "endLine": 4}, "snippet": "\tif v >= hi {"},
     }]}
+    if "clamp.js" in prompt:
+        body["findings"][0]["location"] = {"path": "clamp.js", "range": {"startLine": 2, "endLine": 2}, "snippet": "  if (v >= hi) {"}
 else:
     body = {"findings": []}
 text = "```json\n" + json.dumps(body) + "\n```"
@@ -85,6 +102,13 @@ fn review_with(tier: &str, mode: &str, extra: &[&str]) -> Option<(String, Value,
     }
     let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", BASE)]);
     repo.commit(&[("clamp.go", HEAD)], "clamp at the limit");
+    let (stdout, report) = review_repo(&repo, tier, mode, extra);
+    Some((stdout, report, repo))
+}
+
+/// Reviews the last commit of `repo` with the fake model.
+#[cfg(unix)]
+fn review_repo(repo: &autoreview_test_support::TestRepo, tier: &str, mode: &str, extra: &[&str]) -> (String, Value) {
     let bin = tempfile::tempdir().unwrap();
     fake_claude(bin.path());
     let config_home = tempfile::tempdir().unwrap();
@@ -105,7 +129,37 @@ fn review_with(tier: &str, mode: &str, extra: &[&str]) -> Option<(String, Value,
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     assert!(report.exists(), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
     let report: Value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
-    Some((stdout, report, repo))
+    (stdout, report)
+}
+
+/// The packages installed in the user's repository are used, but the
+/// repository's own package comes from the reviewed commit: the working tree
+/// has the bug fixed.
+#[cfg(unix)]
+#[test]
+fn a_javascript_test_uses_the_installed_packages() {
+    use std::os::unix::fs::PermissionsExt;
+    if !have("npx") || !have("python3") {
+        return;
+    }
+    let base = "export function clamp(v, hi) {\n  if (v > hi) {\n    return hi;\n  }\n  return v;\n}\n";
+    let package = r#"{"name": "@w/clamp", "type": "module", "exports": "./clamp.js", "devDependencies": {"vitest": "3"}}"#;
+    let repo = init_repo(&[("package.json", package), (".gitignore", "node_modules\n"), ("clamp.js", base)]);
+    repo.commit(&[("clamp.js", &base.replace("v > hi", "v >= hi").replace("return hi", "return hi - 1"))], "clamp");
+    std::fs::write(repo.path().join("clamp.js"), base).unwrap();
+    let modules = repo.path().join("node_modules");
+    for dir in ["vitest", ".bin", "@w"] {
+        std::fs::create_dir_all(modules.join(dir)).unwrap();
+    }
+    std::fs::write(modules.join("vitest/vitest.mjs"), FAKE_VITEST).unwrap();
+    std::fs::set_permissions(modules.join("vitest/vitest.mjs"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::os::unix::fs::symlink("../vitest/vitest.mjs", modules.join(".bin/vitest")).unwrap();
+    std::os::unix::fs::symlink("../..", modules.join("@w/clamp")).unwrap();
+    let (stdout, report) = review_repo(&repo, "standard", "repro", &["--execute-untrusted"]);
+    let found = report["findings"].as_array().unwrap().iter().find(|finding| finding["meta"]["reproduction"].is_object());
+    let reproduction = &found.expect("the agent finding is reported")["meta"]["reproduction"];
+    assert_eq!(reproduction["status"], "reproduced", "{stdout}\n{reproduction}");
+    assert!(reproduction["head"]["excerpt"].as_str().unwrap().contains("clamp(5, 5) = 4, want 5"));
 }
 
 #[cfg(unix)]

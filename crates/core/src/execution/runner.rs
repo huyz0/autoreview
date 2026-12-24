@@ -178,6 +178,9 @@ fn missing_tool(exit_code: Option<i32>, output: &str) -> bool {
     exit_code == Some(127)
         || output.contains("command not found")
         || output.contains("could not determine executable")
+        // npx, for a package that is not installed.
+        || output.contains("code ENOTCACHED")
+        || output.contains("npx canceled due to missing packages")
         || output.contains("No such file or directory (os error 2)")
         || output.lines().any(|line| {
             let line = line.trim_start();
@@ -248,6 +251,7 @@ mod tests {
         assert_eq!(classify(TestLanguage::TypeScript, Some(127), "sh: 1: npx: not found"), TestOutcome::MissingTool);
         assert_eq!(classify(TestLanguage::Go, Some(1), "sh: 1: go: not found"), TestOutcome::MissingTool);
         assert_eq!(classify(TestLanguage::Python, Some(1), "bash: pytest: command not found"), TestOutcome::MissingTool);
+        assert_eq!(classify(TestLanguage::JavaScript, Some(1), "npm error code ENOTCACHED"), TestOutcome::MissingTool);
         // An assertion message that happens to say "not found" is still a failure.
         assert_eq!(
             classify(TestLanguage::Go, Some(1), "--- FAIL: TestX\n    x_test.go:9: key: not found\nFAIL"),

@@ -266,15 +266,29 @@ the language's manifest (`Cargo.toml`, `go.mod`, `package.json`,
 file name without its extension. `{race}` becomes ` -race` when the writer
 says the finding is a Go data race (the race detector needs cgo and a C
 compiler) and is empty otherwise; a race test whose command has no `{race}`
-is reported inconclusive rather than not reproduced. JavaScript and TypeScript use Jest instead
-of Vitest when `package.json` names Jest but not Vitest.
+is reported inconclusive rather than not reproduced. JavaScript and
+TypeScript use Jest instead of Vitest when `package.json` names Jest but not
+Vitest.
+
+JavaScript and TypeScript tests use the npm packages installed in your
+repository, so install them before the review. Each `node_modules` beside a
+`package.json` of the scratch checkouts gets links to them. The packages of
+your own workspace link to the checkout, so tests run the reviewed code and
+not your working tree. This works with npm, pnpm, Yarn and Bun, but not with
+Yarn's Plug'n'Play. Two things to know:
+
+- A workspace package whose entry point is a build output outside git, such as
+  `dist/index.js`, can't be imported from a checkout, because it isn't built
+  there.
+- `bwrap` shows the installed packages read-only. With `unshare` and `none` a
+  test that writes into a package changes your installed copy.
 
 Build caches (`CARGO_TARGET_DIR`, `GOCACHE`, npm, `XDG_CACHE_HOME`) last for
 the run and are deleted afterwards. The two checkouts share them, except
 `CARGO_TARGET_DIR`: Cargo can mistake one checkout's build for the other's, so
 each side builds in its own directory. With no
 network, dependencies must already be in the local caches (`cargo fetch`,
-`go mod download`, `npm ci` beforehand), or set `network: true` in your own
+`go mod download` beforehand), or set `network: true` in your own
 config.
 
 ## Cost

@@ -8,6 +8,7 @@ pub mod command;
 pub mod environment;
 pub mod fix;
 pub mod fixer;
+pub mod packages;
 pub mod probe;
 pub mod repro;
 pub mod runner;
@@ -44,6 +45,8 @@ pub struct ExecutionEnv {
     pub config: ExecutionConfig,
     /// What tests run in instead of the checkouts, under bubblewrap.
     pub copies: workspace::Copies,
+    /// Installed packages that the checkouts link to.
+    pub packages: Vec<PathBuf>,
 }
 
 impl ExecutionEnv {
@@ -77,6 +80,9 @@ impl ExecutionEnv {
             ("GOCACHE".into(), cache("go-build")),
             ("GOTOOLCHAIN".into(), "local".into()),
             ("npm_config_cache".into(), cache("npm")),
+            // Without a network npx would retry for minutes when a program
+            // is not installed.
+            ("npm_config_offline".into(), (!self.config.network).to_string().into()),
             ("XDG_CACHE_HOME".into(), cache("xdg")),
             ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
             ("CI".into(), "true".into()),
@@ -89,7 +95,8 @@ impl ExecutionEnv {
         environment::build(std::env::vars_os(), &self.config.pass_env, own)
     }
 
-    /// `execution.readablePaths`, with a leading `~/` expanded.
+    /// The installed packages and `execution.readablePaths`, with a leading
+    /// `~/` expanded.
     fn readable(&self) -> Vec<PathBuf> {
         let home = dirs::home_dir();
         self.config
@@ -99,6 +106,7 @@ impl ExecutionEnv {
                 Some(rest) => home.as_ref().map(|home| home.join(rest)),
                 None => Some(PathBuf::from(path)),
             })
+            .chain(self.packages.iter().cloned())
             .collect()
     }
 
@@ -185,6 +193,7 @@ mod tests {
             sandbox,
             config,
             copies: Default::default(),
+            packages: Vec::new(),
         };
         for dir in [&env.base, &env.head, &env.cache] {
             std::fs::create_dir_all(dir).unwrap();
