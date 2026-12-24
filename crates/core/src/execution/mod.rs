@@ -383,8 +383,8 @@ mod tests {
             assert!(run().contains("./test_x.py\n"), "after {attack}");
             drop(placed);
             // Copied again once, but then not at every reset.
-            std::fs::remove_file(env.head.join("link")).unwrap();
-            std::os::unix::fs::symlink("kept", env.head.join("link")).unwrap();
+            std::os::unix::fs::symlink("kept", env.head.join("again")).unwrap();
+            std::fs::rename(env.head.join("again"), env.head.join("link")).unwrap();
             run();
             fixer::reset(&env, &commit).unwrap();
             run();
