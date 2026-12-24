@@ -109,7 +109,8 @@ checks run in order, stopping at the first failure:
    the second part applies to it.
 3. **builds**: each touched project's compile check passes (`cargo check
    --all-targets`, `go build` + `go vet` on the package, `python -m
-   compileall`, `tsc --noEmit`).
+   compileall`, `tsc --noEmit`). If it also fails without the fix, it is
+   skipped, not held against it.
 4. **repro test**: for a finding that `--execute repro` reproduced, its
    test now passes `flakeRuns` times.
 5. **existing tests**: each touched package's tests pass (`cargo test` for
@@ -289,6 +290,7 @@ Bun, but not with Yarn's Plug'n'Play or Rush. Things to know:
   your working tree.
 - pnpm can install a copy of a workspace package (`injectWorkspacePackages`).
   Tests then use that copy. The report notes this as `injected_packages`.
+  Yarn 1 copies `file:` dependencies in the same way, without a note.
 - Vitest refuses to import an installed file as text, as in
   `import css from "pkg/style.css?raw"`.
 

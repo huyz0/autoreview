@@ -4,7 +4,8 @@
 //!
 //! 1. applies — the patch applies and every changed file still parses;
 //! 2. finding gone — supplied by the caller, which can re-run the review;
-//! 3. builds — a compile check of each touched project;
+//! 3. builds — a compile check of each touched project, skipped for one
+//!    that doesn't build without the fix either;
 //! 4. repro test — the test that reproduced the finding now passes;
 //! 5. existing tests — the touched packages' tests still pass (a package
 //!    whose tests also fail without the fix is skipped, not held against it).
@@ -209,8 +210,9 @@ fn shown(checkout: &Path, command: &TestCommand) -> String {
     }
 }
 
-/// Check 3. Every touched project's compile check must exit 0.
-fn build(env: &ExecutionEnv, checkout: &Path, paths: &[String]) -> FixCheck {
+/// Check 3. Every touched project's compile check must exit 0, unless it
+/// also fails without the fix: files that are not in git can be missing.
+fn build(env: &ExecutionEnv, checkout: &Path, patch_file: &Path, paths: &[String]) -> FixCheck {
     let commands = project_commands(
         checkout,
         paths,
@@ -247,12 +249,12 @@ fn build(env: &ExecutionEnv, checkout: &Path, paths: &[String]) -> FixCheck {
                 );
             }
             Ok(run) => {
-                return check(
-                    FixCheckKind::Builds,
-                    FixCheckStatus::Failed,
-                    Some(text),
-                    output_tail(&run.output),
-                );
+                let (status, detail) = match fails_without_fix(env, &Applied { checkout, patch_file }, command) {
+                    Ok(true) => (FixCheckStatus::Skipped, "already failing without the fix".into()),
+                    Ok(false) => (FixCheckStatus::Failed, output_tail(&run.output)),
+                    Err(err) => (FixCheckStatus::Failed, format!("could not re-apply the fix: {err:#}")),
+                };
+                return check(FixCheckKind::Builds, status, Some(text), detail);
             }
             Err(err) => {
                 return check(
@@ -516,7 +518,7 @@ pub fn check_fix(
         return finish(checks);
     }
 
-    let built = build(env, checkout, &paths);
+    let built = build(env, checkout, &patch_file, &paths);
     let stop = built.status == FixCheckStatus::Failed;
     checks.push(built);
     if stop {

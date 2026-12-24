@@ -203,6 +203,19 @@ fn a_fix_that_does_not_compile_is_rejected_at_the_build() {
 }
 
 #[test]
+fn a_build_that_already_fails_without_the_fix_is_not_held_against_it() {
+    let Some((_scratch, env)) = go_env(&[("other.go", "package demo\n\nvar x = missing\n")]) else {
+        return;
+    };
+    let verification = check_fix(&env, &finding(false), &patch_for(FIXED), 1, &mut gone).unwrap();
+    assert_eq!(verification.label, FixLabel::Unchecked, "{verification:#?}");
+    let build = &verification.checks[2];
+    assert_eq!((build.kind, build.status), (FixCheckKind::Builds, FixCheckStatus::Skipped));
+    assert_eq!(build.detail, "already failing without the fix");
+    assert_eq!(std::fs::read_to_string(env.head.join("clamp.go")).unwrap(), FIXED, "the fix stays applied");
+}
+
+#[test]
 fn a_fix_that_breaks_a_passing_test_is_rejected() {
     let Some((_scratch, env)) = go_env(&[]) else {
         return;

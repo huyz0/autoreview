@@ -138,7 +138,7 @@ impl ExecutionEnv {
         // Only those that this checkout has a place for.
         let root = checkout.canonicalize()?;
         let has_place = |dir: &Path| packages::is_plain_dir(&root.join(dir).join("node_modules"));
-        let installed = self.packages.installed.iter().filter(|(_, dir)| has_place(dir));
+        let installed = self.packages.installed.iter().filter(|(_, dir)| is_javascript && has_place(dir));
         let installed: Vec<_> = installed.map(|(path, _)| path.clone()).collect();
         let writable = [
             sandbox::Writable { from, at: checkout.to_path_buf() },
