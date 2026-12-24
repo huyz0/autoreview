@@ -124,11 +124,11 @@ pub fn redact(output: &str, variables: &Variables, pass_env: &[String]) -> Strin
     let text: Vec<char> = output.chars().filter(|c| *c != '\\').collect();
     let mut found: Vec<Option<&str>> = vec![None; text.len()];
     for (name, value) in &secrets {
-        let size = value.len().min(PART);
-        let parts: HashSet<&[char]> =
-            value.windows(size).filter(|part| part.len() == value.len() || is_telling(part)).collect();
-        for (at, _) in text.windows(size).enumerate().filter(|(_, window)| parts.contains(window)) {
-            found[at..at + size].iter_mut().for_each(|found| *found = found.or(Some(name)));
+        let parts: HashSet<&[char]> = value.windows(PART).filter(|part| is_telling(part)).collect();
+        let wholes = text.windows(value.len()).map(|window| (window, window == value.as_slice()));
+        let pieces = text.windows(PART).map(|window| (window, parts.contains(window)));
+        for (at, (window, _)) in wholes.enumerate().chain(pieces.enumerate()).filter(|(_, (_, matches))| *matches) {
+            found[at..at + window.len()].iter_mut().for_each(|found| *found = found.or(Some(name)));
         }
     }
     let mut redacted = String::with_capacity(output.len());
@@ -235,6 +235,7 @@ mod tests {
             (r"--begin--\nsecret line\n", "--begin--\nsecret line\n", "[V]\n[V]\n"),
             ("{\n        \"password\": \"0123\"\n}", "if n:\n        for i\n        \"password\": \"0123\"\n}", "if n:\n        for i\n    [V]\n}"),
             ("--------\nsecret line\n--------", "--------\nsecret line", "--------\n[V]"),
+            ("111111111111", "got 111111111111, not 11111111", "got [V], not 11111111"),
             ("key-0123456789", r"C:\key é … key-012 \u{1b}[31 \", r"C:\key é … key-012 \u{1b}[31 \"),
         ] {
             assert_eq!(redact(output, &variables(&[("V", value)]), &["V".to_string()]), expected);
