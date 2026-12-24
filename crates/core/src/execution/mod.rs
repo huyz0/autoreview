@@ -118,7 +118,9 @@ impl ExecutionEnv {
             readable: &readable,
         };
         let process = sandbox::command(&test.shell, &spec);
-        run_test(process, test.language, Duration::from_secs(self.config.run_timeout_sec))
+        let run = run_test(process, test.language, Duration::from_secs(self.config.run_timeout_sec));
+        workspace::empty_submodules(checkout)?;
+        run
     }
 }
 
@@ -220,6 +222,24 @@ mod tests {
         let env = env(scratch.path(), SandboxKind::Bubblewrap, config);
         let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
         assert!(!run.output.contains("s3cret"), "{}", run.output);
+    }
+
+    #[test]
+    fn bubblewrap_keeps_the_checkouts_git_directory_read_only() {
+        if detect_sandbox() != SandboxKind::Bubblewrap {
+            return;
+        }
+        let scratch = tempfile::tempdir().unwrap();
+        let mut config = ExecutionConfig::default();
+        let attack = "umount .git; echo x >> .git/config; mv .git moved; rm -rf .git; echo ran";
+        config.commands.insert("python".into(), attack.into());
+        let env = env(scratch.path(), SandboxKind::Bubblewrap, config);
+        let init = std::process::Command::new("git").current_dir(&env.head).args(["init", "-q"]).status().unwrap();
+        assert!(init.success());
+        let before = std::fs::read_to_string(env.head.join(".git/config")).unwrap();
+        let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
+        assert!(run.output.contains("ran"), "{}", run.output);
+        assert_eq!(std::fs::read_to_string(env.head.join(".git/config")).unwrap(), before);
     }
 
     #[test]

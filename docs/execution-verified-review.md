@@ -194,6 +194,10 @@ A test run executes code from the reviewed change, build scripts included.
   that, `unshare -rn` (no network only). With neither, autoreview refuses
   unless you also pass `--execute-untrusted`. `autoreview doctor` shows
   which sandbox works on this machine.
+- autoreview runs git in a scratch checkout after tests have run there. So
+  that a test can't choose a program for that git to run, `bwrap` keeps the
+  checkout's `.git` read-only, submodule paths are emptied after each run,
+  and a placed test is taken out without following links.
 - When the review itself already runs inside a sandbox or a throwaway
   container (a CI job, a cloud agent), nesting one adds nothing: set
   `sandbox: none` in the settings or pass `--execute-sandbox none`, and

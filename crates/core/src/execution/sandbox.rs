@@ -117,8 +117,16 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
             // shows through the empty directories mounted above.
             for dir in spec.writable {
                 bwrap.arg("--bind").arg(dir).arg(dir);
+                // autoreview runs git in the checkout afterwards, outside
+                // the sandbox. A test that could write `.git/config` would
+                // choose a program for that git to run.
+                let git = dir.join(".git");
+                bwrap.arg("--ro-bind-try").arg(&git).arg(&git);
             }
             bwrap.args(["--unshare-pid", "--die-with-parent", "--new-session"]);
+            // Run as root, bwrap would leave the test the right to unmount
+            // what is bound read-only.
+            bwrap.args(["--cap-drop", "ALL"]);
             if !spec.network {
                 bwrap.arg("--unshare-net");
             }

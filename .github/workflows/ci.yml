@@ -118,6 +118,16 @@ jobs:
             tools/go-review-checks/testdata/errgroup/go.sum
             tools/go-review-checks/testdata/librarycontracts/go.sum
 
+      # `--execute` runs tests in bubblewrap when it works, and the tests of
+      # that sandbox skip without it. Ubuntu 24.04 blocks the user namespaces
+      # it needs unless this setting is off.
+      - name: Install bubblewrap
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          bwrap --ro-bind / / --dev /dev --unshare-net -- true
+
       - name: Test Go type-evidence prototype
         working-directory: tools/go-error-evidence
         env:

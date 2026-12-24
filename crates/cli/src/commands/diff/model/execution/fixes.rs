@@ -82,11 +82,13 @@ pub(super) fn fix_findings(
     let checkout = env.checkout(Side::Head);
     let head = git_path_value(checkout, &["rev-parse", "HEAD"])?;
     let base = merge_base(repo, &review.facts.base_ref, &review.facts.head_ref)?;
+    // The repro and probe tests ran here and may have left files behind.
+    reset(checkout, &head)?;
     let originals = findings.to_vec();
     let gone = |index: usize| {
         let (base, originals) = (&base, &originals);
-        move |patched: &Path, _: &[String]| -> FixCheck {
-            finding_gone(patched, base, &originals[index], originals)
+        move |patched: &Path, paths: &[String]| -> FixCheck {
+            finding_gone(patched, paths, base, &originals[index], originals)
         }
     };
     for index in mechanical {
