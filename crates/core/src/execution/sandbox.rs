@@ -112,7 +112,8 @@ fn hide_home(bwrap: &mut Command, home: &Path, readable: &[PathBuf]) {
     }
 }
 
-/// A bubblewrap `Command` that shows the whole file system read-only.
+/// A bubblewrap `Command` without rights that shows the whole file system
+/// read-only.
 fn read_only_system() -> Command {
     let mut bwrap = Command::new("bwrap");
     bwrap.args(["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]);
@@ -121,6 +122,8 @@ fn read_only_system() -> Command {
     for dir in ["/proc/sys", "/proc/sysrq-trigger", "/proc/irq", "/proc/bus", "/proc/fs"] {
         bwrap.args(["--ro-bind-try", dir, dir]);
     }
+    // Run as root, bwrap would leave the right to remount what is read-only.
+    bwrap.args(["--unshare-pid", "--unshare-ipc", "--die-with-parent", "--cap-drop", "ALL"]);
     bwrap
 }
 
@@ -129,7 +132,7 @@ fn read_only_system() -> Command {
 pub fn writing_only(dir: &Path) -> Command {
     let mut bwrap = read_only_system();
     bwrap.arg("--bind").arg(dir).arg(dir);
-    bwrap.args(["--unshare-pid", "--unshare-net", "--die-with-parent", "--cap-drop", "ALL", "--"]);
+    bwrap.args(["--unshare-net", "--"]);
     bwrap
 }
 
@@ -147,10 +150,7 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
             for dir in spec.writable {
                 bwrap.arg("--bind").arg(&dir.from).arg(&dir.at);
             }
-            bwrap.args(["--unshare-pid", "--die-with-parent", "--new-session"]);
-            // Run as root, bwrap would leave the test the right to remount
-            // what is read-only.
-            bwrap.args(["--cap-drop", "ALL"]);
+            bwrap.arg("--new-session");
             if !spec.network {
                 bwrap.arg("--unshare-net");
             }

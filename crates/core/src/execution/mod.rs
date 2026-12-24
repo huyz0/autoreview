@@ -348,10 +348,11 @@ mod tests {
         };
         // Lists what is there, then changes everything a test can change.
         // A file newer than the mark was written since the last run.
-        let test = "cat fixture; find . -path ./.git -prune -o -type f -print | LC_ALL=C sort; \
-                    test -e out/deep/mark && find fixture same -newer out/deep/mark; \
-                    mkdir -p out/deep new/dir; touch out/deep/mark new/file new/dir/file ignored; \
-                    echo changed > fixture; rm gone; mkdir gone";
+        let test = "cat fixture same; find . -path ./.git -prune -o -type f -print | LC_ALL=C sort; \
+                    test -e out/deep/mark && find fixture same kept -newer out/deep/mark; \
+                    mkdir -p out/deep new/dir .venv; touch out/deep/mark new/file new/dir/file ignored; \
+                    echo '*' > .venv/.gitignore; echo changed > fixture; \
+                    touch -r same ignored; echo Same > same; touch -r ignored same; rm gone; mkdir gone";
         let bubblewrap = detect_sandbox() == SandboxKind::Bubblewrap;
         for attack in ["true", "git config core.worktree /tmp", "rm -r .git"] {
             if attack != "true" && !bubblewrap {
@@ -365,17 +366,19 @@ mod tests {
             std::fs::write(env.head.join(".gitignore"), "/ignored\nout/\n").unwrap();
             std::fs::write(env.head.join("fixture"), "committed\n").unwrap();
             std::fs::write(env.head.join("gone"), "").unwrap();
-            std::fs::write(env.head.join("same"), "").unwrap();
+            std::fs::write(env.head.join("same"), "same\n").unwrap();
+            std::fs::write(env.head.join("kept"), "").unwrap();
             git(&env.head, &["add", "."]);
             git(&env.head, &["commit", "-qm", "one"]);
             let commit = git(&env.head, &["rev-parse", "HEAD"]);
             let run = || env.run(Side::Head, "test_x.py", "test_x", false).unwrap().1.output;
-            assert_eq!(run(), "committed\n./.gitignore\n./fixture\n./gone\n./same\n");
+            assert_eq!(run(), "committed\nsame\n./.gitignore\n./fixture\n./gone\n./kept\n./same\n");
             for _ in 0..2 {
                 // Some systems round file times, and macOS's `find` to seconds.
                 std::thread::sleep(Duration::from_millis(if cfg!(target_os = "macos") { 1100 } else { 20 }));
                 fixer::reset(&env, &commit).unwrap();
-                let expected = "committed\n./.gitignore\n./fixture\n./gone\n./ignored\n./out/deep/mark\n./same\nfixture\n";
+                let expected = "committed\nsame\n./.gitignore\n./.venv/.gitignore\n./fixture\n./gone\n./ignored\n./kept\n\
+                                ./out/deep/mark\n./same\nfixture\nsame\n";
                 assert_eq!(run(), expected, "after {attack}");
             }
         }

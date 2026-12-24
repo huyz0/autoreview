@@ -96,6 +96,8 @@ xargs -0 -r -a "$1/new" cp -a --parents --remove-destination -t "$2" --
 /// commands may write to it: the test may have put links in it.
 struct CheckoutCopy {
     path: PathBuf,
+    /// When the copy was made, as file times have it.
+    made: (i64, i64),
     /// The checkout when it was last copied, or what `compare` found.
     listing: HashSet<Entry>,
 }
@@ -104,10 +106,11 @@ impl CheckoutCopy {
     fn new(checkout: &Path) -> anyhow::Result<Self> {
         // Not `TempDir`, which can't delete all that a test can leave.
         let path = tempfile::tempdir()?.keep();
-        let copy = Self { path, listing: listing(checkout)? };
+        let mut copy = Self { path, made: (0, 0), listing: listing(checkout)? };
         // File times are kept: build tools compare them with what they
         // built in an earlier run.
         finish(Command::new("cp").args(["-a", "-T", "--"]).arg(checkout).arg(&copy.path))?;
+        copy.made = FileState::of(&tempfile::tempfile()?.metadata()?).changed;
         Ok(copy)
     }
 
@@ -137,7 +140,7 @@ impl CheckoutCopy {
         let by_path: HashMap<_, _> = copied.iter().map(|entry| (&entry.path, entry)).collect();
         let current = listing(checkout)?;
         let (same, differ): (Vec<_>, Vec<_>) =
-            current.into_iter().partition(|entry| by_path.get(&entry.path).is_some_and(|copied| entry.same_file(copied)));
+            current.into_iter().partition(|entry| by_path.get(&entry.path).is_some_and(|found| self.is_intact(checkout, entry, found)));
         // A build tool may have built the test's version, so the restored
         // file has to look new.
         let (_, stale) = paths(differ.iter());
@@ -146,21 +149,52 @@ impl CheckoutCopy {
         }
         let same: HashMap<_, _> = same.into_iter().map(|entry| (entry.path.clone(), entry)).collect();
         let known: HashSet<_> = differ.iter().map(|entry| &entry.path).chain(same.keys()).collect();
-        let ignored = ignored(checkout, copied.iter().filter(|entry| !known.contains(&entry.path)))?;
-        drop(known);
+        let extra: Vec<_> = copied.iter().filter(|entry| !known.contains(&entry.path)).collect();
+        let hidden = self.self_ignoring(&extra);
+        let ignored = ignored(checkout, &extra)?;
         let changed: Vec<_> = copied
             .into_iter()
             .filter(|entry| !same.contains_key(&entry.path) && !ignored.contains(&entry.git_path()))
+            .filter(|entry| !entry.path.ancestors().any(|dir| hidden.contains(dir)))
             .collect();
         self.listing = same.into_values().chain(changed).collect();
         Ok(())
+    }
+
+    /// Whether `found` in the copy is still what `entry` of `checkout` is.
+    fn is_intact(&self, checkout: &Path, entry: &Entry, found: &Entry) -> bool {
+        let (Some(original), Some(state)) = (&entry.state, &found.state) else {
+            return entry.state == found.state;
+        };
+        if (original.modified, original.len, original.mode) != (state.modified, state.len, state.mode) {
+            return false;
+        }
+        // A test can put back the time of a file it changed.
+        let (original, copied) = (checkout.join(&entry.path), self.path.join(&entry.path));
+        state.changed < self.made
+            || (state.is_file() && std::fs::read(original).ok() == std::fs::read(copied).ok())
+    }
+
+    /// Those directories among `extra`, all of which are only in the copy,
+    /// that hold a `.gitignore` for all of their files. Python tools such
+    /// as uv and tox make those.
+    fn self_ignoring(&self, extra: &[&Entry]) -> HashSet<PathBuf> {
+        let ignores_all = |entry: &&&Entry| {
+            entry.path.ends_with(".gitignore")
+                // Not a link, which would be read outside the sandbox.
+                && entry.state.as_ref().is_some_and(FileState::is_file)
+                && std::fs::read_to_string(self.path.join(&entry.path))
+                    .is_ok_and(|text| text.lines().any(|line| line.trim_end() == "*"))
+        };
+        extra.iter().filter(ignores_all).filter_map(|entry| entry.path.parent()).map(Path::to_path_buf).collect()
     }
 }
 
 /// Those of `entries`, which are not in `checkout`, that its ignore rules
 /// cover, as `Entry::git_path` gives them.
-fn ignored<'a>(checkout: &Path, entries: impl Iterator<Item = &'a Entry>) -> anyhow::Result<HashSet<Vec<u8>>> {
-    let paths: Vec<_> = entries.filter(|entry| !entry.path.starts_with("./.git")).map(Entry::git_path).collect();
+fn ignored(checkout: &Path, entries: &[&Entry]) -> anyhow::Result<HashSet<Vec<u8>>> {
+    let outside_git = entries.iter().filter(|entry| !entry.path.starts_with("./.git"));
+    let paths: Vec<_> = outside_git.map(|entry| entry.git_path()).collect();
     if paths.is_empty() {
         return Ok(HashSet::new());
     }
@@ -239,15 +273,14 @@ impl FileState {
         let (mode, changed) = (0, (0, 0));
         Self { modified: meta.modified().ok(), len: meta.len(), mode, changed }
     }
+
+    /// A regular file.
+    fn is_file(&self) -> bool {
+        self.mode & 0o170_000 == 0o100_000
+    }
 }
 
 impl Entry {
-    /// Whether `copied`, at the same path in a copy, is still as copied.
-    fn same_file(&self, copied: &Entry) -> bool {
-        let facts = |entry: &Entry| entry.state.as_ref().map(|state| (state.modified, state.len, state.mode));
-        facts(self) == facts(copied)
-    }
-
     /// The path as git's ignore rules want it: a directory ends in `/`.
     fn git_path(&self) -> Vec<u8> {
         let mut path = self.path.as_os_str().as_encoded_bytes().to_vec();
