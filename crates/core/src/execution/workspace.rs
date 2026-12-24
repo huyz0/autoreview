@@ -41,11 +41,12 @@ impl Copies {
         if let Some(mut copy) = copies.remove(checkout) {
             // A test can leave the copy in a state that nothing can be
             // copied over, such as a directory in place of a file.
-            if copy.update(checkout).is_ok() {
+            let Err(err) = copy.update(checkout) else {
                 let path = copy.path.clone();
                 copies.insert(checkout.to_path_buf(), copy);
                 return Ok(path);
-            }
+            };
+            eprintln!("  [warn] tests go on in a new copy, without earlier builds: {err:#}");
             forget_build(build_state)?;
         }
         let copy = CheckoutCopy::new(checkout)?;
@@ -61,8 +62,9 @@ impl Copies {
     pub fn reset(&self, checkout: &Path, build_state: &Path) -> anyhow::Result<()> {
         let mut copies = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(copy) = copies.get_mut(checkout) else { return Ok(()) };
-        if copy.compare(checkout).is_err() {
+        if let Err(err) = copy.compare(checkout) {
             // Such as a directory that can't be entered.
+            eprintln!("  [warn] tests go on in a new copy, without earlier builds: {err:#}");
             copies.remove(checkout);
             forget_build(build_state)?;
         }
@@ -124,7 +126,7 @@ impl CheckoutCopy {
         write("old-dirs", old_dirs)?;
         write("new", new)?;
         write("new-dirs", new_dirs)?;
-        let mut command = sandbox::writing_only(&self.path);
+        let mut command = sandbox::writing_only(&self.path, &[checkout, lists.path()]);
         command.args(["sh", "-c", UPDATE, "sh"]).arg(lists.path()).arg(&self.path);
         finish(command.current_dir(checkout))?;
         self.listing = listing;
@@ -237,7 +239,7 @@ fn delete(dir: &Path) -> anyhow::Result<()> {
 /// Deletes `build_state`, a path in the cache. Tests can write to the
 /// cache and may have put a link there, so this runs in a sandbox.
 fn forget_build(build_state: &Path) -> anyhow::Result<()> {
-    let mut command = sandbox::writing_only(build_state.parent().unwrap_or(build_state));
+    let mut command = sandbox::writing_only(build_state.parent().unwrap_or(build_state), &[]);
     let script = "chmod -R u+rwX -- \"$1\" 2>/dev/null; exec rm -rf -- \"$1\"";
     finish(command.args(["sh", "-c", script, "sh"]).arg(build_state)).map(drop)
 }

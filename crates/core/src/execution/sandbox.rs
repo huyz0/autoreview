@@ -129,8 +129,12 @@ fn read_only_system() -> Command {
 
 /// A bubblewrap `Command`, still without a program, for autoreview's own
 /// work in `dir`. Whatever links a test left there, only `dir` can change.
-pub fn writing_only(dir: &Path) -> Command {
+/// `reading` names what the work needs, in case it is below `/dev`.
+pub fn writing_only(dir: &Path, reading: &[&Path]) -> Command {
     let mut bwrap = read_only_system();
+    for path in reading {
+        bwrap.arg("--ro-bind").arg(path).arg(path);
+    }
     bwrap.arg("--bind").arg(dir).arg(dir);
     bwrap.args(["--unshare-net", "--"]);
     bwrap
