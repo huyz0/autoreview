@@ -25,7 +25,8 @@ Design and prior art: [execution-verified review design doc](https://claude.ai/a
 3. A test that fails is run again until `flakeRuns` runs have all failed,
    then run once on a scratch checkout of the merge base. A test that also
    fails there trips on something else (usually its setup), so it goes back
-   to the model too.
+   to the model too. A base run that times out is tried once more, since the
+   first may have been a cold build; a second timeout is inconclusive.
 4. The judge model (the `cheap` model) decides whether the failure shows the
    finding's bug or something else, and whether the test runs the code at
    the finding's location. A test that shows the same bug in similar code
@@ -61,7 +62,7 @@ A probe becomes a finding only when all of these hold:
    every one of `flakeRuns` runs.
 2. It does not also fail on the merge base. A probe that can't run on base,
    because it needs code the change added, goes to the judge without that
-   check.
+   check. A probe that times out there twice is inconclusive.
 3. The judge model agrees the failure is a bug in the change, not a
    deliberate change of behavior or a wrong expectation.
 
@@ -243,8 +244,10 @@ compiler) and is empty otherwise; a race test whose command has no `{race}`
 is reported inconclusive rather than not reproduced. JavaScript and TypeScript use Jest instead
 of Vitest when `package.json` names Jest but not Vitest.
 
-Build caches (`CARGO_TARGET_DIR`, `GOCACHE`, npm, `XDG_CACHE_HOME`) are
-shared between the two checkouts for the run and deleted afterwards. With no
+Build caches (`CARGO_TARGET_DIR`, `GOCACHE`, npm, `XDG_CACHE_HOME`) last for
+the run and are deleted afterwards. The two checkouts share them, except
+`CARGO_TARGET_DIR`: Cargo can mistake one checkout's build for the other's, so
+each side builds in its own directory. With no
 network, dependencies must already be in the local caches (`cargo fetch`,
 `go mod download`, `npm ci` beforehand), or set `network: true` in your own
 config.
@@ -255,6 +258,6 @@ A probe pass costs one planning call, a repair call per broken probe, one
 judge call per probe that fails on head, and the test runs.
 
 Each tested finding costs one to `1 + repairRounds` writer calls, one judge
-call, and up to `flakeRuns + 1` test runs. The stage appears as `execution`
-in the report's per-stage costs and has its own time budget, so a slow
-specialist pass does not leave it without time.
+call, and up to `flakeRuns + 1` test runs (one more if base times out). The
+stage appears as `execution` in the report's per-stage costs and has its own
+time budget, so a slow specialist pass does not leave it without time.

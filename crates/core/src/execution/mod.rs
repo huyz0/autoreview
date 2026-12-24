@@ -36,8 +36,8 @@ pub enum Side {
 pub struct ExecutionEnv {
     pub base: PathBuf,
     pub head: PathBuf,
-    /// Build caches shared by both checkouts, so the second build of the
-    /// same crate or module is incremental.
+    /// Build caches for the run. Shared by both checkouts, except Cargo's
+    /// target directory (see `cargo_target`).
     pub cache: PathBuf,
     pub sandbox: SandboxKind,
     pub config: ExecutionConfig,
@@ -51,12 +51,24 @@ impl ExecutionEnv {
         }
     }
 
+    /// Cargo's target directory for `checkout`. The two sides must not
+    /// share one: Cargo gives a package the same artifact hash in both
+    /// checkouts and tells a stale build only by file times, so the side
+    /// built second could run the first side's code.
+    fn cargo_target(&self, checkout: &Path) -> &'static str {
+        if checkout == self.base && self.base != self.head {
+            "cargo-target-base"
+        } else {
+            "cargo-target-head"
+        }
+    }
+
     /// Build tools write caches under the home directory by default, which
-    /// the sandbox keeps read-only; point them at the shared cache.
-    fn env(&self) -> Vec<(String, String)> {
+    /// the sandbox keeps read-only; point them at the run's cache.
+    fn env(&self, checkout: &Path) -> Vec<(String, String)> {
         let cache = |name: &str| self.cache.join(name).to_string_lossy().into_owned();
         vec![
-            ("CARGO_TARGET_DIR".into(), cache("cargo-target")),
+            ("CARGO_TARGET_DIR".into(), cache(self.cargo_target(checkout))),
             ("CARGO_INCREMENTAL".into(), "0".into()),
             ("GOCACHE".into(), cache("go-build")),
             ("GOTOOLCHAIN".into(), "local".into()),
@@ -92,10 +104,10 @@ impl ExecutionEnv {
     }
 
     /// Runs a ready command, inside the sandbox, with `checkout` and the
-    /// shared cache writable.
+    /// run's cache writable.
     pub fn run_command(&self, checkout: &Path, test: &TestCommand) -> anyhow::Result<TestRun> {
         let writable = [checkout.to_path_buf(), self.cache.clone()];
-        let env = self.env();
+        let env = self.env(checkout);
         let readable = self.readable();
         let spec = sandbox::SandboxSpec {
             kind: self.sandbox,
@@ -161,6 +173,37 @@ mod tests {
         assert_eq!(head.outcome, TestOutcome::Failed, "{}", head.output);
         assert!(head.output.contains("Clamp(5, 5) = 4, want 5"));
         assert!(!env.head.join(file).exists());
+    }
+
+    /// Both checkouts are written before anything is built, as in a review,
+    /// so neither side's sources look newer than the other side's build.
+    #[test]
+    fn each_side_runs_its_own_rust_build() {
+        if !tool("cargo") {
+            return;
+        }
+        for order in [[Side::Head, Side::Base], [Side::Base, Side::Head]] {
+            let scratch = tempfile::tempdir().unwrap();
+            let env = env(scratch.path(), detect_sandbox(), ExecutionConfig::default());
+            for (dir, value) in [(&env.base, 1), (&env.head, 2)] {
+                std::fs::create_dir_all(dir.join("src")).unwrap();
+                std::fs::write(
+                    dir.join("Cargo.toml"),
+                    "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+                )
+                .unwrap();
+                std::fs::write(dir.join("src/lib.rs"), format!("pub fn value() -> u32 {{ {value} }}\n")).unwrap();
+            }
+            let file = "tests/autoreview_repro.rs";
+            let name = "autoreview_repro_value";
+            let code = "#[test]\nfn autoreview_repro_value() {\n    assert_eq!(demo::value(), 1);\n}\n";
+            for side in order {
+                let _placed = place_test(env.checkout(side), file, code, PlaceMode::Create).unwrap();
+                let run = env.run(side, file, name, false).unwrap().1;
+                let want = if side == Side::Base { TestOutcome::Passed } else { TestOutcome::Failed };
+                assert_eq!(run.outcome, want, "{side:?} in {order:?}: {}", run.output);
+            }
+        }
     }
 
     #[test]

@@ -107,6 +107,35 @@ fn a_probe_that_also_fails_on_base_is_dismissed_without_asking_the_judge() {
     assert!(run.findings.is_empty());
 }
 
+#[cfg(unix)]
+#[test]
+fn a_probe_whose_base_run_times_out_is_inconclusive_without_asking_the_judge() {
+    let scratch = tempfile::tempdir().unwrap();
+    let command = "if [ -e slow ]; then sleep 30; else echo '--- FAIL: x'; exit 1; fi";
+    let env = ExecutionEnv {
+        base: scratch.path().join("base"),
+        head: scratch.path().join("head"),
+        cache: scratch.path().join("cache"),
+        sandbox: crate::execution::SandboxKind::None,
+        config: ExecutionConfig {
+            flake_runs: 1,
+            run_timeout_sec: 1,
+            commands: [("go".to_string(), command.to_string())].into(),
+            ..Default::default()
+        },
+    };
+    for dir in [&env.base, &env.head, &env.cache] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    std::fs::write(env.base.join("slow"), "").unwrap();
+    let test = go_test("TestProbeSlow", "\tt.Fatal()");
+    let backend = scripted(&[plan(vec![probe("Slow", "slow_probe_test.go", "TestProbeSlow", &test, 5, "\tif v >= hi {")])]);
+    let run = run_probes(&backend, &env, "", "", &options());
+    assert_eq!(run.results[0].outcome, ProbeOutcome::Inconclusive, "{:?}", run.results);
+    assert!(run.results[0].reason.contains("timed out on the commit before"), "{:?}", run.results);
+    assert!(run.findings.is_empty());
+}
+
 #[test]
 fn a_judge_no_dismisses_an_intended_change() {
     let Some((_scratch, env)) = go_env() else { return };

@@ -313,6 +313,22 @@ pub(super) fn run_on(env: &ExecutionEnv, side: Side, test: &ReproTest) -> anyhow
     Ok(env.run(side, &test.file, &test.name, test.race)?.1)
 }
 
+/// Why a test whose base run timed out settles nothing.
+pub(super) const BASE_TIMED_OUT: &str = "the test timed out on the commit before the change";
+
+/// Runs the test on base. `None` when base can't tell us anything: the
+/// test needs code the change added, or appends to a file that is new. A
+/// timeout is not that. The first run may only have been a cold build, so
+/// it gets one more, which starts from what was built; the result is
+/// `TimedOut` only if that one times out too.
+pub(super) fn run_on_base(env: &ExecutionEnv, test: &ReproTest) -> Option<TestRun> {
+    let mut run = run_on(env, Side::Base, test).ok()?;
+    if run.outcome == TestOutcome::TimedOut {
+        run = run_on(env, Side::Base, test).ok()?;
+    }
+    matches!(run.outcome, TestOutcome::Passed | TestOutcome::Failed | TestOutcome::TimedOut).then_some(run)
+}
+
 /// Tries to reproduce `finding` with a test. Never fails: every problem
 /// becomes an inconclusive reproduction.
 pub fn reproduce(
@@ -465,11 +481,13 @@ impl Session<'_> {
                 return Ok(Step::Done(result));
             }
         }
-        // `None` when the test needs code the change added, or appends to
-        // a file that is new: base can't tell us anything then.
-        let base = run_on(self.env, Side::Base, &test)
-            .ok()
-            .filter(|run| matches!(run.outcome, TestOutcome::Passed | TestOutcome::Failed));
+        let base = run_on_base(self.env, &test);
+        if let Some(base) = base.as_ref().filter(|run| run.outcome == TestOutcome::TimedOut) {
+            result.base = Some(side_result(base));
+            result.reason = BASE_TIMED_OUT.into();
+            result.test = Some(test);
+            return Ok(Step::Done(result));
+        }
         // Failing before the change too means the test trips on something
         // else (usually its setup), so it says nothing about the finding.
         if let Some(base) = base.as_ref().filter(|run| run.outcome == TestOutcome::Failed) {

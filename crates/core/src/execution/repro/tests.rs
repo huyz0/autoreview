@@ -172,6 +172,53 @@ fn a_build_error_goes_back_to_the_model_once() {
     assert!(prompts[1].contains("Clampp"));
 }
 
+#[cfg(unix)]
+/// Head fails at once; base first runs `on_base`, then passes. Nothing is
+/// compiled, so a one-second limit is only ever hit by `on_base`.
+fn slow_base_env(on_base: &str) -> (tempfile::TempDir, ExecutionEnv) {
+    let scratch = tempfile::tempdir().unwrap();
+    let command = format!("if [ -e slow ]; then {on_base}; echo ok; else echo '--- FAIL: x'; exit 1; fi");
+    let env = ExecutionEnv {
+        base: scratch.path().join("base"),
+        head: scratch.path().join("head"),
+        cache: scratch.path().join("cache"),
+        sandbox: SandboxKind::None,
+        config: ExecutionConfig {
+            flake_runs: 1,
+            run_timeout_sec: 1,
+            commands: [("go".to_string(), command)].into(),
+            ..Default::default()
+        },
+    };
+    for dir in [&env.base, &env.head, &env.cache] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    std::fs::write(env.base.join("slow"), "").unwrap();
+    (scratch, env)
+}
+
+#[cfg(unix)]
+#[test]
+fn a_base_run_that_keeps_timing_out_is_inconclusive_without_a_judge() {
+    let (_scratch, env) = slow_base_env("sleep 30");
+    let backend = Scripted::new(&[draft(GOOD_TEST)]);
+    let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
+    assert_eq!(run.reproduction.status, ReproStatus::Inconclusive, "{:?}", run.reproduction);
+    assert!(run.reproduction.reason.contains("timed out on the commit before"), "{}", run.reproduction.reason);
+    assert_eq!(run.reproduction.base.as_ref().unwrap().outcome, TestOutcome::TimedOut);
+    assert_eq!(backend.prompts.lock().unwrap().len(), 1, "no judge call");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_base_run_that_times_out_once_is_run_again() {
+    let (_scratch, env) = slow_base_env("if [ ! -e built ]; then touch built; sleep 30; fi");
+    let backend = Scripted::new(&[draft(GOOD_TEST), verdict(true)]);
+    let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
+    assert_eq!(run.reproduction.status, ReproStatus::Reproduced, "{:?}", run.reproduction);
+    assert_eq!(run.reproduction.base.unwrap().outcome, TestOutcome::Passed);
+}
+
 #[test]
 fn a_missing_test_program_is_inconclusive_without_a_retry() {
     let Some((_scratch, mut env)) = go_env() else { return };
