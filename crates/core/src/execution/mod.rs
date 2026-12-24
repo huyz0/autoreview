@@ -5,6 +5,7 @@
 //! built-in defaults, never from the reviewed change.
 
 pub mod command;
+pub mod environment;
 pub mod fix;
 pub mod fixer;
 pub mod probe;
@@ -65,11 +66,12 @@ impl ExecutionEnv {
         }
     }
 
-    /// Build tools write caches under the home directory by default, which
-    /// the sandbox keeps read-only; point them at the run's cache.
-    fn env(&self, checkout: &Path) -> Vec<(String, String)> {
-        let cache = |name: &str| self.cache.join(name).to_string_lossy().into_owned();
-        vec![
+    /// The variables a test in `checkout` gets. Build tools write caches
+    /// under the home directory by default, which the sandbox keeps
+    /// read-only; point them at the run's cache.
+    fn env(&self, checkout: &Path) -> environment::Variables {
+        let cache = |name: &str| self.cache.join(name).into_os_string();
+        let mut own: environment::Variables = vec![
             ("CARGO_TARGET_DIR".into(), cache(self.cargo_target(checkout))),
             ("CARGO_INCREMENTAL".into(), "0".into()),
             ("GOCACHE".into(), cache("go-build")),
@@ -78,7 +80,13 @@ impl ExecutionEnv {
             ("XDG_CACHE_HOME".into(), cache("xdg")),
             ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
             ("CI".into(), "true".into()),
-        ]
+        ];
+        if self.sandbox == SandboxKind::Bubblewrap {
+            // New and empty for each run, so that no run finds the files of
+            // another. The user's own may not be writable there.
+            own.push(("TMPDIR".into(), "/tmp".into()));
+        }
+        environment::build(std::env::vars_os(), &self.config.pass_env, own)
     }
 
     /// `execution.readablePaths`, with a leading `~/` expanded.
@@ -134,7 +142,8 @@ impl ExecutionEnv {
             readable: &readable,
         };
         let process = sandbox::command(&test.shell, &spec);
-        run_test(process, test.language, Duration::from_secs(self.config.run_timeout_sec))
+        let redact = |output: &str| environment::redact(output, &env, &self.config.pass_env);
+        run_test(process, test.language, Duration::from_secs(self.config.run_timeout_sec), redact)
     }
 
     /// Where Cargo records what it built in `checkout`.
@@ -228,6 +237,44 @@ mod tests {
                 let want = if side == Side::Base { TestOutcome::Passed } else { TestOutcome::Failed };
                 assert_eq!(run.outcome, want, "{side:?} in {order:?}: {}", run.output);
             }
+        }
+    }
+
+    /// In every sandbox kind, "none" included. `CARGO_MANIFEST_DIR` stands
+    /// in for a secret: cargo sets it for this test, and it is not listed.
+    #[test]
+    fn a_test_sees_only_the_variables_it_was_given() {
+        let secret = std::env::var("CARGO_MANIFEST_DIR").expect("run by cargo");
+        for sandbox in [SandboxKind::None, detect_sandbox()] {
+            for named in [false, true] {
+                let scratch = tempfile::tempdir().unwrap();
+                let mut config = ExecutionConfig::default();
+                config.commands.insert("python".into(), "env; f=$(mktemp) && rm $f && echo tmp works".into());
+                if named {
+                    config.pass_env.push("CARGO_MANIFEST_DIR".into());
+                }
+                let env = env(scratch.path(), sandbox, config);
+                let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
+                assert!(run.output.contains("PATH=") && run.output.contains("tmp works"), "{}", run.output);
+                let given = run.output.contains("CARGO_MANIFEST_DIR=[CARGO_MANIFEST_DIR]");
+                assert_eq!(given, named, "{sandbox:?}: {}", run.output);
+                assert!(!run.output.contains(&secret), "{sandbox:?}: {}", run.output);
+            }
+        }
+    }
+
+    #[test]
+    fn bubblewrap_hides_running_services_and_the_files_of_earlier_runs() {
+        if detect_sandbox() != SandboxKind::Bubblewrap {
+            return;
+        }
+        let scratch = tempfile::tempdir().unwrap();
+        let mut config = ExecutionConfig::default();
+        config.commands.insert("python".into(), "find /run/ /var/run/ -type s; mkdir /tmp/once && echo done".into());
+        let env = env(scratch.path(), SandboxKind::Bubblewrap, config);
+        for _ in 0..2 {
+            let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
+            assert_eq!(run.output.trim(), "done");
         }
     }
 
@@ -341,15 +388,37 @@ mod tests {
         run("./built\n./c\n./c/empty\n./kept\nchanged\n");
     }
 
+    fn git(dir: &Path, args: &[&str]) -> String {
+        let mut git = std::process::Command::new("git");
+        git.current_dir(dir).args(["-c", "user.name=t", "-c", "user.email=t@t"]).args(args);
+        let output = git.output().unwrap();
+        assert!(output.status.success(), "{args:?}: {}", String::from_utf8_lossy(&output.stderr));
+        String::from_utf8(output.stdout).unwrap().trim().to_string()
+    }
+
+    /// Reading a pipe that nothing writes to would never end.
+    #[test]
+    fn a_pipe_in_place_of_git_attributes_does_not_stop_a_reset() {
+        let scratch = tempfile::tempdir().unwrap();
+        let mut config = ExecutionConfig::default();
+        config.commands.insert("python".into(), "ls -A; mkfifo .gitattributes".into());
+        let env = env(scratch.path(), detect_sandbox(), config);
+        if env.sandbox != SandboxKind::Bubblewrap {
+            return;
+        }
+        git(&env.head, &["init", "-q"]);
+        std::fs::write(env.head.join("file"), "").unwrap();
+        git(&env.head, &["add", "."]);
+        git(&env.head, &["commit", "-qm", "one"]);
+        let run = || env.run(Side::Head, "test_x.py", "test_x", false).unwrap().1.output;
+        assert_eq!(run(), ".git\nfile\n");
+        git(&env.head, &["rm", "-q", "--cached", "file"]);
+        fixer::reset(&env, &git(&env.head, &["rev-parse", "HEAD"])).unwrap();
+        assert_eq!(run(), ".git\nfile\n");
+    }
+
     #[test]
     fn a_reset_takes_back_what_tests_did_to_the_commits_files() {
-        let git = |dir: &Path, args: &[&str]| {
-            let mut git = std::process::Command::new("git");
-            git.current_dir(dir).args(["-c", "user.name=t", "-c", "user.email=t@t"]).args(args);
-            let output = git.output().unwrap();
-            assert!(output.status.success(), "{args:?}: {}", String::from_utf8_lossy(&output.stderr));
-            String::from_utf8(output.stdout).unwrap().trim().to_string()
-        };
         // Lists what is there, then changes everything a test can change.
         // A file newer than the mark was written since the last run.
         let test = "cat fixture same; git diff-index --name-only HEAD; find . -path ./.git -prune -o -type f -print | LC_ALL=C sort; \

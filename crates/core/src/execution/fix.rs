@@ -24,7 +24,7 @@ use autoreview_schema::{
 use super::command::{ProjectCommand, TestCommand, check_relative_path, project_command};
 use super::repro::{ReproStatus, Reproduction};
 use super::runner::{TestOutcome, TestRun};
-use super::workspace::place_test;
+use super::workspace::{elsewhere, place_test};
 use super::{ExecutionEnv, Side};
 use crate::patch_check::parses_cleanly;
 
@@ -59,7 +59,7 @@ fn check(
 }
 
 fn git(checkout: &Path, args: &[&str]) -> anyhow::Result<std::process::Output> {
-    Ok(Command::new("git")
+    Ok(elsewhere(Command::new("git"))
         .current_dir(checkout)
         .args(["-c", "core.autocrlf=false"])
         .args(args)

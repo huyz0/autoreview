@@ -22,6 +22,7 @@ use autoreview_schema::{
 use super::command::check_relative_path;
 use super::fix::check_fix;
 use super::repro::read_only_tools;
+use super::workspace::elsewhere;
 use super::{ExecutionEnv, Side};
 use crate::agents::claude_code::{AgentBackend, InvokeRequest, Usage};
 use crate::agents::contract::extract_last_fenced_block;
@@ -267,7 +268,7 @@ fn cap_untested(mut verification: FixVerification) -> FixVerification {
 }
 
 fn git(checkout: &Path, args: &[&str]) -> anyhow::Result<String> {
-    let output = Command::new("git")
+    let output = elsewhere(Command::new("git"))
         .current_dir(checkout)
         .args(args)
         .output()?;

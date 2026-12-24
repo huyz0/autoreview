@@ -73,10 +73,9 @@ fn stop(child: &mut Child) {
     let _ = child.wait();
 }
 
-fn trim_output(bytes: &[u8]) -> String {
-    let text = String::from_utf8_lossy(bytes);
+fn trim_output(text: String) -> String {
     if text.len() <= OUTPUT_HEAD + OUTPUT_TAIL {
-        return text.into_owned();
+        return text;
     }
     let mut head_end = OUTPUT_HEAD;
     while !text.is_char_boundary(head_end) {
@@ -95,7 +94,13 @@ fn trim_output(bytes: &[u8]) -> String {
 }
 
 /// Runs `command` (already sandboxed) until it exits or `timeout` passes.
-pub fn run_test(mut command: Command, language: TestLanguage, timeout: Duration) -> anyhow::Result<TestRun> {
+/// `redact` gets the whole output, before the middle of a long one is cut.
+pub fn run_test(
+    mut command: Command,
+    language: TestLanguage,
+    timeout: Duration,
+    redact: impl FnOnce(&str) -> String,
+) -> anyhow::Result<TestRun> {
     let started = Instant::now();
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = start(&mut command)?;
@@ -114,7 +119,7 @@ pub fn run_test(mut command: Command, language: TestLanguage, timeout: Duration)
     };
     let mut combined = stdout.join().unwrap_or_default();
     combined.extend(stderr.join().unwrap_or_default());
-    let output = trim_output(&combined);
+    let output = trim_output(redact(&String::from_utf8_lossy(&combined)));
     let wall_ms = started.elapsed().as_millis() as u64;
     let Some(status) = status else {
         return Ok(TestRun { outcome: TestOutcome::TimedOut, exit_code: None, output, wall_ms });
@@ -258,7 +263,7 @@ mod tests {
         let mut command = Command::new("sh");
         command.args(["-c", "sleep 30 & sleep 30"]);
         let started = Instant::now();
-        let run = run_test(command, TestLanguage::Go, Duration::from_millis(300)).unwrap();
+        let run = run_test(command, TestLanguage::Go, Duration::from_millis(300), str::to_string).unwrap();
         assert_eq!(run.outcome, TestOutcome::TimedOut);
         assert!(started.elapsed() < Duration::from_secs(10));
     }
@@ -266,7 +271,7 @@ mod tests {
     #[test]
     fn long_output_keeps_head_and_tail() {
         let text = format!("start{}end", "x".repeat(200_000));
-        let trimmed = trim_output(text.as_bytes());
+        let trimmed = trim_output(text.clone());
         assert!(trimmed.starts_with("start") && trimmed.ends_with("end"));
         assert!(trimmed.len() < 70_000);
     }

@@ -203,10 +203,25 @@ A test run executes code from the reviewed change, build scripts included.
   isolate the file system, so there tests run in the checkout itself.
 - Under `bwrap` a test has no capabilities, even when autoreview runs as
   root, so one that needs `chown` or `mount` fails.
+- Tests don't get your environment. With every sandbox setting, `none`
+  included, a test is given only the variables build tools need, such as `PATH`,
+  `HOME`, `CARGO_HOME`, `GOPATH`, `GOFLAGS` and `VIRTUAL_ENV`. Tokens and
+  proxy or package index URLs are withheld. Name any other variable a test
+  needs in `passEnv`. In the output autoreview keeps, its value is replaced
+  with `[NAME]`, and so is any part of 8 characters or more, because test
+  runners shorten and split long values. Values shorter than 6 characters
+  stay, and a test that encodes the value or prints it as bytes can still
+  show it, so pass only test credentials.
+- `bwrap` also hides `/run`, where services such as Docker and the desktop
+  session keep their sockets. If tests need one, such as a local
+  PostgreSQL's in `/run/postgresql`, add its directory to `readablePaths`.
+  The same goes for a toolchain on a drive below `/run/media`.
 - When the review itself already runs inside a sandbox or a throwaway
   container (a CI job, a cloud agent), nesting one adds nothing: set
   `sandbox: none` in the settings or pass `--execute-sandbox none`, and
-  tests run directly, with the container's network and filesystem.
+  tests run directly, with the container's network and filesystem. A test
+  can then read whatever autoreview's user can: files with tokens and, on
+  Linux, autoreview's own environment through `/proc`.
 - The model supplies only a test path and name. Both must be plain relative
   paths and identifiers, so they can't add shell commands.
 - The `execution` settings come from your own
@@ -227,7 +242,8 @@ execution:
   flakeRuns: 3         # head runs that must all fail
   repairRounds: 3      # rounds to fix a test that does not build
   network: false
-  readablePaths: []    # more home-directory paths tests may read, e.g. ~/.config/pip
+  readablePaths: []    # more paths below the home directory or /run tests may read, e.g. ~/.config/pip
+  passEnv: []          # more environment variables tests get, e.g. DATABASE_URL
   sandbox: auto        # none: run tests directly (the review is already sandboxed)
   commands:            # replaces the built-in command for a language
     rust: "cargo test --offline --quiet {name}"
