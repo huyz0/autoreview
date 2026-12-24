@@ -125,7 +125,8 @@ pub fn redact(output: &str, variables: &Variables, pass_env: &[String]) -> Strin
     let mut found: Vec<Option<&str>> = vec![None; text.len()];
     for (name, value) in &secrets {
         let size = value.len().min(PART);
-        let parts: HashSet<&[char]> = value.windows(size).collect();
+        let parts: HashSet<&[char]> =
+            value.windows(size).filter(|part| part.len() == value.len() || is_telling(part)).collect();
         for (at, _) in text.windows(size).enumerate().filter(|(_, window)| parts.contains(window)) {
             found[at..at + size].iter_mut().for_each(|found| *found = found.or(Some(name)));
         }
@@ -144,6 +145,13 @@ pub fn redact(output: &str, variables: &Variables, pass_env: &[String]) -> Strin
         at += usize::from(c != '\\');
     }
     redacted
+}
+
+/// Whether a part of a value says anything about it. Indentation and lines
+/// such as `--------` are in every output.
+fn is_telling(part: &[char]) -> bool {
+    let distinct: HashSet<_> = part.iter().filter(|c| !c.is_whitespace()).collect();
+    distinct.len() >= 4 && !part.contains(&'\n')
 }
 
 /// `text` without the terminal's color codes, such as `ESC[31m`.
@@ -225,6 +233,8 @@ mod tests {
             ("{\"user\":\"admin\",\"password\":\"hunter2\"}", r#"left: "{\"user\":\"admin\",\"password\":\"hunter2\"}""#, "left: \"[V]\""),
             (r"pa\ss-word", r"'pa\\ss-word' or pa\ss-word", "'[V]' or [V]"),
             (r"--begin--\nsecret line\n", "--begin--\nsecret line\n", "[V]\n[V]\n"),
+            ("{\n        \"password\": \"0123\"\n}", "if n:\n        for i\n        \"password\": \"0123\"\n}", "if n:\n        for i\n    [V]\n}"),
+            ("--------\nsecret line\n--------", "--------\nsecret line", "--------\n[V]"),
             ("key-0123456789", r"C:\key é … key-012 \u{1b}[31 \", r"C:\key é … key-012 \u{1b}[31 \"),
         ] {
             assert_eq!(redact(output, &variables(&[("V", value)]), &["V".to_string()]), expected);

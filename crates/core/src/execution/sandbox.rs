@@ -69,7 +69,8 @@ pub struct SandboxSpec<'a> {
     pub network: bool,
     /// The whole environment: nothing else is passed on.
     pub env: &'a [(OsString, OsString)],
-    /// Extra directories under the home directory to keep readable.
+    /// Extra directories to keep readable, of the home directory, `/tmp` or
+    /// `/run`.
     pub readable: &'a [PathBuf],
 }
 
@@ -144,13 +145,12 @@ fn without_var_run(path: &Path) -> PathBuf {
 
 /// bwrap arguments that replace the home directory with an empty one and
 /// put back the toolchain directories, read-only.
-fn hide_home(bwrap: &mut Command, home: &Path, readable: &[PathBuf]) {
+fn hide_home(bwrap: &mut Command, home: &Path) {
     if home.parent().is_none() {
         return;
     }
     bwrap.arg("--tmpfs").arg(home);
-    let toolchains = TOOLCHAIN_HOME_DIRS.iter().map(|dir| home.join(dir));
-    for dir in toolchains.chain(readable.iter().map(|path| without_var_run(path))) {
+    for dir in TOOLCHAIN_HOME_DIRS.iter().map(|dir| home.join(dir)) {
         bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
     }
 }
@@ -192,7 +192,10 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
             bwrap.args(["--tmpfs", "/tmp"]);
             hide_services(&mut bwrap, spec.env);
             if let Some(home) = dirs::home_dir() {
-                hide_home(&mut bwrap, &home, spec.readable);
+                hide_home(&mut bwrap, &home);
+            }
+            for dir in spec.readable.iter().map(|path| without_var_run(path)) {
+                bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
             }
             // Bound last, so a checkout under /tmp or the home directory
             // shows through the empty directories mounted above.

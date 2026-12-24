@@ -210,8 +210,8 @@ A test run executes code from the reviewed change, build scripts included.
   needs in `passEnv`. In the output autoreview keeps, its value is replaced
   with `[NAME]`, and so is any part of 8 characters or more, because test
   runners shorten and split long values. Values shorter than 6 characters
-  stay, and a test that encodes the value can still show it, so pass only
-  test credentials.
+  stay, and a test that encodes the value or prints it as bytes can still
+  show it, so pass only test credentials.
 - `bwrap` also hides `/run`, where services such as Docker and the desktop
   session keep their sockets. If tests need one, such as a local
   PostgreSQL's in `/run/postgresql`, add its directory to `readablePaths`.
