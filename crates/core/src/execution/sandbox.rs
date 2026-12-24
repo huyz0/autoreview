@@ -67,10 +67,12 @@ pub struct SandboxSpec<'a> {
     /// Directories the test may write: the checkout and the caches.
     pub writable: &'a [Writable],
     pub network: bool,
-    /// The checkout, to show under bubblewrap in place of the user's own
-    /// working tree.
-    pub sources: &'a [Writable],
-    /// The npm packages in that working tree, to show read-only.
+    /// The checkout that no test can write to.
+    pub checkout: &'a Path,
+    /// The user's own working tree, if bubblewrap is to show the checkout in
+    /// its place, read-only.
+    pub working_tree: Option<&'a Path>,
+    /// The npm packages in the working tree, to show read-only.
     pub installed: &'a [PathBuf],
     /// The whole environment: nothing else is passed on.
     pub env: &'a [(OsString, OsString)],
@@ -150,24 +152,33 @@ fn without_var_run(path: &Path) -> PathBuf {
 }
 
 /// bwrap arguments that replace the home directory with an empty one and
-/// put back what tests may see: the toolchain directories and, wherever they
-/// are, `readable`, the checkout in place of the user's working tree, and
-/// the installed packages.
+/// put back what tests may see, all read-only: the toolchain directories
+/// and, wherever they are, `readable`, the checkout in place of the user's
+/// working tree, and the installed packages.
 fn show_only_whats_needed(bwrap: &mut Command, spec: &SandboxSpec<'_>) {
     let home = dirs::home_dir().filter(|home| home.parent().is_some());
     if let Some(home) = &home {
         bwrap.arg("--tmpfs").arg(home);
     }
     let toolchains = home.iter().flat_map(|home| TOOLCHAIN_HOME_DIRS.iter().map(|dir| home.join(dir)));
-    let read_only = toolchains.chain(spec.readable.iter().map(|path| without_var_run(path)));
-    let mut binds: Vec<_> = read_only.map(|path| ("--ro-bind-try", path.clone(), path)).collect();
-    binds.extend(spec.sources.iter().map(|dir| ("--bind", dir.from.clone(), dir.at.clone())));
-    binds.extend(spec.installed.iter().map(|path| ("--ro-bind-try", path.clone(), path.clone())));
-    // A directory hides what was mounted below it before. For the same path
-    // the later one of the above wins, as this sort is stable.
-    binds.sort_by_key(|(_, _, at)| at.components().count());
-    for (kind, from, at) in binds {
-        bwrap.arg(kind).arg(from).arg(at);
+    let readable: Vec<_> = toolchains.chain(spec.readable.iter().map(|path| without_var_run(path))).collect();
+    let mut bind = |from: &Path, at: &Path| {
+        bwrap.arg("--ro-bind-try").arg(from).arg(at);
+    };
+    for path in &readable {
+        bind(path, path);
+    }
+    // Not when one of those or a scratch directory is in it, as in a
+    // repository that is the home directory: they would have no place there.
+    let others = readable.iter().chain(spec.writable.iter().map(|dir| &dir.at));
+    let inside: Vec<_> = others.filter(|path| path.exists()).collect();
+    if let Some(tree) = spec.working_tree.filter(|tree| !inside.iter().any(|path| path.starts_with(tree))) {
+        bind(spec.checkout, tree);
+    }
+    // The checkout has a directory at each of these places. bwrap would have
+    // to make a missing one, and must not do that where a test can put links.
+    for path in spec.installed {
+        bind(path, path);
     }
 }
 
@@ -252,7 +263,8 @@ mod tests {
             kind: SandboxKind::Bubblewrap,
             cwd: Path::new("/tmp/scratch/head"),
             writable: &writable,
-            sources: &[],
+            checkout: Path::new("/"),
+            working_tree: None,
             installed: &[],
             network: false,
             env: &[],
@@ -281,7 +293,8 @@ mod tests {
             kind: SandboxKind::Bubblewrap,
             cwd: Path::new("/"),
             writable: &[],
-            sources: &[],
+            checkout: Path::new("/"),
+            working_tree: None,
             installed: &[],
             network: true,
             env: &[("FNM_MULTISHELL_PATH".into(), link.into())],
@@ -301,7 +314,8 @@ mod tests {
             kind: SandboxKind::Unshare,
             cwd: Path::new("/"),
             writable: &[],
-            sources: &[],
+            checkout: Path::new("/"),
+            working_tree: None,
             installed: &[],
             network: true,
             env: &[],

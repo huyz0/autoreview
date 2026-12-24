@@ -134,10 +134,11 @@ impl ExecutionEnv {
             SandboxKind::Unshare | SandboxKind::None => checkout.to_path_buf(),
         };
         let is_javascript = matches!(test.language, TestLanguage::JavaScript | TestLanguage::TypeScript);
-        let workspaces = self.packages.workspaces.iter().filter(|_| is_javascript);
-        let sources: Vec<_> = workspaces.map(|at| sandbox::Writable { from: from.clone(), at: at.clone() }).collect();
+        let working_tree = self.packages.repo.as_deref().filter(|_| is_javascript && !self.packages.installed.is_empty());
         // Only those that this checkout has a place for.
-        let installed = self.packages.installed.iter().filter(|(_, dir)| checkout.join(dir).join("node_modules").is_dir());
+        let root = checkout.canonicalize()?;
+        let has_place = |dir: &Path| packages::is_plain_dir(&root.join(dir).join("node_modules"));
+        let installed = self.packages.installed.iter().filter(|(_, dir)| has_place(dir));
         let installed: Vec<_> = installed.map(|(path, _)| path.clone()).collect();
         let writable = [
             sandbox::Writable { from, at: checkout.to_path_buf() },
@@ -149,7 +150,8 @@ impl ExecutionEnv {
             kind: self.sandbox,
             cwd: &test.cwd,
             writable: &writable,
-            sources: &sources,
+            checkout,
+            working_tree,
             installed: &installed,
             network: self.config.network,
             env: &env,

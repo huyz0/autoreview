@@ -277,6 +277,9 @@ packages of your own workspace link to the checkout, so tests run the
 reviewed code and not your working tree. This works with npm, pnpm, Yarn and
 Bun, but not with Yarn's Plug'n'Play or Rush. Things to know:
 
+- Only packages inside the repository count. A git worktree needs its own
+  install: a `node_modules` that is a link, or one in a directory above, is
+  not used.
 - A workspace package whose entry point is a build output outside git, such as
   `dist/index.js`, can't be imported from a checkout, because it isn't built
   there.
