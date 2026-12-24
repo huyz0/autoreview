@@ -257,7 +257,7 @@ config.
 A probe pass costs one planning call, a repair call per broken probe, one
 judge call per probe that fails on head, and the test runs.
 
-Each tested finding costs one to `1 + repairRounds` writer calls, one and up to `flakeRuns + 1` test runs (one more if
-base times out). The stage appears as `execution`
-in the report's per-stage costs and has its own time budget, so a slow
-specialist pass does not leave it without time.
+Each tested finding costs one to `1 + repairRounds` writer calls, one judge
+call, and up to `flakeRuns + 1` test runs (one more if base times out). The
+stage appears as `execution` in the report's per-stage costs and has its own
+time budget, so a slow specialist pass does not leave it without time.
