@@ -4,6 +4,7 @@
 //! Only the variables listed here pass, plus the ones named in the
 //! `execution.passEnv` setting.
 
+use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 
 pub type Variables = Vec<(OsString, OsString)>;
@@ -59,6 +60,9 @@ const PASSED_FOR_TARGETS: &[&str] = &["CC_", "CXX_", "AR_", "CFLAGS_", "CXXFLAGS
 /// A value shorter than this is too common a string to look for in output.
 const MIN_REDACTED: usize = 6;
 
+/// How long a part of a longer value has to be.
+const PART: usize = 8;
+
 /// Windows does not tell `Path` from `PATH`.
 fn same_name(a: &str, b: &str) -> bool {
     if cfg!(windows) { a.eq_ignore_ascii_case(b) } else { a == b }
@@ -95,48 +99,62 @@ pub fn build(parent: impl Iterator<Item = (OsString, OsString)>, pass_env: &[Str
     variables
 }
 
-/// Replaces the values of the `pass_env` variables in a test's output with
-/// `[NAME]`. The user chose to hand them to the test, not to the report or
-/// the model. This goes line by line: a value such as a key can have its
-/// line ends escaped in the variable and not in the output, or the other
-/// way round.
+/// Takes the values of the `pass_env` variables out of a test's output and
+/// puts `[NAME]` there. The user chose to hand them to the test, not to the
+/// report or the model.
+///
+/// Test runners seldom print a long value as it is: they shorten it, print
+/// only where it differs, color a part of it or escape its quotes and line
+/// ends. So any part of `PART` characters counts, colors are dropped, and
+/// backslashes make no difference.
 pub fn redact(output: &str, variables: &Variables, pass_env: &[String]) -> String {
-    let mut secrets: Vec<(&str, &str)> = variables
+    let mut secrets: Vec<(&str, Vec<char>)> = variables
         .iter()
         .filter_map(|(name, value)| Some((name.to_str()?, value.to_str()?)))
         .filter(|(name, _)| pass_env.iter().any(|passed| same_name(passed, name)))
-        .flat_map(|(name, value)| value.split(['\n', '\r']).map(move |line| (name, line)))
-        .flat_map(|(name, line)| line.split("\\n").map(move |line| (name, line)))
-        .flat_map(|(name, line)| line.split("\\r").map(move |line| (name, line.trim())))
-        .filter(|(_, line)| line.len() >= MIN_REDACTED)
+        .map(|(name, value)| (name, value.trim().chars().filter(|c| *c != '\\').collect()))
+        .filter(|(_, value): &(_, Vec<char>)| value.len() >= MIN_REDACTED)
         .collect();
-    // A value that contains another one goes first, or its rest would stay.
+    if secrets.is_empty() {
+        return output.to_string();
+    }
+    // The longest first: where two match, its name is the better one.
     secrets.sort_by_key(|(_, value)| std::cmp::Reverse(value.len()));
-    let whole = secrets.iter().fold(output.to_string(), |text, (name, value)| text.replace(value, &format!("[{name}]")));
-    secrets.iter().fold(whole, |text, (name, value)| redact_shortened(&text, name, value))
+    let output = without_colors(output);
+    let text: Vec<char> = output.chars().filter(|c| *c != '\\').collect();
+    let mut found: Vec<Option<&str>> = vec![None; text.len()];
+    for (name, value) in &secrets {
+        let size = value.len().min(PART);
+        let parts: HashSet<&[char]> = value.windows(size).collect();
+        for (at, _) in text.windows(size).enumerate().filter(|(_, window)| parts.contains(window)) {
+            found[at..at + size].iter_mut().for_each(|found| *found = found.or(Some(name)));
+        }
+    }
+    let mut redacted = String::with_capacity(output.len());
+    let (mut at, mut before) = (0, None);
+    for c in output.chars() {
+        let here = found.get(at).copied().flatten();
+        match here {
+            Some(name) if before != here => redacted.push_str(&format!("[{name}]")),
+            Some(_) => {}
+            None => redacted.push(c),
+        }
+        // A backslash has no place of its own in `found`.
+        before = here;
+        at += usize::from(c != '\\');
+    }
+    redacted
 }
 
-/// pytest and vitest print a long value as its start, an ellipsis and its
-/// end. Replaces those parts too, where they touch the ellipsis.
-fn redact_shortened(text: &str, name: &str, value: &str) -> String {
-    let cuts: Vec<usize> = value.char_indices().map(|(at, _)| at).collect();
-    let label = format!("[{name}]");
-    let mut redacted = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some((at, mark)) = ["...", "…"].iter().filter_map(|mark| Some((rest.find(mark)?, mark))).min() {
-        let (before, after) = (&rest[..at], &rest[at + mark.len()..]);
-        // The longest part that matches is the last cut for a start and the
-        // first one for an end.
-        let start = cuts.iter().rev().find(|&&cut| cut >= MIN_REDACTED && before.ends_with(&value[..cut]));
-        let end = cuts.iter().find(|&&cut| value.len() - cut >= MIN_REDACTED && after.starts_with(&value[cut..]));
-        redacted.push_str(&before[..at - start.unwrap_or(&0)]);
-        redacted.push_str(if start.is_some() { &label } else { "" });
-        redacted.push_str(mark);
-        redacted.push_str(if end.is_some() { &label } else { "" });
-        rest = &after[end.map_or(0, |cut| value.len() - cut)..];
+/// `text` without the terminal's color codes, such as `ESC[31m`.
+fn without_colors(text: &str) -> String {
+    let mut parts = text.split("\u{1b}[");
+    let mut plain = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let code = part.find(|c: char| !c.is_ascii_digit() && c != ';').filter(|end| part[*end..].starts_with('m'));
+        plain.push_str(code.map_or(part, |end| &part[end + 1..]));
     }
-    redacted.push_str(rest);
-    redacted
+    plain
 }
 
 #[cfg(test)]
@@ -195,23 +213,30 @@ mod tests {
         );
     }
 
+    /// What pytest, vitest, Rust and Go print for a value that differs from
+    /// what the test expected.
     #[test]
-    fn a_value_with_escaped_line_ends_is_found_after_the_test_unescapes_it() {
-        let passed = variables(&[("PEM", "--begin--\\nsecret line\\n")]);
-        assert_eq!(redact("--begin--\nsecret line\n", &passed, &["PEM".to_string()]), "[PEM]\n[PEM]\n");
+    fn parts_and_other_spellings_of_a_value_are_taken_out() {
+        for (value, output, expected) in [
+            ("key-0123456789-é-abcdefghij", "assert 'key-012345...bcdefghij' == 'x'", "assert '[V]...[V]' == 'x'"),
+            ("key-0123456789-é-abcdefghij", "expected 'key-0123456789-é…' to be 'x'", "expected '[V]…' to be 'x'"),
+            ("sk_test_0123secret", "\u{1b}[31m\"sk_test_\u{1b}[7m0123secret\u{1b}[27m\"", "\"[V]\""),
+            ("db://app@host/x?password=0123", "- ?password=other\n+ ?password=0123", "- [V]other\n+ [V]"),
+            ("{\"user\":\"admin\",\"password\":\"hunter2\"}", r#"left: "{\"user\":\"admin\",\"password\":\"hunter2\"}""#, "left: \"[V]\""),
+            (r"pa\ss-word", r"'pa\\ss-word' or pa\ss-word", "'[V]' or [V]"),
+            (r"--begin--\nsecret line\n", "--begin--\nsecret line\n", "[V]\n[V]\n"),
+            ("key-0123456789", r"C:\key é … key-012 \u{1b}[31 \", r"C:\key é … key-012 \u{1b}[31 \"),
+        ] {
+            assert_eq!(redact(output, &variables(&[("V", value)]), &["V".to_string()]), expected);
+        }
     }
 
     #[test]
-    fn the_ends_of_a_shortened_value_are_taken_out() {
-        let passed = variables(&[("KEY", "key-0123456789-é-abcdefghij")]);
-        for (output, expected) in [
-            ("assert 'key-012345...bcdefghij' == 'x'", "assert '[KEY]...[KEY]' == 'x'"),
-            ("expected 'key-0123456789-é…' to be 'x'", "expected '[KEY]…' to be 'x'"),
-            ("... key-0123 and ...é-abcdefghij...", "... key-0123 and ...[KEY]..."),
-            ("waiting... done…", "waiting... done…"),
-            ("key...hij", "key...hij"),
-        ] {
-            assert_eq!(redact(output, &passed, &["KEY".to_string()]), expected);
-        }
+    fn a_long_output_does_not_take_long() {
+        let passed = variables(&[("KEY", &"key-0123456789 ".repeat(100))]);
+        let output = "test some::name ... ok\n".repeat(50_000);
+        let started = std::time::Instant::now();
+        assert_eq!(redact(&output, &passed, &["KEY".to_string()]), output);
+        assert!(started.elapsed().as_secs() < 20, "{:?}", started.elapsed());
     }
 }
