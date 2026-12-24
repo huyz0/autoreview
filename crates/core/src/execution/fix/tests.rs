@@ -202,63 +202,6 @@ fn a_fix_that_does_not_compile_is_rejected_at_the_build() {
     assert_eq!(verification.checks.len(), 3, "later checks must not run");
 }
 
-/// Two projects, each with the exit status of its build without the fix and
-/// with it. The build command reads the status from the first line of
-/// `x.ts`, which the fix changes; 9 means that it never ends.
-#[test]
-fn each_projects_build_counts_unless_it_fails_without_the_fix() {
-    let again = "already failing without the fix";
-    for (projects, status, detail) in [
-        (["0 0", "0 0"], FixCheckStatus::Passed, "".to_string()),
-        (["0 1", "0 0"], FixCheckStatus::Failed, "exits 1".into()),
-        (["0 0", "0 1"], FixCheckStatus::Failed, "exits 1".into()),
-        (["1 1", "0 0"], FixCheckStatus::Skipped, again.into()),
-        (["1 1", "0 1"], FixCheckStatus::Failed, "exits 1".into()),
-        (["1 1", "1 1"], FixCheckStatus::Skipped, format!("{again}; {again}")),
-        (["1 0", "0 0"], FixCheckStatus::Passed, "".into()),
-        // Not installed (127), and not a failure of the unfixed code.
-        (["127 127", "0 1"], FixCheckStatus::Failed, "exits 1".into()),
-        (["127 127", "0 0"], FixCheckStatus::Skipped, "the build command's program is not installed".into()),
-        (["127 1", "0 0"], FixCheckStatus::Failed, "exits 1".into()),
-        // Runs into the time limit.
-        (["9 1", "0 0"], FixCheckStatus::Failed, "exits 1".into()),
-        (["0 9", "0 1"], FixCheckStatus::Failed, "exits 1".into()),
-        (["0 9", "0 0"], FixCheckStatus::Skipped, "timed out; raise execution.runTimeoutSec".into()),
-    ] {
-        let scratch = tempfile::tempdir().unwrap();
-        let head = scratch.path().join("head");
-        let mut patch = String::new();
-        for (name, statuses) in ["a", "b"].iter().zip(projects) {
-            let (old, new) = statuses.split_once(' ').unwrap();
-            std::fs::create_dir_all(head.join(name)).unwrap();
-            std::fs::write(head.join(name).join("package.json"), "{}").unwrap();
-            std::fs::write(head.join(name).join("x.ts"), format!("{old}\n")).unwrap();
-            // With a second line, so that there is a change in every case.
-            patch += &format!("--- a/{name}/x.ts\n+++ b/{name}/x.ts\n@@ -1 +1,2 @@\n-{old}\n+{new}\n+// fixed\n");
-        }
-        git(&head, &["init", "-q"]);
-        let mut config = ExecutionConfig { run_timeout_sec: 4, ..Default::default() };
-        let command = "status=$(head -n 1 x.ts); [ $status = 9 ] && sleep 30; echo exits $status; exit $status";
-        config.fix.build_commands.insert("typescript".into(), command.into());
-        let env = ExecutionEnv {
-            base: head.clone(),
-            head: head.clone(),
-            cache: scratch.path().join("cache"),
-            sandbox: SandboxKind::None,
-            config,
-            copies: Default::default(),
-            packages: Default::default(),
-        };
-        let patch_file = scratch.path().join("fix.patch");
-        std::fs::write(&patch_file, &patch).unwrap();
-        let (applied, paths) = apply(&head, &patch_file);
-        let built = build(&env, &head, &patch_file, &paths.unwrap_or_else(|| panic!("{applied:?}")));
-        assert_eq!((built.status, built.detail.trim()), (status, detail.as_str()), "{projects:?}");
-        let left = std::fs::read_to_string(head.join("a/x.ts")).unwrap();
-        assert!(left.ends_with("// fixed\n"), "the fix stays applied");
-    }
-}
-
 #[test]
 fn a_fix_that_breaks_a_passing_test_is_rejected() {
     let Some((_scratch, env)) = go_env(&[]) else {

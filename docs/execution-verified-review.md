@@ -109,8 +109,7 @@ checks run in order, stopping at the first failure:
    the second part applies to it.
 3. **builds**: each touched project's compile check passes (`cargo check
    --all-targets`, `go build` + `go vet` on the package, `python -m
-   compileall`, `tsc --noEmit`). If it also fails without the fix, it is
-   skipped, not held against it.
+   compileall`, `tsc --noEmit`).
 4. **repro test**: for a finding that `--execute repro` reproduced, its
    test now passes `flakeRuns` times.
 5. **existing tests**: each touched package's tests pass (`cargo test` for
@@ -293,6 +292,10 @@ Bun, but not with Yarn's Plug'n'Play or Rush. Things to know:
   Yarn 1 and Bun copy `file:` dependencies in the same way, without a note.
 - Under `bwrap` these tests can't use a Node that is itself in the repository.
   Name its directory in `readablePaths`.
+- The compile check of a fix also runs `tsc` then. In a project where `tsc`
+  fails anyway, for example because it needs generated files that are not in
+  git, that check rejects every fix. Set another command for it in
+  `execution.fix.buildCommands`.
 - Vitest refuses to import an installed file as text, as in
   `import css from "pkg/style.css?raw"`.
 
