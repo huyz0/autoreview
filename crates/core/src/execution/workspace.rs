@@ -65,19 +65,31 @@ fn no_linked_parent(checkout: &Path, path: &Path) -> anyhow::Result<()> {
 /// What is in the way is moved out of the checkout, not deleted: a rename
 /// works whatever a test did to the permissions or depth of what is
 /// inside. It goes beside the checkout, where the sandbox lets no test
-/// write, so a test can't make the move fail.
+/// write.
+///
+/// If that fails, the checkout's own `.git` is moved away instead. Every
+/// later git command there then fails, rather than meeting what the test
+/// left.
 #[cfg(unix)]
 pub fn empty_submodules(checkout: &Path) -> anyhow::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    let submodules = submodule_paths(checkout)?;
-    if submodules.is_empty() {
+    if !checkout.join(".git").exists() {
         return Ok(());
     }
     let trash = tempfile::tempdir_in(checkout.parent().unwrap_or(checkout))?;
+    let emptied = submodule_paths(checkout).and_then(|paths| empty_paths(checkout, &paths, trash.path()));
+    emptied.or_else(|err| {
+        std::fs::rename(checkout.join(".git"), trash.path().join("git"))?;
+        Err(err.context("could not empty the submodules, so git is off in this checkout"))
+    })
+}
+
+#[cfg(unix)]
+fn empty_paths(checkout: &Path, submodules: &[PathBuf], trash: &Path) -> anyhow::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
     let mut moved = 0;
     let mut discard = |path: &Path| {
         moved += 1;
-        std::fs::rename(path, trash.path().join(moved.to_string()))
+        std::fs::rename(path, trash.join(moved.to_string()))
     };
     let real_dir = |path: &Path| path.symlink_metadata().is_ok_and(|meta| meta.is_dir());
     let open_up = |path: &Path| {
@@ -116,9 +128,6 @@ pub fn empty_submodules(_checkout: &Path) -> anyhow::Result<()> {
 #[cfg(unix)]
 fn submodule_paths(checkout: &Path) -> anyhow::Result<Vec<PathBuf>> {
     use std::os::unix::ffi::OsStrExt;
-    if !checkout.join(".git").exists() {
-        return Ok(Vec::new());
-    }
     let output = std::process::Command::new("git")
         .current_dir(checkout)
         .args(["ls-files", "--stage", "-z"])
@@ -408,5 +417,26 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// One submodule path that can't be emptied must not leave another one
+    /// for git to enter.
+    #[cfg(unix)]
+    #[test]
+    fn git_is_off_when_a_submodule_cannot_be_emptied() {
+        let scratch = tempfile::tempdir().unwrap();
+        let checkout = scratch.path().join("checkout");
+        std::fs::create_dir_all(checkout.join("libs/sub/.git")).unwrap();
+        git(&checkout, &["init", "-q"]);
+        let too_long = vec!["a".repeat(203); 20].join("/");
+        for path in [too_long.as_str(), "libs/sub"] {
+            let entry = format!("160000,{},{path}", "1".repeat(40));
+            git(&checkout, &["update-index", "--add", "--cacheinfo", &entry]);
+        }
+        let error = empty_submodules(&checkout).unwrap_err();
+        assert!(error.to_string().contains("git is off"), "{error:#}");
+        assert!(!checkout.join(".git").exists());
+        // Later runs still work; there is no git left to protect.
+        empty_submodules(&checkout).unwrap();
     }
 }

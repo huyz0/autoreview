@@ -170,6 +170,7 @@ mod tests {
         assert_eq!(command.get_program(), "bwrap");
         assert!(args.windows(3).any(|w| w == ["--bind", "/tmp/scratch/head", "/tmp/scratch/head"]));
         assert!(args.contains(&"--unshare-net".to_string()));
+        assert!(args.windows(2).any(|w| w == ["--cap-drop", "ALL"]));
         assert_eq!(args[args.len() - 3..], ["sh", "-c", "cargo test x"]);
         if let Some(home) = dirs::home_dir() {
             let home = home.to_string_lossy().into_owned();
