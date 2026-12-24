@@ -49,13 +49,22 @@ pub fn detect() -> SandboxKind {
     }
 }
 
+/// A directory a test may write. `at` is the path the test sees and `from`
+/// is where its writes go; they differ only under bubblewrap, which can
+/// show one directory at the path of another.
+#[derive(Debug, Clone)]
+pub struct Writable {
+    pub from: PathBuf,
+    pub at: PathBuf,
+}
+
 /// What one sandboxed run may touch.
 #[derive(Debug, Clone)]
 pub struct SandboxSpec<'a> {
     pub kind: SandboxKind,
     pub cwd: &'a Path,
     /// Directories the test may write: the checkout and the caches.
-    pub writable: &'a [PathBuf],
+    pub writable: &'a [Writable],
     pub network: bool,
     pub env: &'a [(String, String)],
     /// Extra directories under the home directory to keep readable.
@@ -116,16 +125,11 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
             // Bound last, so a checkout under /tmp or the home directory
             // shows through the empty directories mounted above.
             for dir in spec.writable {
-                bwrap.arg("--bind").arg(dir).arg(dir);
-                // autoreview runs git in the checkout afterwards, outside
-                // the sandbox. A test that could write `.git/config` would
-                // choose a program for that git to run.
-                let git = dir.join(".git");
-                bwrap.arg("--ro-bind-try").arg(&git).arg(&git);
+                bwrap.arg("--bind").arg(&dir.from).arg(&dir.at);
             }
             bwrap.args(["--unshare-pid", "--die-with-parent", "--new-session"]);
-            // Run as root, bwrap would leave the test the right to unmount
-            // what is bound read-only.
+            // Run as root, bwrap would leave the test the right to remount
+            // what is read-only.
             bwrap.args(["--cap-drop", "ALL"]);
             if !spec.network {
                 bwrap.arg("--unshare-net");
@@ -156,7 +160,10 @@ mod tests {
 
     #[test]
     fn bubblewrap_binds_only_the_writable_dirs() {
-        let writable = [PathBuf::from("/tmp/scratch/head"), PathBuf::from("/tmp/scratch/cache")];
+        let writable = [
+            Writable { from: "/tmp/copy".into(), at: "/tmp/scratch/head".into() },
+            Writable { from: "/tmp/scratch/cache".into(), at: "/tmp/scratch/cache".into() },
+        ];
         let spec = SandboxSpec {
             kind: SandboxKind::Bubblewrap,
             cwd: Path::new("/tmp/scratch/head"),
@@ -168,9 +175,9 @@ mod tests {
         let command = command("cargo test x", &spec);
         let args: Vec<_> = command.get_args().map(|arg| arg.to_string_lossy().into_owned()).collect();
         assert_eq!(command.get_program(), "bwrap");
-        assert!(args.windows(3).any(|w| w == ["--bind", "/tmp/scratch/head", "/tmp/scratch/head"]));
-        assert!(args.contains(&"--unshare-net".to_string()));
+        assert!(args.windows(3).any(|w| w == ["--bind", "/tmp/copy", "/tmp/scratch/head"]));
         assert!(args.windows(2).any(|w| w == ["--cap-drop", "ALL"]));
+        assert!(args.contains(&"--unshare-net".to_string()));
         assert_eq!(args[args.len() - 3..], ["sh", "-c", "cargo test x"]);
         if let Some(home) = dirs::home_dir() {
             let home = home.to_string_lossy().into_owned();

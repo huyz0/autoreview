@@ -112,8 +112,8 @@ impl Scratch {
         finding: &'a Finding,
         report_findings: &'a [Finding],
     ) -> impl FnMut(&Path, &[String]) -> FixCheck + 'a {
-        move |patched: &Path, paths: &[String]| {
-            finding_gone(patched, paths, &self.merge_base, finding, report_findings)
+        move |patched: &Path, _paths: &[String]| {
+            finding_gone(patched, &self.merge_base, finding, report_findings)
         }
     }
 }
@@ -284,19 +284,12 @@ pub(crate) fn compare(
 /// so the scratch run never lands in the repository's review history.
 pub(crate) fn finding_gone(
     patched: &Path,
-    paths: &[String],
     merge_base: &str,
     original: &Finding,
     report_findings: &[Finding],
 ) -> FixCheck {
     let run = || -> anyhow::Result<FixCheck> {
-        // Only what the patch wrote: a file an earlier test left behind is
-        // not part of the fix.
-        let mut add = vec!["--literal-pathspecs", "add", "-f", "-A", "--"];
-        add.extend(paths.iter().map(String::as_str));
-        snapshot_git(patched, &add)?;
-        // The old path of a renamed file, which `paths` leaves out.
-        snapshot_git(patched, &["add", "-u"])?;
+        snapshot_git(patched, &["add", "-A"])?;
         snapshot_git(
             patched,
             &["commit", "-q", "--no-verify", "-m", "autoreview fix check"],

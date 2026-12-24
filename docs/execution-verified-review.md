@@ -187,17 +187,22 @@ scanning never offers a fix that only built.
 A test run executes code from the reviewed change, build scripts included.
 
 - Off unless `--execute` is passed.
-- Tests run under `bwrap` (read-only filesystem except the scratch
-  checkouts and build caches, the home directory hidden except toolchain
+- Tests run under `bwrap` (read-only filesystem except a copy of the
+  checkout and the build caches, the home directory hidden except toolchain
   caches such as `~/.cargo/registry`, `~/go/pkg/mod` and `~/.m2/repository`,
   no network, own PID namespace) or, failing
   that, `unshare -rn` (no network only). With neither, autoreview refuses
   unless you also pass `--execute-untrusted`. `autoreview doctor` shows
   which sandbox works on this machine.
-- autoreview runs git in a scratch checkout after tests have run there. So
-  that a test can't choose a program for that git to run, `bwrap` keeps the
-  checkout's `.git` read-only, submodule paths are emptied after each run,
-  and a placed test is taken out without following links.
+- autoreview runs git and restores files in the scratch checkouts, outside
+  the sandbox. So under `bwrap` each test run gets its own copy of the
+  checkout, deleted afterwards, and nothing a test writes reaches the
+  checkout. This costs a copy of the repository per run, and what a build
+  leaves in the checkout, such as Maven's `target`, is built again each time.
+  `unshare` and `none` don't isolate the file system, so there tests run in
+  the checkout itself.
+- Under `bwrap` a test has no capabilities, even when autoreview runs as
+  root, so one that needs `chown` or `mount` fails.
 - When the review itself already runs inside a sandbox or a throwaway
   container (a CI job, a cloud agent), nesting one adds nothing: set
   `sandbox: none` in the settings or pass `--execute-sandbox none`, and

@@ -105,8 +105,26 @@ impl ExecutionEnv {
 
     /// Runs a ready command, inside the sandbox, with `checkout` and the
     /// run's cache writable.
+    ///
+    /// Under bubblewrap the test gets a copy of the checkout, shown at the
+    /// checkout's own path and deleted afterwards. autoreview runs git and
+    /// writes files in the real checkout, outside the sandbox, so nothing a
+    /// test wrote may reach it: a `.git/config` there names programs for git
+    /// to start, and a symbolic link turns a write into one somewhere else.
+    /// The other sandbox kinds don't isolate the file system, so a copy
+    /// would protect nothing.
     pub fn run_command(&self, checkout: &Path, test: &TestCommand) -> anyhow::Result<TestRun> {
-        let writable = [checkout.to_path_buf(), self.cache.clone()];
+        let copy = match self.sandbox {
+            SandboxKind::Bubblewrap => Some(workspace::CheckoutCopy::new(checkout)?),
+            SandboxKind::Unshare | SandboxKind::None => None,
+        };
+        let writable = [
+            sandbox::Writable {
+                from: copy.as_ref().map_or(checkout, |copy| copy.path()).to_path_buf(),
+                at: checkout.to_path_buf(),
+            },
+            sandbox::Writable { from: self.cache.clone(), at: self.cache.clone() },
+        ];
         let env = self.env(checkout);
         let readable = self.readable();
         let spec = sandbox::SandboxSpec {
@@ -118,9 +136,7 @@ impl ExecutionEnv {
             readable: &readable,
         };
         let process = sandbox::command(&test.shell, &spec);
-        let run = run_test(process, test.language, Duration::from_secs(self.config.run_timeout_sec));
-        workspace::empty_submodules(checkout)?;
-        run
+        run_test(process, test.language, Duration::from_secs(self.config.run_timeout_sec))
     }
 }
 
@@ -225,24 +241,6 @@ mod tests {
     }
 
     #[test]
-    fn bubblewrap_keeps_the_checkouts_git_directory_read_only() {
-        if detect_sandbox() != SandboxKind::Bubblewrap {
-            return;
-        }
-        let scratch = tempfile::tempdir().unwrap();
-        let mut config = ExecutionConfig::default();
-        let attack = "umount .git; echo x >> .git/config; mv .git moved; rm -rf .git; echo ran";
-        config.commands.insert("python".into(), attack.into());
-        let env = env(scratch.path(), SandboxKind::Bubblewrap, config);
-        let init = std::process::Command::new("git").current_dir(&env.head).args(["init", "-q"]).status().unwrap();
-        assert!(init.success());
-        let before = std::fs::read_to_string(env.head.join(".git/config")).unwrap();
-        let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
-        assert!(run.output.contains("ran"), "{}", run.output);
-        assert_eq!(std::fs::read_to_string(env.head.join(".git/config")).unwrap(), before);
-    }
-
-    #[test]
     fn bubblewrap_keeps_writes_out_of_the_host() {
         if detect_sandbox() != SandboxKind::Bubblewrap {
             return;
@@ -253,12 +251,41 @@ mod tests {
         let mut config = ExecutionConfig::default();
         config.commands.insert(
             "python".into(),
-            format!("touch {}; touch inside; exit 1", marker.display()),
+            format!("touch {}; touch inside && echo wrote inside; exit 1", marker.display()),
         );
         let env = env(scratch.path(), SandboxKind::Bubblewrap, config);
         let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
         assert_ne!(run.outcome, TestOutcome::Passed);
         assert!(!marker.exists(), "a sandboxed test wrote outside its checkout");
-        assert!(env.head.join("inside").exists());
+        assert!(run.output.contains("wrote inside"), "{}", run.output);
+        assert!(!env.head.join("inside").exists(), "the checkout itself stays as it was");
+    }
+
+    /// What a hostile test would do to the checkout before autoreview runs
+    /// git and restores files there, and what the next test would see of it.
+    #[test]
+    fn bubblewrap_keeps_a_test_out_of_the_checkout() {
+        if detect_sandbox() != SandboxKind::Bubblewrap {
+            return;
+        }
+        let scratch = tempfile::tempdir().unwrap();
+        let mut config = ExecutionConfig::default();
+        let attack = "ls -A; umount .; echo x >> .git/config; rm lib.py; ln -s /etc/passwd lib.py; \
+                      mkdir locked; touch locked/x; chmod 0 locked; echo done";
+        config.commands.insert("python".into(), attack.into());
+        let env = env(scratch.path(), SandboxKind::Bubblewrap, config);
+        std::fs::create_dir(env.head.join(".git")).unwrap();
+        std::fs::write(env.head.join(".git/config"), "[core]\n").unwrap();
+        std::fs::write(env.head.join("lib.py"), "original").unwrap();
+        for _ in 0..2 {
+            let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
+            assert!(run.output.starts_with(".git\nlib.py\n") && run.output.contains("done"), "{}", run.output);
+            assert_eq!(std::fs::read_to_string(env.head.join(".git/config")).unwrap(), "[core]\n");
+            assert!(!env.head.join("lib.py").symlink_metadata().unwrap().is_symlink());
+            assert_eq!(std::fs::read_dir(&env.head).unwrap().count(), 2);
+        }
+        let mut left: Vec<_> = std::fs::read_dir(scratch.path()).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+        left.sort();
+        assert_eq!(left, ["base", "cache", "head"], "the copies are deleted");
     }
 }
