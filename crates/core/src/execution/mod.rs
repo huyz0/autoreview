@@ -353,7 +353,7 @@ mod tests {
         // Lists what is there, then changes everything a test can change.
         // A file newer than the mark was written since the last run.
         let test = "cat fixture same; git diff-index --name-only HEAD; find . -path ./.git -prune -o -type f -print | LC_ALL=C sort; \
-                    test -e out/deep/mark && find fixture same kept -newer out/deep/mark; \
+                    test -e out/deep/mark && find fixture same kept link -newer out/deep/mark; \
                     mkdir -p out/deep new/dir .venv; touch out/deep/mark new/file new/dir/file ignored; \
                     echo '*' > .venv/.gitignore; echo changed > fixture; \
                     touch -r same ignored; echo Same > same; touch -r ignored same; rm gone; mkdir gone";
@@ -372,6 +372,7 @@ mod tests {
             std::fs::write(env.head.join("gone"), "").unwrap();
             std::fs::write(env.head.join("same"), "same\n").unwrap();
             std::fs::write(env.head.join("kept"), "").unwrap();
+            std::os::unix::fs::symlink("kept", env.head.join("link")).unwrap();
             git(&env.head, &["add", "."]);
             git(&env.head, &["commit", "-qm", "one"]);
             let commit = git(&env.head, &["rev-parse", "HEAD"]);
@@ -381,6 +382,12 @@ mod tests {
             let placed = place_test(&env.head, "test_x.py", "", PlaceMode::Create).unwrap();
             assert!(run().contains("./test_x.py\n"), "after {attack}");
             drop(placed);
+            // Copied again once, but then not at every reset.
+            std::fs::remove_file(env.head.join("link")).unwrap();
+            std::os::unix::fs::symlink("kept", env.head.join("link")).unwrap();
+            run();
+            fixer::reset(&env, &commit).unwrap();
+            run();
             for _ in 0..2 {
                 // Some systems round file times, and macOS's `find` to seconds.
                 std::thread::sleep(Duration::from_millis(if cfg!(target_os = "macos") { 1100 } else { 20 }));

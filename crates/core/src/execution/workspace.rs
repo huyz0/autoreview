@@ -202,9 +202,14 @@ impl CheckoutCopy {
             return false;
         }
         // A test can put back the time of a file it changed.
-        let (original, copied) = (checkout.join(&entry.path), self.path.join(&entry.path));
+        let paths = [checkout.join(&entry.path), self.path.join(&entry.path)];
+        let same = |[original, copied]: [Option<Vec<u8>>; 2]| original.is_some() && original == copied;
         state.changed < self.made
-            || (state.is_file() && std::fs::read(original).ok() == std::fs::read(copied).ok())
+            || if state.is_file() {
+                same(paths.map(|path| std::fs::read(path).ok()))
+            } else {
+                same(paths.map(|path| Some(std::fs::read_link(path).ok()?.into_os_string().into_encoded_bytes())))
+            }
     }
 
     /// Those directories among `extra`, all of which are only in the copy,
