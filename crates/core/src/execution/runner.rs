@@ -158,6 +158,7 @@ pub fn classify(language: TestLanguage, exit_code: Option<i32>, output: &str) ->
         TestLanguage::JavaScript | TestLanguage::TypeScript => has(&[
             "Failed to load",
             "Cannot find module",
+            "Cannot find package",
             "SyntaxError",
             "Transform failed",
             "Test suite failed to run",

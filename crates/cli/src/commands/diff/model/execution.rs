@@ -3,9 +3,10 @@
 //! and only adds evidence to it; `probe` writes tests for the change's
 //! intent and reports the ones that fail as new findings.
 
+use std::path::Path;
 use std::time::{Duration, Instant};
 
-use autoreview_core::execution::packages::link_all;
+use autoreview_core::execution::packages::Packages;
 use autoreview_core::execution::probe::{self, ProbeOutcome};
 use autoreview_core::execution::repro::{self, ReproStatus};
 use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
@@ -150,13 +151,7 @@ fn prepare(
     })()
     .map_err(|err| record_gap(coverage, STAGE, "checkout_failed", format!("{err:#}")))
     .ok()?;
-    let packages = match link_all(repo, &[dirs[0].path(), dirs[1].path()]) {
-        Ok(packages) => packages,
-        Err(err) => {
-            record_gap(coverage, STAGE, "packages_unavailable", format!("{err:#}"));
-            Vec::new()
-        }
-    };
+    let packages = link_packages(repo, &[dirs[0].path(), dirs[1].path()], coverage);
     let env = ExecutionEnv {
         base: dirs[0].path().to_path_buf(),
         head: dirs[1].path().to_path_buf(),
@@ -167,6 +162,23 @@ fn prepare(
         packages,
     };
     Some(Prepared { env, source: source.to_string(), targets, probe, _dirs: dirs })
+}
+
+/// Links the npm packages of `repo` into the checkouts and records what
+/// tests can't rely on.
+fn link_packages(repo: &Path, checkouts: &[&Path], coverage: &mut Vec<AnalysisCoverageIssue>) -> Packages {
+    let mut packages = Packages::default();
+    if let Err(err) = checkouts.iter().try_for_each(|checkout| packages.link(repo, checkout)) {
+        record_gap(coverage, STAGE, "packages_unavailable", format!("{err:#}"));
+    }
+    if let Some(copy) = packages.copied.first() {
+        let detail = format!(
+            "Tests use {} as pnpm copied it when it installed, not as it is in the reviewed commit.",
+            copy.display()
+        );
+        record_gap(coverage, STAGE, "injected_packages", detail);
+    }
+    packages
 }
 
 /// Tests each repro target in turn. Returns how many targets were left

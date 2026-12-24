@@ -45,8 +45,8 @@ pub struct ExecutionEnv {
     pub config: ExecutionConfig,
     /// What tests run in instead of the checkouts, under bubblewrap.
     pub copies: workspace::Copies,
-    /// Installed packages that the checkouts link to.
-    pub packages: Vec<PathBuf>,
+    /// The installed npm packages that the checkouts link to.
+    pub packages: packages::Packages,
 }
 
 impl ExecutionEnv {
@@ -106,7 +106,7 @@ impl ExecutionEnv {
                 Some(rest) => home.as_ref().map(|home| home.join(rest)),
                 None => Some(PathBuf::from(path)),
             })
-            .chain(self.packages.iter().cloned())
+            .chain(self.packages.installed.iter().cloned())
             .collect()
     }
 
@@ -135,6 +135,13 @@ impl ExecutionEnv {
             SandboxKind::Bubblewrap => self.copies.refresh(checkout, &self.build_state(checkout))?,
             SandboxKind::Unshare | SandboxKind::None => checkout.to_path_buf(),
         };
+        // A test can have put a link there, and bwrap would follow it.
+        let sources: Vec<_> = self
+            .packages
+            .own
+            .iter()
+            .filter_map(|(path, at)| Some(sandbox::Writable { from: packages::plain(from.join(path))?, at: at.clone() }))
+            .collect();
         let writable = [
             sandbox::Writable { from, at: checkout.to_path_buf() },
             sandbox::Writable { from: self.cache.clone(), at: self.cache.clone() },
@@ -145,6 +152,7 @@ impl ExecutionEnv {
             kind: self.sandbox,
             cwd: &test.cwd,
             writable: &writable,
+            sources: &sources,
             network: self.config.network,
             env: &env,
             readable: &readable,
@@ -193,7 +201,7 @@ mod tests {
             sandbox,
             config,
             copies: Default::default(),
-            packages: Vec::new(),
+            packages: Default::default(),
         };
         for dir in [&env.base, &env.head, &env.cache] {
             std::fs::create_dir_all(dir).unwrap();

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use autoreview_core::execution::fix::{check_fix, output_tail};
-use autoreview_core::execution::packages::link_packages;
+use autoreview_core::execution::packages::Packages;
 use autoreview_core::execution::workspace::elsewhere;
 use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
 use autoreview_schema::{
@@ -108,12 +108,14 @@ pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
     })
 }
 
-/// `link_packages`, or none if it fails: only JavaScript tests need them.
-fn installed_packages(repo: &Path, checkout: &Path) -> Vec<PathBuf> {
-    link_packages(repo, checkout).unwrap_or_else(|err| {
+/// Links the npm packages of `repo`. Only JavaScript tests need them, so a
+/// failure is no reason to stop.
+fn installed_packages(repo: &Path, checkout: &Path) -> Packages {
+    let mut packages = Packages::default();
+    if let Err(err) = packages.link(repo, checkout) {
         eprintln!("  [warn] npm packages are not available to tests: {err:#}");
-        Vec::new()
-    })
+    }
+    packages
 }
 
 impl Scratch {

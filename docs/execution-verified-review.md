@@ -271,17 +271,23 @@ TypeScript use Jest instead of Vitest when `package.json` names Jest but not
 Vitest.
 
 JavaScript and TypeScript tests use the npm packages installed in your
-repository, so install them before the review. Each `node_modules` beside a
-`package.json` of the scratch checkouts gets links to them. The packages of
-your own workspace link to the checkout, so tests run the reviewed code and
-not your working tree. This works with npm, pnpm, Yarn and Bun, but not with
-Yarn's Plug'n'Play. Two things to know:
+repository, so install them before the review. Each `node_modules` of your
+repository gets a counterpart with links in the scratch checkouts. The
+packages of your own workspace link to the checkout, so tests run the
+reviewed code and not your working tree. This works with npm, pnpm, Yarn and
+Bun, but not with Yarn's Plug'n'Play or Rush. Things to know:
 
 - A workspace package whose entry point is a build output outside git, such as
   `dist/index.js`, can't be imported from a checkout, because it isn't built
   there.
 - `bwrap` shows the installed packages read-only. With `unshare` and `none` a
-  test that writes into a package changes your installed copy.
+  test that writes into a package changes your installed copy, and an
+  installed package that itself imports one of your workspace gets the one in
+  your working tree.
+- pnpm can install a copy of a workspace package (`injectWorkspacePackages`).
+  Tests then use that copy. The report notes this as `injected_packages`.
+- Vitest refuses to import an installed file as text, as in
+  `import css from "pkg/style.css?raw"`.
 
 Build caches (`CARGO_TARGET_DIR`, `GOCACHE`, npm, `XDG_CACHE_HOME`) last for
 the run and are deleted afterwards. The two checkouts share them, except

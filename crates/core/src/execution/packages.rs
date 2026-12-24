@@ -3,78 +3,131 @@
 //! and run install scripts. Tests use what is installed in the user's own
 //! repository instead.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use super::workspace::elsewhere;
 
 const DIR: &str = "node_modules";
 
-/// Gives each package of `checkout` a `node_modules` like the one the same
-/// package has in `repo`, and returns those of `repo`, which tests need to
-/// read.
-///
-/// The directory itself is a real one, because Vite and others write caches
-/// in it. Its entries are links to what is installed, except that a package
-/// of the workspace itself links to its sources in the checkout: the ones in
-/// `repo` can be of any version.
-pub fn link_packages(repo: &Path, checkout: &Path) -> anyhow::Result<Vec<PathBuf>> {
-    let repo = &repo.canonicalize()?;
-    let mut used = Vec::new();
-    let mut dirs = vec![PathBuf::new()];
-    while let Some(dir) = dirs.pop() {
-        for entry in std::fs::read_dir(checkout.join(&dir))? {
-            let entry = entry?;
-            // Not for a link, so all of this stays in the checkout.
-            if entry.file_type()?.is_dir() && entry.file_name() != ".git" && entry.file_name() != DIR {
-                dirs.push(dir.join(entry.file_name()));
+/// What `link_packages` linked to.
+#[derive(Debug, Default)]
+pub struct Packages {
+    /// The `node_modules` directories that hold the installed packages.
+    pub installed: BTreeSet<PathBuf>,
+    /// The workspace's own packages, as the path in a checkout and the path
+    /// where an installed package that imports one finds it.
+    pub own: BTreeSet<(PathBuf, PathBuf)>,
+    /// Copies of the workspace's own packages that pnpm made when it
+    /// installed, so they are not of the reviewed commit.
+    pub copied: BTreeSet<PathBuf>,
+}
+
+impl Packages {
+    /// Gives each directory of `checkout` a `node_modules` like the one that
+    /// it has in `repo`.
+    ///
+    /// The directory itself is a real one, because Vite and others write
+    /// caches in it. Its entries are links to what is installed, except that
+    /// a package of the workspace itself links to its sources in the
+    /// checkout: the ones in `repo` can be of any version.
+    pub fn link(&mut self, repo: &Path, checkout: &Path) -> anyhow::Result<()> {
+        let repo = &repo.canonicalize()?;
+        let mut dirs = vec![PathBuf::new()];
+        let mut excluded = false;
+        while let Some(dir) = dirs.pop() {
+            dirs.extend(directories(checkout, &dir)?);
+            let own = checkout.join(&dir).join(DIR);
+            if own.symlink_metadata().is_ok() {
+                continue;
             }
+            let Some(installed) = installed_in(repo, &dir) else { continue };
+            if !excluded {
+                exclude(checkout)?;
+                excluded = true;
+            }
+            // Not always `repo`: a git worktree can link to the packages of
+            // another one.
+            let workspace = installed.ancestors().nth(dir.components().count() + 1).unwrap_or(repo).to_path_buf();
+            self.link_entries(&workspace, checkout, &installed, &own)?;
+            self.installed.insert(installed);
         }
-        let (installed, own) = (repo.join(&dir).join(DIR), checkout.join(&dir).join(DIR));
-        let wanted = checkout.join(&dir).join("package.json").is_file() && own.symlink_metadata().is_err();
-        if wanted && is_plain_dir(&installed) {
-            link_entries(repo, checkout, &installed, &own)?;
-            used.push(installed);
+        Ok(())
+    }
+
+    /// Makes the directory `to` with a link for each entry of `from`.
+    fn link_entries(&mut self, workspace: &Path, checkout: &Path, from: &Path, to: &Path) -> anyhow::Result<()> {
+        std::fs::create_dir(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            let (name, path) = (entry.file_name(), entry.path());
+            let text = name.to_string_lossy();
+            // `@scope` directories hold packages, and `.bin` the programs.
+            if (text.starts_with('@') || text == ".bin") && !path.is_symlink() {
+                self.link_entries(workspace, checkout, &path, &to.join(&name))?;
+                continue;
+            }
+            // The rest that starts with a dot is caches and records of the
+            // package manager. pnpm's programs look for `.pnpm` by path.
+            if text.starts_with('.') && text != ".pnpm" {
+                continue;
+            }
+            let Ok(target) = path.canonicalize() else { continue };
+            link(&self.target(workspace, checkout, target), &to.join(&name))?;
         }
+        Ok(())
     }
-    if !used.is_empty() {
-        exclude(checkout)?;
+
+    /// What to link to for an entry that is `real` in the workspace.
+    fn target(&mut self, workspace: &Path, checkout: &Path, real: PathBuf) -> PathBuf {
+        let Ok(path) = real.strip_prefix(workspace) else { return real };
+        let path = path.to_path_buf();
+        if !path.components().any(|part| part.as_os_str() == DIR) {
+            let sources = checkout.join(&path);
+            if real.is_dir() && path != Path::new("") {
+                self.own.insert((path, real));
+            }
+            return sources;
+        }
+        // pnpm names a copy after the path, as in `.pnpm/a@file+packages+a`.
+        if path.to_string_lossy().contains("@file+") {
+            self.copied.insert(path);
+        }
+        real
     }
-    Ok(used)
 }
 
-/// Whether `path` is a directory and no part of it a link. A link that the
-/// reviewed change put on the way could show a test any directory of the
-/// user's.
-fn is_plain_dir(path: &Path) -> bool {
-    path.is_dir() && path.canonicalize().is_ok_and(|real| real == path)
-}
-
-/// Makes the directory `to` with a link for each entry of `from`.
-fn link_entries(repo: &Path, checkout: &Path, from: &Path, to: &Path) -> anyhow::Result<()> {
-    std::fs::create_dir(to)?;
-    for entry in std::fs::read_dir(from)? {
+/// The directories in `dir` of `checkout` that can hold packages. No links,
+/// so all that is found this way is in the checkout.
+fn directories(checkout: &Path, dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(checkout.join(dir))? {
         let entry = entry?;
-        let (name, path) = (entry.file_name(), entry.path());
-        let text = name.to_string_lossy();
-        // `@scope` directories hold packages, and `.bin` the programs.
-        if (text.starts_with('@') || text == ".bin") && !path.is_symlink() {
-            link_entries(repo, checkout, &path, &to.join(&name))?;
-            continue;
-        }
-        let Ok(target) = path.canonicalize() else { continue };
-        // The rest that starts with a dot is caches and records of the
-        // package manager. pnpm's programs look for `.pnpm` by path.
-        if !text.starts_with('.') || text == ".pnpm" {
-            link(&in_checkout(repo, checkout, &target).unwrap_or(target), &to.join(&name))?;
+        if entry.file_type()?.is_dir() && entry.file_name() != ".git" && entry.file_name() != DIR {
+            found.push(dir.join(entry.file_name()));
         }
     }
-    Ok(())
+    Ok(found)
 }
 
-/// Where `target` is in the checkout, if it is one of the repository's own
-/// files and not an installed one.
-fn in_checkout(repo: &Path, checkout: &Path, target: &Path) -> Option<PathBuf> {
-    let path = target.strip_prefix(repo).ok()?;
-    let installed = path.components().any(|part| part.as_os_str() == DIR);
-    (!installed).then(|| checkout.join(path))
+/// The `node_modules` in `dir` of `repo`. It may be a link that the user
+/// made, but not one that is in git: the user may have the reviewed change
+/// checked out, and its links could show a test any directory.
+fn installed_in(repo: &Path, dir: &Path) -> Option<PathBuf> {
+    let parent = plain(repo.join(dir))?;
+    let path = parent.join(DIR);
+    if !path.is_symlink() {
+        return plain(path);
+    }
+    let listed = elsewhere(Command::new("git")).args(["ls-files", "--", DIR]).current_dir(&parent).output().ok()?;
+    let is_users = listed.status.success() && listed.stdout.is_empty();
+    path.canonicalize().ok().filter(|real| is_users && real.is_dir() && real.ends_with(dir.join(DIR)))
+}
+
+/// `path` if it is a directory and no part of it a link.
+pub(super) fn plain(path: PathBuf) -> Option<PathBuf> {
+    (path.is_dir() && path.canonicalize().is_ok_and(|real| real == path)).then_some(path)
 }
 
 #[cfg(unix)]
@@ -91,24 +144,13 @@ fn link(target: &Path, at: &Path) -> std::io::Result<()> {
     }
 }
 
-/// `link_packages` for several checkouts.
-pub fn link_all(repo: &Path, checkouts: &[&Path]) -> anyhow::Result<Vec<PathBuf>> {
-    let mut used = Vec::new();
-    for checkout in checkouts {
-        used.extend(link_packages(repo, checkout)?);
-    }
-    used.sort();
-    used.dedup();
-    Ok(used)
-}
-
 /// Has git ignore the links even where the repository doesn't, or autoreview
 /// would commit them when it checks a fix.
 fn exclude(checkout: &Path) -> anyhow::Result<()> {
-    let info = checkout.join(".git/info");
     if !checkout.join(".git").is_dir() {
         return Ok(());
     }
+    let info = checkout.join(".git/info");
     std::fs::create_dir_all(&info)?;
     let path = info.join("exclude");
     let mut rules = std::fs::read_to_string(&path).unwrap_or_default();
@@ -118,8 +160,10 @@ fn exclude(checkout: &Path) -> anyhow::Result<()> {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use std::collections::HashSet;
+    use autoreview_schema::ExecutionConfig;
 
+    use super::super::sandbox::{detect, SandboxKind};
+    use super::super::{ExecutionEnv, Side};
     use super::*;
 
     fn write(path: PathBuf, text: &str) {
@@ -163,8 +207,11 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let (repo, checkout) = workspace(root.path());
         std::fs::create_dir(checkout.join(".git")).unwrap();
-        let used = link_packages(&repo, &checkout).unwrap();
-        assert_eq!(HashSet::from_iter(used), HashSet::from([repo.join("node_modules"), repo.join("packages/b/node_modules")]));
+        let mut packages = Packages::default();
+        packages.link(&repo, &checkout).unwrap();
+        assert_eq!(packages.installed, BTreeSet::from([repo.join("node_modules"), repo.join("packages/b/node_modules")]));
+        assert_eq!(packages.own, BTreeSet::from([("packages/a".into(), repo.join("packages/a"))]));
+        assert!(packages.copied.is_empty());
         for (path, text) in [
             ("node_modules/@w/a/index.js", "reviewed"),
             ("packages/b/node_modules/a/index.js", "reviewed"),
@@ -198,7 +245,9 @@ mod tests {
         link(&secret.join("node_modules"), &repo.join("node_modules")).unwrap();
         write(checkout.join("real/package.json"), "{}");
         link(&secret, &repo.join("real")).unwrap();
-        assert!(link_packages(&repo, &checkout).unwrap().is_empty());
+        let mut packages = Packages::default();
+        packages.link(&repo, &checkout).unwrap();
+        assert!(packages.installed.is_empty());
         assert!(!checkout.join("node_modules").exists() && !checkout.join("real/node_modules").exists());
     }
 
@@ -207,8 +256,74 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let (repo, checkout) = workspace(root.path());
         write(checkout.join("node_modules/vitest/vitest.mjs"), "committed");
-        link_packages(&repo, &checkout).unwrap();
+        Packages::default().link(&repo, &checkout).unwrap();
         assert_eq!(std::fs::read_to_string(checkout.join("node_modules/vitest/vitest.mjs")).unwrap(), "committed");
         assert!(!checkout.join("node_modules/.bin").exists());
+    }
+    fn git(dir: &Path, args: &[&str]) {
+        assert!(Command::new("git").args(args).current_dir(dir).status().unwrap().success());
+    }
+
+    /// People link a git worktree's `node_modules` to that of another one.
+    #[test]
+    fn a_link_to_the_packages_is_followed_unless_it_is_in_git() {
+        let root = tempfile::tempdir().unwrap();
+        let (main, checkout) = workspace(root.path());
+        let worktree = main.parent().unwrap().join("worktree");
+        write(worktree.join("package.json"), "{}");
+        link(Path::new("../repo/node_modules"), &worktree.join("node_modules")).unwrap();
+        git(&worktree, &["init", "-q"]);
+        let mut packages = Packages::default();
+        packages.link(&worktree, &checkout).unwrap();
+        assert_eq!(packages.installed, BTreeSet::from([main.join("node_modules")]));
+        assert_eq!(std::fs::read_to_string(checkout.join("node_modules/@w/a/index.js")).unwrap(), "reviewed");
+        git(&worktree, &["add", "node_modules"]);
+        assert_eq!(installed_in(&worktree, Path::new("")), None);
+    }
+
+    #[test]
+    fn a_root_that_is_no_package_is_linked_and_copies_are_noted() {
+        let root = tempfile::tempdir().unwrap();
+        let (repo, checkout) = workspace(root.path());
+        std::fs::rename(checkout.join("package.json"), checkout.join("other.json")).unwrap();
+        write(repo.join("node_modules/.pnpm/@w+c@file+packages+c/node_modules/@w/c/index.js"), "installed");
+        let copy = "node_modules/.pnpm/@w+c@file+packages+c/node_modules/@w/c";
+        link(&repo.join(copy), &repo.join("packages/b/node_modules/c")).unwrap();
+        let mut packages = Packages::default();
+        packages.link(&repo, &checkout).unwrap();
+        assert!(checkout.join("node_modules/.pnpm/left-pad@1").exists());
+        assert_eq!(packages.copied, BTreeSet::from([copy.into()]));
+    }
+
+    /// Under bubblewrap an installed package that imports one of the
+    /// workspace gets the reviewed one, and what a test put in its place is
+    /// not followed.
+    #[test]
+    fn installed_packages_see_the_checkouts_packages() {
+        if detect() != SandboxKind::Bubblewrap {
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let (repo, checkout) = workspace(root.path());
+        write(root.path().join("secret/index.js"), "secret");
+        let mut packages = Packages::default();
+        packages.link(&repo, &checkout).unwrap();
+        let mut config = ExecutionConfig::default();
+        let read = format!("cat {}/index.js", repo.join("packages/a").display());
+        config.commands.insert("javascript".into(), format!("{read}; rm -r packages/a; ln -s {}/secret packages/a", root.path().display()));
+        let cache = root.path().join("cache");
+        std::fs::create_dir(&cache).unwrap();
+        let env = ExecutionEnv {
+            base: checkout.clone(),
+            head: checkout,
+            cache,
+            sandbox: SandboxKind::Bubblewrap,
+            config,
+            copies: Default::default(),
+            packages,
+        };
+        let output = || env.run(Side::Head, "x.test.js", "x", false).unwrap().1.output;
+        assert_eq!(output(), "reviewed");
+        assert!(!output().contains("secret"));
     }
 }

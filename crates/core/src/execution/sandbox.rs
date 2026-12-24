@@ -67,6 +67,9 @@ pub struct SandboxSpec<'a> {
     /// Directories the test may write: the checkout and the caches.
     pub writable: &'a [Writable],
     pub network: bool,
+    /// Parts of the checkout to show, under bubblewrap, in place of the
+    /// user's own files.
+    pub sources: &'a [Writable],
     /// The whole environment: nothing else is passed on.
     pub env: &'a [(OsString, OsString)],
     /// Extra directories to keep readable, of the home directory, `/tmp` or
@@ -89,6 +92,7 @@ pub const TOOLCHAIN_HOME_DIRS: &[&str] = &[
     ".local/go",
     ".local/bin",
     ".local/lib",
+    ".local/share/pnpm",
     ".pyenv",
     ".nvm",
     ".volta",
@@ -194,6 +198,10 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
             if let Some(home) = dirs::home_dir() {
                 hide_home(&mut bwrap, &home);
             }
+            // Before the readable ones, which can be below these.
+            for dir in spec.sources {
+                bwrap.arg("--bind").arg(&dir.from).arg(&dir.at);
+            }
             for dir in spec.readable.iter().map(|path| without_var_run(path)) {
                 bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
             }
@@ -241,6 +249,7 @@ mod tests {
             kind: SandboxKind::Bubblewrap,
             cwd: Path::new("/tmp/scratch/head"),
             writable: &writable,
+            sources: &[],
             network: false,
             env: &[],
             readable: &[],
@@ -268,6 +277,7 @@ mod tests {
             kind: SandboxKind::Bubblewrap,
             cwd: Path::new("/"),
             writable: &[],
+            sources: &[],
             network: true,
             env: &[("FNM_MULTISHELL_PATH".into(), link.into())],
             readable: &["/var/run/postgresql".into()],
@@ -286,6 +296,7 @@ mod tests {
             kind: SandboxKind::Unshare,
             cwd: Path::new("/"),
             writable: &[],
+            sources: &[],
             network: true,
             env: &[],
             readable: &[],

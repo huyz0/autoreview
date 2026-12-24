@@ -87,7 +87,7 @@ fn go_env(extra: &[(&str, &str)]) -> Option<(tempfile::TempDir, ExecutionEnv)> {
             ..Default::default()
         },
         copies: Default::default(),
-        packages: Vec::new(),
+        packages: Default::default(),
     };
     Some((scratch, env))
 }
