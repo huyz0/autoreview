@@ -204,7 +204,7 @@ A test run executes code from the reviewed change, build scripts included.
 - Under `bwrap` a test has no capabilities, even when autoreview runs as
   root, so one that needs `chown` or `mount` fails.
 - Tests don't get your environment. With every sandbox setting, `none`
-  included, a test sees only the variables build tools need, such as `PATH`,
+  included, a test is given only the variables build tools need, such as `PATH`,
   `HOME`, `CARGO_HOME`, `GOPATH`, `GOFLAGS` and `VIRTUAL_ENV`. Tokens and
   proxy or package index URLs are withheld. Name any other variable a test
   needs in `passEnv`. Its value is replaced with `[NAME]` in the output
@@ -217,7 +217,8 @@ A test run executes code from the reviewed change, build scripts included.
   container (a CI job, a cloud agent), nesting one adds nothing: set
   `sandbox: none` in the settings or pass `--execute-sandbox none`, and
   tests run directly, with the container's network and filesystem. A test
-  can then read whatever autoreview's user can, tokens in files included.
+  can then read whatever autoreview's user can: files with tokens and, on
+  Linux, autoreview's own environment through `/proc`.
 - The model supplies only a test path and name. Both must be plain relative
   paths and identifiers, so they can't add shell commands.
 - The `execution` settings come from your own
