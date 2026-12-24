@@ -2,9 +2,17 @@
 //! The checkouts are throwaway copies, never the user's working tree, but
 //! each target still gets a clean tree so one test can't affect the next.
 
+use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
+use std::fs::Metadata;
+use std::io::{Seek as _, Write as _};
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::{Mutex, PoisonError};
+use std::time::SystemTime;
 
 use super::command::check_relative_path;
+use super::sandbox;
 
 /// How a generated test enters the tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -15,6 +23,357 @@ pub enum PlaceMode {
     /// Appended to an existing file, for tests that must live next to
     /// private code (a Rust `#[cfg(test)]` module).
     Append,
+}
+
+/// The copies that tests ran in so far, by checkout. Deleted when dropped.
+#[derive(Default)]
+pub struct Copies(Mutex<HashMap<PathBuf, CheckoutCopy>>);
+
+impl Copies {
+    /// The copy of `checkout` for the next test run, brought up to date.
+    ///
+    /// Runs share a copy, and only what changed in the checkout is copied
+    /// again, because build tools count on what earlier builds wrote:
+    /// Cargo doesn't repeat a build script just because its output is gone
+    /// or is back to an older version. `build_state` is where such a tool
+    /// keeps its records, which are of no use for a new copy.
+    pub fn refresh(&self, checkout: &Path, build_state: &Path) -> anyhow::Result<PathBuf> {
+        let mut copies = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(mut copy) = copies.remove(checkout) {
+            // A test can leave the copy in a state that nothing can be
+            // copied over, such as a directory in place of a file.
+            let Err(err) = copy.update(checkout) else {
+                let path = copy.path.clone();
+                copies.insert(checkout.to_path_buf(), copy);
+                return Ok(path);
+            };
+            eprintln!("  [warn] tests go on in a new copy, without earlier builds: {err:#}");
+            forget_build(build_state)?;
+        }
+        let copy = CheckoutCopy::new(checkout)?;
+        let path = copy.path.clone();
+        copies.insert(checkout.to_path_buf(), copy);
+        Ok(path)
+    }
+
+    /// Has the next refresh take back what tests did in the copy, as
+    /// `git reset` and `git clean` do in a checkout that tests ran in:
+    /// files of the checkout are restored, and of the others only ignored
+    /// ones stay.
+    pub fn reset(&self, checkout: &Path, build_state: &Path) -> anyhow::Result<()> {
+        let mut copies = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(copy) = copies.get_mut(checkout) else { return Ok(()) };
+        // The update first: what is gone from the checkout by now, such as a
+        // placed test, goes even when it is ignored.
+        if let Err(err) = copy.update(checkout).and_then(|()| copy.compare(checkout)) {
+            // Such as a directory that can't be entered.
+            eprintln!("  [warn] tests go on in a new copy, without earlier builds: {err:#}");
+            copies.remove(checkout);
+            forget_build(build_state)?;
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub fn path_of(&self, checkout: &Path) -> PathBuf {
+        self.0.lock().unwrap()[checkout].path.clone()
+    }
+
+    /// Puts a directory where the next update deletes `src/lib.rs`.
+    #[cfg(test)]
+    pub fn break_copy_of(&self, checkout: &Path) {
+        let file = self.path_of(checkout).join("src/lib.rs");
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+    }
+}
+
+/// Brings the copy `$2` up to date with the checkout, the current
+/// directory, using the lists in `$1`.
+const UPDATE: &str = r#"
+xargs -0 -r -a "$1/old" sh -c 'cd "$0" && exec rm -f -- "$@"' "$2" &&
+{ xargs -0 -r -a "$1/old-dirs" sh -c 'cd "$0" && exec rmdir -- "$@"' "$2" 2>/dev/null || true; } &&
+xargs -0 -r -a "$1/new-dirs" sh -c 'cd "$0" && exec mkdir -p -- "$@"' "$2" &&
+xargs -0 -r -a "$1/new" cp -a --parents --remove-destination -t "$2" --
+"#;
+
+/// A copy of a checkout. Once a test has run there, only sandboxed
+/// commands may write to it: the test may have put links in it.
+struct CheckoutCopy {
+    path: PathBuf,
+    /// When the copy was made, as file times have it.
+    made: (i64, i64),
+    /// The checkout when it was last copied, or what `compare` found.
+    listing: HashSet<Entry>,
+}
+
+impl CheckoutCopy {
+    fn new(checkout: &Path) -> anyhow::Result<Self> {
+        // Not `TempDir`, which can't delete all that a test can leave.
+        let path = tempfile::tempdir()?.keep().canonicalize()?;
+        let mut copy = Self { path, made: (0, 0), listing: listing(checkout)? };
+        // File times are kept: build tools compare them with what they
+        // built in an earlier run.
+        finish(Command::new("cp").args(["-a", "-T", "--"]).arg(checkout).arg(&copy.path))?;
+        copy.made = FileState::of(&tempfile::tempfile()?.metadata()?).changed;
+        copy.refresh_index(checkout)?;
+        Ok(copy)
+    }
+
+    /// Has the copy's git index hold the copied files' own times and inode
+    /// numbers, or `git diff-index` calls all of them changed. The config
+    /// is the checkout's: a test may have changed the copy's.
+    fn refresh_index(&self, checkout: &Path) -> anyhow::Result<()> {
+        let checkout = &checkout.canonicalize()?;
+        let index = self.path.join(".git/index");
+        let mut command = sandbox::writing_only(&self.path, &[checkout]);
+        command.arg("env").arg(argument("GIT_INDEX_FILE=", &index)).arg("git");
+        command.arg(argument("--git-dir=", &checkout.join(".git"))).arg(argument("--work-tree=", &self.path));
+        // All facts that git can compare, whatever the user's own setting: a
+        // test's git may not see that.
+        command.args(["-c", "core.checkStat=default", "-c", "core.trustctime=true"]);
+        // Git LFS would want to write to the checkout, and git then gives up
+        // on all files. This way only the files in LFS are left out.
+        command.args(["-c", "filter.lfs.clean=", "-c", "filter.lfs.process=", "-c", "filter.lfs.required=false"]);
+        // Without git, or in a checkout that isn't a repository, there is
+        // nothing to refresh.
+        command.args(["update-index", "-q", "--refresh"]).current_dir(&self.path).output()?;
+        Ok(())
+    }
+
+    fn update(&mut self, checkout: &Path) -> anyhow::Result<()> {
+        let listing = listing(checkout)?;
+        let lists_dir = tempfile::tempdir()?;
+        let (checkout, lists) = (&checkout.canonicalize()?, &lists_dir.path().canonicalize()?);
+        let write = |name: &str, paths: Vec<&[u8]>| std::fs::write(lists.join(name), paths.join(&0));
+        let (old_dirs, old) = paths(self.listing.difference(&listing));
+        let (new_dirs, new) = paths(listing.difference(&self.listing));
+        let new_index = new.contains(&b"./.git/index".as_slice());
+        write("old", old)?;
+        write("old-dirs", old_dirs)?;
+        write("new", new)?;
+        write("new-dirs", new_dirs)?;
+        let mut command = sandbox::writing_only(&self.path, &[checkout, lists]);
+        command.args(["sh", "-c", UPDATE, "sh"]).arg(lists).arg(&self.path);
+        finish(command.current_dir(checkout))?;
+        if new_index {
+            self.refresh_index(checkout)?;
+        }
+        self.listing = listing;
+        Ok(())
+    }
+
+    /// Makes `listing` say what is in the copy, without the ignored files,
+    /// so that the next update puts right all that differs. This only looks
+    /// at the copy and runs no git there: a test could have changed its
+    /// config.
+    fn compare(&mut self, checkout: &Path) -> anyhow::Result<()> {
+        let copied = listing(&self.path)?;
+        let by_path: HashMap<_, _> = copied.iter().map(|entry| (&entry.path, entry)).collect();
+        let current = listing(checkout)?;
+        let (same, differ): (Vec<_>, Vec<_>) =
+            current.into_iter().partition(|entry| by_path.get(&entry.path).is_some_and(|found| self.is_intact(checkout, entry, found)));
+        // A build tool may have built the test's version, so the restored
+        // file has to look new.
+        let (_, stale) = paths(differ.iter());
+        if !stale.is_empty() {
+            finish(with_paths(Command::new("xargs").args(["-0", "touch", "-h", "-c", "--"]), &stale)?.current_dir(checkout))?;
+        }
+        let same: HashMap<_, _> = same.into_iter().map(|entry| (entry.path.clone(), entry)).collect();
+        let known: HashSet<_> = differ.iter().map(|entry| &entry.path).chain(same.keys()).collect();
+        let extra: Vec<_> = copied.iter().filter(|entry| !known.contains(&entry.path)).collect();
+        let hidden = self.self_ignoring(&extra);
+        let ignored = ignored(checkout, &extra)?;
+        let changed: Vec<_> = copied
+            .into_iter()
+            .filter(|entry| !same.contains_key(&entry.path) && !ignored.contains(&entry.git_path()))
+            .filter(|entry| !entry.path.ancestors().any(|dir| hidden.contains(dir)))
+            .collect();
+        self.listing = same.into_values().chain(changed).collect();
+        Ok(())
+    }
+
+    /// Whether `found` in the copy is still what `entry` of `checkout` is.
+    fn is_intact(&self, checkout: &Path, entry: &Entry, found: &Entry) -> bool {
+        let (Some(original), Some(state)) = (&entry.state, &found.state) else {
+            return entry.state == found.state;
+        };
+        if (original.modified, original.len, original.mode) != (state.modified, state.len, state.mode) {
+            return false;
+        }
+        // A test can put back the time of a file it changed.
+        let paths = [checkout.join(&entry.path), self.path.join(&entry.path)];
+        let same = |[original, copied]: [Option<Vec<u8>>; 2]| original.is_some() && original == copied;
+        state.changed < self.made
+            || if state.is_file() {
+                same(paths.map(|path| std::fs::read(path).ok()))
+            } else {
+                same(paths.map(|path| Some(std::fs::read_link(path).ok()?.into_os_string().into_encoded_bytes())))
+            }
+    }
+
+    /// Those directories among `extra`, all of which are only in the copy,
+    /// that hold a `.gitignore` for all of their files. Python tools such
+    /// as uv and tox make those.
+    fn self_ignoring(&self, extra: &[&Entry]) -> HashSet<PathBuf> {
+        let ignores_all = |entry: &&&Entry| {
+            entry.path.ends_with(".gitignore")
+                // Not a link, which would be read outside the sandbox.
+                && entry.state.as_ref().is_some_and(|state| state.is_file() && state.len < 4096)
+                && std::fs::read_to_string(self.path.join(&entry.path))
+                    .is_ok_and(|text| text.lines().any(|line| line.trim_end() == "*"))
+        };
+        extra.iter().filter(ignores_all).filter_map(|entry| entry.path.parent()).map(Path::to_path_buf).collect()
+    }
+}
+
+/// Those of `entries`, which are not in `checkout`, that its ignore rules
+/// cover, as `Entry::git_path` gives them.
+fn ignored(checkout: &Path, entries: &[&Entry]) -> anyhow::Result<HashSet<Vec<u8>>> {
+    let outside_git = entries.iter().filter(|entry| !entry.path.starts_with("./.git"));
+    let paths: Vec<_> = outside_git.map(|entry| entry.git_path()).collect();
+    if paths.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let mut git = Command::new("git");
+    git.args(["check-ignore", "--no-index", "-z", "--stdin"]).current_dir(checkout);
+    let output = with_paths(&mut git, &paths)?.output()?;
+    // 1 means that none is ignored.
+    let error = String::from_utf8_lossy(&output.stderr);
+    anyhow::ensure!(matches!(output.status.code(), Some(0 | 1)), "git check-ignore failed: {}", error.trim());
+    Ok(output.stdout.split(|byte| *byte == 0).map(<[u8]>::to_vec).collect())
+}
+
+/// Gives `command` a list of paths, each ended by a zero byte, as its input.
+fn with_paths<'a>(command: &'a mut Command, paths: &[impl AsRef<[u8]>]) -> anyhow::Result<&'a mut Command> {
+    let mut list = tempfile::tempfile()?;
+    for path in paths {
+        list.write_all(path.as_ref())?;
+        list.write_all(&[0])?;
+    }
+    list.rewind()?;
+    Ok(command.stdin(list))
+}
+
+impl Drop for CheckoutCopy {
+    fn drop(&mut self) {
+        if let Err(err) = delete(&self.path) {
+            eprintln!("  [warn] could not delete the tests' copy {}: {err}", self.path.display());
+        }
+    }
+}
+
+/// Deletes a copy. Its own path is not inside the sandbox, so it is a
+/// directory whatever tests did, and links below it are not followed.
+fn delete(dir: &Path) -> anyhow::Result<()> {
+    // `rm` alone fails on a directory without permissions.
+    let _ = Command::new("chmod").args(["-R", "u+rwX", "--"]).arg(dir).output();
+    finish(Command::new("rm").args(["-rf", "--"]).arg(dir)).map(drop)
+}
+
+/// Deletes `build_state`, a path in the cache. Tests can write to the
+/// cache and may have put a link there, so this runs in a sandbox.
+fn forget_build(build_state: &Path) -> anyhow::Result<()> {
+    let (Some(cache), Some(name)) = (build_state.parent(), build_state.file_name()) else { return Ok(()) };
+    let cache = cache.canonicalize()?;
+    let mut command = sandbox::writing_only(&cache, &[]);
+    let script = "chmod -R u+rwX -- \"$1\" 2>/dev/null; exec rm -rf -- \"$1\"";
+    finish(command.args(["sh", "-c", script, "sh"]).arg(cache.join(name))).map(drop)
+}
+
+/// One path of a checkout. A file that changes becomes another entry.
+#[derive(PartialEq, Eq, Hash)]
+struct Entry {
+    /// Relative, and starting with `./` so that no command takes it for an
+    /// option.
+    path: PathBuf,
+    /// `None` for a directory.
+    state: Option<FileState>,
+}
+
+#[derive(PartialEq, Eq, Hash)]
+struct FileState {
+    modified: Option<SystemTime>,
+    len: u64,
+    /// The kind of file and its permissions.
+    mode: u32,
+    /// When anything about the file last changed. Not kept by a copy.
+    changed: (i64, i64),
+}
+
+impl FileState {
+    fn of(meta: &Metadata) -> Self {
+        #[cfg(unix)]
+        let (mode, changed) = {
+            use std::os::unix::fs::MetadataExt as _;
+            (meta.mode(), (meta.ctime(), meta.ctime_nsec()))
+        };
+        #[cfg(not(unix))]
+        let (mode, changed) = (0, (0, 0));
+        Self { modified: meta.modified().ok(), len: meta.len(), mode, changed }
+    }
+
+    /// A regular file.
+    fn is_file(&self) -> bool {
+        self.mode & 0o170_000 == 0o100_000
+    }
+}
+
+impl Entry {
+    /// The path as git's ignore rules want it: a directory ends in `/`.
+    fn git_path(&self) -> Vec<u8> {
+        let mut path = self.path.as_os_str().as_encoded_bytes().to_vec();
+        if self.state.is_none() {
+            path.push(b'/');
+        }
+        path
+    }
+}
+
+fn listing(checkout: &Path) -> anyhow::Result<HashSet<Entry>> {
+    let mut listing = HashSet::new();
+    let mut dirs = vec![PathBuf::from(".")];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(checkout.join(&dir))? {
+            let entry = entry?;
+            let path = dir.join(entry.file_name());
+            // Does not follow a link.
+            let meta = entry.metadata()?;
+            if meta.is_dir() {
+                dirs.push(path.clone());
+            }
+            let state = (!meta.is_dir()).then(|| FileState::of(&meta));
+            listing.insert(Entry { path, state });
+        }
+    }
+    Ok(listing)
+}
+
+/// The paths of `entries`: directories, the deepest first, and the rest.
+fn paths<'a>(entries: impl Iterator<Item = &'a Entry>) -> (Vec<&'a [u8]>, Vec<&'a [u8]>) {
+    let (mut dirs, mut files) = (Vec::new(), Vec::new());
+    for entry in entries {
+        let paths = if entry.state.is_none() { &mut dirs } else { &mut files };
+        paths.push(entry.path.as_os_str().as_encoded_bytes());
+    }
+    dirs.sort_unstable_by(|a, b| b.cmp(a));
+    (dirs, files)
+}
+
+/// `path` with `start` in front, as one argument.
+fn argument(start: &str, path: &Path) -> OsString {
+    let mut text = OsString::from(start);
+    text.push(path);
+    text
+}
+
+/// Runs `command` and returns its output, or its error output as an error.
+fn finish(command: &mut Command) -> anyhow::Result<Vec<u8>> {
+    let output = command.output()?;
+    let program = command.get_program().to_string_lossy();
+    let error = String::from_utf8_lossy(&output.stderr);
+    anyhow::ensure!(output.status.success(), "{program} failed on a scratch checkout: {}", error.trim());
+    Ok(output.stdout)
 }
 
 /// Restores the file to what it was when dropped.

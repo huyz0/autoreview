@@ -49,13 +49,22 @@ pub fn detect() -> SandboxKind {
     }
 }
 
+/// A directory a test may write. `at` is the path the test sees and `from`
+/// is where its writes go; they differ only under bubblewrap, which can
+/// show one directory at the path of another.
+#[derive(Debug, Clone)]
+pub struct Writable {
+    pub from: PathBuf,
+    pub at: PathBuf,
+}
+
 /// What one sandboxed run may touch.
 #[derive(Debug, Clone)]
 pub struct SandboxSpec<'a> {
     pub kind: SandboxKind,
     pub cwd: &'a Path,
     /// Directories the test may write: the checkout and the caches.
-    pub writable: &'a [PathBuf],
+    pub writable: &'a [Writable],
     pub network: bool,
     pub env: &'a [(String, String)],
     /// Extra directories under the home directory to keep readable.
@@ -103,12 +112,40 @@ fn hide_home(bwrap: &mut Command, home: &Path, readable: &[PathBuf]) {
     }
 }
 
+/// A bubblewrap `Command` without rights that shows the whole file system
+/// read-only.
+fn read_only_system() -> Command {
+    let mut bwrap = Command::new("bwrap");
+    bwrap.args(["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]);
+    // Kernel settings of the whole machine, which root can change without
+    // any capability.
+    for dir in ["/proc/sys", "/proc/sysrq-trigger", "/proc/irq", "/proc/bus", "/proc/fs"] {
+        bwrap.args(["--ro-bind-try", dir, dir]);
+    }
+    // Run as root, bwrap would leave the right to remount what is read-only.
+    bwrap.args(["--unshare-pid", "--unshare-ipc", "--die-with-parent", "--cap-drop", "ALL"]);
+    bwrap
+}
+
+/// A bubblewrap `Command`, still without a program, for autoreview's own
+/// work in `dir`. Whatever links a test left there, only `dir` can change.
+/// `reading` names what the work needs, in case it is below `/dev`. All
+/// paths must be free of links, which bwrap can't always follow.
+pub fn writing_only(dir: &Path, reading: &[&Path]) -> Command {
+    let mut bwrap = read_only_system();
+    for path in reading {
+        bwrap.arg("--ro-bind").arg(path).arg(path);
+    }
+    bwrap.arg("--bind").arg(dir).arg(dir);
+    bwrap.args(["--unshare-net", "--"]);
+    bwrap
+}
+
 /// A `Command` that runs `shell` through `sh -c` inside the sandbox.
 pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
     let mut command = match spec.kind {
         SandboxKind::Bubblewrap => {
-            let mut bwrap = Command::new("bwrap");
-            bwrap.args(["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]);
+            let mut bwrap = read_only_system();
             bwrap.args(["--tmpfs", "/tmp"]);
             if let Some(home) = dirs::home_dir() {
                 hide_home(&mut bwrap, &home, spec.readable);
@@ -116,9 +153,9 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
             // Bound last, so a checkout under /tmp or the home directory
             // shows through the empty directories mounted above.
             for dir in spec.writable {
-                bwrap.arg("--bind").arg(dir).arg(dir);
+                bwrap.arg("--bind").arg(&dir.from).arg(&dir.at);
             }
-            bwrap.args(["--unshare-pid", "--die-with-parent", "--new-session"]);
+            bwrap.arg("--new-session");
             if !spec.network {
                 bwrap.arg("--unshare-net");
             }
@@ -148,7 +185,10 @@ mod tests {
 
     #[test]
     fn bubblewrap_binds_only_the_writable_dirs() {
-        let writable = [PathBuf::from("/tmp/scratch/head"), PathBuf::from("/tmp/scratch/cache")];
+        let writable = [
+            Writable { from: "/tmp/copy".into(), at: "/tmp/scratch/head".into() },
+            Writable { from: "/tmp/scratch/cache".into(), at: "/tmp/scratch/cache".into() },
+        ];
         let spec = SandboxSpec {
             kind: SandboxKind::Bubblewrap,
             cwd: Path::new("/tmp/scratch/head"),
@@ -160,7 +200,8 @@ mod tests {
         let command = command("cargo test x", &spec);
         let args: Vec<_> = command.get_args().map(|arg| arg.to_string_lossy().into_owned()).collect();
         assert_eq!(command.get_program(), "bwrap");
-        assert!(args.windows(3).any(|w| w == ["--bind", "/tmp/scratch/head", "/tmp/scratch/head"]));
+        assert!(args.windows(3).any(|w| w == ["--bind", "/tmp/copy", "/tmp/scratch/head"]));
+        assert!(args.windows(2).any(|w| w == ["--cap-drop", "ALL"]));
         assert!(args.contains(&"--unshare-net".to_string()));
         assert_eq!(args[args.len() - 3..], ["sh", "-c", "cargo test x"]);
         if let Some(home) = dirs::home_dir() {

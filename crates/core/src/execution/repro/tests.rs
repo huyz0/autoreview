@@ -100,6 +100,7 @@ fn go_env() -> Option<(tempfile::TempDir, ExecutionEnv)> {
         cache: scratch.path().join("cache"),
         sandbox: crate::execution::detect_sandbox(),
         config: ExecutionConfig { flake_runs: 2, repair_rounds: 1, ..Default::default() },
+        copies: Default::default(),
     };
     for (dir, body) in [(&env.base, BASE), (&env.head, HEAD)] {
         std::fs::create_dir_all(dir).unwrap();
@@ -189,6 +190,7 @@ fn slow_base_env(on_base: &str) -> (tempfile::TempDir, ExecutionEnv) {
             commands: [("go".to_string(), command)].into(),
             ..Default::default()
         },
+        copies: Default::default(),
     };
     for dir in [&env.base, &env.head, &env.cache] {
         std::fs::create_dir_all(dir).unwrap();
@@ -242,6 +244,7 @@ fn a_race_test_without_the_race_detector_is_inconclusive() {
         cache: scratch.path().join("cache"),
         sandbox: SandboxKind::None,
         config,
+        copies: Default::default(),
     };
     let json = serde_json::json!({"file": "x_autoreview_test.go", "name": "TestAutoreviewReproRace", "race": true, "code": "package x"});
     let backend = Scripted::new(&[format!("```json\n{json}\n```")]);
@@ -294,6 +297,7 @@ fn skip_and_model_failures_are_inconclusive() {
         cache: scratch.path().join("cache"),
         sandbox: SandboxKind::None,
         config: ExecutionConfig::default(),
+        copies: Default::default(),
     };
     let skip = Scripted::new(&["```json\n{\"skip\": true, \"reason\": \"needs a database\"}\n```".to_string()]);
     let run = reproduce(&skip, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
@@ -314,6 +318,7 @@ fn an_unsafe_name_is_sent_back_instead_of_run() {
         cache: scratch.path().join("cache"),
         sandbox: SandboxKind::None,
         config: ExecutionConfig { repair_rounds: 0, ..Default::default() },
+        copies: Default::default(),
     };
     let json = serde_json::json!({"file": "x_test.go", "name": "Test; touch /tmp/pwned", "code": "package x"});
     let backend = Scripted::new(&[format!("```json\n{json}\n```")]);

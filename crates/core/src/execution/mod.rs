@@ -41,6 +41,8 @@ pub struct ExecutionEnv {
     pub cache: PathBuf,
     pub sandbox: SandboxKind,
     pub config: ExecutionConfig,
+    /// What tests run in instead of the checkouts, under bubblewrap.
+    pub copies: workspace::Copies,
 }
 
 impl ExecutionEnv {
@@ -105,8 +107,22 @@ impl ExecutionEnv {
 
     /// Runs a ready command, inside the sandbox, with `checkout` and the
     /// run's cache writable.
+    ///
+    /// Under bubblewrap the test gets a copy of the checkout, shown at the
+    /// checkout's own path. autoreview runs git and writes files in the real
+    /// checkout, outside the sandbox, so nothing a test wrote may reach it: a `.git/config` there names programs for git
+    /// to start, and a symbolic link turns a write into one somewhere else.
+    /// The other sandbox kinds don't isolate the file system, so a copy
+    /// would protect nothing.
     pub fn run_command(&self, checkout: &Path, test: &TestCommand) -> anyhow::Result<TestRun> {
-        let writable = [checkout.to_path_buf(), self.cache.clone()];
+        let from = match self.sandbox {
+            SandboxKind::Bubblewrap => self.copies.refresh(checkout, &self.build_state(checkout))?,
+            SandboxKind::Unshare | SandboxKind::None => checkout.to_path_buf(),
+        };
+        let writable = [
+            sandbox::Writable { from, at: checkout.to_path_buf() },
+            sandbox::Writable { from: self.cache.clone(), at: self.cache.clone() },
+        ];
         let env = self.env(checkout);
         let readable = self.readable();
         let spec = sandbox::SandboxSpec {
@@ -120,10 +136,17 @@ impl ExecutionEnv {
         let process = sandbox::command(&test.shell, &spec);
         run_test(process, test.language, Duration::from_secs(self.config.run_timeout_sec))
     }
+
+    /// Where Cargo records what it built in `checkout`.
+    fn build_state(&self, checkout: &Path) -> PathBuf {
+        self.cache.join(self.cargo_target(checkout))
+    }
 }
 
 #[cfg(all(test, unix))]
 mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+
     use super::*;
 
     fn tool(name: &str) -> bool {
@@ -131,6 +154,13 @@ mod tests {
             .arg("version")
             .output()
             .is_ok_and(|output| output.status.success())
+    }
+
+    fn rust_package(dir: &Path, lib: &str) {
+        let manifest = "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("Cargo.toml"), manifest).unwrap();
+        std::fs::write(dir.join("src/lib.rs"), lib).unwrap();
     }
 
     fn go_module(dir: &Path, body: &str) {
@@ -145,6 +175,7 @@ mod tests {
             cache: scratch.join("cache"),
             sandbox,
             config,
+            copies: Default::default(),
         };
         for dir in [&env.base, &env.head, &env.cache] {
             std::fs::create_dir_all(dir).unwrap();
@@ -186,13 +217,7 @@ mod tests {
             let scratch = tempfile::tempdir().unwrap();
             let env = env(scratch.path(), detect_sandbox(), ExecutionConfig::default());
             for (dir, value) in [(&env.base, 1), (&env.head, 2)] {
-                std::fs::create_dir_all(dir.join("src")).unwrap();
-                std::fs::write(
-                    dir.join("Cargo.toml"),
-                    "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
-                )
-                .unwrap();
-                std::fs::write(dir.join("src/lib.rs"), format!("pub fn value() -> u32 {{ {value} }}\n")).unwrap();
+                rust_package(dir, &format!("pub fn value() -> u32 {{ {value} }}\n"));
             }
             let file = "tests/autoreview_repro.rs";
             let name = "autoreview_repro_value";
@@ -233,12 +258,192 @@ mod tests {
         let mut config = ExecutionConfig::default();
         config.commands.insert(
             "python".into(),
-            format!("touch {}; touch inside; exit 1", marker.display()),
+            format!("touch {}; touch inside && echo wrote inside; exit 1", marker.display()),
         );
         let env = env(scratch.path(), SandboxKind::Bubblewrap, config);
         let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
         assert_ne!(run.outcome, TestOutcome::Passed);
         assert!(!marker.exists(), "a sandboxed test wrote outside its checkout");
-        assert!(env.head.join("inside").exists());
+        assert!(run.output.contains("wrote inside"), "{}", run.output);
+        assert!(!env.head.join("inside").exists(), "the checkout itself stays as it was");
+    }
+
+    /// What a hostile test would do to the checkout before autoreview runs
+    /// git and changes files there.
+    #[test]
+    fn bubblewrap_keeps_a_test_out_of_the_checkout() {
+        if detect_sandbox() != SandboxKind::Bubblewrap {
+            return;
+        }
+        let attacks = [
+            "umount .; echo x >> .git/config; rm lib.py; ln -s /etc/passwd lib.py; mkdir a; touch a/x; chmod 0 a",
+            "rm -r .git; ln -s /etc .git",
+            "rm lib.py; mkdir -p lib.py/x; chmod 0 lib.py",
+            "d=$(printf 'd/%.0s' $(seq 1500)); mkdir -p $d; cd $d; mkdir -p $d",
+        ];
+        for attack in attacks {
+            let scratch = tempfile::tempdir().unwrap();
+            let mut config = ExecutionConfig::default();
+            config.commands.insert("python".into(), format!("cat *.py; echo end; {attack}; exit 1"));
+            let env = env(scratch.path(), SandboxKind::Bubblewrap, config);
+            std::fs::create_dir(env.head.join(".git")).unwrap();
+            std::fs::write(env.head.join(".git/config"), "[core]\n").unwrap();
+            std::fs::write(env.head.join("lib.py"), "original\n").unwrap();
+            let run = |expected: &str| {
+                let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
+                assert!(run.output.starts_with(expected), "{attack}: {}", run.output);
+                assert_eq!(std::fs::read_to_string(env.head.join(".git/config")).unwrap(), "[core]\n");
+                assert!(std::fs::symlink_metadata(env.head.join("lib.py")).unwrap().is_file());
+                assert_eq!(std::fs::read_dir(&env.head).unwrap().count(), 2);
+                env.copies.path_of(&env.head)
+            };
+            let host = scratch.path().join("host");
+            std::fs::create_dir(&host).unwrap();
+            std::fs::set_permissions(&host, std::fs::Permissions::from_mode(0o500)).unwrap();
+            let first = run("original\nend");
+            std::fs::write(env.head.join("lib.py"), "fixed\n").unwrap();
+            // Links to a host directory from where the build state is deleted.
+            std::os::unix::fs::symlink(&host, env.build_state(&env.head)).unwrap();
+            let second = run("fixed\nend");
+            drop(env);
+            assert_eq!(std::fs::metadata(&host).unwrap().permissions().mode() & 0o777, 0o500, "{attack}");
+            assert!(!first.exists() && !second.exists(), "{attack}: the copies are deleted");
+        }
+    }
+
+    #[test]
+    fn a_run_sees_what_changed_in_the_checkout() {
+        // Behind a link, as a TMPDIR can be.
+        let temp = tempfile::tempdir().unwrap();
+        let scratch = temp.path().join("link");
+        std::fs::create_dir(temp.path().join("real")).unwrap();
+        std::os::unix::fs::symlink(temp.path().join("real"), &scratch).unwrap();
+        let mut config = ExecutionConfig::default();
+        config.commands.insert("python".into(), "find . -mindepth 1 | LC_ALL=C sort; cat kept; echo built > built; echo made > kept".into());
+        let env = env(&scratch, detect_sandbox(), config);
+        let run = |expected: &str| {
+            let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
+            assert_eq!(run.output, expected);
+        };
+        let at = |path: &str| env.head.join(path);
+        std::fs::write(at("kept"), "committed\n").unwrap();
+        std::fs::create_dir_all(at("a/b")).unwrap();
+        std::fs::write(at("a/b/-odd \n"), "").unwrap();
+        std::fs::write(at("c"), "").unwrap();
+        run("\n./a\n./a/b\n./a/b/-odd \n./c\n./kept\ncommitted\n");
+        std::fs::remove_dir_all(at("a")).unwrap();
+        std::fs::remove_file(at("c")).unwrap();
+        std::fs::create_dir_all(at("c/empty")).unwrap();
+        std::os::unix::fs::symlink("kept", at("link")).unwrap();
+        run("./built\n./c\n./c/empty\n./kept\n./link\nmade\n");
+        std::fs::write(at("kept"), "changed\n").unwrap();
+        std::fs::remove_file(at("link")).unwrap();
+        run("./built\n./c\n./c/empty\n./kept\nchanged\n");
+    }
+
+    #[test]
+    fn a_reset_takes_back_what_tests_did_to_the_commits_files() {
+        let git = |dir: &Path, args: &[&str]| {
+            let mut git = std::process::Command::new("git");
+            git.current_dir(dir).args(["-c", "user.name=t", "-c", "user.email=t@t"]).args(args);
+            let output = git.output().unwrap();
+            assert!(output.status.success(), "{args:?}: {}", String::from_utf8_lossy(&output.stderr));
+            String::from_utf8(output.stdout).unwrap().trim().to_string()
+        };
+        // Lists what is there, then changes everything a test can change.
+        // A file newer than the mark was written since the last run.
+        let test = "cat fixture same; git diff-index --name-only HEAD; find . -path ./.git -prune -o -type f -print | LC_ALL=C sort; \
+                    test -e out/deep/mark && find fixture same kept link -newer out/deep/mark; \
+                    mkdir -p out/deep new/dir .venv; touch out/deep/mark new/file new/dir/file ignored; \
+                    echo '*' > .venv/.gitignore; echo changed > fixture; \
+                    touch -r same ignored; echo Same > same; touch -r ignored same; rm gone; mkdir gone";
+        let bubblewrap = detect_sandbox() == SandboxKind::Bubblewrap;
+        for attack in ["true", "git config core.worktree /tmp", "rm -r .git"] {
+            if attack != "true" && !bubblewrap {
+                continue;
+            }
+            let scratch = tempfile::tempdir().unwrap();
+            let mut config = ExecutionConfig::default();
+            config.commands.insert("python".into(), format!("{test}; {attack}"));
+            let env = env(scratch.path(), detect_sandbox(), config);
+            git(&env.head, &["init", "-q"]);
+            std::fs::write(env.head.join(".gitignore"), "/ignored\nout/\ntest_x.py\n").unwrap();
+            std::fs::write(env.head.join("fixture"), "committed\n").unwrap();
+            std::fs::write(env.head.join("gone"), "").unwrap();
+            std::fs::write(env.head.join("same"), "same\n").unwrap();
+            std::fs::write(env.head.join("kept"), "").unwrap();
+            std::os::unix::fs::symlink("kept", env.head.join("link")).unwrap();
+            git(&env.head, &["add", "."]);
+            git(&env.head, &["commit", "-qm", "one"]);
+            let commit = git(&env.head, &["rev-parse", "HEAD"]);
+            let run = || env.run(Side::Head, "test_x.py", "test_x", false).unwrap().1.output;
+            assert_eq!(run(), "committed\nsame\n./.gitignore\n./fixture\n./gone\n./kept\n./same\n");
+            // One that the checkout no longer has goes, although it is ignored.
+            let placed = place_test(&env.head, "test_x.py", "", PlaceMode::Create).unwrap();
+            assert!(run().contains("./test_x.py\n"), "after {attack}");
+            drop(placed);
+            // Copied again once, but then not at every reset.
+            std::os::unix::fs::symlink("kept", env.head.join("again")).unwrap();
+            std::fs::rename(env.head.join("again"), env.head.join("link")).unwrap();
+            run();
+            fixer::reset(&env, &commit).unwrap();
+            run();
+            for _ in 0..2 {
+                // Some systems round file times, and macOS's `find` to seconds.
+                std::thread::sleep(Duration::from_millis(if cfg!(target_os = "macos") { 1100 } else { 20 }));
+                fixer::reset(&env, &commit).unwrap();
+                let expected = "committed\nsame\n./.gitignore\n./.venv/.gitignore\n./fixture\n./gone\n./ignored\n./kept\n\
+                                ./out/deep/mark\n./same\nfixture\nsame\n";
+                assert_eq!(run(), expected, "after {attack}");
+            }
+        }
+    }
+
+    /// Cargo runs a build script once and expects what it wrote to stay,
+    /// also when that is a file of the checkout.
+    #[test]
+    fn a_later_run_finds_what_an_earlier_build_wrote() {
+        if !tool("cargo") {
+            return;
+        }
+        for committed in [None, Some("pub const N: u8 = 0;")] {
+            let scratch = tempfile::tempdir().unwrap();
+            let env = env(scratch.path(), detect_sandbox(), ExecutionConfig::default());
+            let lib = "mod gen;\n#[test]\nfn t() { assert_eq!(gen::N, 1) }\n";
+            rust_package(&env.head, lib);
+            std::fs::write(env.head.join("schema.txt"), "1").unwrap();
+            let build = "fn main() {\n    println!(\"cargo:rerun-if-changed=schema.txt\");\n    \
+                         std::fs::write(\"src/gen.rs\", \"pub const N: u8 = 1;\").unwrap();\n}\n";
+            std::fs::write(env.head.join("build.rs"), build).unwrap();
+            if let Some(committed) = committed {
+                std::fs::write(env.head.join("src/gen.rs"), committed).unwrap();
+            }
+            let run = || {
+                std::fs::write(env.head.join("src/lib.rs"), lib).unwrap();
+                let (_, run) = env.run(Side::Head, "src/lib.rs", "t", false).unwrap();
+                assert_eq!(run.outcome, TestOutcome::Passed, "{}", run.output);
+            };
+            run();
+            run();
+            if env.sandbox == SandboxKind::Bubblewrap {
+                // A copy that can't be updated is replaced by a new one.
+                env.copies.break_copy_of(&env.head);
+                run();
+            }
+        }
+    }
+
+    /// Root needs no capability to change these.
+    #[test]
+    fn bubblewrap_keeps_kernel_settings_read_only() {
+        if detect_sandbox() != SandboxKind::Bubblewrap {
+            return;
+        }
+        let scratch = tempfile::tempdir().unwrap();
+        let mut config = ExecutionConfig::default();
+        config.commands.insert("python".into(), "true >> /proc/sys/kernel/core_pattern && echo open; echo end".into());
+        let env = env(scratch.path(), SandboxKind::Bubblewrap, config);
+        let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
+        assert!(run.output.contains("end") && !run.output.contains("open"), "{}", run.output);
     }
 }

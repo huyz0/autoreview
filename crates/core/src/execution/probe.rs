@@ -243,7 +243,7 @@ impl Session<'_> {
                 return Ok((result(ProbeOutcome::Dismissed, format!("flaky: a repeat run ended {:?}", again.outcome)), None));
             }
         }
-        let base = run_on_base(self.env, &test);
+        let base = run_on_base(self.env, &test)?;
         if base.as_ref().is_some_and(|run| run.outcome == TestOutcome::TimedOut) {
             return Ok((result(ProbeOutcome::Inconclusive, BASE_TIMED_OUT.into()), None));
         }

@@ -110,7 +110,7 @@ impl Session<'_> {
         let mut feedback: Option<String> = None;
         for attempt in 1..=rounds {
             run.attempts = attempt;
-            reset(checkout, &commit)?;
+            reset(env, &commit)?;
             let request = InvokeRequest {
                 prompt: fix_prompt(finding, diff, feedback.as_deref()),
                 system_prompt: "You fix reported bugs with the smallest correct code change."
@@ -175,7 +175,7 @@ impl Session<'_> {
                 run.retries.push(check);
             }
         }
-        reset(checkout, &commit)?;
+        reset(env, &commit)?;
         if run.patch.is_none() && run.reason.is_empty() {
             run.reason = format!("no usable fix after {rounds} attempt(s)");
         }
@@ -280,12 +280,16 @@ fn git(checkout: &Path, args: &[&str]) -> anyhow::Result<String> {
     Ok(String::from_utf8(output.stdout)?.trim().to_string())
 }
 
-/// Puts the scratch checkout back to `commit`, dropping the last attempt
-/// (and anything the finding-gone check committed on top of it). Ignored
-/// build output stays, so builds stay warm.
-pub fn reset(checkout: &Path, commit: &str) -> anyhow::Result<()> {
+/// Puts the head checkout, and what tests see of it, back to `commit`,
+/// dropping the last attempt (and anything the finding-gone check committed
+/// on top of it). Ignored build output stays, so builds stay warm.
+pub fn reset(env: &ExecutionEnv, commit: &str) -> anyhow::Result<()> {
+    let checkout = env.checkout(Side::Head);
     git(checkout, &["reset", "-q", "--hard", commit])?;
     git(checkout, &["clean", "-q", "-f", "-d"])?;
+    env.copies.reset(checkout, &env.build_state(checkout))?;
+    // Files that got a new time there must not look changed to the next reset.
+    let _ = git(checkout, &["update-index", "-q", "--refresh"]);
     Ok(())
 }
 

@@ -99,7 +99,7 @@ pub(super) fn fix_findings(
             .and_then(|s| s.patch.clone())
             .unwrap_or_default();
         let verification = check_fix(env, &findings[index], &patch, 1, &mut gone(index))?;
-        reset(checkout, &head)?;
+        reset(env, &head)?;
         record(&mut findings[index], &verification, None);
     }
     let backend = build_backend(run.kind, review.config);

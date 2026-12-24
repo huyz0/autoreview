@@ -95,6 +95,7 @@ pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
         cache: cache.path().to_path_buf(),
         sandbox,
         config,
+        copies: Default::default(),
     };
     Ok(Scratch {
         env,

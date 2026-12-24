@@ -316,17 +316,30 @@ pub(super) fn run_on(env: &ExecutionEnv, side: Side, test: &ReproTest) -> anyhow
 /// Why a test whose base run timed out settles nothing.
 pub(super) const BASE_TIMED_OUT: &str = "the test timed out on the commit before the change";
 
+/// Runs the placed test on base once. `None` when it has no place there:
+/// it appends to a file, or belongs to a project, that is new.
+fn try_on_base(env: &ExecutionEnv, test: &ReproTest) -> anyhow::Result<Option<TestRun>> {
+    let checkout = env.checkout(Side::Base);
+    let Ok(_placed) = place_test(checkout, &test.file, &test.code, test.mode) else {
+        return Ok(None);
+    };
+    let Ok(command) = env.command(Side::Base, &test.file, &test.name, test.race) else {
+        return Ok(None);
+    };
+    env.run_command(checkout, &command).map(Some)
+}
+
 /// Runs the test on base. `None` when base can't tell us anything: the
-/// test needs code the change added, or appends to a file that is new. A
+/// test has no place there or needs code the change added. A
 /// timeout is not that. The first run may only have been a cold build, so
 /// it gets one more, which starts from what was built; the result is
 /// `TimedOut` only if that one times out too.
-pub(super) fn run_on_base(env: &ExecutionEnv, test: &ReproTest) -> Option<TestRun> {
-    let mut run = run_on(env, Side::Base, test).ok()?;
-    if run.outcome == TestOutcome::TimedOut {
-        run = run_on(env, Side::Base, test).ok()?;
+pub(super) fn run_on_base(env: &ExecutionEnv, test: &ReproTest) -> anyhow::Result<Option<TestRun>> {
+    let mut run = try_on_base(env, test)?;
+    if run.as_ref().is_some_and(|run| run.outcome == TestOutcome::TimedOut) {
+        run = try_on_base(env, test)?;
     }
-    matches!(run.outcome, TestOutcome::Passed | TestOutcome::Failed | TestOutcome::TimedOut).then_some(run)
+    Ok(run.filter(|run| matches!(run.outcome, TestOutcome::Passed | TestOutcome::Failed | TestOutcome::TimedOut)))
 }
 
 /// Tries to reproduce `finding` with a test. Never fails: every problem
@@ -481,7 +494,7 @@ impl Session<'_> {
                 return Ok(Step::Done(result));
             }
         }
-        let base = run_on_base(self.env, &test);
+        let base = run_on_base(self.env, &test)?;
         if let Some(base) = base.as_ref().filter(|run| run.outcome == TestOutcome::TimedOut) {
             result.base = Some(side_result(base));
             result.reason = BASE_TIMED_OUT.into();
