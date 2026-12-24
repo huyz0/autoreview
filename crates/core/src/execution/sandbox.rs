@@ -112,11 +112,22 @@ fn hide_home(bwrap: &mut Command, home: &Path, readable: &[PathBuf]) {
     }
 }
 
+/// A bubblewrap `Command` that shows the whole file system read-only.
+fn read_only_system() -> Command {
+    let mut bwrap = Command::new("bwrap");
+    bwrap.args(["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]);
+    // Kernel settings of the whole machine, which root can change without
+    // any capability.
+    for dir in ["/proc/sys", "/proc/sysrq-trigger", "/proc/irq", "/proc/bus", "/proc/fs"] {
+        bwrap.args(["--ro-bind-try", dir, dir]);
+    }
+    bwrap
+}
+
 /// A bubblewrap `Command`, still without a program, for autoreview's own
 /// work in `dir`. Whatever links a test left there, only `dir` can change.
 pub fn writing_only(dir: &Path) -> Command {
-    let mut bwrap = Command::new("bwrap");
-    bwrap.args(["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]);
+    let mut bwrap = read_only_system();
     bwrap.arg("--bind").arg(dir).arg(dir);
     bwrap.args(["--unshare-pid", "--unshare-net", "--die-with-parent", "--cap-drop", "ALL", "--"]);
     bwrap
@@ -126,8 +137,7 @@ pub fn writing_only(dir: &Path) -> Command {
 pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
     let mut command = match spec.kind {
         SandboxKind::Bubblewrap => {
-            let mut bwrap = Command::new("bwrap");
-            bwrap.args(["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]);
+            let mut bwrap = read_only_system();
             bwrap.args(["--tmpfs", "/tmp"]);
             if let Some(home) = dirs::home_dir() {
                 hide_home(&mut bwrap, &home, spec.readable);

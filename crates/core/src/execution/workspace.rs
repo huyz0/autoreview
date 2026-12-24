@@ -3,7 +3,6 @@
 //! each target still gets a clean tree so one test can't affect the next.
 
 use std::collections::{HashMap, HashSet};
-use std::io::{Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, PoisonError};
@@ -29,10 +28,12 @@ pub struct Copies(Mutex<HashMap<PathBuf, CheckoutCopy>>);
 impl Copies {
     /// The copy of `checkout` for the next test run, brought up to date.
     ///
-    /// Runs share a copy because a build may count on what an earlier one
-    /// left there: Cargo doesn't run a build script again just because the
-    /// source file it wrote is gone.
-    pub fn refresh(&self, checkout: &Path) -> anyhow::Result<PathBuf> {
+    /// Runs share a copy, and only what changed in the checkout is copied
+    /// again, because build tools count on what earlier builds wrote:
+    /// Cargo doesn't repeat a build script just because its output is gone
+    /// or is back to an older version. `build_state` is where such a tool
+    /// keeps its records, which are of no use for a new copy.
+    pub fn refresh(&self, checkout: &Path, build_state: &Path) -> anyhow::Result<PathBuf> {
         let mut copies = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(mut copy) = copies.remove(checkout) {
             // A test can leave the copy in a state that nothing can be
@@ -42,64 +43,110 @@ impl Copies {
                 copies.insert(checkout.to_path_buf(), copy);
                 return Ok(path);
             }
+            delete(build_state)?;
         }
         let copy = CheckoutCopy::new(checkout)?;
         let path = copy.path.clone();
         copies.insert(checkout.to_path_buf(), copy);
         Ok(path)
     }
+
+    #[cfg(test)]
+    pub fn path_of(&self, checkout: &Path) -> PathBuf {
+        self.0.lock().unwrap()[checkout].path.clone()
+    }
+
+    /// Puts a directory where the next update deletes `src/lib.rs`.
+    #[cfg(test)]
+    pub fn break_copy_of(&self, checkout: &Path) {
+        let file = self.path_of(checkout).join("src/lib.rs");
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+    }
 }
+
+/// Brings the copy `$2` up to date with the checkout, the current
+/// directory, using the lists in `$1`.
+const UPDATE: &str = r#"
+xargs -0 -r -a "$1/old" sh -c 'cd "$0" && exec rm -f -- "$@"' "$2" &&
+{ xargs -0 -r -a "$1/old-dirs" sh -c 'cd "$0" && exec rmdir -- "$@"' "$2" 2>/dev/null || true; } &&
+xargs -0 -r -a "$1/new-dirs" sh -c 'cd "$0" && exec mkdir -p -- "$@"' "$2" &&
+xargs -0 -r -a "$1/new" cp -a --parents --remove-destination -t "$2" --
+"#;
 
 /// A copy of a checkout. Once a test has run there, only sandboxed
 /// commands may write to it: the test may have put links in it.
 struct CheckoutCopy {
     path: PathBuf,
-    /// The checkout's files when it was last copied, as `find -print0`
-    /// lists them.
-    files: Vec<u8>,
+    /// The checkout when it was last copied.
+    listing: HashSet<Vec<u8>>,
 }
 
 impl CheckoutCopy {
     fn new(checkout: &Path) -> anyhow::Result<Self> {
         // Not `TempDir`, which can't delete all that a test can leave.
         let path = tempfile::tempdir()?.keep();
-        let copy = Self { path, files: files(checkout)? };
+        let copy = Self { path, listing: listing(checkout)? };
         // File times are kept: build tools compare them with what they
         // built in an earlier run.
         finish(Command::new("cp").args(["-a", "-T", "--"]).arg(checkout).arg(&copy.path))?;
         Ok(copy)
     }
 
-    /// Copies `checkout` over the copy and deletes what is gone from it.
     fn update(&mut self, checkout: &Path) -> anyhow::Result<()> {
-        let files = files(checkout)?;
-        let current: HashSet<_> = files.split(|byte| *byte == 0).collect();
-        let gone: Vec<_> = self.files.split(|byte| *byte == 0).filter(|file| !current.contains(file)).collect();
-        let mut list = tempfile::tempfile()?;
-        list.write_all(&gone.join(&0))?;
-        list.rewind()?;
-        let script = "cd \"$2\" && xargs -0 -r rm -f -- && exec cp -a --remove-destination -T -- \"$1\" \"$2\"";
+        let listing = listing(checkout)?;
+        let lists = tempfile::tempdir()?;
+        let write = |name: &str, entries: Vec<&[u8]>| std::fs::write(lists.path().join(name), entries.join(&0));
+        let (old_dirs, old) = paths(self.listing.difference(&listing));
+        let (new_dirs, new) = paths(listing.difference(&self.listing));
+        write("old", old)?;
+        write("old-dirs", old_dirs)?;
+        write("new", new)?;
+        write("new-dirs", new_dirs)?;
         let mut command = sandbox::writing_only(&self.path);
-        finish(command.args(["sh", "-c", script, "sh"]).arg(checkout).arg(&self.path).stdin(list))?;
-        self.files = files;
+        command.args(["sh", "-c", UPDATE, "sh"]).arg(lists.path()).arg(&self.path);
+        finish(command.current_dir(checkout))?;
+        self.listing = listing;
         Ok(())
     }
 }
 
 impl Drop for CheckoutCopy {
     fn drop(&mut self) {
-        // Neither command follows the links it finds. `rm` alone fails on
-        // a directory without permissions.
-        let _ = Command::new("chmod").args(["-R", "u+rwX", "--"]).arg(&self.path).output();
-        if let Err(err) = finish(Command::new("rm").args(["-rf", "--"]).arg(&self.path)) {
+        if let Err(err) = delete(&self.path) {
             eprintln!("  [warn] could not delete the tests' copy {}: {err}", self.path.display());
         }
     }
 }
 
-/// Everything below `checkout` but its directories.
-fn files(checkout: &Path) -> anyhow::Result<Vec<u8>> {
-    finish(Command::new("find").args([".", "!", "-type", "d", "-print0"]).current_dir(checkout))
+/// Deletes a directory that tests could write to. Neither command follows
+/// the links it finds.
+fn delete(dir: &Path) -> anyhow::Result<()> {
+    // `rm` alone fails on a directory without permissions.
+    let _ = Command::new("chmod").args(["-R", "u+rwX", "--"]).arg(dir).output();
+    finish(Command::new("rm").args(["-rf", "--"]).arg(dir)).map(drop)
+}
+
+/// What is in `checkout`: `d ./path` for a directory, and `f` with the
+/// times, size and path for anything else, so a changed file is a new entry.
+fn listing(checkout: &Path) -> anyhow::Result<HashSet<Vec<u8>>> {
+    let mut find = Command::new("find");
+    find.args([".", "-mindepth", "1", "-type", "d", "-printf", "d %p\\0", "-o", "-printf", "f %T@,%C@,%s,%m %p\\0"]);
+    let found = finish(find.current_dir(checkout))?;
+    Ok(found.split(|byte| *byte == 0).filter(|entry| !entry.is_empty()).map(<[u8]>::to_vec).collect())
+}
+
+/// The paths of listing `entries`: directories, the deepest first, and the
+/// rest.
+fn paths<'a>(entries: impl Iterator<Item = &'a Vec<u8>>) -> (Vec<&'a [u8]>, Vec<&'a [u8]>) {
+    let (mut dirs, mut files) = (Vec::new(), Vec::new());
+    for entry in entries {
+        let is_dir = entry.starts_with(b"d ");
+        let path = entry.splitn(if is_dir { 2 } else { 3 }, |byte| *byte == b' ').last().unwrap_or_default();
+        if is_dir { dirs.push(path) } else { files.push(path) }
+    }
+    dirs.sort_unstable_by(|a, b| b.cmp(a));
+    (dirs, files)
 }
 
 /// Runs `command` and returns its output, or its error output as an error.

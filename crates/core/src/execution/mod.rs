@@ -117,7 +117,7 @@ impl ExecutionEnv {
     /// would protect nothing.
     pub fn run_command(&self, checkout: &Path, test: &TestCommand) -> anyhow::Result<TestRun> {
         let from = match self.sandbox {
-            SandboxKind::Bubblewrap => self.copies.refresh(checkout)?,
+            SandboxKind::Bubblewrap => self.copies.refresh(checkout, &self.cache.join(self.cargo_target(checkout)))?,
             SandboxKind::Unshare | SandboxKind::None => checkout.to_path_buf(),
         };
         let writable = [
@@ -263,8 +263,7 @@ mod tests {
     }
 
     /// What a hostile test would do to the checkout before autoreview runs
-    /// git and restores files there. Every run still sees the checkout's
-    /// own files as they are now.
+    /// git and changes files there.
     #[test]
     fn bubblewrap_keeps_a_test_out_of_the_checkout() {
         if detect_sandbox() != SandboxKind::Bubblewrap {
@@ -279,44 +278,98 @@ mod tests {
         for attack in attacks {
             let scratch = tempfile::tempdir().unwrap();
             let mut config = ExecutionConfig::default();
-            config.commands.insert("python".into(), format!("cat .git/config *.py; echo end; {attack}; exit 1"));
+            config.commands.insert("python".into(), format!("cat *.py; echo end; {attack}; exit 1"));
             let env = env(scratch.path(), SandboxKind::Bubblewrap, config);
             std::fs::create_dir(env.head.join(".git")).unwrap();
             std::fs::write(env.head.join(".git/config"), "[core]\n").unwrap();
             std::fs::write(env.head.join("lib.py"), "original\n").unwrap();
-            std::fs::write(env.head.join("test_x.py"), "placed\n").unwrap();
-            let see = |expected: &str| {
+            let run = |expected: &str| {
                 let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
                 assert!(run.output.starts_with(expected), "{attack}: {}", run.output);
                 assert_eq!(std::fs::read_to_string(env.head.join(".git/config")).unwrap(), "[core]\n");
                 assert!(std::fs::symlink_metadata(env.head.join("lib.py")).unwrap().is_file());
+                assert_eq!(std::fs::read_dir(&env.head).unwrap().count(), 2);
+                env.copies.path_of(&env.head)
             };
-            see("[core]\noriginal\nplaced\nend");
-            std::fs::remove_file(env.head.join("test_x.py")).unwrap();
-            see("[core]\noriginal\nend");
-            assert_eq!(std::fs::read_dir(&env.head).unwrap().count(), 2);
-            let copy = env.copies.refresh(&env.head).unwrap();
+            let first = run("original\nend");
+            std::fs::write(env.head.join("lib.py"), "fixed\n").unwrap();
+            let second = run("fixed\nend");
             drop(env);
-            assert!(!copy.exists(), "{attack}: the copy is deleted");
+            assert!(!first.exists() && !second.exists(), "{attack}: the copies are deleted");
         }
     }
 
-    /// Cargo runs a build script once and expects what it wrote to stay.
+    #[test]
+    fn a_run_sees_what_changed_in_the_checkout() {
+        let scratch = tempfile::tempdir().unwrap();
+        let mut config = ExecutionConfig::default();
+        config.commands.insert("python".into(), "find . -mindepth 1 | LC_ALL=C sort; cat kept; echo built > built; echo made > kept".into());
+        let env = env(scratch.path(), detect_sandbox(), config);
+        let run = |expected: &str| {
+            let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
+            assert_eq!(run.output, expected);
+        };
+        let at = |path: &str| env.head.join(path);
+        std::fs::write(at("kept"), "committed\n").unwrap();
+        std::fs::create_dir_all(at("a/b")).unwrap();
+        std::fs::write(at("a/b/-odd \n"), "").unwrap();
+        std::fs::write(at("c"), "").unwrap();
+        run("\n./a\n./a/b\n./a/b/-odd \n./c\n./kept\ncommitted\n");
+        std::fs::remove_dir_all(at("a")).unwrap();
+        std::fs::remove_file(at("c")).unwrap();
+        std::fs::create_dir_all(at("c/empty")).unwrap();
+        std::os::unix::fs::symlink("kept", at("link")).unwrap();
+        run("./built\n./c\n./c/empty\n./kept\n./link\nmade\n");
+        std::fs::write(at("kept"), "changed\n").unwrap();
+        std::fs::remove_file(at("link")).unwrap();
+        run("./built\n./c\n./c/empty\n./kept\nchanged\n");
+    }
+
+    /// Cargo runs a build script once and expects what it wrote to stay,
+    /// also when that is a file of the checkout.
     #[test]
     fn a_later_run_finds_what_an_earlier_build_wrote() {
         if !tool("cargo") {
             return;
         }
-        let scratch = tempfile::tempdir().unwrap();
-        let env = env(scratch.path(), detect_sandbox(), ExecutionConfig::default());
-        rust_package(&env.head, "mod gen;\n#[test]\nfn t() { assert_eq!(gen::N, 1) }\n");
-        std::fs::write(env.head.join("schema.txt"), "1").unwrap();
-        let build = "fn main() {\n    println!(\"cargo:rerun-if-changed=schema.txt\");\n    \
-                     std::fs::write(\"src/gen.rs\", \"pub const N: u8 = 1;\").unwrap();\n}\n";
-        std::fs::write(env.head.join("build.rs"), build).unwrap();
-        for _ in 0..2 {
-            let (_, run) = env.run(Side::Head, "src/lib.rs", "t", false).unwrap();
-            assert_eq!(run.outcome, TestOutcome::Passed, "{}", run.output);
+        for committed in [None, Some("pub const N: u8 = 0;")] {
+            let scratch = tempfile::tempdir().unwrap();
+            let env = env(scratch.path(), detect_sandbox(), ExecutionConfig::default());
+            let lib = "mod gen;\n#[test]\nfn t() { assert_eq!(gen::N, 1) }\n";
+            rust_package(&env.head, lib);
+            std::fs::write(env.head.join("schema.txt"), "1").unwrap();
+            let build = "fn main() {\n    println!(\"cargo:rerun-if-changed=schema.txt\");\n    \
+                         std::fs::write(\"src/gen.rs\", \"pub const N: u8 = 1;\").unwrap();\n}\n";
+            std::fs::write(env.head.join("build.rs"), build).unwrap();
+            if let Some(committed) = committed {
+                std::fs::write(env.head.join("src/gen.rs"), committed).unwrap();
+            }
+            let run = || {
+                std::fs::write(env.head.join("src/lib.rs"), lib).unwrap();
+                let (_, run) = env.run(Side::Head, "src/lib.rs", "t", false).unwrap();
+                assert_eq!(run.outcome, TestOutcome::Passed, "{}", run.output);
+            };
+            run();
+            run();
+            if env.sandbox == SandboxKind::Bubblewrap {
+                // A copy that can't be updated is replaced by a new one.
+                env.copies.break_copy_of(&env.head);
+                run();
+            }
         }
+    }
+
+    /// Root needs no capability to change these.
+    #[test]
+    fn bubblewrap_keeps_kernel_settings_read_only() {
+        if detect_sandbox() != SandboxKind::Bubblewrap {
+            return;
+        }
+        let scratch = tempfile::tempdir().unwrap();
+        let mut config = ExecutionConfig::default();
+        config.commands.insert("python".into(), "true >> /proc/sys/kernel/core_pattern && echo open; echo end".into());
+        let env = env(scratch.path(), SandboxKind::Bubblewrap, config);
+        let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
+        assert!(run.output.contains("end") && !run.output.contains("open"), "{}", run.output);
     }
 }
