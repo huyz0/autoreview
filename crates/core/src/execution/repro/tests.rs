@@ -205,6 +205,7 @@ fn a_base_run_that_keeps_timing_out_is_inconclusive_without_a_judge() {
     let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
     assert_eq!(run.reproduction.status, ReproStatus::Inconclusive, "{:?}", run.reproduction);
     assert!(run.reproduction.reason.contains("timed out on the commit before"), "{}", run.reproduction.reason);
+    assert_eq!(run.reproduction.base.as_ref().unwrap().outcome, TestOutcome::TimedOut);
     assert_eq!(backend.prompts.lock().unwrap().len(), 1, "no judge call");
 }
 
