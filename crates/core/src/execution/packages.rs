@@ -3,7 +3,7 @@
 //! and run install scripts. Tests use what is installed in the user's own
 //! repository instead.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -14,11 +14,12 @@ const DIR: &str = "node_modules";
 /// What `link_packages` linked to.
 #[derive(Debug, Default)]
 pub struct Packages {
-    /// The `node_modules` directories that hold the installed packages.
-    pub installed: BTreeSet<PathBuf>,
-    /// The workspace's own packages, as the path in a checkout and the path
-    /// where an installed package that imports one finds it.
-    pub own: BTreeSet<(PathBuf, PathBuf)>,
+    /// The `node_modules` directories that hold the installed packages, each
+    /// with the directory of the checkout that it is for.
+    pub installed: BTreeMap<PathBuf, PathBuf>,
+    /// The roots of the working trees that they are in, mostly one. An
+    /// installed package that imports one of the workspace looks for it there.
+    pub workspaces: BTreeSet<PathBuf>,
     /// Copies of the workspace's own packages that pnpm made when it
     /// installed, so they are not of the reviewed commit.
     pub copied: BTreeSet<PathBuf>,
@@ -33,9 +34,23 @@ impl Packages {
     /// a package of the workspace itself links to its sources in the
     /// checkout: the ones in `repo` can be of any version.
     pub fn link(&mut self, repo: &Path, checkout: &Path) -> anyhow::Result<()> {
-        let repo = &repo.canonicalize()?;
+        let repo = repo.canonicalize()?;
+        if self.link_from(&repo, checkout)? {
+            return Ok(());
+        }
+        // Node also looks in the directories above, where a git worktree
+        // that is inside the main one finds the packages of that one.
+        let mut above = repo.ancestors().skip(1);
+        if let Some(main) = above.find(|dir| dir.join("package.json").is_file() && dir.join(DIR).is_dir()) {
+            self.link_from(main, checkout)?;
+        }
+        Ok(())
+    }
+
+    /// Returns whether `repo` has any packages for `checkout`.
+    fn link_from(&mut self, repo: &Path, checkout: &Path) -> anyhow::Result<bool> {
         let mut dirs = vec![PathBuf::new()];
-        let mut excluded = false;
+        let mut linked = false;
         while let Some(dir) = dirs.pop() {
             dirs.extend(directories(checkout, &dir)?);
             let own = checkout.join(&dir).join(DIR);
@@ -43,17 +58,18 @@ impl Packages {
                 continue;
             }
             let Some(installed) = installed_in(repo, &dir) else { continue };
-            if !excluded {
+            if !linked {
                 exclude(checkout)?;
-                excluded = true;
+                linked = true;
             }
             // Not always `repo`: a git worktree can link to the packages of
             // another one.
             let workspace = installed.ancestors().nth(dir.components().count() + 1).unwrap_or(repo).to_path_buf();
             self.link_entries(&workspace, checkout, &installed, &own)?;
-            self.installed.insert(installed);
+            self.installed.insert(installed, dir);
+            self.workspaces.insert(workspace);
         }
-        Ok(())
+        Ok(linked)
     }
 
     /// Makes the directory `to` with a link for each entry of `from`.
@@ -84,11 +100,7 @@ impl Packages {
         let Ok(path) = real.strip_prefix(workspace) else { return real };
         let path = path.to_path_buf();
         if !path.components().any(|part| part.as_os_str() == DIR) {
-            let sources = checkout.join(&path);
-            if real.is_dir() && path != Path::new("") {
-                self.own.insert((path, real));
-            }
-            return sources;
+            return checkout.join(path);
         }
         // pnpm names a copy after the path, as in `.pnpm/a@file+packages+a`.
         if path.to_string_lossy().contains("@file+") {
@@ -126,7 +138,7 @@ fn installed_in(repo: &Path, dir: &Path) -> Option<PathBuf> {
 }
 
 /// `path` if it is a directory and no part of it a link.
-pub(super) fn plain(path: PathBuf) -> Option<PathBuf> {
+fn plain(path: PathBuf) -> Option<PathBuf> {
     (path.is_dir() && path.canonicalize().is_ok_and(|real| real == path)).then_some(path)
 }
 
@@ -175,6 +187,7 @@ mod tests {
     /// and pnpm (`.pnpm`, and a directory for each package) install it.
     fn workspace(root: &Path) -> (PathBuf, PathBuf) {
         // On macOS the temporary directory is behind a link.
+        std::fs::create_dir_all(root).unwrap();
         let root = root.canonicalize().unwrap();
         let (repo, checkout) = (root.join("repo"), root.join("checkout"));
         for (dir, version) in [(&repo, "edited"), (&checkout, "reviewed")] {
@@ -209,8 +222,9 @@ mod tests {
         std::fs::create_dir(checkout.join(".git")).unwrap();
         let mut packages = Packages::default();
         packages.link(&repo, &checkout).unwrap();
-        assert_eq!(packages.installed, BTreeSet::from([repo.join("node_modules"), repo.join("packages/b/node_modules")]));
-        assert_eq!(packages.own, BTreeSet::from([("packages/a".into(), repo.join("packages/a"))]));
+        let installed = [(repo.join("node_modules"), "".into()), (repo.join("packages/b/node_modules"), "packages/b".into())];
+        assert_eq!(packages.installed, BTreeMap::from(installed));
+        assert_eq!(packages.workspaces, BTreeSet::from([repo.clone()]));
         assert!(packages.copied.is_empty());
         for (path, text) in [
             ("node_modules/@w/a/index.js", "reviewed"),
@@ -275,10 +289,26 @@ mod tests {
         git(&worktree, &["init", "-q"]);
         let mut packages = Packages::default();
         packages.link(&worktree, &checkout).unwrap();
-        assert_eq!(packages.installed, BTreeSet::from([main.join("node_modules")]));
+        assert_eq!(packages.installed, BTreeMap::from([(main.join("node_modules"), "".into())]));
+        assert_eq!(packages.workspaces, BTreeSet::from([main.clone()]));
         assert_eq!(std::fs::read_to_string(checkout.join("node_modules/@w/a/index.js")).unwrap(), "reviewed");
         git(&worktree, &["add", "node_modules"]);
         assert_eq!(installed_in(&worktree, Path::new("")), None);
+    }
+
+    #[test]
+    fn a_worktree_in_the_main_one_uses_its_packages() {
+        let root = tempfile::tempdir().unwrap();
+        let (main, checkout) = workspace(root.path());
+        let worktree = main.join(".worktrees/x");
+        write(worktree.join("package.json"), "{}");
+        let mut packages = Packages::default();
+        let (_, other) = workspace(&root.path().join("other"));
+        for checkout in [checkout, other] {
+            packages.link(&worktree, &checkout).unwrap();
+            assert_eq!(packages.workspaces, BTreeSet::from([main.clone()]));
+            assert!(checkout.join("packages/b/node_modules/left-pad/index.js").exists());
+        }
     }
 
     #[test]
@@ -296,8 +326,8 @@ mod tests {
     }
 
     /// Under bubblewrap an installed package that imports one of the
-    /// workspace gets the reviewed one, and what a test put in its place is
-    /// not followed.
+    /// workspace gets the reviewed one, also when the working tree is in a
+    /// directory that tests may read.
     #[test]
     fn installed_packages_see_the_checkouts_packages() {
         if detect() != SandboxKind::Bubblewrap {
@@ -305,12 +335,12 @@ mod tests {
         }
         let root = tempfile::tempdir().unwrap();
         let (repo, checkout) = workspace(root.path());
-        write(root.path().join("secret/index.js"), "secret");
         let mut packages = Packages::default();
         packages.link(&repo, &checkout).unwrap();
         let mut config = ExecutionConfig::default();
-        let read = format!("cat {}/index.js", repo.join("packages/a").display());
-        config.commands.insert("javascript".into(), format!("{read}; rm -r packages/a; ln -s {}/secret packages/a", root.path().display()));
+        config.readable_paths.push(root.path().display().to_string());
+        let read = format!("cd {} && cat packages/a/index.js node_modules/vitest/vitest.mjs", repo.display());
+        config.commands.insert("javascript".into(), format!("{read}; touch node_modules/vitest/x packages/a/x"));
         let cache = root.path().join("cache");
         std::fs::create_dir(&cache).unwrap();
         let env = ExecutionEnv {
@@ -322,8 +352,10 @@ mod tests {
             copies: Default::default(),
             packages,
         };
-        let output = || env.run(Side::Head, "x.test.js", "x", false).unwrap().1.output;
-        assert_eq!(output(), "reviewed");
-        assert!(!output().contains("secret"));
+        for _ in 0..2 {
+            let output = env.run(Side::Head, "x.test.js", "x", false).unwrap().1.output;
+            assert!(output.starts_with("reviewedvitest") && output.contains("Read-only file system"), "{output}");
+        }
+        assert!(!repo.join("packages/a/x").exists());
     }
 }

@@ -67,9 +67,11 @@ pub struct SandboxSpec<'a> {
     /// Directories the test may write: the checkout and the caches.
     pub writable: &'a [Writable],
     pub network: bool,
-    /// Parts of the checkout to show, under bubblewrap, in place of the
-    /// user's own files.
+    /// The checkout, to show under bubblewrap in place of the user's own
+    /// working tree.
     pub sources: &'a [Writable],
+    /// The npm packages in that working tree, to show read-only.
+    pub installed: &'a [PathBuf],
     /// The whole environment: nothing else is passed on.
     pub env: &'a [(OsString, OsString)],
     /// Extra directories to keep readable, of the home directory, `/tmp` or
@@ -148,14 +150,24 @@ fn without_var_run(path: &Path) -> PathBuf {
 }
 
 /// bwrap arguments that replace the home directory with an empty one and
-/// put back the toolchain directories, read-only.
-fn hide_home(bwrap: &mut Command, home: &Path) {
-    if home.parent().is_none() {
-        return;
+/// put back what tests may see: the toolchain directories and, wherever they
+/// are, `readable`, the checkout in place of the user's working tree, and
+/// the installed packages.
+fn show_only_whats_needed(bwrap: &mut Command, spec: &SandboxSpec<'_>) {
+    let home = dirs::home_dir().filter(|home| home.parent().is_some());
+    if let Some(home) = &home {
+        bwrap.arg("--tmpfs").arg(home);
     }
-    bwrap.arg("--tmpfs").arg(home);
-    for dir in TOOLCHAIN_HOME_DIRS.iter().map(|dir| home.join(dir)) {
-        bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
+    let toolchains = home.iter().flat_map(|home| TOOLCHAIN_HOME_DIRS.iter().map(|dir| home.join(dir)));
+    let read_only = toolchains.chain(spec.readable.iter().map(|path| without_var_run(path)));
+    let mut binds: Vec<_> = read_only.map(|path| ("--ro-bind-try", path.clone(), path)).collect();
+    binds.extend(spec.sources.iter().map(|dir| ("--bind", dir.from.clone(), dir.at.clone())));
+    binds.extend(spec.installed.iter().map(|path| ("--ro-bind-try", path.clone(), path.clone())));
+    // A directory hides what was mounted below it before. For the same path
+    // the later one of the above wins, as this sort is stable.
+    binds.sort_by_key(|(_, _, at)| at.components().count());
+    for (kind, from, at) in binds {
+        bwrap.arg(kind).arg(from).arg(at);
     }
 }
 
@@ -195,16 +207,7 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
             let mut bwrap = read_only_system();
             bwrap.args(["--tmpfs", "/tmp"]);
             hide_services(&mut bwrap, spec.env);
-            if let Some(home) = dirs::home_dir() {
-                hide_home(&mut bwrap, &home);
-            }
-            // Before the readable ones, which can be below these.
-            for dir in spec.sources {
-                bwrap.arg("--bind").arg(&dir.from).arg(&dir.at);
-            }
-            for dir in spec.readable.iter().map(|path| without_var_run(path)) {
-                bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
-            }
+            show_only_whats_needed(&mut bwrap, spec);
             // Bound last, so a checkout under /tmp or the home directory
             // shows through the empty directories mounted above.
             for dir in spec.writable {
@@ -250,6 +253,7 @@ mod tests {
             cwd: Path::new("/tmp/scratch/head"),
             writable: &writable,
             sources: &[],
+            installed: &[],
             network: false,
             env: &[],
             readable: &[],
@@ -278,6 +282,7 @@ mod tests {
             cwd: Path::new("/"),
             writable: &[],
             sources: &[],
+            installed: &[],
             network: true,
             env: &[("FNM_MULTISHELL_PATH".into(), link.into())],
             readable: &["/var/run/postgresql".into()],
@@ -297,6 +302,7 @@ mod tests {
             cwd: Path::new("/"),
             writable: &[],
             sources: &[],
+            installed: &[],
             network: true,
             env: &[],
             readable: &[],

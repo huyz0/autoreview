@@ -95,8 +95,7 @@ impl ExecutionEnv {
         environment::build(std::env::vars_os(), &self.config.pass_env, own)
     }
 
-    /// The installed packages and `execution.readablePaths`, with a leading
-    /// `~/` expanded.
+    /// `execution.readablePaths`, with a leading `~/` expanded.
     fn readable(&self) -> Vec<PathBuf> {
         let home = dirs::home_dir();
         self.config
@@ -106,7 +105,6 @@ impl ExecutionEnv {
                 Some(rest) => home.as_ref().map(|home| home.join(rest)),
                 None => Some(PathBuf::from(path)),
             })
-            .chain(self.packages.installed.iter().cloned())
             .collect()
     }
 
@@ -135,13 +133,12 @@ impl ExecutionEnv {
             SandboxKind::Bubblewrap => self.copies.refresh(checkout, &self.build_state(checkout))?,
             SandboxKind::Unshare | SandboxKind::None => checkout.to_path_buf(),
         };
-        // A test can have put a link there, and bwrap would follow it.
-        let sources: Vec<_> = self
-            .packages
-            .own
-            .iter()
-            .filter_map(|(path, at)| Some(sandbox::Writable { from: packages::plain(from.join(path))?, at: at.clone() }))
-            .collect();
+        let is_javascript = matches!(test.language, TestLanguage::JavaScript | TestLanguage::TypeScript);
+        let workspaces = self.packages.workspaces.iter().filter(|_| is_javascript);
+        let sources: Vec<_> = workspaces.map(|at| sandbox::Writable { from: from.clone(), at: at.clone() }).collect();
+        // Only those that this checkout has a place for.
+        let installed = self.packages.installed.iter().filter(|(_, dir)| checkout.join(dir).join("node_modules").is_dir());
+        let installed: Vec<_> = installed.map(|(path, _)| path.clone()).collect();
         let writable = [
             sandbox::Writable { from, at: checkout.to_path_buf() },
             sandbox::Writable { from: self.cache.clone(), at: self.cache.clone() },
@@ -153,6 +150,7 @@ impl ExecutionEnv {
             cwd: &test.cwd,
             writable: &writable,
             sources: &sources,
+            installed: &installed,
             network: self.config.network,
             env: &env,
             readable: &readable,
