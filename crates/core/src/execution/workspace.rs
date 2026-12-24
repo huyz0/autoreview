@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs::Metadata;
+use std::io::{Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, PoisonError};
@@ -53,14 +54,19 @@ impl Copies {
         Ok(path)
     }
 
-    pub fn has(&self, checkout: &Path) -> bool {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).contains_key(checkout)
-    }
-
-    /// Drops the copy of `checkout`, so that the next run makes a new one.
-    pub fn start_over(&self, checkout: &Path, build_state: &Path) -> anyhow::Result<()> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).remove(checkout);
-        forget_build(build_state)
+    /// Has the next refresh take back what tests did in the copy, as
+    /// `git reset` and `git clean` do in a checkout that tests ran in:
+    /// files of the checkout are restored, and of the others only ignored
+    /// ones stay.
+    pub fn reset(&self, checkout: &Path, build_state: &Path) -> anyhow::Result<()> {
+        let mut copies = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(copy) = copies.get_mut(checkout) else { return Ok(()) };
+        if copy.compare(checkout).is_err() {
+            // Such as a directory that can't be entered.
+            copies.remove(checkout);
+            forget_build(build_state)?;
+        }
+        Ok(())
     }
 
     #[cfg(test)]
@@ -90,7 +96,7 @@ xargs -0 -r -a "$1/new" cp -a --parents --remove-destination -t "$2" --
 /// commands may write to it: the test may have put links in it.
 struct CheckoutCopy {
     path: PathBuf,
-    /// The checkout when it was last copied.
+    /// The checkout when it was last copied, or what `compare` found.
     listing: HashSet<Entry>,
 }
 
@@ -121,6 +127,61 @@ impl CheckoutCopy {
         self.listing = listing;
         Ok(())
     }
+
+    /// Makes `listing` say what is in the copy, without the ignored files,
+    /// so that the next update puts right all that differs. This only looks
+    /// at the copy and runs no git there: a test could have changed its
+    /// config.
+    fn compare(&mut self, checkout: &Path) -> anyhow::Result<()> {
+        let copied = listing(&self.path)?;
+        let by_path: HashMap<_, _> = copied.iter().map(|entry| (&entry.path, entry)).collect();
+        let current = listing(checkout)?;
+        let (same, differ): (Vec<_>, Vec<_>) =
+            current.into_iter().partition(|entry| by_path.get(&entry.path).is_some_and(|copied| entry.same_file(copied)));
+        // A build tool may have built the test's version, so the restored
+        // file has to look new.
+        let (_, stale) = paths(differ.iter());
+        if !stale.is_empty() {
+            finish(with_paths(Command::new("xargs").args(["-0", "touch", "-h", "-c", "--"]), &stale)?.current_dir(checkout))?;
+        }
+        let same: HashMap<_, _> = same.into_iter().map(|entry| (entry.path.clone(), entry)).collect();
+        let known: HashSet<_> = differ.iter().map(|entry| &entry.path).chain(same.keys()).collect();
+        let ignored = ignored(checkout, copied.iter().filter(|entry| !known.contains(&entry.path)))?;
+        drop(known);
+        let changed: Vec<_> = copied
+            .into_iter()
+            .filter(|entry| !same.contains_key(&entry.path) && !ignored.contains(&entry.git_path()))
+            .collect();
+        self.listing = same.into_values().chain(changed).collect();
+        Ok(())
+    }
+}
+
+/// Those of `entries`, which are not in `checkout`, that its ignore rules
+/// cover, as `Entry::git_path` gives them.
+fn ignored<'a>(checkout: &Path, entries: impl Iterator<Item = &'a Entry>) -> anyhow::Result<HashSet<Vec<u8>>> {
+    let paths: Vec<_> = entries.filter(|entry| !entry.path.starts_with("./.git")).map(Entry::git_path).collect();
+    if paths.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let mut git = Command::new("git");
+    git.args(["check-ignore", "--no-index", "-z", "--stdin"]).current_dir(checkout);
+    let output = with_paths(&mut git, &paths)?.output()?;
+    // 1 means that none is ignored.
+    let error = String::from_utf8_lossy(&output.stderr);
+    anyhow::ensure!(matches!(output.status.code(), Some(0 | 1)), "git check-ignore failed: {}", error.trim());
+    Ok(output.stdout.split(|byte| *byte == 0).map(<[u8]>::to_vec).collect())
+}
+
+/// Gives `command` a list of paths, each ended by a zero byte, as its input.
+fn with_paths<'a>(command: &'a mut Command, paths: &[impl AsRef<[u8]>]) -> anyhow::Result<&'a mut Command> {
+    let mut list = tempfile::tempfile()?;
+    for path in paths {
+        list.write_all(path.as_ref())?;
+        list.write_all(&[0])?;
+    }
+    list.rewind()?;
+    Ok(command.stdin(list))
 }
 
 impl Drop for CheckoutCopy {
@@ -157,14 +218,44 @@ struct Entry {
     state: Option<FileState>,
 }
 
-type FileState = (Option<SystemTime>, u64, Option<(i64, i64)>);
+#[derive(PartialEq, Eq, Hash)]
+struct FileState {
+    modified: Option<SystemTime>,
+    len: u64,
+    /// The kind of file and its permissions.
+    mode: u32,
+    /// When anything about the file last changed. Not kept by a copy.
+    changed: (i64, i64),
+}
 
-fn file_state(meta: &Metadata) -> FileState {
-    #[cfg(unix)]
-    let changed = Some((std::os::unix::fs::MetadataExt::ctime(meta), std::os::unix::fs::MetadataExt::ctime_nsec(meta)));
-    #[cfg(not(unix))]
-    let changed = None;
-    (meta.modified().ok(), meta.len(), changed)
+impl FileState {
+    fn of(meta: &Metadata) -> Self {
+        #[cfg(unix)]
+        let (mode, changed) = {
+            use std::os::unix::fs::MetadataExt as _;
+            (meta.mode(), (meta.ctime(), meta.ctime_nsec()))
+        };
+        #[cfg(not(unix))]
+        let (mode, changed) = (0, (0, 0));
+        Self { modified: meta.modified().ok(), len: meta.len(), mode, changed }
+    }
+}
+
+impl Entry {
+    /// Whether `copied`, at the same path in a copy, is still as copied.
+    fn same_file(&self, copied: &Entry) -> bool {
+        let facts = |entry: &Entry| entry.state.as_ref().map(|state| (state.modified, state.len, state.mode));
+        facts(self) == facts(copied)
+    }
+
+    /// The path as git's ignore rules want it: a directory ends in `/`.
+    fn git_path(&self) -> Vec<u8> {
+        let mut path = self.path.as_os_str().as_encoded_bytes().to_vec();
+        if self.state.is_none() {
+            path.push(b'/');
+        }
+        path
+    }
 }
 
 fn listing(checkout: &Path) -> anyhow::Result<HashSet<Entry>> {
@@ -179,7 +270,7 @@ fn listing(checkout: &Path) -> anyhow::Result<HashSet<Entry>> {
             if meta.is_dir() {
                 dirs.push(path.clone());
             }
-            let state = (!meta.is_dir()).then(|| file_state(&meta));
+            let state = (!meta.is_dir()).then(|| FileState::of(&meta));
             listing.insert(Entry { path, state });
         }
     }

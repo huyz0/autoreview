@@ -287,7 +287,10 @@ pub fn reset(env: &ExecutionEnv, commit: &str) -> anyhow::Result<()> {
     let checkout = env.checkout(Side::Head);
     git(checkout, &["reset", "-q", "--hard", commit])?;
     git(checkout, &["clean", "-q", "-f", "-d"])?;
-    env.reset_copy(checkout, commit)
+    env.copies.reset(checkout, &env.build_state(checkout))?;
+    // Files that got a new time there must not look changed to the next reset.
+    let _ = git(checkout, &["update-index", "-q", "--refresh"]);
+    Ok(())
 }
 
 /// Turns the model's edits into one patch, enforcing what the fixer may
