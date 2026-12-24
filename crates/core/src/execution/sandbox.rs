@@ -129,7 +129,8 @@ fn read_only_system() -> Command {
 
 /// A bubblewrap `Command`, still without a program, for autoreview's own
 /// work in `dir`. Whatever links a test left there, only `dir` can change.
-/// `reading` names what the work needs, in case it is below `/dev`.
+/// `reading` names what the work needs, in case it is below `/dev`. All
+/// paths must be free of links, which bwrap can't always follow.
 pub fn writing_only(dir: &Path, reading: &[&Path]) -> Command {
     let mut bwrap = read_only_system();
     for path in reading {

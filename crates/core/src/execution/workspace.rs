@@ -110,20 +110,21 @@ struct CheckoutCopy {
 impl CheckoutCopy {
     fn new(checkout: &Path) -> anyhow::Result<Self> {
         // Not `TempDir`, which can't delete all that a test can leave.
-        let path = tempfile::tempdir()?.keep();
+        let path = tempfile::tempdir()?.keep().canonicalize()?;
         let mut copy = Self { path, made: (0, 0), listing: listing(checkout)? };
         // File times are kept: build tools compare them with what they
         // built in an earlier run.
         finish(Command::new("cp").args(["-a", "-T", "--"]).arg(checkout).arg(&copy.path))?;
         copy.made = FileState::of(&tempfile::tempfile()?.metadata()?).changed;
-        copy.refresh_index(checkout);
+        copy.refresh_index(checkout)?;
         Ok(copy)
     }
 
     /// Has the copy's git index hold the copied files' own times and inode
     /// numbers, or `git diff-index` calls all of them changed. The config
     /// is the checkout's: a test may have changed the copy's.
-    fn refresh_index(&self, checkout: &Path) {
+    fn refresh_index(&self, checkout: &Path) -> anyhow::Result<()> {
+        let checkout = &checkout.canonicalize()?;
         let index = self.path.join(".git/index");
         let mut command = sandbox::writing_only(&self.path, &[checkout]);
         command.arg("env").arg(argument("GIT_INDEX_FILE=", &index)).arg("git");
@@ -131,15 +132,20 @@ impl CheckoutCopy {
         // All facts that git can compare, whatever the user's own setting: a
         // test's git may not see that.
         command.args(["-c", "core.checkStat=default", "-c", "core.trustctime=true"]);
+        // Git LFS would want to write to the checkout, and git then gives up
+        // on all files. This way only the files in LFS are left out.
+        command.args(["-c", "filter.lfs.clean=", "-c", "filter.lfs.process=", "-c", "filter.lfs.required=false"]);
         // Without git, or in a checkout that isn't a repository, there is
         // nothing to refresh.
-        let _ = command.args(["update-index", "-q", "--refresh"]).current_dir(&self.path).output();
+        command.args(["update-index", "-q", "--refresh"]).current_dir(&self.path).output()?;
+        Ok(())
     }
 
     fn update(&mut self, checkout: &Path) -> anyhow::Result<()> {
         let listing = listing(checkout)?;
-        let lists = tempfile::tempdir()?;
-        let write = |name: &str, paths: Vec<&[u8]>| std::fs::write(lists.path().join(name), paths.join(&0));
+        let lists_dir = tempfile::tempdir()?;
+        let (checkout, lists) = (&checkout.canonicalize()?, &lists_dir.path().canonicalize()?);
+        let write = |name: &str, paths: Vec<&[u8]>| std::fs::write(lists.join(name), paths.join(&0));
         let (old_dirs, old) = paths(self.listing.difference(&listing));
         let (new_dirs, new) = paths(listing.difference(&self.listing));
         let new_index = new.contains(&b"./.git/index".as_slice());
@@ -147,11 +153,11 @@ impl CheckoutCopy {
         write("old-dirs", old_dirs)?;
         write("new", new)?;
         write("new-dirs", new_dirs)?;
-        let mut command = sandbox::writing_only(&self.path, &[checkout, lists.path()]);
-        command.args(["sh", "-c", UPDATE, "sh"]).arg(lists.path()).arg(&self.path);
+        let mut command = sandbox::writing_only(&self.path, &[checkout, lists]);
+        command.args(["sh", "-c", UPDATE, "sh"]).arg(lists).arg(&self.path);
         finish(command.current_dir(checkout))?;
         if new_index {
-            self.refresh_index(checkout);
+            self.refresh_index(checkout)?;
         }
         self.listing = listing;
         Ok(())
@@ -208,7 +214,7 @@ impl CheckoutCopy {
         let ignores_all = |entry: &&&Entry| {
             entry.path.ends_with(".gitignore")
                 // Not a link, which would be read outside the sandbox.
-                && entry.state.as_ref().is_some_and(FileState::is_file)
+                && entry.state.as_ref().is_some_and(|state| state.is_file() && state.len < 4096)
                 && std::fs::read_to_string(self.path.join(&entry.path))
                     .is_ok_and(|text| text.lines().any(|line| line.trim_end() == "*"))
         };
@@ -263,9 +269,11 @@ fn delete(dir: &Path) -> anyhow::Result<()> {
 /// Deletes `build_state`, a path in the cache. Tests can write to the
 /// cache and may have put a link there, so this runs in a sandbox.
 fn forget_build(build_state: &Path) -> anyhow::Result<()> {
-    let mut command = sandbox::writing_only(build_state.parent().unwrap_or(build_state), &[]);
+    let (Some(cache), Some(name)) = (build_state.parent(), build_state.file_name()) else { return Ok(()) };
+    let cache = cache.canonicalize()?;
+    let mut command = sandbox::writing_only(&cache, &[]);
     let script = "chmod -R u+rwX -- \"$1\" 2>/dev/null; exec rm -rf -- \"$1\"";
-    finish(command.args(["sh", "-c", script, "sh"]).arg(build_state)).map(drop)
+    finish(command.args(["sh", "-c", script, "sh"]).arg(cache.join(name))).map(drop)
 }
 
 /// One path of a checkout. A file that changes becomes another entry.

@@ -313,10 +313,14 @@ mod tests {
 
     #[test]
     fn a_run_sees_what_changed_in_the_checkout() {
-        let scratch = tempfile::tempdir().unwrap();
+        // Behind a link, as a TMPDIR can be.
+        let temp = tempfile::tempdir().unwrap();
+        let scratch = temp.path().join("link");
+        std::fs::create_dir(temp.path().join("real")).unwrap();
+        std::os::unix::fs::symlink(temp.path().join("real"), &scratch).unwrap();
         let mut config = ExecutionConfig::default();
         config.commands.insert("python".into(), "find . -mindepth 1 | LC_ALL=C sort; cat kept; echo built > built; echo made > kept".into());
-        let env = env(scratch.path(), detect_sandbox(), config);
+        let env = env(&scratch, detect_sandbox(), config);
         let run = |expected: &str| {
             let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
             assert_eq!(run.output, expected);
