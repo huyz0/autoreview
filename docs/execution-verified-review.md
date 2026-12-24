@@ -207,12 +207,14 @@ A test run executes code from the reviewed change, build scripts included.
   included, a test is given only the variables build tools need, such as `PATH`,
   `HOME`, `CARGO_HOME`, `GOPATH`, `GOFLAGS` and `VIRTUAL_ENV`. Tokens and
   proxy or package index URLs are withheld. Name any other variable a test
-  needs in `passEnv`. Its value is replaced with `[NAME]` in the output
-  autoreview keeps, unless it is shorter than 6 characters. A hostile test
-  could still disguise it, so pass only test credentials.
+  needs in `passEnv`. In the output autoreview keeps, its value is replaced
+  with `[NAME]`, also where a test runner shortens it with `...`. Values and
+  parts shorter than 6 characters stay, and a test that encodes or cuts up
+  the value can still show it, so pass only test credentials.
 - `bwrap` also hides `/run`, where services such as Docker and the desktop
   session keep their sockets. If tests need one, such as a local
   PostgreSQL's in `/run/postgresql`, add its directory to `readablePaths`.
+  The same goes for a toolchain on a drive below `/run/media`.
 - When the review itself already runs inside a sandbox or a throwaway
   container (a CI job, a cloud agent), nesting one adds nothing: set
   `sandbox: none` in the settings or pass `--execute-sandbox none`, and

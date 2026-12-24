@@ -96,20 +96,47 @@ pub fn build(parent: impl Iterator<Item = (OsString, OsString)>, pass_env: &[Str
 }
 
 /// Replaces the values of the `pass_env` variables in a test's output with
-/// `[NAME]`, line by line, because a value such as a key can be printed
-/// with its line ends escaped. The user chose to hand them to the test, not to the report or
-/// the model.
+/// `[NAME]`. The user chose to hand them to the test, not to the report or
+/// the model. This goes line by line: a value such as a key can have its
+/// line ends escaped in the variable and not in the output, or the other
+/// way round.
 pub fn redact(output: &str, variables: &Variables, pass_env: &[String]) -> String {
     let mut secrets: Vec<(&str, &str)> = variables
         .iter()
         .filter_map(|(name, value)| Some((name.to_str()?, value.to_str()?)))
         .filter(|(name, _)| pass_env.iter().any(|passed| same_name(passed, name)))
-        .flat_map(|(name, value)| value.lines().map(move |line| (name, line.trim())))
+        .flat_map(|(name, value)| value.split(['\n', '\r']).map(move |line| (name, line)))
+        .flat_map(|(name, line)| line.split("\\n").map(move |line| (name, line)))
+        .flat_map(|(name, line)| line.split("\\r").map(move |line| (name, line.trim())))
         .filter(|(_, line)| line.len() >= MIN_REDACTED)
         .collect();
     // A value that contains another one goes first, or its rest would stay.
     secrets.sort_by_key(|(_, value)| std::cmp::Reverse(value.len()));
-    secrets.iter().fold(output.to_string(), |text, (name, value)| text.replace(value, &format!("[{name}]")))
+    let whole = secrets.iter().fold(output.to_string(), |text, (name, value)| text.replace(value, &format!("[{name}]")));
+    secrets.iter().fold(whole, |text, (name, value)| redact_shortened(&text, name, value))
+}
+
+/// pytest and vitest print a long value as its start, an ellipsis and its
+/// end. Replaces those parts too, where they touch the ellipsis.
+fn redact_shortened(text: &str, name: &str, value: &str) -> String {
+    let cuts: Vec<usize> = value.char_indices().map(|(at, _)| at).collect();
+    let label = format!("[{name}]");
+    let mut redacted = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some((at, mark)) = ["...", "…"].iter().filter_map(|mark| Some((rest.find(mark)?, mark))).min() {
+        let (before, after) = (&rest[..at], &rest[at + mark.len()..]);
+        // The longest part that matches is the last cut for a start and the
+        // first one for an end.
+        let start = cuts.iter().rev().find(|&&cut| cut >= MIN_REDACTED && before.ends_with(&value[..cut]));
+        let end = cuts.iter().find(|&&cut| value.len() - cut >= MIN_REDACTED && after.starts_with(&value[cut..]));
+        redacted.push_str(&before[..at - start.unwrap_or(&0)]);
+        redacted.push_str(if start.is_some() { &label } else { "" });
+        redacted.push_str(mark);
+        redacted.push_str(if end.is_some() { &label } else { "" });
+        rest = &after[end.map_or(0, |cut| value.len() - cut)..];
+    }
+    redacted.push_str(rest);
+    redacted
 }
 
 #[cfg(test)]
@@ -166,5 +193,25 @@ mod tests {
             redact("got abcdef-123 and abcdef, 1 of 1, /usr/bin, '--begin--\\nsecret line\\n'", &passed, &named),
             "got [LONG_KEY] and [KEY], 1 of 1, /usr/bin, '[PEM]\\n[PEM]\\n'"
         );
+    }
+
+    #[test]
+    fn a_value_with_escaped_line_ends_is_found_after_the_test_unescapes_it() {
+        let passed = variables(&[("PEM", "--begin--\\nsecret line\\n")]);
+        assert_eq!(redact("--begin--\nsecret line\n", &passed, &["PEM".to_string()]), "[PEM]\n[PEM]\n");
+    }
+
+    #[test]
+    fn the_ends_of_a_shortened_value_are_taken_out() {
+        let passed = variables(&[("KEY", "key-0123456789-é-abcdefghij")]);
+        for (output, expected) in [
+            ("assert 'key-012345...bcdefghij' == 'x'", "assert '[KEY]...[KEY]' == 'x'"),
+            ("expected 'key-0123456789-é…' to be 'x'", "expected '[KEY]…' to be 'x'"),
+            ("... key-0123 and ...é-abcdefghij...", "... key-0123 and ...[KEY]..."),
+            ("waiting... done…", "waiting... done…"),
+            ("key...hij", "key...hij"),
+        ] {
+            assert_eq!(redact(output, &passed, &["KEY".to_string()]), expected);
+        }
     }
 }

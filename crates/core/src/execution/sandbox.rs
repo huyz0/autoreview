@@ -103,11 +103,16 @@ pub const TOOLCHAIN_HOME_DIRS: &[&str] = &[
 
 /// What stays visible below `/run`: the files that name the DNS servers,
 /// without the resolver's socket beside them, and NixOS's programs.
+/// In a Toolbox container the files of `/etc` are links to the host's.
 const RUN_PATHS: &[&str] = &[
     "/run/systemd/resolve/resolv.conf",
     "/run/systemd/resolve/stub-resolv.conf",
     "/run/resolvconf/resolv.conf",
     "/run/NetworkManager/resolv.conf",
+    "/run/host/etc/resolv.conf",
+    "/run/host/etc/hosts",
+    "/run/host/etc/host.conf",
+    "/run/host/etc/localtime",
     "/run/current-system",
     "/run/opengl-driver",
 ];
@@ -128,6 +133,15 @@ fn hide_services(bwrap: &mut Command, env: &[(OsString, OsString)]) {
     }
 }
 
+/// `/var/run` is a link to `/run` on most systems, and bwrap can't make a
+/// mount point below a link.
+fn without_var_run(path: &Path) -> PathBuf {
+    match path.strip_prefix("/var/run") {
+        Ok(rest) if Path::new("/var/run").is_symlink() => Path::new("/run").join(rest),
+        _ => path.to_path_buf(),
+    }
+}
+
 /// bwrap arguments that replace the home directory with an empty one and
 /// put back the toolchain directories, read-only.
 fn hide_home(bwrap: &mut Command, home: &Path, readable: &[PathBuf]) {
@@ -136,7 +150,7 @@ fn hide_home(bwrap: &mut Command, home: &Path, readable: &[PathBuf]) {
     }
     bwrap.arg("--tmpfs").arg(home);
     let toolchains = TOOLCHAIN_HOME_DIRS.iter().map(|dir| home.join(dir));
-    for dir in toolchains.chain(readable.iter().cloned()) {
+    for dir in toolchains.chain(readable.iter().map(|path| without_var_run(path))) {
         bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
     }
 }
@@ -253,11 +267,13 @@ mod tests {
             writable: &[],
             network: true,
             env: &[("FNM_MULTISHELL_PATH".into(), link.into())],
-            readable: &[],
+            readable: &["/var/run/postgresql".into()],
         };
         let command = command("true", &spec);
         let args: Vec<_> = command.get_args().map(|arg| arg.to_string_lossy().into_owned()).collect();
         assert!(args.windows(3).any(|w| w == ["--ro-bind-try", link, link]));
+        let sockets = if Path::new("/var/run").is_symlink() { "/run/postgresql" } else { "/var/run/postgresql" };
+        assert!(args.windows(3).any(|w| w == ["--ro-bind-try", sockets, sockets]));
         assert!(!args.contains(&"/run/systemd/resolve".to_string()));
     }
 
