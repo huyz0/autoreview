@@ -25,7 +25,7 @@ Design and prior art: [execution-verified review design doc](https://claude.ai/a
 3. A test that fails is run again until `flakeRuns` runs have all failed,
    then run once on a scratch checkout of the merge base. A test that also
    fails there trips on something else (usually its setup), so it goes back
-   to the model too.
+   to the model too. A test that times out there twice is inconclusive.
 4. The judge model (the `cheap` model) decides whether the failure shows the
    finding's bug or something else, and whether the test runs the code at
    the finding's location. A test that shows the same bug in similar code

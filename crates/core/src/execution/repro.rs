@@ -313,6 +313,21 @@ pub(super) fn run_on(env: &ExecutionEnv, side: Side, test: &ReproTest) -> anyhow
     Ok(env.run(side, &test.file, &test.name, test.race)?.1)
 }
 
+/// Runs the test on base. `Ok(None)` when base can't tell us anything: the
+/// test needs code the change added, or appends to a file that is new. A
+/// timeout is not that, so it is an error: the first run may only have been
+/// a cold build, so it gets one more, which starts from what was built.
+pub(super) fn run_on_base(env: &ExecutionEnv, test: &ReproTest) -> Result<Option<TestRun>, String> {
+    for _ in 0..2 {
+        match run_on(env, Side::Base, test) {
+            Ok(run) if run.outcome == TestOutcome::TimedOut => {}
+            Ok(run) if matches!(run.outcome, TestOutcome::Passed | TestOutcome::Failed) => return Ok(Some(run)),
+            _ => return Ok(None),
+        }
+    }
+    Err("the test timed out on the commit before the change".into())
+}
+
 /// Tries to reproduce `finding` with a test. Never fails: every problem
 /// becomes an inconclusive reproduction.
 pub fn reproduce(
@@ -465,11 +480,14 @@ impl Session<'_> {
                 return Ok(Step::Done(result));
             }
         }
-        // `None` when the test needs code the change added, or appends to
-        // a file that is new: base can't tell us anything then.
-        let base = run_on(self.env, Side::Base, &test)
-            .ok()
-            .filter(|run| matches!(run.outcome, TestOutcome::Passed | TestOutcome::Failed));
+        let base = match run_on_base(self.env, &test) {
+            Ok(base) => base,
+            Err(reason) => {
+                result.reason = reason;
+                result.test = Some(test);
+                return Ok(Step::Done(result));
+            }
+        };
         // Failing before the change too means the test trips on something
         // else (usually its setup), so it says nothing about the finding.
         if let Some(base) = base.as_ref().filter(|run| run.outcome == TestOutcome::Failed) {

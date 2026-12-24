@@ -69,6 +69,8 @@ impl ExecutionEnv {
         let cache = |name: &str| self.cache.join(name).to_string_lossy().into_owned();
         vec![
             ("CARGO_TARGET_DIR".into(), cache(self.cargo_target(checkout))),
+            // A user's own `build-dir` setting would be shared by both sides.
+            ("CARGO_BUILD_BUILD_DIR".into(), cache(self.cargo_target(checkout))),
             ("CARGO_INCREMENTAL".into(), "0".into()),
             ("GOCACHE".into(), cache("go-build")),
             ("GOTOOLCHAIN".into(), "local".into()),

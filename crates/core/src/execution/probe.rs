@@ -14,7 +14,7 @@ use autoreview_schema::{AgentFinding, FindingSource, FindingSourceKind, Location
 
 use super::command::language_for_path;
 use super::repro::{
-    excerpt, language_guide, read_only_tools, run_on, side_result, ReproStatus, ReproTest, Reproduction, META_KEY,
+    excerpt, language_guide, read_only_tools, run_on, run_on_base, side_result, ReproStatus, ReproTest, Reproduction, META_KEY,
     REPRODUCED_TAG,
 };
 use super::runner::{TestOutcome, TestRun};
@@ -243,9 +243,10 @@ impl Session<'_> {
                 return Ok((result(ProbeOutcome::Dismissed, format!("flaky: a repeat run ended {:?}", again.outcome)), None));
             }
         }
-        let base = run_on(self.env, Side::Base, &test)
-            .ok()
-            .filter(|run| matches!(run.outcome, TestOutcome::Passed | TestOutcome::Failed));
+        let base = match run_on_base(self.env, &test) {
+            Ok(base) => base,
+            Err(reason) => return Ok((result(ProbeOutcome::Inconclusive, reason), None)),
+        };
         if base.as_ref().is_some_and(|run| run.outcome == TestOutcome::Failed) {
             return Ok((result(ProbeOutcome::Dismissed, "also fails on the base commit".into()), None));
         }
