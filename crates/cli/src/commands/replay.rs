@@ -334,8 +334,8 @@ fn scores(cases: &[CaseResult]) -> Vec<RuleScore> {
         .map(|(rule, Tally { mut score, fixes })| {
             let emitted = score.true_positives + score.false_positives;
             let positives = score.true_positives + score.false_negatives;
-            score.precision = (emitted > 0).then(|| score.true_positives as f64 / emitted as f64);
-            score.recall = (positives > 0).then(|| score.true_positives as f64 / positives as f64);
+            score.precision = (emitted > 0).then_some(score.true_positives as f64 / emitted as f64);
+            score.recall = (positives > 0).then_some(score.true_positives as f64 / positives as f64);
             score.distinct_fix_pairs = fixes.len();
             RuleScore {
                 rule: rule.clone(),
