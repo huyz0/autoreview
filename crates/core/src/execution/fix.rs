@@ -227,51 +227,39 @@ fn build(env: &ExecutionEnv, checkout: &Path, patch_file: &Path, paths: &[String
             "no compile check for these files; set execution.fix.buildCommands",
         );
     }
+    let applied = Applied { checkout, patch_file };
     let mut ran = Vec::new();
+    let mut unknown = Vec::new();
     for command in &commands {
         let text = shown(checkout, command);
-        match env.run_command(checkout, command) {
-            Ok(run) if run.exit_code == Some(0) => ran.push(text),
-            Ok(run) if run.outcome == TestOutcome::TimedOut => {
-                return check(
-                    FixCheckKind::Builds,
-                    FixCheckStatus::Skipped,
-                    Some(text),
-                    "timed out; raise execution.runTimeoutSec",
-                );
+        let reason = match env.run_command(checkout, command) {
+            Ok(run) if run.exit_code == Some(0) => {
+                ran.push(text);
+                continue;
             }
-            Ok(run) if run.outcome == TestOutcome::MissingTool => {
-                return check(
-                    FixCheckKind::Builds,
-                    FixCheckStatus::Skipped,
-                    Some(text),
-                    "the build command's program is not installed",
-                );
-            }
+            Ok(run) if run.outcome == TestOutcome::TimedOut => "timed out; raise execution.runTimeoutSec".into(),
+            Ok(run) if run.outcome == TestOutcome::MissingTool => "the build command's program is not installed".into(),
             Ok(run) => {
-                let (status, detail) = match fails_without_fix(env, &Applied { checkout, patch_file }, command) {
-                    Ok(true) => (FixCheckStatus::Skipped, "already failing without the fix".into()),
-                    Ok(false) => (FixCheckStatus::Failed, output_tail(&run.output)),
-                    Err(err) => (FixCheckStatus::Failed, format!("could not re-apply the fix: {err:#}")),
+                let detail = match outcome_without_fix(env, &applied, command) {
+                    Ok(Some(TestOutcome::Failed | TestOutcome::BuildError)) => None,
+                    Ok(_) => Some(output_tail(&run.output)),
+                    Err(err) => Some(format!("could not re-apply the fix: {err:#}")),
                 };
-                return check(FixCheckKind::Builds, status, Some(text), detail);
+                if let Some(detail) = detail {
+                    return check(FixCheckKind::Builds, FixCheckStatus::Failed, Some(text), detail);
+                }
+                "already failing without the fix".into()
             }
-            Err(err) => {
-                return check(
-                    FixCheckKind::Builds,
-                    FixCheckStatus::Skipped,
-                    Some(text),
-                    format!("could not run: {err:#}"),
-                );
-            }
-        }
+            Err(err) => format!("could not run: {err:#}"),
+        };
+        // The other projects can still show that the fix breaks one.
+        unknown.push((text, reason));
     }
-    check(
-        FixCheckKind::Builds,
-        FixCheckStatus::Passed,
-        Some(ran.join("; ")),
-        "",
-    )
+    if unknown.is_empty() {
+        return check(FixCheckKind::Builds, FixCheckStatus::Passed, Some(ran.join("; ")), "");
+    }
+    let (texts, reasons): (Vec<_>, Vec<_>) = unknown.into_iter().unzip();
+    check(FixCheckKind::Builds, FixCheckStatus::Skipped, Some(texts.join("; ")), reasons.join("; "))
 }
 
 /// Check 4. The reproduced test must now pass on every run.
@@ -356,23 +344,18 @@ fn repro_test(env: &ExecutionEnv, checkout: &Path, finding: &Finding) -> FixChec
     )
 }
 
-/// Whether `command` also fails with the fix taken back out. The fix is
-/// re-applied either way.
-fn fails_without_fix(
+/// What `command` does with the fix taken back out, or `None` if it could
+/// not run. The fix is re-applied either way.
+fn outcome_without_fix(
     env: &ExecutionEnv,
     applied: &Applied<'_>,
     command: &TestCommand,
-) -> anyhow::Result<bool> {
+) -> anyhow::Result<Option<TestOutcome>> {
     let unfixed = applied
         .set(false)
         .and_then(|()| env.run_command(applied.checkout, command));
     applied.set(true)?;
-    Ok(unfixed.is_ok_and(|run| {
-        matches!(
-            run.outcome,
-            TestOutcome::Failed | TestOutcome::BuildError | TestOutcome::TimedOut
-        )
-    }))
+    Ok(unfixed.ok().map(|run| run.outcome))
 }
 
 /// What the package test runs showed, before they become a check.
@@ -475,9 +458,11 @@ fn existing_tests(
                 );
             }
             TestOutcome::Failed | TestOutcome::BuildError => {
-                match fails_without_fix(env, &applied, command) {
-                    Ok(true) => runs.already_failing.push(text),
-                    Ok(false) => return failed(text, output_tail(&run.output)),
+                match outcome_without_fix(env, &applied, command) {
+                    Ok(Some(TestOutcome::Failed | TestOutcome::BuildError | TestOutcome::TimedOut)) => {
+                        runs.already_failing.push(text);
+                    }
+                    Ok(_) => return failed(text, output_tail(&run.output)),
                     Err(err) => {
                         return failed(text, format!("could not re-apply the fix: {err:#}"));
                     }

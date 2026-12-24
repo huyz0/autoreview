@@ -290,7 +290,9 @@ Bun, but not with Yarn's Plug'n'Play or Rush. Things to know:
   your working tree.
 - pnpm can install a copy of a workspace package (`injectWorkspacePackages`).
   Tests then use that copy. The report notes this as `injected_packages`.
-  Yarn 1 copies `file:` dependencies in the same way, without a note.
+  Yarn 1 and Bun copy `file:` dependencies in the same way, without a note.
+- Under `bwrap` these tests can't use a Node that is itself in the repository.
+  Name its directory in `readablePaths`.
 - Vitest refuses to import an installed file as text, as in
   `import css from "pkg/style.css?raw"`.
 
