@@ -116,8 +116,41 @@ impl ExecutionEnv {
     /// The other sandbox kinds don't isolate the file system, so a copy
     /// would protect nothing.
     pub fn run_command(&self, checkout: &Path, test: &TestCommand) -> anyhow::Result<TestRun> {
+        self.run_reading(checkout, test, self.readable())
+    }
+
+    /// Takes back what tests did to the files of `commit` in the copy of
+    /// `checkout`, as `git reset` and `git clean` do in a checkout that
+    /// tests ran in. Tests could change the copy's git config, so git gets
+    /// the same sandbox as they do.
+    fn reset_copy(&self, checkout: &Path, commit: &str) -> anyhow::Result<()> {
+        if !self.copies.has(checkout) {
+            return Ok(());
+        }
+        // The first command keeps the second from writing files again that
+        // have not changed, which would make Cargo build them again.
+        let shell = format!(
+            "git update-index -q --refresh; git -c core.autocrlf=false reset -q --hard {commit} && git clean -q -f -d"
+        );
+        let command = TestCommand { language: TestLanguage::Go, shell, cwd: checkout.to_path_buf() };
+        // The checkout borrows the objects of the user's repository.
+        let mut readable = self.readable();
+        let borrowed = std::fs::read_to_string(checkout.join(".git/objects/info/alternates")).unwrap_or_default();
+        readable.extend(borrowed.lines().map(PathBuf::from));
+        match self.run_reading(checkout, &command, readable) {
+            Ok(run) if run.exit_code == Some(0) => Ok(()),
+            _ => self.copies.start_over(checkout, &self.build_state(checkout)),
+        }
+    }
+
+    /// Where Cargo records what it built in `checkout`.
+    fn build_state(&self, checkout: &Path) -> PathBuf {
+        self.cache.join(self.cargo_target(checkout))
+    }
+
+    fn run_reading(&self, checkout: &Path, test: &TestCommand, readable: Vec<PathBuf>) -> anyhow::Result<TestRun> {
         let from = match self.sandbox {
-            SandboxKind::Bubblewrap => self.copies.refresh(checkout, &self.cache.join(self.cargo_target(checkout)))?,
+            SandboxKind::Bubblewrap => self.copies.refresh(checkout, &self.build_state(checkout))?,
             SandboxKind::Unshare | SandboxKind::None => checkout.to_path_buf(),
         };
         let writable = [
@@ -125,7 +158,6 @@ impl ExecutionEnv {
             sandbox::Writable { from: self.cache.clone(), at: self.cache.clone() },
         ];
         let env = self.env(checkout);
-        let readable = self.readable();
         let spec = sandbox::SandboxSpec {
             kind: self.sandbox,
             cwd: &test.cwd,
@@ -141,6 +173,8 @@ impl ExecutionEnv {
 
 #[cfg(all(test, unix))]
 mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+
     use super::*;
 
     fn tool(name: &str) -> bool {
@@ -291,10 +325,16 @@ mod tests {
                 assert_eq!(std::fs::read_dir(&env.head).unwrap().count(), 2);
                 env.copies.path_of(&env.head)
             };
+            let host = scratch.path().join("host");
+            std::fs::create_dir(&host).unwrap();
+            std::fs::set_permissions(&host, std::fs::Permissions::from_mode(0o500)).unwrap();
             let first = run("original\nend");
             std::fs::write(env.head.join("lib.py"), "fixed\n").unwrap();
+            // Links to a host directory from where the build state is deleted.
+            std::os::unix::fs::symlink(&host, env.build_state(&env.head)).unwrap();
             let second = run("fixed\nend");
             drop(env);
+            assert_eq!(std::fs::metadata(&host).unwrap().permissions().mode() & 0o777, 0o500, "{attack}");
             assert!(!first.exists() && !second.exists(), "{attack}: the copies are deleted");
         }
     }
@@ -323,6 +363,56 @@ mod tests {
         std::fs::write(at("kept"), "changed\n").unwrap();
         std::fs::remove_file(at("link")).unwrap();
         run("./built\n./c\n./c/empty\n./kept\nchanged\n");
+    }
+
+    #[test]
+    fn a_reset_takes_back_what_tests_did_to_the_commits_files() {
+        let scratch = tempfile::tempdir().unwrap();
+        let git = |dir: &Path, args: &[&str]| {
+            let mut git = std::process::Command::new("git");
+            git.current_dir(dir).args(["-c", "user.name=t", "-c", "user.email=t@t"]).args(args);
+            let output = git.output().unwrap();
+            assert!(output.status.success(), "{args:?}: {}", String::from_utf8_lossy(&output.stderr));
+            String::from_utf8(output.stdout).unwrap().trim().to_string()
+        };
+        // Like a scratch checkout, which borrows the repository's objects.
+        let home = dirs::home_dir().filter(|home| home.is_dir());
+        let source = home.and_then(|home| tempfile::tempdir_in(home).ok()).unwrap_or_else(|| tempfile::tempdir().unwrap());
+        git(source.path(), &["init", "-q"]);
+        std::fs::write(source.path().join(".gitignore"), "ignored\n").unwrap();
+        std::fs::write(source.path().join("fixture"), "committed\n").unwrap();
+        std::fs::write(source.path().join("same"), "").unwrap();
+        git(source.path(), &["add", "."]);
+        git(source.path(), &["commit", "-qm", "one"]);
+        for attack in ["true", "rm -r .git"] {
+            let mut config = ExecutionConfig::default();
+            let test = "cat fixture; ls; { stat -c %Y same || stat -f %m same; } > ignored.new 2>/dev/null; cat ignored; mv ignored.new ignored; \
+                        echo changed > fixture; touch new";
+            config.commands.insert("python".into(), format!("{test}; {attack}"));
+            let dir = scratch.path().join(attack.replace(' ', "-"));
+            std::fs::create_dir(&dir).unwrap();
+            let env = env(&dir, detect_sandbox(), config);
+            std::fs::remove_dir(&env.head).unwrap();
+            let clone = ["clone", "-q", "--shared", source.path().to_str().unwrap(), env.head.to_str().unwrap()];
+            git(&dir, &clone);
+            let commit = git(&env.head, &["rev-parse", "HEAD"]);
+            let run = || env.run(Side::Head, "test_x.py", "test_x", false).unwrap().1.output;
+            let first = run();
+            assert!(first.starts_with("committed\nfixture\nsame\n"), "{first}");
+            if env.sandbox != SandboxKind::Bubblewrap && attack != "true" {
+                continue;
+            }
+            std::thread::sleep(Duration::from_millis(1100));
+            fixer::reset(&env, &commit).unwrap();
+            let second = run();
+            if attack == "true" {
+                let time = second.strip_prefix("committed\nfixture\nignored\nsame\n").unwrap_or_else(|| panic!("{second}"));
+                fixer::reset(&env, &commit).unwrap();
+                assert_eq!(run().lines().last(), time.lines().last(), "an unchanged file is not written again");
+            } else {
+                assert!(second.starts_with("committed\nfixture\nsame\n"), "{second}");
+            }
+        }
     }
 
     /// Cargo runs a build script once and expects what it wrote to stay,

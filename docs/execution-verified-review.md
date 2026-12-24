@@ -198,8 +198,9 @@ A test run executes code from the reviewed change, build scripts included.
   the sandbox. So under `bwrap` tests run in a copy of the checkout, and
   nothing they write reaches the checkout itself. Before each run, what
   changed in the checkout is copied again; what earlier builds and tests
-  wrote stays. `unshare` and `none` don't isolate the file system, so there
-  tests run in the checkout itself.
+  wrote stays. Between fixes the copy is reset to the reviewed commit, like
+  the checkout, and only ignored files stay. `unshare` and `none` don't
+  isolate the file system, so there tests run in the checkout itself.
 - Under `bwrap` a test has no capabilities, even when autoreview runs as
   root, so one that needs `chown` or `mount` fails.
 - When the review itself already runs inside a sandbox or a throwaway

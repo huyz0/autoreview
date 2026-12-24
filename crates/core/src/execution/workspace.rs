@@ -3,9 +3,11 @@
 //! each target still gets a clean tree so one test can't affect the next.
 
 use std::collections::{HashMap, HashSet};
+use std::fs::Metadata;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, PoisonError};
+use std::time::SystemTime;
 
 use super::command::check_relative_path;
 use super::sandbox;
@@ -43,12 +45,22 @@ impl Copies {
                 copies.insert(checkout.to_path_buf(), copy);
                 return Ok(path);
             }
-            delete(build_state)?;
+            forget_build(build_state)?;
         }
         let copy = CheckoutCopy::new(checkout)?;
         let path = copy.path.clone();
         copies.insert(checkout.to_path_buf(), copy);
         Ok(path)
+    }
+
+    pub fn has(&self, checkout: &Path) -> bool {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).contains_key(checkout)
+    }
+
+    /// Drops the copy of `checkout`, so that the next run makes a new one.
+    pub fn start_over(&self, checkout: &Path, build_state: &Path) -> anyhow::Result<()> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).remove(checkout);
+        forget_build(build_state)
     }
 
     #[cfg(test)]
@@ -79,7 +91,7 @@ xargs -0 -r -a "$1/new" cp -a --parents --remove-destination -t "$2" --
 struct CheckoutCopy {
     path: PathBuf,
     /// The checkout when it was last copied.
-    listing: HashSet<Vec<u8>>,
+    listing: HashSet<Entry>,
 }
 
 impl CheckoutCopy {
@@ -96,7 +108,7 @@ impl CheckoutCopy {
     fn update(&mut self, checkout: &Path) -> anyhow::Result<()> {
         let listing = listing(checkout)?;
         let lists = tempfile::tempdir()?;
-        let write = |name: &str, entries: Vec<&[u8]>| std::fs::write(lists.path().join(name), entries.join(&0));
+        let write = |name: &str, paths: Vec<&[u8]>| std::fs::write(lists.path().join(name), paths.join(&0));
         let (old_dirs, old) = paths(self.listing.difference(&listing));
         let (new_dirs, new) = paths(listing.difference(&self.listing));
         write("old", old)?;
@@ -119,31 +131,67 @@ impl Drop for CheckoutCopy {
     }
 }
 
-/// Deletes a directory that tests could write to. Neither command follows
-/// the links it finds.
+/// Deletes a copy. Its own path is not inside the sandbox, so it is a
+/// directory whatever tests did, and links below it are not followed.
 fn delete(dir: &Path) -> anyhow::Result<()> {
     // `rm` alone fails on a directory without permissions.
     let _ = Command::new("chmod").args(["-R", "u+rwX", "--"]).arg(dir).output();
     finish(Command::new("rm").args(["-rf", "--"]).arg(dir)).map(drop)
 }
 
-/// What is in `checkout`: `d ./path` for a directory, and `f` with the
-/// times, size and path for anything else, so a changed file is a new entry.
-fn listing(checkout: &Path) -> anyhow::Result<HashSet<Vec<u8>>> {
-    let mut find = Command::new("find");
-    find.args([".", "-mindepth", "1", "-type", "d", "-printf", "d %p\\0", "-o", "-printf", "f %T@,%C@,%s,%m %p\\0"]);
-    let found = finish(find.current_dir(checkout))?;
-    Ok(found.split(|byte| *byte == 0).filter(|entry| !entry.is_empty()).map(<[u8]>::to_vec).collect())
+/// Deletes `build_state`, a path in the cache. Tests can write to the
+/// cache and may have put a link there, so this runs in a sandbox.
+fn forget_build(build_state: &Path) -> anyhow::Result<()> {
+    let mut command = sandbox::writing_only(build_state.parent().unwrap_or(build_state));
+    let script = "chmod -R u+rwX -- \"$1\" 2>/dev/null; exec rm -rf -- \"$1\"";
+    finish(command.args(["sh", "-c", script, "sh"]).arg(build_state)).map(drop)
 }
 
-/// The paths of listing `entries`: directories, the deepest first, and the
-/// rest.
-fn paths<'a>(entries: impl Iterator<Item = &'a Vec<u8>>) -> (Vec<&'a [u8]>, Vec<&'a [u8]>) {
+/// One path of a checkout. A file that changes becomes another entry.
+#[derive(PartialEq, Eq, Hash)]
+struct Entry {
+    /// Relative, and starting with `./` so that no command takes it for an
+    /// option.
+    path: PathBuf,
+    /// `None` for a directory.
+    state: Option<FileState>,
+}
+
+type FileState = (Option<SystemTime>, u64, Option<(i64, i64)>);
+
+fn file_state(meta: &Metadata) -> FileState {
+    #[cfg(unix)]
+    let changed = Some((std::os::unix::fs::MetadataExt::ctime(meta), std::os::unix::fs::MetadataExt::ctime_nsec(meta)));
+    #[cfg(not(unix))]
+    let changed = None;
+    (meta.modified().ok(), meta.len(), changed)
+}
+
+fn listing(checkout: &Path) -> anyhow::Result<HashSet<Entry>> {
+    let mut listing = HashSet::new();
+    let mut dirs = vec![PathBuf::from(".")];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(checkout.join(&dir))? {
+            let entry = entry?;
+            let path = dir.join(entry.file_name());
+            // Does not follow a link.
+            let meta = entry.metadata()?;
+            if meta.is_dir() {
+                dirs.push(path.clone());
+            }
+            let state = (!meta.is_dir()).then(|| file_state(&meta));
+            listing.insert(Entry { path, state });
+        }
+    }
+    Ok(listing)
+}
+
+/// The paths of `entries`: directories, the deepest first, and the rest.
+fn paths<'a>(entries: impl Iterator<Item = &'a Entry>) -> (Vec<&'a [u8]>, Vec<&'a [u8]>) {
     let (mut dirs, mut files) = (Vec::new(), Vec::new());
     for entry in entries {
-        let is_dir = entry.starts_with(b"d ");
-        let path = entry.splitn(if is_dir { 2 } else { 3 }, |byte| *byte == b' ').last().unwrap_or_default();
-        if is_dir { dirs.push(path) } else { files.push(path) }
+        let paths = if entry.state.is_none() { &mut dirs } else { &mut files };
+        paths.push(entry.path.as_os_str().as_encoded_bytes());
     }
     dirs.sort_unstable_by(|a, b| b.cmp(a));
     (dirs, files)
