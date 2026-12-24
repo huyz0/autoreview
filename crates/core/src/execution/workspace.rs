@@ -3,6 +3,7 @@
 //! each target still gets a clean tree so one test can't affect the next.
 
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsString;
 use std::fs::Metadata;
 use std::io::{Seek as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -62,7 +63,9 @@ impl Copies {
     pub fn reset(&self, checkout: &Path, build_state: &Path) -> anyhow::Result<()> {
         let mut copies = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(copy) = copies.get_mut(checkout) else { return Ok(()) };
-        if let Err(err) = copy.compare(checkout) {
+        // The update first: what is gone from the checkout by now, such as a
+        // placed test, goes even when it is ignored.
+        if let Err(err) = copy.update(checkout).and_then(|()| copy.compare(checkout)) {
             // Such as a directory that can't be entered.
             eprintln!("  [warn] tests go on in a new copy, without earlier builds: {err:#}");
             copies.remove(checkout);
@@ -113,7 +116,24 @@ impl CheckoutCopy {
         // built in an earlier run.
         finish(Command::new("cp").args(["-a", "-T", "--"]).arg(checkout).arg(&copy.path))?;
         copy.made = FileState::of(&tempfile::tempfile()?.metadata()?).changed;
+        copy.refresh_index(checkout);
         Ok(copy)
+    }
+
+    /// Has the copy's git index hold the copied files' own times and inode
+    /// numbers, or `git diff-index` calls all of them changed. The config
+    /// is the checkout's: a test may have changed the copy's.
+    fn refresh_index(&self, checkout: &Path) {
+        let index = self.path.join(".git/index");
+        let mut command = sandbox::writing_only(&self.path, &[checkout]);
+        command.arg("env").arg(argument("GIT_INDEX_FILE=", &index)).arg("git");
+        command.arg(argument("--git-dir=", &checkout.join(".git"))).arg(argument("--work-tree=", &self.path));
+        // All facts that git can compare, whatever the user's own setting: a
+        // test's git may not see that.
+        command.args(["-c", "core.checkStat=default", "-c", "core.trustctime=true"]);
+        // Without git, or in a checkout that isn't a repository, there is
+        // nothing to refresh.
+        let _ = command.args(["update-index", "-q", "--refresh"]).current_dir(&self.path).output();
     }
 
     fn update(&mut self, checkout: &Path) -> anyhow::Result<()> {
@@ -122,6 +142,7 @@ impl CheckoutCopy {
         let write = |name: &str, paths: Vec<&[u8]>| std::fs::write(lists.path().join(name), paths.join(&0));
         let (old_dirs, old) = paths(self.listing.difference(&listing));
         let (new_dirs, new) = paths(listing.difference(&self.listing));
+        let new_index = new.contains(&b"./.git/index".as_slice());
         write("old", old)?;
         write("old-dirs", old_dirs)?;
         write("new", new)?;
@@ -129,6 +150,9 @@ impl CheckoutCopy {
         let mut command = sandbox::writing_only(&self.path, &[checkout, lists.path()]);
         command.args(["sh", "-c", UPDATE, "sh"]).arg(lists.path()).arg(&self.path);
         finish(command.current_dir(checkout))?;
+        if new_index {
+            self.refresh_index(checkout);
+        }
         self.listing = listing;
         Ok(())
     }
@@ -321,6 +345,13 @@ fn paths<'a>(entries: impl Iterator<Item = &'a Entry>) -> (Vec<&'a [u8]>, Vec<&'
     }
     dirs.sort_unstable_by(|a, b| b.cmp(a));
     (dirs, files)
+}
+
+/// `path` with `start` in front, as one argument.
+fn argument(start: &str, path: &Path) -> OsString {
+    let mut text = OsString::from(start);
+    text.push(path);
+    text
 }
 
 /// Runs `command` and returns its output, or its error output as an error.

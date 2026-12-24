@@ -348,7 +348,7 @@ mod tests {
         };
         // Lists what is there, then changes everything a test can change.
         // A file newer than the mark was written since the last run.
-        let test = "cat fixture same; find . -path ./.git -prune -o -type f -print | LC_ALL=C sort; \
+        let test = "cat fixture same; git diff-index --name-only HEAD; find . -path ./.git -prune -o -type f -print | LC_ALL=C sort; \
                     test -e out/deep/mark && find fixture same kept -newer out/deep/mark; \
                     mkdir -p out/deep new/dir .venv; touch out/deep/mark new/file new/dir/file ignored; \
                     echo '*' > .venv/.gitignore; echo changed > fixture; \
@@ -363,7 +363,7 @@ mod tests {
             config.commands.insert("python".into(), format!("{test}; {attack}"));
             let env = env(scratch.path(), detect_sandbox(), config);
             git(&env.head, &["init", "-q"]);
-            std::fs::write(env.head.join(".gitignore"), "/ignored\nout/\n").unwrap();
+            std::fs::write(env.head.join(".gitignore"), "/ignored\nout/\ntest_x.py\n").unwrap();
             std::fs::write(env.head.join("fixture"), "committed\n").unwrap();
             std::fs::write(env.head.join("gone"), "").unwrap();
             std::fs::write(env.head.join("same"), "same\n").unwrap();
@@ -373,6 +373,10 @@ mod tests {
             let commit = git(&env.head, &["rev-parse", "HEAD"]);
             let run = || env.run(Side::Head, "test_x.py", "test_x", false).unwrap().1.output;
             assert_eq!(run(), "committed\nsame\n./.gitignore\n./fixture\n./gone\n./kept\n./same\n");
+            // One that the checkout no longer has goes, although it is ignored.
+            let placed = place_test(&env.head, "test_x.py", "", PlaceMode::Create).unwrap();
+            assert!(run().contains("./test_x.py\n"), "after {attack}");
+            drop(placed);
             for _ in 0..2 {
                 // Some systems round file times, and macOS's `find` to seconds.
                 std::thread::sleep(Duration::from_millis(if cfg!(target_os = "macos") { 1100 } else { 20 }));
