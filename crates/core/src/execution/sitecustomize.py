@@ -14,7 +14,7 @@ import sys
 def _paths_in(name):
     """The paths in a file beside this one, each with a zero byte after it."""
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), name), "rb") as file:
-        return list(filter(None, os.fsdecode(file.read()).split("\0")))
+        return list(map(os.path.normpath, filter(None, os.fsdecode(file.read()).split("\0"))))
 
 
 def _below(path, directory):
@@ -26,8 +26,7 @@ def _in_checkout(path):
     if not isinstance(path, str) or not os.path.isabs(path) or _below(path, CHECKOUT):
         return path
     library = os.path.dirname(os.path.abspath(os.__file__))
-    spellings = (os.path.normpath(path), os.path.realpath(path))
-    for spelling in spellings:
+    for spelling in (os.path.normpath(path), os.path.realpath(path)):
         for root in ROOTS:
             if not _below(spelling, root):
                 continue
@@ -39,10 +38,28 @@ def _in_checkout(path):
             moved = os.path.normpath(os.path.join(CHECKOUT, rest))
             # A checkout has an empty directory for a submodule.
             missing = not os.path.exists(moved) or os.path.isdir(moved) and not os.listdir(moved)
-            kept = any(_below(any_spelling, directory) for any_spelling in spellings for directory in KEPT)
             # setuptools makes some builds of links to the sources.
-            return path if missing and kept and "__editable__" not in rest else moved
+            if not missing or "__editable__" in rest or not _is_kept(spelling, root):
+                return moved
+            break
     return path
+
+
+def _is_kept(path, root):
+    """Whether no checkout can have `path`: it is in a directory that git
+    ignores, or in another repository, such as a submodule."""
+    # Git names a repository without the links that lead to it.
+    real_root = os.path.realpath(root)
+    named = os.path.normpath(os.path.join(real_root, os.path.relpath(path, root)))
+    for directory in KEPT:
+        # A whole worktree can be in an ignored directory of another.
+        if _below(named, directory) and not _below(real_root, directory):
+            return True
+    while path != root:
+        if os.path.exists(os.path.join(path, ".git")):
+            return True
+        path = os.path.dirname(path)
+    return False
 
 
 def _change(paths):
@@ -74,15 +91,26 @@ def _lines(path):
         return []
 
 
-def _named_in_pth_files():
-    """The paths in the `.pth` files. Python leaves out the ones that don't
-    exist, and the sandbox hides the user's repository."""
+def _named_in_pth_files(directory):
+    """The paths in the `.pth` files of a directory of `sys.path`."""
     found = []
-    for directory in list(sys.path):
-        if directory.endswith(("site-packages", "dist-packages")):
-            for line in map(str.strip, _lines_of_pth_files(directory)):
-                if line and not line.startswith(("#", "import ", "import\t")):
-                    found.append(os.path.normpath(os.path.join(directory, line)))
+    if str(directory).endswith(("site-packages", "dist-packages")):
+        for line in map(str.strip, _lines_of_pth_files(directory)):
+            if line and not line.startswith(("#", "import ", "import\t")):
+                found.append(os.path.normpath(os.path.join(directory, line)))
+    return found
+
+
+def _with_hidden(paths):
+    """`paths` with those that Python left out because the sandbox hides the
+    user's repository, each in its place: after the directory that names it."""
+    found = []
+    for directory in paths:
+        found.append(directory)
+        for path in _named_in_pth_files(directory):
+            moved = _in_checkout(path)
+            if moved != path and moved not in paths and moved not in found and os.path.isdir(moved):
+                found.append(moved)
     return found
 
 
@@ -97,25 +125,20 @@ class _Metadata:
         return None
 
     def find_distributions(self, context=None):
-        try:
-            from importlib.metadata import DistributionFinder, MetadataPathFinder
-        except ImportError:  # Python 3.7
+        # `importlib.metadata`, or a version of the `importlib_metadata`
+        # package. Each expects distributions of its own kind.
+        asking = sys.modules.get(type(context).__module__)
+        finder = getattr(asking, "MetadataPathFinder", None)
+        if finder is None or "path" in vars(context):
             return []
-        if "path" in vars(context or DistributionFinder.Context()):
-            return []
-        name = getattr(context, "name", None)
-        return MetadataPathFinder.find_distributions(DistributionFinder.Context(name=name, path=self.paths))
+        return finder().find_distributions(type(context)(name=context.name, path=self.paths))
 
 
 def _use_checkout():
     # PYTHONPATH, and an editable install that is a path in a `.pth` file.
     paths = [_in_checkout(path) for path in sys.path]
     left = [old for old, new in zip(sys.path, paths) if old != new]
-    for path in _named_in_pth_files():
-        moved = _in_checkout(path)
-        if moved != path and moved not in paths and os.path.isdir(moved):
-            paths.append(moved)
-    sys.path[:] = paths
+    sys.path[:] = _with_hidden(paths)
     tables = []
     for name, module in list(sys.modules.items()):
         # setuptools, for a package that is not in `src`.
@@ -140,6 +163,9 @@ def _change_loaded_modules():
         file, path = getattr(module, "__file__", None), getattr(module, "__path__", None)
         if _in_checkout(file) != file:
             del sys.modules[name]
+            parent, _, child = name.rpartition(".")
+            if parent in sys.modules:
+                vars(sys.modules[parent]).pop(child, None)
         elif isinstance(path, list):
             module.__path__ = list(map(_in_checkout, path))
 

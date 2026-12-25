@@ -312,7 +312,8 @@ Python tests use the Python on your `PATH`, so activate the project's
 environment before you start autoreview. It needs pytest and the project's
 dependencies. An editable install (`pip install -e .`, `uv sync`) points at
 your working tree; tests import the same package from the checkout instead, so
-they run the reviewed code. Things to know:
+they run the reviewed code. If that can't be set up, the report notes
+`python_imports_unchanged`. Things to know:
 
 - Under `bwrap`, a test sees little of your home directory. If the environment
   is there, add it to `readablePaths`, and the Python it was made from if that
@@ -324,8 +325,9 @@ they run the reviewed code. Things to know:
 - A file that is not in git is not in the checkout, such as a `_version.py`
   that the build writes, or a compiled module. A test that needs it is
   reported as not built.
-- What you installed from a submodule, or from a directory that git ignores,
-  comes from your working tree, because the checkout doesn't have it.
+- What you installed from a submodule, another repository inside yours, or a
+  directory that git ignores comes from your working tree, because the checkout
+  doesn't have it.
 - An editable install that setuptools made with `editable_mode=strict` is not
   found, and one made with meson-python still leads to your working tree. Under
   `bwrap` neither can be imported if the repository is in your home directory.
