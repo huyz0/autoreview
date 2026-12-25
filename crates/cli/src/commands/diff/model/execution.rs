@@ -12,7 +12,7 @@ use autoreview_core::execution::probe::{self, ProbeOutcome};
 use autoreview_core::execution::repro::{self, Reproduction, ReproStatus};
 use autoreview_core::execution::setup::Setups;
 use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
-use autoreview_core::Usage;
+use autoreview_core::{FileChange, Usage};
 use autoreview_schema::{AnalysisCoverageIssue, Finding, SandboxMode};
 
 use super::super::super::revision::{checkout_to_run, git_path_value, keep_common_submodules, merge_base, missing_submodules};
@@ -123,11 +123,11 @@ fn check_setup(run: &ModelRun<'_>, prepared: Prepared, findings: &mut [Finding])
         repro::attach(finding, &Reproduction::inconclusive(problem, 0));
     }
     if probe {
-        let diff = run.diff();
-        let files = diff.lines().filter_map(|line| line.strip_prefix("+++ ")).map(str::trim).filter(|file| *file != "/dev/null");
+        let was_deleted = |file: &FileChange| file.additions == 0 && !env.head.join(&file.path).exists();
+        let files = run.review.facts.files.iter().filter(|file| !was_deleted(file));
         // All of them, as this also builds their projects. One file without
         // a problem is enough for a probe.
-        let problems: Vec<_> = files.map(|file| setups.problem(&env, file.strip_prefix("b/")?)).collect();
+        let problems: Vec<_> = files.map(|file| setups.problem(&env, &file.path)).collect();
         let problems: Option<Vec<_>> = problems.into_iter().collect();
         if let Some(problem) = problems.as_ref().and_then(|problems| problems.first()) {
             println!("    ? no probes: {problem}");

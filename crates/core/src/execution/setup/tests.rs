@@ -110,6 +110,24 @@ fn a_go_package_is_built_and_not_run() {
     assert_eq!(Setups::new(&env).problem(&env, "x.go"), None);
 }
 
+/// A directory can hold a project of each.
+#[test]
+fn a_rust_problem_says_nothing_about_go() {
+    if !tool("cargo") || !tool("go") {
+        return;
+    }
+    let scratch = tempfile::tempdir().unwrap();
+    let mut env = env(scratch.path(), &[]);
+    env.config.setup_timeout_sec = 100;
+    rust_package(&env.head);
+    std::fs::write(env.head.join("src/lib.rs"), "broken(").unwrap();
+    std::fs::write(env.head.join("go.mod"), "module demo\n\ngo 1.21\n").unwrap();
+    std::fs::write(env.head.join("x.go"), "package demo\n").unwrap();
+    let mut setups = Setups::new(&env);
+    assert!(setups.problem(&env, "src/lib.rs").is_some());
+    assert_eq!(setups.problem(&env, "x.go"), None);
+}
+
 #[test]
 fn projects_share_the_time_for_builds() {
     let scratch = tempfile::tempdir().unwrap();

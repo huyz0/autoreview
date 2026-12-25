@@ -299,6 +299,12 @@ fn a_project_that_cannot_run_tests_costs_no_model_call() {
     assert_eq!(finding["meta"]["reproduction"]["status"], "inconclusive");
     assert_eq!(finding["meta"]["reproduction"]["attempts"], 0);
     assert!(report["costs"]["perStage"]["execution"].is_null(), "{}", report["costs"]);
+    // Too large for a prompt, which then only names the files.
+    let large = format!("{after}{}", "// more\n".repeat(3000));
+    repo.commit(&[("clamp.rs", before)], "back");
+    repo.commit(&[("clamp.rs", &large)], "clamp at the limit");
+    let (stdout, _) = review_repo(&repo, "deep", "probe", &["--execute-untrusted"]);
+    assert!(stdout.contains("? no probes: "), "{stdout}");
     repo.commit(&[("clamp.rs", before), ("page.vue", "")], "back");
     repo.commit(&[("clamp.rs", after), ("page.vue", "<p/>\n")], "clamp at the limit");
     let (stdout, _) = review_repo(&repo, "deep", "probe", &["--execute-untrusted"]);

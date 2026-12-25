@@ -33,7 +33,7 @@ there are no probes either:
 
 | Language | Check | No test can run if |
 |---|---|---|
-| Rust | `cargo test --no-run` | the package doesn't build with its tests, also not at the second try |
+| Rust | `cargo test --no-run` | `cargo` isn't installed, or the package doesn't build with its tests, also not at the second try |
 | Go | builds one package of the module and its tests | `go` isn't installed |
 | Java, Kotlin | none | neither has a command in `execution.commands` |
 

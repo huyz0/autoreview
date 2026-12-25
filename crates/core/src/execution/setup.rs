@@ -14,10 +14,11 @@ use super::command::{language_for_path, no_command, project_command, ProjectComm
 use super::repro::missing_tool;
 use super::{ExecutionEnv, TestCommand, TestLanguage, TestOutcome, TestRun};
 
-/// Why no test can run in a project, by its directory. `None` for one where
-/// tests may run. Of a Go module, the package of the first file is built.
+/// Why no test can run in a project, by its language and directory. `None` for
+/// one where tests may run. Of a Go module, the package of the first file is
+/// built.
 pub struct Setups {
-    known: HashMap<PathBuf, Option<String>>,
+    known: HashMap<(TestLanguage, PathBuf), Option<String>>,
     /// The time left for builds, of all projects together.
     left: Duration,
 }
@@ -45,13 +46,14 @@ impl Setups {
             // Another package has the file as a module, and its tests.
             return None;
         }
-        if let Some(known) = self.known.get(&command.cwd) {
+        let key = (language, command.cwd.clone());
+        if let Some(known) = self.known.get(&key) {
             return known.clone();
         }
         // A build can fail once, for example for lack of memory. The next one
         // goes on from what is there.
         let problem = self.check(env, &command).and_then(|_| self.check(env, &command));
-        self.known.insert(command.cwd, problem.clone());
+        self.known.insert(key, problem.clone());
         problem
     }
 
