@@ -322,20 +322,14 @@ they run the reviewed code. If that can't be set up, the report notes
   would import the copy.
 - A command of your own that sets `PYTHONPATH` has to keep what is in it, as in
   `PYTHONPATH="src:$PYTHONPATH" pytest {file}`.
-- A file that is not in git is not in the checkout, such as a `_version.py`
-  that the build writes, a compiled module, or a clone among your sources. A
-  test that needs it is reported as not built.
-- What you installed from a directory that is in none of the commits comes from
-  your working tree. That can be a clone inside your repository, or a new
-  package.
-- A checkout has no files of a submodule. One that you installed, or that is
-  directly in a directory on the import path, comes from your working tree, as
-  you have it. In a repository with a submodule directly in such a directory,
-  so does a module there that the checkout doesn't have. A test that needs a
-  submodule elsewhere, such as inside a package, is reported as not built.
-- An editable install that setuptools made with `editable_mode=strict` is not
-  found, and one made with meson-python still leads to your working tree. Under
-  `bwrap` neither can be imported if the repository is in your home directory.
+- Your working tree stays on the import path, after everything else, for what no
+  commit has: a submodule, a clone, a generated module or a new package. They
+  come from there as you have them. What git doesn't have inside a package that
+  is in the checkout is not found, such as a `_version.py` that the build
+  writes or a compiled module. A test that needs it is reported as not built.
+- An editable install that setuptools made with `editable_mode=strict`, or that
+  meson-python made, still leads to your working tree. Under `bwrap` it can't be
+  imported if the repository is in your home directory.
 - What a package has outside the environment needs a place in `readablePaths`
   under `bwrap`, if it is in your home directory: a submodule or another
   directory that you installed from, or the `*.egg-info` directory that

@@ -153,7 +153,7 @@ pub fn classify(language: TestLanguage, exit_code: Option<i32>, output: &str) ->
         TestLanguage::Go => has(&["[build failed]", "[setup failed]", "build failed", "cannot find package"]),
         TestLanguage::Python => {
             matches!(exit_code, Some(2..=5))
-                || has(&["ERROR collecting", "ImportError", "ModuleNotFoundError", "PackageNotFoundError", "SyntaxError"])
+                || has(&["ERROR collecting", "ImportError", "ModuleNotFoundError", "PackageNotFoundError: ", "SyntaxError"])
         }
         TestLanguage::JavaScript | TestLanguage::TypeScript => has(&[
             "Failed to load",

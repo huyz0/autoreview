@@ -41,24 +41,13 @@ def _in_checkout(path):
                 nearest = os.path.dirname(nearest)
             if os.path.isdir(nearest) and not os.listdir(nearest):
                 break  # A submodule, which a checkout has no files of.
-            # setuptools makes some builds of links to the sources.
-            if os.path.exists(moved) or "__editable__" in rest:
+            if os.path.exists(moved):
                 return moved
             # A link in a commit can lead out of the repository.
             if _is_tracked(rest) and not os.path.islink(moved):
                 return moved
             break
     return path
-
-
-def _lacks_submodules(directory):
-    """Whether a directory of the checkout has an empty one, which git makes
-    for a submodule only, or a link to a file or directory of one."""
-    try:
-        paths = [os.path.join(directory, name) for name in os.listdir(directory)]
-        return any(not os.path.exists(path) or os.path.isdir(path) and not os.listdir(path) for path in paths)
-    except OSError:
-        return False
 
 
 def _is_tracked(path):
@@ -121,34 +110,51 @@ def _with_hidden(paths):
     return found
 
 
-class _Metadata:
-    """Finds what a package of the working tree says about itself, such as its
-    version, and no module. A legacy install has that beside the sources."""
+def _has_module(path):
+    return os.path.lexists(path) or os.path.lexists(path + ".py")
 
-    def __init__(self, paths):
-        self.paths = paths
+
+class _Removed:
+    """Finds a module as if the working tree, which is last in `sys.path`,
+    didn't have what a commit has and this checkout doesn't."""
+
+    def __init__(self, changed):
+        # Each with a slash at its end.
+        self.changed = {os.path.join(old, ""): os.path.join(new, "") for old, new in changed}
+
+    def _is_removed(self, directory, name):
+        path = os.path.join(str(directory), "")
+        if not path.startswith(tuple(self.changed)):
+            return False
+        old = next(old for old in self.changed if path.startswith(old))
+        found = self.changed[old] + path[len(old):] + name
+        # The cheap questions first: this runs for each import.
+        if not _has_module(path + name) or _has_module(found):
+            return False
+        found = os.path.relpath(found, CHECKOUT)
+        return _is_tracked(found) or _is_tracked(found + ".py")
 
     def find_spec(self, name, path=None, target=None):
-        return None
-
-    def find_distributions(self, context=None):
-        # `importlib.metadata`, or a version of the `importlib_metadata`
-        # package. Each expects distributions of its own kind.
-        asking = sys.modules.get(type(context).__module__)
-        finder = getattr(asking, "MetadataPathFinder", None)
-        if finder is None or "path" in vars(context):
-            return []
-        return finder().find_distributions(type(context)(name=context.name, path=self.paths))
+        last = name.rpartition(".")[2]
+        entries = list(sys.path if path is None else path)
+        left = [entry for entry in entries if not self._is_removed(entry, last)]
+        if left == entries:
+            return None
+        for finder in sys.meta_path:
+            if finder is not self and hasattr(finder, "find_spec"):
+                spec = finder.find_spec(name, left, target)
+                if spec is not None:
+                    return spec
+        raise ModuleNotFoundError("No module named " + repr(name), name=name)
 
 
 def _use_checkout():
     # PYTHONPATH, and an editable install that is a path in a `.pth` file.
     paths = [_in_checkout(path) for path in sys.path]
     changed = [(old, new) for old, new in zip(sys.path, paths) if old != new]
-    # Last, so that all the checkout has comes from there.
-    also = [old for old, new in changed if _lacks_submodules(new)]
-    left = [old for old, new in changed if old not in also]
-    sys.path[:] = _with_hidden(paths) + also
+    # The working tree stays, but last: it has what no commit has, such as
+    # the files of submodules, and what a package says about itself.
+    sys.path[:] = _with_hidden(paths) + [old for old, _ in changed]
     tables = []
     for name, module in list(sys.modules.items()):
         # setuptools, for a package that is not in `src`.
@@ -162,8 +168,8 @@ def _use_checkout():
         if isinstance(table, dict):
             _change(table)
     _change_loaded_modules()
-    if left:
-        sys.meta_path.append(_Metadata(left))
+    if changed:
+        sys.meta_path.insert(0, _Removed(changed))
 
 
 def _change_loaded_modules():
