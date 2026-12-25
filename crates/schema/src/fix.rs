@@ -71,9 +71,10 @@ pub enum FixLabel {
     /// Applied, the finding is gone, and at least one test run passed
     /// with no check failing.
     Verified,
-    /// Applied, the finding is gone and it builds, but no test was run.
+    /// Applied, the finding is gone and it builds, but no test run
+    /// shows that the bug is gone.
     Builds,
-    /// Applies, but nothing was run.
+    /// No check failed, but those that ran don't show that it works.
     Unchecked,
     /// Failed a check.
     Rejected,
@@ -170,7 +171,7 @@ impl FixVerification {
             (FixLabel::Builds, _) => {
                 "builds: it applies, the finding is gone and it compiles, but no test showed the bug is gone".into()
             }
-            _ => "unchecked: nothing failed, but no build or test ran".into(),
+            _ => "unchecked: nothing failed, but the checks that ran do not show that it works".into(),
         }
     }
 

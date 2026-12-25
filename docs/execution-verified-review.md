@@ -109,7 +109,9 @@ checks run in order, stopping at the first failure:
    the second part applies to it.
 3. **builds**: each touched project's compile check passes (`cargo check
    --all-targets`, `go build` + `go vet` on the package, `python -m
-   compileall`, `tsc --noEmit`).
+   compileall`, `tsc --noEmit`). If a check fails without the
+   fix too, it is skipped, and an error that the fix adds there goes unnoticed
+   unless a test meets it.
 4. **repro test**: for a finding that `--execute repro` reproduced, its
    test now passes `flakeRuns` times.
 5. **existing tests**: each touched package's tests pass (`cargo test` for
@@ -122,8 +124,8 @@ The result is a label:
 | Label | Meaning |
 | --- | --- |
 | `verified` | Checks 1 and 2 passed, at least one test run passed, and nothing failed |
-| `builds` | Checks 1 to 3 passed, but no test ran |
-| `unchecked` | Nothing failed, but the static re-run or every build and test was skipped (no command for the language, a timeout) |
+| `builds` | Checks 1 to 3 passed, but no test run shows that the bug is gone |
+| `unchecked` | Nothing failed, but the checks that ran don't show that the fix works. The others were skipped (no command for the language, a timeout, or it fails without the fix too) |
 | `rejected` | A check failed. The patch is not applied |
 
 Builds and tests run in the same sandbox as `--execute`, with the same
@@ -153,7 +155,8 @@ is printed with the check it failed.
 
 A model's fix is labelled `verified` only when the reproduced test passes.
 Without one, passing tests show that nothing else broke, not that the bug
-is gone, so the fix stops at `builds`.
+is gone, so the fix stops at `builds`, or at `unchecked` if the compile
+check was skipped.
 
 The patch and its checks are saved as `fixes/<id>.patch` and
 `fixes/<id>.json` in the report's run directory. The command exits 1 when
@@ -305,8 +308,8 @@ Plug'n'Play or Rush. Things to know:
 - The compile check of a fix also runs `tsc` then, under `bwrap`. In a project
   where `tsc` fails in a checkout without the fix too, for example because it
   needs generated files that are not in git, or because a package has no
-  `tsconfig.json` of its own, that check rejects every fix. Set another
-  command for it in `execution.fix.buildCommands`.
+  `tsconfig.json` of its own, that check is skipped. To have one, set another
+  command in `execution.fix.buildCommands`.
 
 Python tests use the Python on your `PATH`, so activate the project's
 environment before you start autoreview. It needs pytest and the project's

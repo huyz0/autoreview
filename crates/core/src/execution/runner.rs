@@ -182,7 +182,8 @@ fn missing_tool(exit_code: Option<i32>, output: &str) -> bool {
         // npx, for a package that is not installed.
         || output.contains("code ENOTCACHED")
         || output.contains("npx canceled due to missing packages")
-        || output.contains("No such file or directory (os error 2)")
+        // Cargo, but not rustc for the file of an `include_str!`.
+        || output.lines().any(|line| line.contains("No such file or directory (os error 2)") && !line.contains("couldn't read"))
         // `python -m pytest` without pytest.
         || output.lines().any(|line| line.trim_end().ends_with(": No module named pytest"))
         || output.lines().any(|line| {
@@ -260,6 +261,8 @@ mod tests {
         assert_eq!(classify(TestLanguage::Python, Some(1), missing), TestOutcome::BuildError);
         let missing = "E   importlib.metadata.PackageNotFoundError: No package metadata was found for demo";
         assert_eq!(classify(TestLanguage::Python, Some(1), missing), TestOutcome::BuildError);
+        let include = "error: couldn't read `src/x.txt`: No such file or directory (os error 2)\nerror: could not compile `x` (lib)";
+        assert_eq!(classify(TestLanguage::Rust, Some(101), include), TestOutcome::BuildError);
         // An assertion message that happens to say "not found" is still a failure.
         assert_eq!(
             classify(TestLanguage::Go, Some(1), "--- FAIL: TestX\n    x_test.go:9: key: not found\nFAIL"),

@@ -256,13 +256,15 @@ fn verification_failure(run: &FixRun) -> Option<String> {
 
 /// A model's fix counts as verified only when the test that reproduced
 /// the finding passes: passing existing tests show nothing broke, not that
-/// the bug is gone. Without a repro test the fix reaches `builds` at most.
+/// the bug is gone. Without a repro test the fix reaches `builds` at most,
+/// and only if the compile check passed: some test runners don't check types.
 fn cap_untested(mut verification: FixVerification) -> FixVerification {
-    let repro_passed = verification.checks.iter().any(|check| {
-        check.kind == FixCheckKind::ReproTest && check.status == FixCheckStatus::Passed
-    });
-    if verification.label == FixLabel::Verified && !repro_passed {
-        verification.label = FixLabel::Builds;
+    let passed = |kind| {
+        let mut checks = verification.checks.iter();
+        checks.any(|check| check.kind == kind && check.status == FixCheckStatus::Passed)
+    };
+    if verification.label == FixLabel::Verified && !passed(FixCheckKind::ReproTest) {
+        verification.label = if passed(FixCheckKind::Builds) { FixLabel::Builds } else { FixLabel::Unchecked };
     }
     verification
 }

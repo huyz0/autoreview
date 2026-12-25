@@ -189,6 +189,22 @@ fn a_fix_that_fails_the_build_is_repaired_with_the_build_output() {
     );
 }
 
+/// Vitest, for one, runs TypeScript without checking its types.
+#[test]
+fn passing_tests_do_not_stand_in_for_a_skipped_compile_check() {
+    for (build, label) in [("exit 0", FixLabel::Builds), ("exit 1", FixLabel::Unchecked)] {
+        let Some((_scratch, mut env)) = go_env() else {
+            return;
+        };
+        env.config.fix.build_commands.insert("go".into(), build.into());
+        let backend = Scripted::new(&[&answer(GOOD)]);
+        let run = fix_finding(&env, &finding(), "diff", &options(&backend), &mut gone);
+        let verification = run.verification.expect("checked");
+        assert_eq!(verification.checks.last().unwrap().status, FixCheckStatus::Passed);
+        assert_eq!(verification.label, label, "{build}: {verification:#?}");
+    }
+}
+
 #[test]
 fn the_last_rejected_fix_is_kept_with_its_reason() {
     let Some((_scratch, env)) = go_env() else {

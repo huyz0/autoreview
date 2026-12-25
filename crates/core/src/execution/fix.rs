@@ -14,14 +14,14 @@
 //! run on, and those paths are checked before they reach a shell.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use autoreview_schema::{
     Finding, FixCheck, FixCheckKind, FixCheckStatus, FixTestScope, FixVerification,
 };
 
-use super::command::{ProjectCommand, TestCommand, check_relative_path, project_command};
+use super::command::{ProjectCommand, TestCommand, TestLanguage, check_relative_path, language_for_path, project_command};
 use super::repro::{ReproStatus, Reproduction};
 use super::runner::{TestOutcome, TestRun};
 use super::workspace::{elsewhere, place_test};
@@ -112,6 +112,13 @@ struct Applied<'a> {
 }
 
 impl Applied<'_> {
+    /// Does `work` with the patch taken out. Fails if it can't be put back.
+    fn without<T>(&self, work: impl FnOnce() -> anyhow::Result<T>) -> anyhow::Result<anyhow::Result<T>> {
+        let result = self.set(false).and_then(|()| work());
+        self.set(true)?;
+        Ok(result)
+    }
+
     fn set(&self, applied: bool) -> anyhow::Result<()> {
         let patch = self.patch_file.to_string_lossy();
         let args: Vec<&str> = if applied {
@@ -209,67 +216,150 @@ fn shown(checkout: &Path, command: &TestCommand) -> String {
     }
 }
 
-/// Check 3. Every touched project's compile check must exit 0.
-fn build(env: &ExecutionEnv, checkout: &Path, paths: &[String]) -> FixCheck {
-    let commands = project_commands(
-        checkout,
-        paths,
-        ProjectCommand::Build,
-        &env.config.fix.build_commands,
-    );
+/// Check 3. Every touched project must compile. One that doesn't compile
+/// without the fix either says nothing about it: which errors a compiler
+/// reports then, and how many, can change without a new mistake.
+fn build(env: &ExecutionEnv, applied: &Applied<'_>, paths: &[String]) -> FixCheck {
+    let own = &env.config.fix.build_commands;
+    let mut commands = project_commands(applied.checkout, paths, ProjectCommand::Build, own);
+    // A command from the config replaces both checks.
+    let vet = project_commands(applied.checkout, paths, ProjectCommand::Vet, &Default::default());
+    commands.extend(vet.into_iter().filter(|command| !own.contains_key(command.language.key())));
     if commands.is_empty() {
-        return check(
-            FixCheckKind::Builds,
-            FixCheckStatus::Skipped,
-            None,
-            "no compile check for these files; set execution.fix.buildCommands",
-        );
+        let detail = "no compile check for these files; set execution.fix.buildCommands";
+        return check(FixCheckKind::Builds, FixCheckStatus::Skipped, None, detail);
     }
-    let mut ran = Vec::new();
-    for command in &commands {
-        let text = shown(checkout, command);
-        match env.run_command(checkout, command) {
-            Ok(run) if run.exit_code == Some(0) => ran.push(text),
-            Ok(run) if run.outcome == TestOutcome::TimedOut => {
-                return check(
-                    FixCheckKind::Builds,
-                    FixCheckStatus::Skipped,
-                    Some(text),
-                    "timed out; raise execution.runTimeoutSec",
-                );
-            }
-            Ok(run) if run.outcome == TestOutcome::MissingTool => {
-                return check(
-                    FixCheckKind::Builds,
-                    FixCheckStatus::Skipped,
-                    Some(text),
-                    "the build command's program is not installed",
-                );
-            }
-            Ok(run) => {
-                return check(
-                    FixCheckKind::Builds,
-                    FixCheckStatus::Failed,
-                    Some(text),
-                    output_tail(&run.output),
-                );
-            }
-            Err(err) => {
-                return check(
-                    FixCheckKind::Builds,
-                    FixCheckStatus::Skipped,
-                    Some(text),
-                    format!("could not run: {err:#}"),
-                );
-            }
+    projects(env, applied, &commands, FixCheckKind::Builds)
+}
+
+/// Runs a command of each touched project, which one failure decides.
+fn projects(env: &ExecutionEnv, applied: &Applied<'_>, commands: &[TestCommand], kind: FixCheckKind) -> FixCheck {
+    let (mut passed, mut already_failing, mut unknown) = (Vec::new(), Vec::new(), Vec::new());
+    for command in commands {
+        let text = shown(applied.checkout, command);
+        match project(env, applied, command, kind) {
+            Ok(Project::Passed) => passed.push(text),
+            Ok(Project::NothingRan) => {}
+            Ok(Project::AlreadyFailing) => already_failing.push(text),
+            Ok(Project::Failed(output)) => return check(kind, FixCheckStatus::Failed, Some(text), output_tail(&output)),
+            Ok(Project::Unknown(why)) => unknown.push(format!("{why}: {text}")),
+            Err(err) => unknown.push(format!("could not run: {text}: {err:#}")),
         }
     }
-    check(
-        FixCheckKind::Builds,
-        FixCheckStatus::Passed,
-        Some(ran.join("; ")),
-        "",
-    )
+    // Tests of one project show something without those of another. That the
+    // code compiles is only true of all.
+    let counts = unknown.is_empty() && !passed.is_empty() && (kind != FixCheckKind::Builds || already_failing.is_empty());
+    let mut details = unknown;
+    if !already_failing.is_empty() {
+        let skipped = if counts { "skipped, " } else { "" };
+        details.push(format!("{skipped}already failing without the fix: {}", already_failing.join("; ")));
+    }
+    if passed.is_empty() && details.is_empty() {
+        details.push("no tests ran".into());
+    }
+    let status = if counts { FixCheckStatus::Passed } else { FixCheckStatus::Skipped };
+    check(kind, status, (!passed.is_empty()).then(|| passed.join("; ")), details.join("; "))
+}
+
+/// What the command of one project showed.
+enum Project {
+    Passed,
+    NothingRan,
+    /// It doesn't show whether the fix breaks more.
+    AlreadyFailing,
+    Failed(String),
+    Unknown(&'static str),
+}
+
+fn project(env: &ExecutionEnv, applied: &Applied<'_>, command: &TestCommand, kind: FixCheckKind) -> anyhow::Result<Project> {
+    let fixed = env.run_command(applied.checkout, command)?;
+    match fixed.outcome {
+        // A build has no tests whose number could matter.
+        _ if kind == FixCheckKind::Builds && fixed.exit_code == Some(0) => return Ok(Project::Passed),
+        TestOutcome::TimedOut => return Ok(Project::Unknown("timed out; raise execution.runTimeoutSec")),
+        TestOutcome::MissingTool => return Ok(Project::Unknown("the command's program is not installed")),
+        TestOutcome::NotRun if kind != FixCheckKind::Builds => return Ok(Project::NothingRan),
+        TestOutcome::Passed => return Ok(Project::Passed),
+        TestOutcome::NotRun | TestOutcome::Failed | TestOutcome::BuildError => {}
+    }
+    let with_fix = code(command);
+    let unfixed = applied.without(|| {
+        // The fix can add the package. A command for it then fails without
+        // the fix, which doesn't excuse that it fails with it.
+        let added = code(command).into_iter().zip(with_fix).any(|(before, after)| before < after);
+        anyhow::ensure!(kind != FixCheckKind::Builds || !added, "the fix adds what the command is for");
+        env.run_command(applied.checkout, command)
+    });
+    Ok(match unfixed {
+        // The checks after this one would run without the fix.
+        Err(err) => Project::Failed(format!("the command changes files of the fix, which could not be put back after a run without it: {err:#}")),
+        Ok(Ok(unfixed)) if fails(&unfixed, kind) => Project::AlreadyFailing,
+        Ok(_) => Project::Failed(fixed.output),
+    })
+}
+
+fn fails(run: &TestRun, kind: FixCheckKind) -> bool {
+    match run.outcome {
+        TestOutcome::Failed | TestOutcome::BuildError => true,
+        TestOutcome::TimedOut | TestOutcome::MissingTool => false,
+        TestOutcome::Passed | TestOutcome::NotRun => kind == FixCheckKind::Builds && run.exit_code != Some(0),
+    }
+}
+
+/// What code there is now, in the order it matters to a command.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Code {
+    Missing,
+    /// Go doesn't build a package that only has tests.
+    OnlyTests,
+    Present,
+}
+
+/// The code in the project of `command` and in each directory it names.
+fn code(command: &TestCommand) -> Vec<Code> {
+    // `{dir}` is `.` or starts with `./`, and has only these characters.
+    let words = command.shell.split(|c: char| !(c.is_ascii_alphanumeric() || "_-./".contains(c)));
+    let named = words.filter(|word| *word == "." || word.starts_with("./")).map(|word| command.cwd.join(word));
+    if command.language == TestLanguage::Go {
+        return named.map(|place| go_package(&place)).collect();
+    }
+    let places = named.chain([command.cwd.clone()]);
+    places.map(|place| if holds_code(&place) { Code::Present } else { Code::Missing }).collect()
+}
+
+/// A directory without a Go file of its own is no package, whatever is
+/// further down.
+fn go_package(place: &Path) -> Code {
+    if place.is_file() {
+        return Code::Present;
+    }
+    let names = entries(place).into_iter().filter(|path| path.is_file()).map(|path| path.to_string_lossy().into_owned());
+    let (tests, others): (Vec<_>, Vec<_>) = names.filter(|name| name.ends_with(".go")).partition(|name| name.ends_with("_test.go"));
+    match (tests.is_empty(), others.is_empty()) {
+        (_, false) => Code::Present,
+        (false, true) => Code::OnlyTests,
+        (true, true) => Code::Missing,
+    }
+}
+
+/// A file, or a directory with a source file somewhere in it. What a run
+/// leaves behind, such as `Cargo.lock` or `__pycache__`, is none.
+fn holds_code(place: &Path) -> bool {
+    if place.is_file() {
+        return true;
+    }
+    let output = ["node_modules", "target"].map(|name| place.join(name));
+    entries(place).iter().filter(|path| !output.contains(path)).any(|path| {
+        // Not through a link, which can lead back up.
+        path.is_dir() && !path.is_symlink() && holds_code(path) || path.is_file() && language_for_path(&path.to_string_lossy()).is_some()
+    })
+}
+
+fn entries(place: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(place) else {
+        return Vec::new();
+    };
+    entries.flatten().map(|entry| entry.path()).collect()
 }
 
 /// Check 4. The reproduced test must now pass on every run.
@@ -354,136 +444,18 @@ fn repro_test(env: &ExecutionEnv, checkout: &Path, finding: &Finding) -> FixChec
     )
 }
 
-/// Whether `command` also fails with the fix taken back out. The fix is
-/// re-applied either way.
-fn fails_without_fix(
-    env: &ExecutionEnv,
-    applied: &Applied<'_>,
-    command: &TestCommand,
-) -> anyhow::Result<bool> {
-    let unfixed = applied
-        .set(false)
-        .and_then(|()| env.run_command(applied.checkout, command));
-    applied.set(true)?;
-    Ok(unfixed.is_ok_and(|run| {
-        matches!(
-            run.outcome,
-            TestOutcome::Failed | TestOutcome::BuildError | TestOutcome::TimedOut
-        )
-    }))
-}
-
-/// What the package test runs showed, before they become a check.
-#[derive(Default)]
-struct PackageRuns {
-    passed: Vec<String>,
-    already_failing: Vec<String>,
-}
-
-impl PackageRuns {
-    fn into_check(self) -> FixCheck {
-        let already = self.already_failing.join("; ");
-        if self.passed.is_empty() {
-            let detail = if already.is_empty() {
-                "no tests ran".to_string()
-            } else {
-                format!("already failing without the fix: {already}")
-            };
-            return check(
-                FixCheckKind::ExistingTests,
-                FixCheckStatus::Skipped,
-                None,
-                detail,
-            );
-        }
-        let detail = if already.is_empty() {
-            String::new()
-        } else {
-            format!("skipped, already failing without the fix: {already}")
-        };
-        check(
-            FixCheckKind::ExistingTests,
-            FixCheckStatus::Passed,
-            Some(self.passed.join("; ")),
-            detail,
-        )
-    }
-}
-
 /// Check 5. Each touched package's tests must pass with the fix, unless
 /// they also fail without it.
-fn existing_tests(
-    env: &ExecutionEnv,
-    checkout: &Path,
-    patch_file: &Path,
-    paths: &[String],
-) -> FixCheck {
-    let skipped = |command, detail: String| {
-        check(
-            FixCheckKind::ExistingTests,
-            FixCheckStatus::Skipped,
-            command,
-            detail,
-        )
-    };
-    let failed = |command, detail: String| {
-        check(
-            FixCheckKind::ExistingTests,
-            FixCheckStatus::Failed,
-            Some(command),
-            detail,
-        )
-    };
+fn existing_tests(env: &ExecutionEnv, applied: &Applied<'_>, paths: &[String]) -> FixCheck {
+    let skipped = |detail: &str| check(FixCheckKind::ExistingTests, FixCheckStatus::Skipped, None, detail);
     if env.config.fix.test_scope == FixTestScope::None {
-        return skipped(None, "execution.fix.testScope is none".into());
+        return skipped("execution.fix.testScope is none");
     }
-    let commands = project_commands(
-        checkout,
-        paths,
-        ProjectCommand::PackageTests,
-        &env.config.fix.test_commands,
-    );
+    let commands = project_commands(applied.checkout, paths, ProjectCommand::PackageTests, &env.config.fix.test_commands);
     if commands.is_empty() {
-        return skipped(
-            None,
-            "no test command for these files; set execution.fix.testCommands".into(),
-        );
+        return skipped("no test command for these files; set execution.fix.testCommands");
     }
-    let applied = Applied {
-        checkout,
-        patch_file,
-    };
-    let mut runs = PackageRuns::default();
-    for command in &commands {
-        let text = shown(checkout, command);
-        let run = match env.run_command(checkout, command) {
-            Ok(run) => run,
-            Err(err) => return skipped(Some(text), format!("could not run: {err:#}")),
-        };
-        match run.outcome {
-            TestOutcome::Passed => runs.passed.push(text),
-            TestOutcome::NotRun => {}
-            TestOutcome::MissingTool => {
-                return skipped(Some(text), "the test command's program is not installed".into());
-            }
-            TestOutcome::TimedOut => {
-                return skipped(
-                    Some(text),
-                    "timed out; raise execution.runTimeoutSec".into(),
-                );
-            }
-            TestOutcome::Failed | TestOutcome::BuildError => {
-                match fails_without_fix(env, &applied, command) {
-                    Ok(true) => runs.already_failing.push(text),
-                    Ok(false) => return failed(text, output_tail(&run.output)),
-                    Err(err) => {
-                        return failed(text, format!("could not re-apply the fix: {err:#}"));
-                    }
-                }
-            }
-        }
-    }
-    runs.into_check()
+    projects(env, applied, &commands, FixCheckKind::ExistingTests)
 }
 
 /// Runs the check ladder for `patch` on `env`'s head checkout, which it
@@ -516,7 +488,8 @@ pub fn check_fix(
         return finish(checks);
     }
 
-    let built = build(env, checkout, &paths);
+    let applied = Applied { checkout, patch_file: &patch_file };
+    let built = build(env, &applied, &paths);
     let stop = built.status == FixCheckStatus::Failed;
     checks.push(built);
     if stop {
@@ -530,7 +503,7 @@ pub fn check_fix(
         return finish(checks);
     }
 
-    checks.push(existing_tests(env, checkout, &patch_file, &paths));
+    checks.push(existing_tests(env, &applied, &paths));
     finish(checks)
 }
 

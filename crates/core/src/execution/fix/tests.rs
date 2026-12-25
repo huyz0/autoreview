@@ -72,6 +72,7 @@ fn go_env(extra: &[(&str, &str)]) -> Option<(tempfile::TempDir, ExecutionEnv)> {
     std::fs::write(head.join("clamp.go"), HEAD).unwrap();
     std::fs::write(head.join("clamp_test.go"), KEPT_TEST).unwrap();
     for (path, body) in extra {
+        std::fs::create_dir_all(head.join(path).parent().unwrap()).unwrap();
         std::fs::write(head.join(path), body).unwrap();
     }
     git(&head, &["init", "-q"]);
@@ -201,6 +202,262 @@ fn a_fix_that_does_not_compile_is_rejected_at_the_build() {
         failure.detail
     );
     assert_eq!(verification.checks.len(), 3, "later checks must not run");
+}
+
+/// Two projects, each with the output and status of its command without and
+/// with the fix.
+#[test]
+fn each_project_counts_unless_it_fails_without_the_fix_too() {
+    use FixCheckStatus::{Failed, Passed, Skipped};
+    let (ok, old, new) = ("ok 0", "old error 1", "new error 1");
+    let (missing, slow) = ("gone 127", "slow 9");
+    let again = "already failing without the fix";
+    for (projects, build, tests, detail) in [
+        ([[ok, ok], [ok, ok]], Passed, Passed, ""),
+        ([[ok, new], [ok, ok]], Failed, Failed, "new"),
+        ([[ok, ok], [ok, new]], Failed, Failed, "new"),
+        ([[old, ok], [ok, ok]], Passed, Passed, ""),
+        ([[old, new], [ok, ok]], Skipped, Passed, again),
+        ([[old, old], [old, new]], Skipped, Skipped, again),
+        ([[old, new], [ok, new]], Failed, Failed, "new"),
+        // Not installed, or too slow, which says nothing about the fix.
+        ([[missing, missing], [ok, ok]], Skipped, Skipped, "not installed"),
+        ([[missing, missing], [ok, new]], Failed, Failed, "new"),
+        ([[missing, new], [ok, ok]], Failed, Failed, "new"),
+        ([[ok, slow], [ok, ok]], Skipped, Skipped, "timed out"),
+        ([[ok, slow], [ok, new]], Failed, Failed, "new"),
+        ([[slow, new], [ok, ok]], Failed, Failed, "new"),
+    ] {
+        let scratch = tempfile::tempdir().unwrap();
+        let head = scratch.path().join("head");
+        let mut patch = String::new();
+        for (name, [old, new]) in ["a", "b"].iter().zip(projects) {
+            std::fs::create_dir_all(head.join(name)).unwrap();
+            std::fs::write(head.join(name).join("package.json"), "{}").unwrap();
+            std::fs::write(head.join(name).join("x.ts"), format!("// {old}\n")).unwrap();
+            // With a second line, so that there is a change in every case.
+            patch += &format!("--- a/{name}/x.ts\n+++ b/{name}/x.ts\n@@ -1 +1,2 @@\n-// {old}\n+// {new}\n+// fixed\n");
+        }
+        git(&head, &["init", "-q"]);
+        let mut config = ExecutionConfig { run_timeout_sec: 1, ..Default::default() };
+        let command = "line=$(head -n 1 x.ts); line=${line#// }; status=${line##* }; [ $status = 9 ] && sleep 30; echo \"$line\"; [ $status = 0 ] && echo 1 passed; exit $status";
+        config.fix.build_commands.insert("typescript".into(), command.into());
+        config.fix.test_commands.insert("typescript".into(), command.into());
+        let env = ExecutionEnv {
+            base: head.clone(),
+            head: head.clone(),
+            cache: scratch.path().join("cache"),
+            sandbox: SandboxKind::None,
+            config,
+            copies: Default::default(),
+            packages: Default::default(),
+            python: None,
+        };
+        let patch_file = scratch.path().join("fix.patch");
+        std::fs::write(&patch_file, &patch).unwrap();
+        let (result, paths) = apply(&head, &patch_file);
+        let paths = paths.unwrap_or_else(|| panic!("{result:?}"));
+        let applied = Applied { checkout: &head, patch_file: &patch_file };
+        let built = super::build(&env, &applied, &paths);
+        assert_eq!(built.status, build, "{projects:?}: {}", built.detail);
+        assert!(built.detail.contains(detail), "{projects:?}: {}", built.detail);
+        let tested = existing_tests(&env, &applied, &paths);
+        assert_eq!(tested.status, tests, "{projects:?}: {}", tested.detail);
+        let left = std::fs::read_to_string(head.join("a/x.ts")).unwrap();
+        assert!(left.ends_with("// fixed\n"), "the fix stays applied");
+    }
+}
+
+/// The check runs without the fix too, and Python must not go on with what
+/// that compiled: the file has the same size, often in the same second.
+#[test]
+fn python_imports_the_fixed_code_after_the_check() {
+    let run = |dir: &Path, args: &[&str]| Command::new("python").current_dir(dir).args(args).output();
+    if !run(Path::new("/"), &["--version"]).is_ok_and(|output| output.status.success()) {
+        return;
+    }
+    let Some((scratch, env)) = go_env(&[]) else {
+        return;
+    };
+    let head = &env.head;
+    std::fs::write(head.join("legacy.py"), "print \"x\"\n").unwrap();
+    std::fs::write(head.join("calc.py"), "value = 1 - 2\n").unwrap();
+    let patch_file = scratch.path().join("fix.patch");
+    std::fs::write(&patch_file, "--- a/calc.py\n+++ b/calc.py\n@@ -1 +1 @@\n-value = 1 - 2\n+value = 1 + 2\n").unwrap();
+    let (_, paths) = apply(head, &patch_file);
+    // As if the first run had taken a while.
+    let earlier = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+    std::fs::File::options().append(true).open(head.join("calc.py")).unwrap().set_modified(earlier).unwrap();
+    let built = super::build(&env, &Applied { checkout: head, patch_file: &patch_file }, &paths.unwrap());
+    assert!(built.status == FixCheckStatus::Skipped && built.detail.starts_with("already failing"), "{built:?}");
+    let output = run(head, &["-c", "import calc; print(calc.value)"]).unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "3");
+}
+
+/// The later checks would otherwise run without the fix.
+#[test]
+fn a_command_that_changes_the_fixed_file_does_not_undo_the_fix() {
+    let Some((_scratch, mut env)) = go_env(&[]) else {
+        return;
+    };
+    // Fails, and changes the file only when it runs without the fix.
+    let command = "grep -q 'v >= hi' clamp.go && echo '// generated' > clamp.go; exit 1";
+    env.config.fix.build_commands.insert("go".into(), command.into());
+    let verification = check_fix(&env, &finding(true), &patch_for(FIXED), 1, &mut gone).unwrap();
+    let failure = verification.failure().unwrap();
+    assert_eq!(failure.kind, FixCheckKind::Builds);
+    assert!(failure.detail.contains("could not be put back"), "{}", failure.detail);
+}
+
+#[test]
+fn a_new_package_is_not_excused_by_failing_where_it_does_not_exist() {
+    // Neither directory is a package without the fix.
+    for others in [&[][..], &[("inner/deep/x.go", "package deep\n")], &[("inner/x_test.go", "package inner\n")]] {
+        let Some((_scratch, env)) = go_env(others) else {
+            return;
+        };
+        let patch = "--- /dev/null\n+++ b/inner/new.go\n@@ -0,0 +1,3 @@\n+package inner\n+\n+var X = missing\n";
+        let verification = check_fix(&env, &finding(false), patch, 1, &mut gone).unwrap();
+        let failure = verification.failure().unwrap();
+        assert!(failure.kind == FixCheckKind::Builds && failure.detail.contains("undefined: missing"), "{failure:?}");
+    }
+}
+
+#[test]
+fn an_old_vet_warning_does_not_hide_a_compile_error() {
+    let old = "package demo\n\nimport \"fmt\"\n\nfunc warn() { fmt.Printf(\"%d\\n\", \"s\") }\n";
+    for (body, status, detail) in [
+        (FIXED.to_string(), FixCheckStatus::Skipped, "already failing without the fix: go vet ."),
+        (FIXED.replace("return v\n", "return nope\n"), FixCheckStatus::Failed, "undefined: nope"),
+    ] {
+        let Some((scratch, env)) = go_env(&[("old.go", old)]) else {
+            return;
+        };
+        let patch_file = scratch.path().join("fix.patch");
+        std::fs::write(&patch_file, patch_for(&body)).unwrap();
+        let (_, paths) = apply(&env.head, &patch_file);
+        let built = super::build(&env, &Applied { checkout: &env.head, patch_file: &patch_file }, &paths.unwrap());
+        assert!(built.status == status && built.detail.contains(detail), "{built:?}");
+    }
+}
+
+/// `go build` asks git about a program's commit, which fails in the sandbox
+/// when the repository is in the home directory. The binary stays out too.
+#[test]
+fn a_go_program_builds_where_git_does_not_work() {
+    let Some((scratch, env)) = go_env(&[("cmd/tool/main.go", "package main\n\nfunc main() {}\n")]) else {
+        return;
+    };
+    let patch_file = scratch.path().join("fix.patch");
+    std::fs::write(&patch_file, "--- a/cmd/tool/main.go\n+++ b/cmd/tool/main.go\n@@ -1,3 +1,3 @@\n package main\n \n-func main() {}\n+func main() { println() }\n").unwrap();
+    let (_, paths) = apply(&env.head, &patch_file);
+    std::fs::write(env.head.join(".git/HEAD"), "ref: refs/heads/gone\n").unwrap();
+    std::fs::write(env.head.join(".git/index"), "broken").unwrap();
+    let built = super::build(&env, &Applied { checkout: &env.head, patch_file: &patch_file }, &paths.unwrap());
+    assert_eq!(built.status, FixCheckStatus::Passed, "{}", built.detail);
+    assert!(!env.head.join("tool").exists());
+}
+
+/// Each command fails, and leaves files where the fix adds something.
+#[test]
+fn only_code_that_exists_without_the_fix_excuses_it() {
+    use FixCheckStatus::{Failed, Skipped};
+    let file = |path: &str| {
+        let line = if path.ends_with(".rs") || path.ends_with(".go") { "// new" } else { "# new" };
+        format!("--- /dev/null\n+++ b/{path}\n@@ -0,0 +1 @@\n+{line}\n")
+    };
+    let left = "mkdir -p tool/target; touch tool/target/x.rs tool/Cargo.lock Cargo.lock; exit 1";
+    for (language, command, files, status) in [
+        ("go", "exit 1; : {dir}", vec!["tests/new_test.go"], Failed),
+        ("go", "exit 1; : {dir}", vec!["old/new_test.go"], Skipped),
+        ("go", "exit 1; : {dir}", vec!["only/new_test.go"], Skipped),
+        ("go", "exit 1; : {dir}", vec!["only/new.go"], Failed),
+        ("go", "exit 1; : ./...", vec!["tests/new.go"], Skipped),
+        ("rust", "touch Cargo.lock; mkdir -p target; touch target/x.rs; exit 1", vec!["tool/Cargo.toml", "tool/src/lib.rs"], Failed),
+        ("rust", left, vec!["old/Cargo.toml", "old/src/new.rs"], Skipped),
+        ("rust", left, vec!["src/new/mod.rs"], Skipped),
+        ("python", "cd {dir}; mkdir -p __pycache__; touch __pycache__/x.pyc; exit 1", vec!["new/a.py"], Failed),
+        ("python", "exit 1", vec!["new/a.py"], Skipped),
+        ("python", "exit 1; : {dir}", vec!["src/new.py"], Skipped),
+    ] {
+        let others = [("old/x.go", "package old\n"), ("only/x_test.go", "package only\n"), ("old/src/lib.rs", ""), ("src/deep/x.py", "")];
+        let Some((scratch, mut env)) = go_env(&others) else {
+            return;
+        };
+        env.config.fix.build_commands.insert(language.into(), command.into());
+        let patch_file = scratch.path().join("fix.patch");
+        std::fs::write(&patch_file, files.iter().map(|path| file(path)).collect::<String>()).unwrap();
+        let (applies, paths) = apply(&env.head, &patch_file);
+        let paths = paths.unwrap_or_else(|| panic!("{applies:?}"));
+        let built = super::build(&env, &Applied { checkout: &env.head, patch_file: &patch_file }, &paths);
+        assert_eq!(built.status, status, "{command} {files:?}: {}", built.detail);
+    }
+}
+
+/// Every way that tests can end with the fix and without it.
+#[test]
+fn existing_tests_are_compared_with_a_run_without_the_fix() {
+    use FixCheckStatus::{Failed, Passed, Skipped};
+    let none = "echo 'no tests ran in 0.01s'; exit 5";
+    let crash = "echo INTERNALERROR; echo 'no tests ran in 0.01s'; exit 3";
+    let already = "already failing without the fix";
+    for (path, fixed, unfixed, status, detail) in [
+        ("new/a.py", "exit 0", "exit 1", Passed, ""),
+        ("new/a.py", "exit 1", "exit 0", Failed, ""),
+        ("new/a.py", "exit 1", "exit 1", Skipped, already),
+        ("new/a.py", "exit 1", none, Skipped, already),
+        ("new/a.py", none, "exit 0", Failed, "no tests ran in"),
+        ("new/a.py", none, none, Skipped, already),
+        ("new/a.py", crash, "exit 0", Failed, "INTERNALERROR"),
+        ("new/a.py", "echo no tests ran", "exit 0", Skipped, "no tests ran"),
+        ("new/a.py", "exit 1", "echo no tests ran", Failed, ""),
+        ("new/a.py", "exit 1; : {dir}", "exit 1", Skipped, already),
+        ("new/a.js", "exit 1; : {dir}", "exit 1", Skipped, already),
+        ("new/a.js", "exit 1", "echo 1 passed", Failed, ""),
+    ] {
+        let Some((scratch, mut env)) = go_env(&[("a.py", ""), ("a.js", "")]) else {
+            return;
+        };
+        let command = format!("if test -e {path}; then {fixed}; else {unfixed}; fi");
+        for language in ["python", "javascript"] {
+            env.config.fix.test_commands.insert(language.into(), command.clone());
+        }
+        let patch_file = scratch.path().join("fix.patch");
+        std::fs::write(&patch_file, format!("--- /dev/null\n+++ b/{path}\n@@ -0,0 +1 @@\n+x\n")).unwrap();
+        let (_, paths) = apply(&env.head, &patch_file);
+        let tested = existing_tests(&env, &Applied { checkout: &env.head, patch_file: &patch_file }, &paths.unwrap());
+        assert_eq!(tested.status, status, "{command}: {}", tested.detail);
+        assert!(tested.detail.contains(detail), "{command}: {}", tested.detail);
+    }
+}
+
+#[test]
+fn a_new_file_in_a_package_that_already_fails_is_excused() {
+    let Some((_scratch, env)) = go_env(&[("inner/old.go", "package inner\n\nvar Y = gone\n")]) else {
+        return;
+    };
+    let patch = "--- /dev/null\n+++ b/inner/new.go\n@@ -0,0 +1,3 @@\n+package inner\n+\n+var X = 1\n";
+    let verification = check_fix(&env, &finding(false), patch, 1, &mut gone).unwrap();
+    assert_eq!(verification.label, FixLabel::Unchecked, "{verification:#?}");
+}
+
+#[test]
+fn exit_codes_and_signals_decide_about_a_build() {
+    for (command, status) in [
+        ("echo 'sh: x: command not found'; exit 0", FixCheckStatus::Passed),
+        ("echo 1 passed; exit 3", FixCheckStatus::Skipped),
+        ("kill -9 $$", FixCheckStatus::Skipped),
+    ] {
+        let Some((scratch, mut env)) = go_env(&[]) else {
+            return;
+        };
+        env.config.fix.build_commands.insert("go".into(), command.into());
+        let patch_file = scratch.path().join("fix.patch");
+        std::fs::write(&patch_file, patch_for(FIXED)).unwrap();
+        let (_, paths) = apply(&env.head, &patch_file);
+        let built = super::build(&env, &Applied { checkout: &env.head, patch_file: &patch_file }, &paths.unwrap());
+        assert_eq!(built.status, status, "{command}: {}", built.detail);
+    }
 }
 
 #[test]
