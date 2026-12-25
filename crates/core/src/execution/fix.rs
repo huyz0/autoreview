@@ -290,8 +290,8 @@ fn project(env: &ExecutionEnv, patch_file: &Path, command: &TestCommand, kind: F
     }
     let project = command.cwd.strip_prefix(first(env).checkout(Side::Head))?;
     let command = TestCommand { cwd: env.checkout(Side::Head).join(project), ..command.clone() };
-    let again = project_in(env, patch_file, &command, kind)?;
-    Ok(if matches!(again, Project::Passed | Project::Failed(_)) { again } else { result })
+    let again = project_in(env, patch_file, &command, kind);
+    Ok(again.ok().filter(|again| matches!(again, Project::Passed | Project::Failed(_))).unwrap_or(result))
 }
 
 fn project_in(env: &ExecutionEnv, patch_file: &Path, command: &TestCommand, kind: FixCheckKind) -> anyhow::Result<Project> {
@@ -483,6 +483,24 @@ fn existing_tests(env: &ExecutionEnv, patch_file: &Path, paths: &[String]) -> Fi
     projects(env, patch_file, &commands, FixCheckKind::ExistingTests)
 }
 
+/// Whether git finds nothing in `checkout` that isn't committed.
+fn is_clean(checkout: &Path) -> anyhow::Result<bool> {
+    let output = git(checkout, &["status", "--porcelain"])?;
+    Ok(output.status.success() && output.stdout.is_empty())
+}
+
+/// Commits everything in a scratch checkout.
+pub fn commit_all(checkout: &Path) -> anyhow::Result<()> {
+    let own = ["-c", "user.name=autoreview", "-c", "user.email=autoreview@localhost", "-c", "commit.gpgsign=false"];
+    // It would go on changing `.git` in the background.
+    let quiet = ["-c", "maintenance.auto=false", "commit", "-q", "--no-verify", "-m", "autoreview fix check"];
+    for args in [vec!["add", "-A"], [&own[..], &quiet[..]].concat()] {
+        let output = git(checkout, &args)?;
+        anyhow::ensure!(output.status.success(), "git {} failed: {}", args.join(" "), String::from_utf8_lossy(&output.stderr).trim());
+    }
+    Ok(())
+}
+
 /// Runs the check ladder for `patch` on `env`'s head checkout, which it
 /// leaves patched. `finding_gone` is check 2: it gets the patched checkout
 /// and the changed paths.
@@ -509,7 +527,12 @@ pub fn check_fix(
         return finish(checks);
     };
 
-    let gone = finding_gone(checkout, &paths);
+    let first = first(env).checkout(Side::Head);
+    let gone = finding_gone(first, &paths);
+    if env.without_submodules.is_some() && is_clean(first)? {
+        // Tests can ask git what isn't committed.
+        commit_all(checkout)?;
+    }
     let stop = gone.status == FixCheckStatus::Failed;
     checks.push(gone);
     if stop {

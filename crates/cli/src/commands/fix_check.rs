@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use autoreview_core::execution::fix::{check_fix, output_tail};
+use autoreview_core::execution::fix::{check_fix, commit_all, output_tail};
 use autoreview_core::execution::packages::Packages;
 use autoreview_core::execution::python::Python;
 use autoreview_core::execution::workspace::{elsewhere, submodules};
@@ -199,19 +199,6 @@ fn skipped(detail: String) -> FixCheck {
 fn snapshot_git(dir: &Path, args: &[&str]) -> anyhow::Result<String> {
     let output = elsewhere(Command::new("git"))
         .current_dir(dir)
-        .args([
-            "-c",
-            "user.name=autoreview",
-            "-c",
-            "user.email=autoreview@localhost",
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            "core.hooksPath=/dev/null",
-            // It would go on changing `.git` in the background.
-            "-c",
-            "maintenance.auto=false",
-        ])
         .args(args)
         .output()?;
     anyhow::ensure!(
@@ -340,11 +327,7 @@ pub(crate) fn finding_gone(
     report_findings: &[Finding],
 ) -> FixCheck {
     let run = || -> anyhow::Result<FixCheck> {
-        snapshot_git(patched, &["add", "-A"])?;
-        snapshot_git(
-            patched,
-            &["commit", "-q", "--no-verify", "-m", "autoreview fix check"],
-        )?;
+        commit_all(patched)?;
         let commit = snapshot_git(patched, &["rev-parse", "HEAD"])?;
         let diff = snapshot_git(patched, &["diff", "-U0", "--no-color", "HEAD~1", "HEAD"])?;
         let scratch = tempfile::tempdir()?;

@@ -322,15 +322,21 @@ fn a_command_that_fails_without_submodules_runs_with_them() {
         ("test -e sub/ok || exit 127".to_string(), FixCheckStatus::Passed, ""),
         (format!("test -e sub/ok && {fixed}"), FixCheckStatus::Failed, ""),
         (fixed.to_string(), FixCheckStatus::Failed, ""),
+        ("test -z \"$(git status --porcelain)\"".to_string(), FixCheckStatus::Passed, ""),
+        ("test -e sub/ok && test -z \"$(git status --porcelain)\"".to_string(), FixCheckStatus::Passed, ""),
         ("false".to_string(), FixCheckStatus::Skipped, "already failing without the fix: false"),
     ] {
         env.config.fix.build_commands.insert("go".into(), command.clone());
         env.without_submodules.as_mut().unwrap().config = env.config.clone();
         let patch = patch_for(FIXED);
-        let verification = check_fix(&env, &finding(false), &patch, 1, &mut gone).unwrap();
+        let mut committed = |checkout: &Path, paths: &[String]| {
+            commit_all(checkout).unwrap();
+            gone(checkout, paths)
+        };
+        let verification = check_fix(&env, &finding(false), &patch, 1, &mut committed).unwrap();
         let built = verification.checks.iter().find(|check| check.kind == FixCheckKind::Builds).unwrap();
         assert_eq!((built.status, built.detail.as_str()), (status, detail), "{command}");
-        crate::execution::fixer::reset(&env, "HEAD").unwrap();
+        crate::execution::fixer::reset(&env, "HEAD~1").unwrap();
         for env in [&env, env.without_submodules.as_ref().unwrap()] {
             assert_eq!(std::fs::read_to_string(env.head.join("clamp.go")).unwrap(), HEAD);
         }
