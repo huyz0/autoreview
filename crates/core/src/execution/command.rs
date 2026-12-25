@@ -141,7 +141,8 @@ pub fn project_command(
         Some(dir) if !dir.is_empty() => format!("./{dir}"),
         _ => ".".to_string(),
     };
-    Ok(Some(TestCommand { language, shell: template.replace("{dir}", &dir), cwd }))
+    let shell = template.replace("{dir}", &dir);
+    Ok(Some(TestCommand { language, shell, cwd, dir: directory_of(file_path) }))
 }
 
 /// The test language for a source or test file, by extension.
@@ -161,6 +162,13 @@ pub struct TestCommand {
     pub shell: String,
     /// Absolute: the checkout joined with the project directory.
     pub cwd: PathBuf,
+    /// The directory of the file it is for, relative to the checkout. Unlike
+    /// `cwd`, it is the same in the base and the head.
+    pub dir: PathBuf,
+}
+
+fn directory_of(file: &Path) -> PathBuf {
+    file.parent().unwrap_or(file).to_path_buf()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -278,7 +286,7 @@ pub fn build_test_command(
         .replace("{stem}", &stem)
         .replace("{dir}", &dir)
         .replace("{race}", if race { " -race" } else { "" });
-    Ok(TestCommand { language, shell, cwd })
+    Ok(TestCommand { language, shell, cwd, dir: directory_of(file_path) })
 }
 
 #[cfg(test)]

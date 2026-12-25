@@ -323,22 +323,25 @@ Plug'n'Play or Rush. Things to know:
 
 Python tests use the Python on your `PATH` if it has pytest. If it has not, they
 use the virtual environment `.venv` or `venv` in your repository: the nearest one
-with pytest, from the project's directory upwards. The environment needs the
-project's dependencies too. An editable install (`pip install -e .`, `uv sync`)
-points at your working tree; tests import the same package from the checkout
-instead, so they run the reviewed code. If that can't be set up, the report notes
-`python_imports_unchanged`. Things to know:
+with pytest, from the directory of the test upwards. The base and the head use the
+same. The environment needs the project's dependencies too. An editable install
+(`pip install -e .`, `uv sync`) points at your working tree; tests import the
+same package from the checkout instead, so they run the reviewed code. If that
+can't be set up, the report notes `python_imports_unchanged`. Things to know:
 
 - Activate the project's environment if it is somewhere else, or if another
   Python on your `PATH` has pytest but not the project's dependencies.
-- An environment that is in git, in a submodule or behind a link is not used
-  unless you activate it: the change under review must not choose the programs
-  that run. Nor is that of another worktree.
 - Under `bwrap`, tests see little of your home directory, but they see the
   environment (also what you added to its `bin/activate`) and the Python that it
-  was made from, read-only. If the Python on your `PATH` is a script of a version
-  manager, such as the `shims` of asdf, add the manager's directory to
-  `readablePaths`.
+  was made from, read-only. A link in the environment that leads out of it is
+  not followed. If the Python on your `PATH` is a script of a version manager,
+  such as the `shims` of asdf, add the manager's directory to `readablePaths`.
+- The change under review must not choose the programs that run, or what tests
+  can see. So a `.venv` that has a file in git, or that is in a submodule or
+  behind a link, isn't used. If you activate one that has a file in git or is in
+  a submodule, `bwrap` doesn't show it either: add it to `readablePaths` if it is
+  in your home directory.
+- The `.venv` of another worktree isn't used unless you activate it.
 - If you set a command of your own for Python, in any of the settings above, it
   gets the Python on the `PATH` and nothing more. If its environment is in your
   home directory, add it to `readablePaths`, and the Python that it was made
