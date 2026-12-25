@@ -109,9 +109,9 @@ pub(super) fn run_execution(
 /// is so for all changed files. No model is asked about these.
 fn check_setup(run: &ModelRun<'_>, prepared: Prepared, findings: &mut [Finding]) -> Prepared {
     let Prepared { env, source, targets, mut probe, _dirs } = prepared;
-    let mut setups = Setups::default();
+    let mut setups = Setups::new(&env);
     if !targets.is_empty() || probe {
-        println!("  setup:          building the project and looking for its test runner...");
+        println!("  setup:          checking that tests can run...");
     }
     let mut testable = Vec::new();
     for index in targets {

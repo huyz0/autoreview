@@ -85,6 +85,9 @@ pub enum ProjectCommand {
     /// hide that the code no longer compiles.
     Vet,
     PackageTests,
+    /// Builds all that a test needs, or finds the test runner, and runs
+    /// nothing of the project's tests. With Go's race detector if `race`.
+    Setup { race: bool },
 }
 
 impl TestLanguage {
@@ -110,8 +113,35 @@ impl TestLanguage {
                     "npx --no-install vitest run --dir {dir}"
                 }
             }
+            (ProjectCommand::Setup { .. }, Self::Rust) => "cargo test --offline --quiet --no-run",
+            // `go test` builds nothing for a package without tests.
+            (ProjectCommand::Setup { race: false }, Self::Go) => {
+                "go build -buildvcs=false -o /dev/null {dir}; go test {dir} -run '^$' -exec true"
+            }
+            (ProjectCommand::Setup { race: true }, Self::Go) => {
+                "go build -buildvcs=false -race -o /dev/null {dir}; go test {dir} -race -run '^$' -exec true"
+            }
+            (ProjectCommand::Setup { .. }, Self::Python) => "python -m pytest --version",
+            (ProjectCommand::Setup { .. }, Self::JavaScript | Self::TypeScript) => {
+                if uses_jest(project) {
+                    "npx --no-install jest --version"
+                } else {
+                    "npx --no-install vitest --version"
+                }
+            }
             _ => return None,
         })
+    }
+
+    /// The languages that tests of code in this one are written in.
+    pub(super) fn of_tests(self) -> &'static [Self] {
+        match self {
+            Self::Rust => &[Self::Rust],
+            Self::Go => &[Self::Go],
+            Self::Python => &[Self::Python],
+            Self::JavaScript | Self::TypeScript => &[Self::JavaScript, Self::TypeScript],
+            Self::Java | Self::Kotlin => &[Self::Java, Self::Kotlin],
+        }
     }
 }
 

@@ -25,8 +25,8 @@ pub struct ExecutionConfig {
     /// Wall-clock limit for one test run, build included.
     #[serde(default = "default_run_timeout_sec")]
     pub run_timeout_sec: u64,
-    /// Limit for the first run in a project, which builds all that it needs.
-    /// For languages that are compiled.
+    /// Limit for the builds before the first test, of all projects together.
+    /// For Rust and Go with the built-in commands.
     #[serde(default = "default_setup_timeout_sec")]
     pub setup_timeout_sec: u64,
     /// How many runs on head must all fail before a failure counts.

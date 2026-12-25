@@ -26,14 +26,23 @@ Design and prior art: [execution-verified review design doc](https://claude.ai/a
 
 ## Before the first test
 
-autoreview first runs the test command in each project that has a finding to
-test, or a changed file to probe, with the name of a test that doesn't exist.
-This builds the project, for which a compiled language gets `setupTimeoutSec`
-instead of `runTimeoutSec`. If it shows that no test can run there, the findings
-are `inconclusive` with the reason, and no model is asked for a test. That is so if
-the test program isn't installed, if a language has no command, if a Rust package
-doesn't build with its tests, or if the build takes longer than the limit. It is
-left out if your own command has none of `{file}`, `{name}` and `{stem}`.
+autoreview first checks each project that has a finding to test, or a changed file
+to probe. If no test can run there, the findings are `inconclusive` with the
+reason, and no model is asked for a test:
+
+| Language | Check | No test can run if |
+|---|---|---|
+| Rust | `cargo test --no-run` | the package doesn't build with its tests |
+| Go | builds the package and its tests | `go` isn't installed |
+| Python | `python -m pytest --version` | pytest isn't installed |
+| JavaScript, TypeScript | `npx --no-install vitest --version`, or `jest` | the test runner isn't installed |
+| Java, Kotlin | none | neither has a command in `execution.commands` |
+
+The builds are there for the tests that follow. Together they get
+`setupTimeoutSec` instead of the `runTimeoutSec` of a test. If the first one takes
+longer, its project is `inconclusive` too. A language with a command of your own
+in `execution.commands` isn't checked. If its first build is slow, raise
+`runTimeoutSec`.
 
 ## What happens per finding
 
@@ -46,8 +55,9 @@ left out if your own command has none of `{file}`, `{name}` and `{stem}`.
 3. A test that fails is run again until `flakeRuns` runs have all failed,
    then run once on a scratch checkout of the merge base. A test that also
    fails there trips on something else (usually its setup), so it goes back
-   to the model too. A base run that times out is tried once more after a
-   build with `setupTimeoutSec`; a second timeout is inconclusive.
+   to the model too. A base run that times out is tried once more, for Rust
+   and Go after a build with `setupTimeoutSec`; a second timeout is
+   inconclusive.
 4. The judge model (the `cheap` model) decides whether the failure shows the
    finding's bug or something else, and whether the test runs the code at
    the finding's location. A test that shows the same bug in similar code
@@ -265,7 +275,7 @@ execution:
   minSeverity: medium  # lowest severity of a correctness finding that gets a test (low, medium, high)
   probeTiers: [deep]   # triage tiers that get probe tests
   runTimeoutSec: 120   # per test run, build included
-  setupTimeoutSec: 900 # for the first run in a project of a compiled language, which builds it
+  setupTimeoutSec: 900 # for the builds before the first test (Rust and Go)
   flakeRuns: 3         # head runs that must all fail
   repairRounds: 3      # rounds to fix a test that does not build
   network: false

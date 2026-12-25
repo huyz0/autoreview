@@ -279,12 +279,13 @@ fn probes_skip_tiers_outside_probe_tiers() {
 #[cfg(unix)]
 #[test]
 fn a_project_that_cannot_run_tests_costs_no_model_call() {
-    if !have("python3") {
+    if !have("python3") || !have("npx") {
         return;
     }
-    let settings = "execution:\n  commands:\n    go: no-such-program {name}\n";
-    let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", BASE), (".autoreview/config.yaml", settings)]);
-    repo.commit(&[("clamp.go", HEAD)], "clamp at the limit");
+    let before = "export function clamp(v, hi) {\n  if (v > hi) {\n    return hi;\n  }\n  return v;\n}\n";
+    let after = "export function clamp(v, hi) {\n  if (v >= hi) {\n    return hi - 1;\n  }\n  return v;\n}\n";
+    let repo = init_repo(&[("package.json", "{\"name\": \"@w/clamp\"}"), ("clamp.js", before)]);
+    repo.commit(&[("clamp.js", after)], "clamp at the limit");
     let (stdout, report) = review_repo(&repo, "deep", "repro,probe", &["--execute-untrusted"]);
     assert!(stdout.contains("? inconclusive: Clamp returns hi-1 at the limit — the test command's program is not installed"), "{stdout}");
     assert!(stdout.contains("? no probes: the test command's program is not installed"), "{stdout}");

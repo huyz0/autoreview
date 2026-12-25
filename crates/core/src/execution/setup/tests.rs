@@ -30,103 +30,153 @@ fn env(scratch: &Path, commands: &[(&str, &str)]) -> ExecutionEnv {
     env
 }
 
-#[test]
-fn the_path_is_one_of_a_test() {
-    for (file, expected) in [
-        ("a/lib.rs", "a/autoreview_setup_check.rs"),
-        ("main.go", "autoreview_setup_check_test.go"),
-        ("a/b/x.py", "a/b/test_autoreview_setup_check.py"),
-        ("x.tsx", "autoreview_setup_check.test.tsx"),
-        ("a/x.mjs", "a/autoreview_setup_check.test.mjs"),
-        ("a/X.java", "a/AutoreviewSetupCheckTest.java"),
-        ("X.kt", "AutoreviewSetupCheckTest.kt"),
-    ] {
-        assert_eq!(beside(file, language_for_path(file).unwrap()), expected);
-    }
+fn tool(name: &str) -> bool {
+    std::process::Command::new(name).arg("version").output().is_ok()
+}
+
+fn rust_package(dir: &Path) {
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n").unwrap();
+    std::fs::write(dir.join("src/lib.rs"), "pub const A: u32 = 1;\n").unwrap();
 }
 
 #[test]
-fn a_project_where_no_test_can_run_has_a_problem() {
+fn a_language_without_a_command_has_a_problem() {
     let scratch = tempfile::tempdir().unwrap();
-    for (file, command, expected) in [
-        ("x.go", "no-such-program {name}", Some("program is not installed: sh: ")),
-        ("x.py", "no-such-program {file}", Some("program is not installed: sh: ")),
-        ("x.go", "sleep 9 # {name}", Some("first build took more than 1 s; raise execution.setupTimeoutSec")),
-        // Says nothing about the test that a model would write.
-        ("x.py", "./{file}", None),
-        ("x.py", "sh ./{file}", None),
-        ("x.go", "echo 'No such file or directory (os error 2)'; exit 1 # {file}", None),
-        ("x.py", "sleep 9 # {name}", None),
-        ("x.go", "echo '[build failed]'; exit 1 # {name}", None),
-        ("x.rs", "echo 'error: could not compile'; exit 1 # {name}", None),
-        ("x.py", "echo no tests ran # {stem}", None),
-        // Would run all tests.
-        ("x.py", "no-such-program", None),
-        ("README.md", "no-such-program", None),
-    ] {
-        let env = env(scratch.path(), &[("go", command), ("python", command), ("rust", command)]);
-        let problem = Setups::default().problem(&env, file);
-        let is_right = expected.map_or(problem.is_none(), |text| problem.as_ref().is_some_and(|problem| problem.contains(text)));
-        assert!(is_right, "{file} {command}: {problem:?}");
-    }
-    let problem = Setups::default().problem(&env(scratch.path(), &[]), "x.java");
-    assert_eq!(problem.unwrap(), "no test command for java; set execution.commands.java");
+    let none = env(scratch.path(), &[]);
+    let problem = |env: &ExecutionEnv, file| Setups::new(env).problem(env, file);
+    assert_eq!(problem(&none, "x.java").unwrap(), "no test command for java; set execution.commands.java");
+    assert_eq!(problem(&none, "x.kt").unwrap(), "no test command for kotlin; set execution.commands.kotlin");
+    assert_eq!(problem(&none, "README.md"), None);
+    // The tests of Java code can be in Kotlin.
+    assert_eq!(problem(&env(scratch.path(), &[("kotlin", "x")]), "x.java"), None);
 }
 
 #[test]
-fn each_project_is_checked_once() {
+fn an_own_command_is_not_run() {
     let scratch = tempfile::tempdir().unwrap();
     let log = scratch.path().join("log");
-    let env = env(scratch.path(), &[("go", &format!("pwd >> {}; no-such-program {{name}}", log.display()))]);
-    std::fs::create_dir(env.head.join("sub")).unwrap();
-    std::fs::write(env.head.join("sub/go.mod"), "").unwrap();
-    let mut setups = Setups::default();
-    for file in ["a.go", "b/c.go", "sub/d.go", "a.go", "sub/e/f.go"] {
-        assert!(setups.problem(&env, file).is_some());
+    let command = format!("echo x >> {}; no-such-program {{file}} {{name}}", log.display());
+    for language in ["rust", "go", "python", "javascript", "typescript", "java"] {
+        let env = env(scratch.path(), &[(language, &command)]);
+        let files = ["x.rs", "x.go", "x.py", "x.js", "x.tsx", "x.kt"];
+        let own = files.iter().filter(|file| {
+            let of_tests = language_for_path(file).unwrap().of_tests();
+            of_tests.iter().any(|one| one.key() == language)
+        });
+        for file in own {
+            assert_eq!(Setups::new(&env).problem(&env, file), None, "{language} {file}");
+        }
     }
-    assert_eq!(std::fs::read_to_string(log).unwrap().lines().count(), 2);
+    assert!(!log.exists());
 }
 
-/// The first run on the base takes longer than a test may, as in a cold
-/// build. Then the build gets its own time, and the test runs.
+#[test]
+fn a_test_runner_that_is_not_installed_is_a_problem() {
+    if !tool("npx") {
+        return;
+    }
+    let scratch = tempfile::tempdir().unwrap();
+    let mut env = env(scratch.path(), &[]);
+    env.config.run_timeout_sec = 60;
+    env.sandbox = crate::execution::detect_sandbox();
+    std::fs::write(env.head.join("package.json"), "{}").unwrap();
+    let problem = Setups::new(&env).problem(&env, "x.ts").unwrap();
+    assert!(problem.starts_with("the test command's program is not installed: ") && problem.contains("vitest"), "{problem}");
+}
+
+/// Neither its tests nor its `TestMain` run, which can wait for something.
+#[test]
+fn a_go_package_is_built_and_not_run() {
+    if !tool("go") {
+        return;
+    }
+    let scratch = tempfile::tempdir().unwrap();
+    let mut env = env(scratch.path(), &[]);
+    env.config.setup_timeout_sec = 100;
+    let ran = scratch.path().join("ran");
+    std::fs::write(env.head.join("go.mod"), "module demo\n\ngo 1.21\n").unwrap();
+    std::fs::write(env.head.join("x.go"), "package demo\n").unwrap();
+    let main = format!("package demo\n\nimport (\n\t\"os\"\n\t\"testing\"\n)\n\nfunc TestMain(m *testing.M) {{ os.WriteFile({:?}, nil, 0o600) }}\n", ran.display().to_string());
+    std::fs::write(env.head.join("x_test.go"), main).unwrap();
+    let mut setups = Setups::new(&env);
+    assert_eq!(setups.problem(&env, "x.go"), None);
+    assert!(setups.left < Duration::from_secs(100) && !setups.left.is_zero());
+    assert!(!ran.exists());
+    // Only this package's tests fail to build, and a new test may not need them.
+    std::fs::write(env.head.join("x_test.go"), "broken(").unwrap();
+    assert_eq!(Setups::new(&env).problem(&env, "x.go"), None);
+}
+
+#[test]
+fn projects_share_the_time_for_builds() {
+    let scratch = tempfile::tempdir().unwrap();
+    let env = env(scratch.path(), &[]);
+    for name in ["a", "b"] {
+        rust_package(&env.head.join(name));
+        std::fs::write(env.head.join(name).join("build.rs"), "fn main() { std::thread::sleep(std::time::Duration::from_secs(9)) }").unwrap();
+    }
+    if !tool("cargo") {
+        return;
+    }
+    let mut setups = Setups::new(&env);
+    let slow = Some("the project's build took more than 1 s; raise execution.setupTimeoutSec".to_string());
+    assert_eq!(setups.problem(&env, "a/src/lib.rs"), slow);
+    // Nothing is known about it, as it had no time.
+    assert_eq!(setups.problem(&env, "b/src/lib.rs"), None);
+    // Known already.
+    assert_eq!(setups.problem(&env, "a/src/other.rs"), slow);
+}
+
+/// On the base, a test in a cold project times out. Then the build gets its
+/// own time, and the test runs.
 #[test]
 fn a_slow_build_of_the_base_does_not_use_up_the_time_of_the_test() {
+    if !tool("cargo") {
+        return;
+    }
     let scratch = tempfile::tempdir().unwrap();
-    let command = "case {name} in autoreview_setup_check) sleep 2; touch built;; *) [ -e built ] || sleep 9; echo ok;; esac";
-    let mut env = env(scratch.path(), &[("go", command), ("python", command)]);
-    env.config.setup_timeout_sec = 9;
-    let mut test = ReproTest {
-        file: "x_test.go".into(),
-        name: "TestX".into(),
+    let mut env = env(scratch.path(), &[]);
+    env.config.run_timeout_sec = 8;
+    env.config.setup_timeout_sec = 100;
+    rust_package(&env.base);
+    std::fs::write(env.base.join("build.rs"), "fn main() { println!(\"cargo:rerun-if-changed=build.rs\"); std::thread::sleep(std::time::Duration::from_secs(9)) }").unwrap();
+    let test = ReproTest {
+        file: "tests/x.rs".into(),
+        name: "one".into(),
         mode: PlaceMode::Create,
-        code: String::new(),
+        code: "#[test]\nfn one() { assert_eq!(demo::A, 1) }\n".into(),
         command: String::new(),
         race: false,
     };
     assert_eq!(run_on_base(&env, &test).unwrap().unwrap().outcome, TestOutcome::Passed);
-    std::fs::remove_file(env.base.join("built")).unwrap();
-    test.file = "test_x.py".into();
-    assert_eq!(run_on_base(&env, &test).unwrap().unwrap().outcome, TestOutcome::TimedOut);
 }
 
-/// The build is there for the tests that follow.
+/// The build is there for the tests that follow, and no test runs: one that
+/// is a program of its own can fail in any way.
 #[test]
-fn a_rust_project_is_built_with_more_time_than_a_test() {
+fn a_rust_project_has_to_build() {
+    if !tool("cargo") {
+        return;
+    }
     let scratch = tempfile::tempdir().unwrap();
     let mut env = env(scratch.path(), &[]);
     env.config.setup_timeout_sec = 100;
     env.sandbox = crate::execution::detect_sandbox();
-    std::fs::create_dir(env.head.join("src")).unwrap();
-    std::fs::write(env.head.join("Cargo.toml"), "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n").unwrap();
-    std::fs::write(env.head.join("build.rs"), "fn main() { std::thread::sleep(std::time::Duration::from_secs(2)) }").unwrap();
-    std::fs::write(env.head.join("src/lib.rs"), "#[test]\nfn other() { panic!() }\n").unwrap();
-    let problem = Setups::default().problem(&env, "src/lib.rs");
-    if problem.as_ref().is_some_and(|problem| problem.contains("not installed")) {
-        return;
-    }
-    assert_eq!(problem, None);
+    let manifest = |more: &str| {
+        rust_package(&env.head);
+        let manifest = std::fs::read_to_string(env.head.join("Cargo.toml")).unwrap();
+        std::fs::write(env.head.join("Cargo.toml"), manifest + more).unwrap();
+    };
+    manifest("[[test]]\nname = \"own\"\nharness = false\n");
+    std::fs::create_dir(env.head.join("tests")).unwrap();
+    std::fs::write(env.head.join("tests/own.rs"), "fn main() { eprintln!(\"No such file or directory (os error 2)\"); std::process::exit(1) }").unwrap();
+    assert_eq!(Setups::new(&env).problem(&env, "src/lib.rs"), None);
     assert!(env.cache.join("cargo-target-head/debug").is_dir());
-    std::fs::write(env.head.join("src/lib.rs"), "fn broken( {}\n").unwrap();
-    let problem = Setups::default().problem(&env, "src/lib.rs").unwrap();
+    std::fs::write(env.head.join("tests/own.rs"), "fn broken( {}\n").unwrap();
+    let problem = Setups::new(&env).problem(&env, "src/lib.rs").unwrap();
     assert!(problem.starts_with("the project doesn't build: error"), "{problem}");
+    manifest("[dependencies]\nsibling = { path = \"../sibling\" }\n");
+    let problem = Setups::new(&env).problem(&env, "src/lib.rs").unwrap();
+    assert!(problem.starts_with("the project doesn't build: error") && problem.contains("sibling"), "{problem}");
 }

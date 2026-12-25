@@ -15,7 +15,7 @@ use autoreview_schema::{Finding, FindingSourceKind, Severity};
 
 use super::command::{language_for_path, TestLanguage};
 use super::runner::{TestOutcome, TestRun};
-use super::setup::{build_base, missing_tool};
+use super::setup::build_base;
 use super::workspace::{place_test, PlaceMode};
 use super::{ExecutionEnv, Side};
 use crate::agents::claude_code::{AgentBackend, InvokeRequest, Usage, READ_ONLY_BASH_PREFIXES};
@@ -330,6 +330,14 @@ fn try_on_base(env: &ExecutionEnv, test: &ReproTest) -> anyhow::Result<Option<Te
     env.run_command(checkout, &command).map(Some)
 }
 
+/// Says which program a run lacked.
+pub(super) fn missing_tool(run: &TestRun) -> String {
+    // What a shell says, npx without and with a network, and Python.
+    let marks = ["not found", "only-if-cached", "npx canceled", "No module named pytest"];
+    let line = run.output.lines().find(|line| marks.iter().any(|mark| line.contains(mark))).unwrap_or("").trim();
+    format!("the test command's program is not installed: {line}")
+}
+
 /// Runs the test on base. `None` when base can't tell us anything: the
 /// test has no place there or needs code the change added. A
 /// timeout is not that. The first run may only have been a cold build, so
@@ -338,7 +346,7 @@ fn try_on_base(env: &ExecutionEnv, test: &ReproTest) -> anyhow::Result<Option<Te
 pub(super) fn run_on_base(env: &ExecutionEnv, test: &ReproTest) -> anyhow::Result<Option<TestRun>> {
     let mut run = try_on_base(env, test)?;
     if run.as_ref().is_some_and(|run| run.outcome == TestOutcome::TimedOut) {
-        build_base(env, &test.file);
+        build_base(env, &test.file, test.race);
         run = try_on_base(env, test)?;
     }
     Ok(run.filter(|run| matches!(run.outcome, TestOutcome::Passed | TestOutcome::Failed | TestOutcome::TimedOut)))
