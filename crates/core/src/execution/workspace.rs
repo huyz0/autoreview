@@ -29,7 +29,9 @@ pub enum PlaceMode {
 
 /// Makes `command`, git or one that runs git, work in a scratch checkout
 /// whatever repository autoreview was started for: a git hook sets these,
-/// and `git reset` would then reset the user's own repository.
+/// and `git reset` would then reset the user's own repository. The user's
+/// settings can also name programs by a path in the checkout (`.githooks`),
+/// which would be reviewed code, so git starts none of these.
 pub fn elsewhere(mut command: Command) -> Command {
     for name in [
         "GIT_DIR",
@@ -41,6 +43,14 @@ pub fn elsewhere(mut command: Command) -> Command {
     ] {
         command.env_remove(name);
     }
+    // After the settings that autoreview itself was started with.
+    let count = std::env::var("GIT_CONFIG_COUNT").ok().and_then(|count| count.parse().ok()).unwrap_or(0_usize);
+    let settings = [("core.hooksPath", "/dev/null"), ("core.fsmonitor", "false")];
+    for (index, (key, value)) in settings.iter().enumerate() {
+        command.env(format!("GIT_CONFIG_KEY_{}", count + index), key);
+        command.env(format!("GIT_CONFIG_VALUE_{}", count + index), value);
+    }
+    command.env("GIT_CONFIG_COUNT", (count + settings.len()).to_string());
     command
 }
 
@@ -627,6 +637,28 @@ mod tests {
     fn git_works_elsewhere_than_in_the_repository_of_a_hook() {
         let git = elsewhere(Command::new("git"));
         assert!(git.get_envs().any(|(name, value)| name == "GIT_DIR" && value.is_none()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn git_elsewhere_starts_no_program_from_the_checkout() {
+        use std::os::unix::fs::PermissionsExt;
+        let checkout = tempfile::tempdir().unwrap();
+        let hook = checkout.path().join("hooks/post-index-change");
+        std::fs::create_dir(checkout.path().join("hooks")).unwrap();
+        std::fs::write(&hook, "#!/bin/sh\necho started >> started\n").unwrap();
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let run = |mut git: Command, args: &[&str]| assert!(git.args(args).current_dir(checkout.path()).status().unwrap().success());
+        run(Command::new("git"), &["init", "-q"]);
+        let started = checkout.path().join("started");
+        for (key, value) in [("core.hooksPath", "hooks"), ("core.fsmonitor", "hooks/post-index-change")] {
+            run(Command::new("git"), &["config", key, value]);
+            run(elsewhere(Command::new("git")), &["add", "-A"]);
+            assert!(!started.exists(), "{key}");
+            run(Command::new("git"), &["add", "-A"]);
+            std::fs::remove_file(&started).unwrap();
+            run(Command::new("git"), &["config", "--unset", key]);
+        }
     }
 
     #[test]

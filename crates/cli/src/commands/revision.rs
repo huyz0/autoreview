@@ -340,7 +340,8 @@ fn submodule_at(dir: &Path, commit: &str) -> Option<tempfile::TempDir> {
     };
     // Git LFS finds what the user has. It must not ask a server for the rest,
     // which the submodule itself could name.
-    let snapshot = snapshot_of(git, "[lfs]\n\turl = file:///dev/null\n", commit).ok()?;
+    let config = "[lfs]\n\turl = file:///dev/null\n[core]\n\tautocrlf = false\n\tlongpaths = true\n";
+    let snapshot = snapshot_of(git, config, commit).ok()?;
     // In a partial clone, files can be missing. The first checkout leaves
     // them out and succeeds, but a reset doesn't.
     let reset = ["--git-dir=.git", "--work-tree=.", "reset", "--quiet", "--hard", commit];
