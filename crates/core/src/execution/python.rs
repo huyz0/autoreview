@@ -74,9 +74,9 @@ impl Python {
     }
 
     /// The environment for tests, looked for in the repository from each of
-    /// `dirs` upwards: the first that `works`. If the `PATH` alone gives one, all stays so. Next is what the
-    /// sandbox hides of the one on `path`, then those of the repository. The
-    /// base and the head get the same.
+    /// `dirs` upwards: the first that `works`. If the `PATH` alone gives one,
+    /// all stays so. Next is what the sandbox hides of the one on `path`, then
+    /// those of the repository. The base and the head get the same.
     pub fn environment(&self, dirs: &[PathBuf], path: Option<&OsStr>, works: impl Fn(&Environment) -> bool) -> Environment {
         let mut chosen = self.chosen.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(environment) = chosen.get(dirs) {
@@ -85,13 +85,9 @@ impl Python {
         let own = |path: &Path| self.is_own(path);
         let hidden = path.and_then(|path| environment_on_path(path, own)).filter(|environment| !environment.shown.is_empty());
         let places = dirs.iter().flat_map(|dir| dir.ancestors()).flat_map(|dir| ENVIRONMENTS.iter().map(move |name| dir.join(name)));
-        let others = hidden.into_iter().chain(places.filter_map(|place| environment_at(&self.worktrees[0].join(place), own)));
-        // Of the user's working tree, tests see nothing but the environment.
-        let shows_worktree = |environment: &Environment| {
-            environment.shown.iter().any(|shown| self.worktrees.iter().any(|worktree| worktree.starts_with(shown)))
-        };
-        let others = others.filter(|environment| !shows_worktree(environment));
-        let environment = std::iter::once(Environment::default()).chain(others).find(works).unwrap_or_default();
+        let own = places.filter_map(|place| environment_at(&self.worktrees[0].join(place), own));
+        let mut environments = std::iter::once(Environment::default()).chain(hidden).chain(own);
+        let environment = environments.find(works).unwrap_or_default();
         chosen.insert(dirs.to_vec(), environment.clone());
         environment
     }
@@ -375,10 +371,6 @@ mod tests {
         run_git(&worktree, &["commit", "-qm", "x"]);
         run_git(&worktree, &["add", "staged/x"]);
         symlink(".", root.join("alias")).unwrap();
-        // The repository is in the environment, where pip puts packages.
-        write(root.join("around/pyvenv.cfg"), "");
-        write(root.join("around/bin/python"), "");
-        run_git(&repo, &["worktree", "add", "-q", root.join("around/src/app").to_str().unwrap()]);
         run_git(&repo, &["worktree", "add", "-q", root.join("moved").to_str().unwrap()]);
         std::fs::rename(root.join("moved/.git"), worktree.join("inner/.git")).unwrap();
         run_git(&repo, &["worktree", "repair", worktree.join("inner").to_str().unwrap()]);
@@ -402,7 +394,6 @@ mod tests {
             ("worktree/away/.venv/bin", &[]),
             ("alias/worktree/away/.venv/bin", &[]),
             ("alias/worktree/added/bin", &[]),
-            ("around/bin", &[]),
             ("worktree/inner/env/bin", &[]),
             ("worktree/inner-clone/env/bin", &[]),
             ("worktree/submodule/env/bin", &[]),

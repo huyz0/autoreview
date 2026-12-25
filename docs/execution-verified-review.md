@@ -325,23 +325,24 @@ Python tests use the Python on your `PATH` if it has pytest. If it has not, they
 use the virtual environment `.venv` or `venv` in your repository: the nearest one
 with pytest, from the directory of the test upwards. To compile, and to run all
 tests of a project, that is from the project's directory upwards, and then from
-that of the changed file. The base and the head use the same. The environment needs the project's dependencies too. An editable install
-(`pip install -e .`, `uv sync`) points at your working tree; tests import the
-same package from the checkout instead, so they run the reviewed code. If that
-can't be set up, the report notes `python_imports_unchanged`. Things to know:
+that of the changed file. The base and the head use the same. The environment
+needs the project's dependencies too. An editable install (`pip install -e .`,
+`uv sync`) points at your working tree; tests import the same package from the
+checkout instead, so they run the reviewed code. If that can't be set up, the
+report notes `python_imports_unchanged`. Things to know:
 
 - Activate the project's environment if it is somewhere else, or if another
   Python on your `PATH` has pytest but not the project's dependencies.
-- Under `bwrap`, tests see little of your home directory. If there is no Python
-  with pytest among that, the environment on your `PATH` is shown before a `.venv`
-  is looked for: read-only, with what you added to its `bin/activate`, and with
-  the Python that it was made from. A link that leads out of the environment is
-  not followed.
-- What tests would see too much with isn't shown: a Python that is installed in
-  `~` itself, and an environment that has your repository in one of its own
-  directories, such as `src`. If the Python on your `PATH` is a script of a
-  version manager, such as the `shims` of asdf, it needs the manager's directory.
-  For these, use `readablePaths`.
+- Under `bwrap`, tests see little of your home directory. If they find no Python
+  with pytest on the `PATH` because of that, its environment is shown before a
+  `.venv` is looked for: read-only, with what you added to its `bin/activate`,
+  and with the Python that it was made from. A link that leads out of the
+  environment is not followed.
+- These aren't shown, so add them to `readablePaths` if tests need them: the `src`
+  directory of an environment, where `pip install -e git+https://…` puts
+  packages (with your token, if the address had one); a Python that is installed
+  in `~` itself; and the directory of a version manager, such as asdf, whose
+  `shims` are on your `PATH`.
 - The change under review must not choose the programs that run, or what tests
   can see. So a `.venv` that has a file in git, or that is in a submodule or
   behind a link, isn't used. If you activate one that has a file in git or is in

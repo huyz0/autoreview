@@ -10,10 +10,10 @@ use super::sandbox::TOOLCHAIN_HOME_DIRS;
 /// What Python needs of the directory that it is installed in.
 const INSTALLED: &[&str] = &["bin", "lib", "lib64", "include"];
 
-/// What an environment has besides, which is for nothing but Python. pip puts
-/// packages from a repository, installed with `-e`, in `src`. Not `pip.conf`,
-/// which can hold a password.
-const ENVIRONMENT: &[&str] = &["share", "src", "ssl", "pyvenv.cfg"];
+/// What an environment has besides, which is for nothing but Python. Not
+/// `pip.conf`, which can hold a password. Nor `src`, where pip clones what
+/// `pip install -e git+https://…` names, as git keeps a token of that address.
+const ENVIRONMENT: &[&str] = &["share", "ssl", "pyvenv.cfg"];
 
 /// More links than this in a row lead nowhere.
 const MAX_LINKS: usize = 40;
@@ -251,7 +251,7 @@ pub mod tests {
         installation(&root.join("disk"));
         symlink("disk", root.join("tools")).unwrap();
         write(root.join("disk/env/pyvenv.cfg"), "");
-        write(root.join("disk/env/src/package/x.py"), "");
+        write(root.join("disk/env/lib/package/x.py"), "");
         std::fs::create_dir(root.join("disk/env/bin")).unwrap();
         symlink(root.join("tools/python3.12/bin/python"), root.join("disk/env/bin/python")).unwrap();
         symlink(root.join("disk"), root.join("disk/env/share")).unwrap();
@@ -260,8 +260,8 @@ pub mod tests {
         assert_eq!(
             shown,
             [
-                "disk/env/bin", "disk/env/pyvenv.cfg", "disk/env/src", "disk/python3.12.5/bin", "disk/python3.12.5/lib",
-                "tools/env/bin", "tools/env/pyvenv.cfg", "tools/env/src", "tools/python3.12/bin", "tools/python3.12/lib",
+                "disk/env/bin", "disk/env/lib", "disk/env/pyvenv.cfg", "disk/python3.12.5/bin", "disk/python3.12.5/lib",
+                "tools/env/bin", "tools/env/lib", "tools/env/pyvenv.cfg", "tools/python3.12/bin", "tools/python3.12/lib",
             ]
         );
     }
@@ -270,7 +270,7 @@ pub mod tests {
     #[test]
     fn of_an_installation_only_what_python_needs_is_shown() {
         let Some((_dir, root)) = hidden_directory() else { return };
-        for (name, more) in [("python", &[][..]), ("conda", &["share", "src", "ssl"])] {
+        for (name, more) in [("python", &[][..]), ("conda", &["share", "ssl"])] {
             let root = root.join(name);
             for file in ["bin/python", "lib/python3.12/os.py", "include/x", "share/x", "src/x", "ssl/x", "etc/x"] {
                 write(root.join(file), "");
