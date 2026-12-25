@@ -107,6 +107,10 @@ pub const TOOLCHAIN_HOME_DIRS: &[&str] = &[
     ".cache/ms-playwright",
 ];
 
+/// pnpm's downloaded packages, below `.local/share/pnpm`, which has pnpm and
+/// the Node versions it installed.
+const PNPM_STORE: &str = ".local/share/pnpm/store";
+
 /// What stays visible below `/run`: the files that name the DNS servers,
 /// without the resolver's socket beside them, and NixOS's programs.
 /// In a Toolbox container the files of `/etc` are links to the host's.
@@ -157,6 +161,11 @@ fn hide_home(bwrap: &mut Command, home: &Path) {
     bwrap.arg("--tmpfs").arg(home);
     for dir in TOOLCHAIN_HOME_DIRS.iter().map(|dir| home.join(dir)) {
         bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
+    }
+    // `pnpm install` has to be able to write there.
+    let store = home.join(PNPM_STORE);
+    if store.is_dir() {
+        bwrap.arg("--tmpfs").arg(store);
     }
 }
 

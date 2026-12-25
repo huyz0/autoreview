@@ -282,6 +282,9 @@ Plug'n'Play or Rush. Things to know:
 - A workspace package whose entry point is a build output outside git, such as
   `dist/index.js`, can't be imported from a checkout, because it isn't built
   there.
+- If your own command for these languages installs packages, as in
+  `npm ci && npx vitest run {file}`, tests don't get the ones in your
+  repository.
 - `bwrap` shows each installed package read-only at its place in the checkout.
   More than 2500 of them, not counting those in pnpm's or Bun's store, are too
   many. The report notes this as `packages_unavailable`.
@@ -295,8 +298,10 @@ Plug'n'Play or Rush. Things to know:
 - pnpm can install a copy of a workspace package (`injectWorkspacePackages`).
   Tests then use that copy. The report notes this as `injected_packages`.
   Yarn 1 and Bun copy `file:` dependencies in the same way, without a note.
-- With pnpm's `enableGlobalVirtualStore`, an installed package that imports one
-  of your workspace gets the one in your working tree, or none.
+- pnpm's `virtualStoreDir` has to be in `node_modules`. With its
+  `enableGlobalVirtualStore`, add `~/.local/share/pnpm/store` to
+  `readablePaths`; an installed package that imports one of your workspace then
+  still gets the one in your working tree, or none.
 - The compile check of a fix also runs `tsc` then. In a project where `tsc`
   fails in a checkout without the fix too, for example because it needs
   generated files that are not in git, that check rejects every fix. Set

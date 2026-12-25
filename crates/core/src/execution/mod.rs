@@ -80,13 +80,14 @@ impl ExecutionEnv {
             ("GOCACHE".into(), cache("go-build")),
             ("GOTOOLCHAIN".into(), "local".into()),
             ("npm_config_cache".into(), cache("npm")),
-            // Without a network npx would retry for minutes when a program
-            // is not installed.
-            ("npm_config_offline".into(), (!self.config.network).to_string().into()),
             ("XDG_CACHE_HOME".into(), cache("xdg")),
             ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
             ("CI".into(), "true".into()),
         ];
+        if self.sandbox != SandboxKind::None && !self.config.network {
+            // npx would retry for minutes when a program is not installed.
+            own.push(("npm_config_offline".into(), "true".into()));
+        }
         if self.sandbox == SandboxKind::Bubblewrap {
             // New and empty for each run, so that no run finds the files of
             // another. The user's own may not be writable there.

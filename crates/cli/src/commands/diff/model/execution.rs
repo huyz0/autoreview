@@ -3,7 +3,6 @@
 //! and only adds evidence to it; `probe` writes tests for the change's
 //! intent and reports the ones that fail as new findings.
 
-use std::path::Path;
 use std::time::{Duration, Instant};
 
 use autoreview_core::execution::packages::Packages;
@@ -151,7 +150,12 @@ fn prepare(
     })()
     .map_err(|err| record_gap(coverage, STAGE, "checkout_failed", format!("{err:#}")))
     .ok()?;
-    let packages = link_packages(repo, &[dirs[0].path(), dirs[1].path()], sandbox, coverage);
+    let mut packages = Packages::default();
+    let mut link = |checkout: &tempfile::TempDir| packages.link(repo, checkout.path(), sandbox, &config);
+    if let Err(err) = dirs[..2].iter().try_for_each(&mut link) {
+        record_gap(coverage, STAGE, "packages_unavailable", format!("{err:#}"));
+    }
+    note_copied_packages(&packages, coverage);
     let env = ExecutionEnv {
         base: dirs[0].path().to_path_buf(),
         head: dirs[1].path().to_path_buf(),
@@ -164,13 +168,8 @@ fn prepare(
     Some(Prepared { env, source: source.to_string(), targets, probe, _dirs: dirs })
 }
 
-/// Links the npm packages of `repo` into the checkouts and records what
-/// tests can't rely on.
-fn link_packages(repo: &Path, checkouts: &[&Path], sandbox: SandboxKind, coverage: &mut Vec<AnalysisCoverageIssue>) -> Packages {
-    let mut packages = Packages::default();
-    if let Err(err) = checkouts.iter().try_for_each(|checkout| packages.link(repo, checkout, sandbox)) {
-        record_gap(coverage, STAGE, "packages_unavailable", format!("{err:#}"));
-    }
+/// Records which packages of the workspace tests can't get as reviewed.
+fn note_copied_packages(packages: &Packages, coverage: &mut Vec<AnalysisCoverageIssue>) {
     if let Some(copy) = packages.copied.first() {
         let detail = format!(
             "Tests use {} as pnpm copied it when it installed, not as it is in the reviewed commit.",
@@ -178,7 +177,6 @@ fn link_packages(repo: &Path, checkouts: &[&Path], sandbox: SandboxKind, coverag
         );
         record_gap(coverage, STAGE, "injected_packages", detail);
     }
-    packages
 }
 
 /// Tests each repro target in turn. Returns how many targets were left
