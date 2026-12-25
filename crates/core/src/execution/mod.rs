@@ -151,8 +151,7 @@ impl ExecutionEnv {
         let mut readable = self.readable();
         let mut variables = environment::Variables::new();
         if let Some(python) = self.python.as_ref().filter(|_| test.language == TestLanguage::Python) {
-            let project = test.cwd.strip_prefix(checkout).unwrap_or(Path::new(""));
-            let setup = python.setup(checkout, project, |name| std::env::var_os(name))?;
+            let setup = python.setup(checkout, |name| std::env::var_os(name))?;
             readable.extend(setup.readable);
             variables = setup.variables;
         }

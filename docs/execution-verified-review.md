@@ -308,17 +308,15 @@ Plug'n'Play or Rush. Things to know:
   `tsconfig.json` of its own, that check rejects every fix. Set another
   command for it in `execution.fix.buildCommands`.
 
-Python tests use the environment of the project: the nearest `.venv` or `venv`
-in the repository, at the project or above it, or the one that is active when
-you start autoreview if there is none or only that one has pytest. An
-environment that is in git is not used. It needs pytest and the project's
-dependencies, so install them before the review. An editable install (`pip install -e .`,
-`uv sync`) points at your working tree; tests import the same package from the
-checkout instead, so they run the reviewed code. Things to know:
+Python tests use the Python on your `PATH`, so activate the project's
+environment before you start autoreview. It needs pytest and the project's
+dependencies. An editable install (`pip install -e .`, `uv sync`) points at
+your working tree; tests import the same package from the checkout instead, so
+they run the reviewed code. Things to know:
 
-- If you set your own command for Python, it gets the environment only under
-  `bwrap` without `network: true`, where it can't change it. Else it runs with
-  what is on your `PATH`, as in `pip install -e . && pytest {file}`.
+- `bwrap` shows the active environment read-only. If you set your own command
+  for Python and `network: true`, it stays hidden where it is in your home
+  directory, because the command could not install into it.
 - A file that is not in git is not in the checkout, such as a `_version.py`
   that the build writes, or a compiled module. A test that needs it is
   reported as not built.
@@ -327,10 +325,11 @@ checkout instead, so they run the reviewed code. Things to know:
 - An editable install that setuptools made with `editable_mode=strict` is not
   found, and one made with meson-python still leads to your working tree. Under
   `bwrap` neither can be imported if the repository is in your home directory.
-- Under `bwrap`, a test sees no more of your home directory than the
+- Under `bwrap`, a test sees no more of your home directory than the active
   environment and common places of a Python, such as those of uv, pyenv and
   conda. Add others to `readablePaths`: a Python that asdf or mise installed, a
-  submodule, or a package installed from a directory elsewhere.
+  submodule, a package installed from a directory elsewhere, or the
+  `*.egg-info` directory that `setup.py develop` leaves in your working tree.
 
 Build caches (`CARGO_TARGET_DIR`, `GOCACHE`, npm, `XDG_CACHE_HOME`) last for
 the run and are deleted afterwards. The two checkouts share them, except

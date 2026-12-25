@@ -93,7 +93,9 @@ pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
     let checkout = checkout_snapshot(context.repo, &head)?;
     let cache = tempfile::tempdir()?;
     let packages = installed_packages(context.repo, checkout.path(), sandbox, &config);
-    let python = Python::new(context.repo, sandbox, &config)?;
+    let python = Python::new(context.repo, &config)
+        .map_err(|err| eprintln!("  [warn] Python tests may import from your working tree: {err}"))
+        .ok();
     let env = ExecutionEnv {
         base: checkout.path().to_path_buf(),
         head: checkout.path().to_path_buf(),
@@ -102,7 +104,7 @@ pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
         config,
         copies: Default::default(),
         packages,
-        python: Some(python),
+        python,
     };
     Ok(Scratch {
         env,

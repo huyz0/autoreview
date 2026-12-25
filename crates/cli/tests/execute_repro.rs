@@ -128,12 +128,15 @@ fn review_repo(repo: &autoreview_test_support::TestRepo, tier: &str, mode: &str,
     let bin = tempfile::tempdir().unwrap();
     fake_claude(bin.path());
     let config_home = tempfile::tempdir().unwrap();
-    let path = format!("{}:{}", bin.path().display(), std::env::var("PATH").unwrap_or_default());
+    // Activated, if there is one.
+    let environment = repo.path().join(".venv");
+    let path = format!("{}:{}/bin:{}", bin.path().display(), environment.display(), std::env::var("PATH").unwrap_or_default());
     let report = repo.path().join("report.json");
     let output = Command::cargo_bin("autoreview")
         .unwrap()
         .current_dir(repo.path())
         .env("PATH", path)
+        .env("VIRTUAL_ENV", environment)
         .env("XDG_CONFIG_HOME", config_home.path())
         .args(["diff", "--base", "HEAD~1", "--tier", tier, "--aspects", "correctness"])
         .args(["--execute", mode])
@@ -179,7 +182,7 @@ fn a_javascript_test_uses_the_installed_packages() {
     assert!(reproduction["head"]["excerpt"].as_str().unwrap().contains("clamp(5, 5) = 4, want 5"));
 }
 
-/// The same for Python: the environment in the repository has pytest and an
+/// The same for Python: the active environment has pytest and an
 /// editable install, which points at the working tree.
 #[cfg(unix)]
 #[test]

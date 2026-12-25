@@ -97,8 +97,12 @@ class _Metadata:
         return None
 
     def find_distributions(self, context=None):
-        from importlib.metadata import DistributionFinder, MetadataPathFinder
-
+        try:
+            from importlib.metadata import DistributionFinder, MetadataPathFinder
+        except ImportError:  # Python 3.7
+            return []
+        if "path" in vars(context or DistributionFinder.Context()):
+            return []
         name = getattr(context, "name", None)
         return MetadataPathFinder.find_distributions(DistributionFinder.Context(name=name, path=self.paths))
 
@@ -124,8 +128,20 @@ def _use_checkout():
     for table in tables:
         if isinstance(table, dict):
             _change(table)
+    _change_loaded_modules()
     if left:
         sys.meta_path.append(_Metadata(left))
+
+
+def _change_loaded_modules():
+    """A line of a `.pth` file can load a module: setuptools does so for a
+    namespace package, which then has a path in the working tree."""
+    for name, module in list(sys.modules.items()):
+        file, path = getattr(module, "__file__", None), getattr(module, "__path__", None)
+        if _in_checkout(file) != file:
+            del sys.modules[name]
+        elif isinstance(path, list):
+            module.__path__ = list(map(_in_checkout, path))
 
 
 def _run_the_other_sitecustomize():

@@ -157,7 +157,7 @@ fn prepare(
         record_gap(coverage, STAGE, "packages_unavailable", format!("{err:#}"));
     }
     note_copied_packages(&packages, coverage);
-    let python = Python::new(repo, sandbox, &config)
+    let python = Python::new(repo, &config)
         .map_err(|err| record_gap(coverage, STAGE, "python_environment_unavailable", format!("{err:#}")))
         .ok();
     let env = ExecutionEnv {
