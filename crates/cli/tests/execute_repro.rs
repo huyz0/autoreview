@@ -138,8 +138,9 @@ fn review_repo(repo: &autoreview_test_support::TestRepo, tier: &str, mode: &str,
 #[cfg(unix)]
 #[test]
 fn a_javascript_test_uses_the_installed_packages() {
+    use autoreview_core::execution::{detect_sandbox, SandboxKind};
     use std::os::unix::fs::PermissionsExt;
-    if !have("npx") || !have("python3") {
+    if detect_sandbox() != SandboxKind::Bubblewrap || !have("npx") || !have("python3") {
         return;
     }
     let base = "export function clamp(v, hi) {\n  if (v > hi) {\n    return hi;\n  }\n  return v;\n}\n";
@@ -155,7 +156,7 @@ fn a_javascript_test_uses_the_installed_packages() {
     std::fs::set_permissions(modules.join("vitest/vitest.mjs"), std::fs::Permissions::from_mode(0o755)).unwrap();
     std::os::unix::fs::symlink("../vitest/vitest.mjs", modules.join(".bin/vitest")).unwrap();
     std::os::unix::fs::symlink("../..", modules.join("@w/clamp")).unwrap();
-    let (stdout, report) = review_repo(&repo, "standard", "repro", &["--execute-untrusted"]);
+    let (stdout, report) = review_repo(&repo, "standard", "repro", &[]);
     let found = report["findings"].as_array().unwrap().iter().find(|finding| finding["meta"]["reproduction"].is_object());
     let reproduction = &found.expect("the agent finding is reported")["meta"]["reproduction"];
     assert_eq!(reproduction["status"], "reproduced", "{stdout}\n{reproduction}");

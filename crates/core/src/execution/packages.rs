@@ -1,11 +1,11 @@
 //! The npm packages that tests in a scratch checkout use. `node_modules` is
 //! not in git, so a checkout has none, and installing would need the network
 //! and run install scripts. Tests use what is installed in the user's own
-//! repository instead.
+//! repository instead. This needs bubblewrap, which can show them read-only:
+//! with a link to them, a test or a `pnpm install` could change them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use autoreview_schema::ExecutionConfig;
@@ -25,14 +25,14 @@ const MOST_MOUNTS: usize = 2500;
 /// The npm packages for the tests in each checkout.
 #[derive(Debug, Default)]
 pub struct Packages {
-    /// By checkout, for bubblewrap.
+    /// By checkout.
     linked: BTreeMap<PathBuf, Linked>,
     /// Copies of the workspace's own packages that pnpm made when it
     /// installed, so they are not of the reviewed commit.
     pub copied: BTreeSet<PathBuf>,
 }
 
-/// What a JavaScript test under bubblewrap gets besides the checkout. The
+/// What a JavaScript test gets besides the checkout. The
 /// checkout itself stays as it is, for git and for tests in other languages.
 #[derive(Debug)]
 pub struct Linked {
@@ -52,19 +52,18 @@ impl Linked {
 
 impl Packages {
     /// Gives each directory of `checkout` a `node_modules` like the one that
-    /// it has in `repo`: under bubblewrap for `linked`, else in the checkout.
+    /// it has in `repo`, for `linked`.
     ///
     /// The directory itself is a real one, because Vite and others write
-    /// caches in it. The installed packages in it are mounted, or links if
-    /// that is not possible. A link to a package of the workspace itself
-    /// leads to its sources in the checkout: the ones in `repo` can be of
-    /// any version.
+    /// caches in it. The installed packages in it are mounted. A link to a
+    /// package of the workspace itself leads to its sources in the checkout:
+    /// the ones in `repo` can be of any version.
     pub fn link(&mut self, repo: &Path, checkout: &Path, sandbox: SandboxKind, config: &ExecutionConfig) -> anyhow::Result<()> {
-        if installs_packages(config) {
+        if sandbox != SandboxKind::Bubblewrap || can_install(config) {
             return Ok(());
         }
-        let tree = (sandbox == SandboxKind::Bubblewrap).then(tempfile::tempdir).transpose()?;
-        let mut links = Links { repo: &repo.canonicalize()?, checkout, mounts: tree.is_some().then(Vec::new), copied: &mut self.copied };
+        let tree = tempfile::tempdir()?;
+        let mut links = Links { repo: &repo.canonicalize()?, checkout, mounts: Vec::new(), copied: &mut self.copied };
         let mut dirs = vec![PathBuf::new()];
         let mut found = false;
         while let Some(dir) = dirs.pop() {
@@ -73,33 +72,20 @@ impl Packages {
             if own.symlink_metadata().is_ok() || !is_plain_dir(&installed) {
                 continue;
             }
-            let to = match &tree {
-                Some(tree) => tree.path().join(&dir),
-                None => checkout.join(&dir),
-            };
-            if tree.is_some() {
-                std::fs::create_dir_all(&to)?;
-            } else if !found {
-                exclude(checkout)?;
-            }
+            let to = tree.path().join(&dir);
+            std::fs::create_dir_all(&to)?;
+            links.entries(&installed, &to.join(DIR), &own)?;
             found = true;
-            let to = to.join(DIR);
-            links.entries(&installed, &to, &own)?;
-            let note = to.join("autoreview.txt");
-            if tree.is_none() && note.symlink_metadata().is_err() {
-                // Go refuses `//go:embed web/*` if a directory in `web` has
-                // no file.
-                write_new(&note, b"Links to installed packages, made by autoreview.\n")?;
-            }
         }
-        if let (Some(tree), Some(mounts), true) = (tree, links.mounts, found) {
+        if found {
+            let mounts = links.mounts;
             anyhow::ensure!(mounts.len() <= MOST_MOUNTS, "{} packages are too many to show them to a test", mounts.len());
             self.linked.insert(checkout.to_path_buf(), Linked { tree, mounts });
         }
         Ok(())
     }
 
-    /// What a JavaScript test in `checkout` gets under bubblewrap.
+    /// What a JavaScript test in `checkout` gets.
     pub fn linked(&self, checkout: &Path) -> Option<&Linked> {
         self.linked.get(checkout)
     }
@@ -110,8 +96,7 @@ struct Links<'a> {
     /// Without links.
     repo: &'a Path,
     checkout: &'a Path,
-    /// `None` if nothing can be mounted.
-    mounts: Option<Vec<Mount>>,
+    mounts: Vec<Mount>,
     copied: &'a mut BTreeSet<PathBuf>,
 }
 
@@ -133,41 +118,22 @@ impl Links<'_> {
                 }
             } else if kind.is_file() && from.ends_with(".bin") {
                 self.script(&path, &to)?;
-            } else if kind.is_dir() && (text == ".bin" || text.starts_with('@') && !self.is_mounted_whole(&path)?) {
+            } else if kind.is_dir() && (text == ".bin" || text.starts_with('@') && !is_mounted_whole(&path)?) {
                 self.entries(&path, &to, &at.join(&name))?;
             } else if kind.is_dir() && (!text.starts_with('.') || STORES.contains(&&*text)) {
-                match &mut self.mounts {
-                    Some(mounts) => {
-                        std::fs::create_dir(&to)?;
-                        mounts.push(Mount { from: path, at: at.join(&name) });
-                    }
-                    None => link(&path, &to)?,
-                }
+                std::fs::create_dir(&to)?;
+                self.mounts.push(Mount { from: path, at: at.join(&name) });
             }
         }
         Ok(())
-    }
-
-    /// Whether an `@scope` is one mount, to have fewer: if it holds installed
-    /// packages and not only links to them.
-    fn is_mounted_whole(&self, scope: &Path) -> anyhow::Result<bool> {
-        if self.mounts.is_none() {
-            return Ok(false);
-        }
-        for entry in std::fs::read_dir(scope)? {
-            if entry?.file_type()?.is_dir() {
-                return Ok(true);
-            }
-        }
-        Ok(false)
     }
 
     /// Where a link to `real` leads. What is mounted is at the same place in
     /// the checkout as in the repository.
     fn target(&self, real: PathBuf) -> PathBuf {
         match real.strip_prefix(self.repo) {
-            Ok(path) if self.mounts.is_some() || !path.iter().any(|part| part == OsStr::new(DIR)) => self.checkout.join(path),
-            _ => real,
+            Ok(path) => self.checkout.join(path),
+            Err(_) => real,
         }
     }
 
@@ -189,10 +155,9 @@ impl Links<'_> {
     /// to the script, and name directories of the repository in `NODE_PATH`,
     /// which tests must not get.
     fn script(&self, from: &Path, to: &Path) -> anyhow::Result<()> {
-        let bytes = std::fs::read(from)?;
-        let (Ok(text), true) = (std::str::from_utf8(&bytes), self.mounts.is_some()) else {
-            write_new(to, &bytes)?;
-            return Ok(std::fs::set_permissions(to, from.metadata()?.permissions())?);
+        let Ok(text) = std::fs::read_to_string(from) else {
+            std::fs::copy(from, to)?;
+            return Ok(());
         };
         let (repo, checkout) = (format!("{}/", self.repo.display()), format!("{}/", self.checkout.display()));
         let mut changed = String::new();
@@ -204,42 +169,29 @@ impl Links<'_> {
                 _ => changed.push_str(part),
             }
         }
-        write_new(to, changed.as_bytes())?;
+        std::fs::write(to, changed)?;
         Ok(std::fs::set_permissions(to, from.metadata()?.permissions())?)
     }
 }
 
-/// Writes a file that must not be there yet. Of a link that is, it does not
-/// write what the link leads to.
-fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    std::fs::File::create_new(path)?.write_all(bytes)
-}
-
-/// Whether the user's own command for JavaScript tests installs packages. It
-/// then works as it does without ours, which it could not replace, or would
-/// change in the repository.
-fn installs_packages(config: &ExecutionConfig) -> bool {
-    let commands = [&config.commands, &config.fix.build_commands, &config.fix.test_commands];
-    let ours = |language: &&str| commands.iter().filter_map(|commands| commands.get(*language)).any(|command| is_install(command));
-    ["javascript", "typescript"].iter().any(ours)
-}
-
-/// Finds `npm ci`, `pnpm --frozen-lockfile install`, `yarn` and the like.
-fn is_install(command: &str) -> bool {
-    command.split(['&', '|', ';', '\n', '(', ')']).any(|command| {
-        let words = command.split_whitespace().map(|word| word.trim_matches(['"', '\'']));
-        // `pnpm@9` names a version.
-        let mut words = words.map(|word| word.split_once('@').map_or(word, |(name, _)| name));
-        let Some(program) = words.find(|word| ["npm", "pnpm", "yarn", "bun"].contains(word)) else { return false };
-        while let Some(word) = words.next() {
-            if ["-C", "--dir", "--prefix", "--cwd", "-F", "--filter", "-w", "--workspace"].contains(&word) {
-                words.next();
-            } else if !word.starts_with('-') {
-                return ["ci", "clean-install", "i", "install", "add"].contains(&word);
-            }
+/// Whether an `@scope` is one mount, to have fewer: if it holds installed
+/// packages and not only links to them.
+fn is_mounted_whole(scope: &Path) -> std::io::Result<bool> {
+    for entry in std::fs::read_dir(scope)? {
+        if entry?.file_type()?.is_dir() {
+            return Ok(true);
         }
-        program == "yarn"
-    })
+    }
+    Ok(false)
+}
+
+/// Whether the user's own command for JavaScript tests can install packages,
+/// as in `npm ci && …`. It then works as it does without ours, which it
+/// could not replace.
+fn can_install(config: &ExecutionConfig) -> bool {
+    let commands = [&config.commands, &config.fix.build_commands, &config.fix.test_commands];
+    let own = commands.iter().any(|commands| commands.contains_key("javascript") || commands.contains_key("typescript"));
+    config.network && own
 }
 
 /// The directories in `dir` of `checkout` that can hold packages. No links,
@@ -267,27 +219,10 @@ fn link(target: &Path, at: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(target, at)
 }
 
-#[cfg(windows)]
-fn link(target: &Path, at: &Path) -> std::io::Result<()> {
-    if target.is_dir() {
-        std::os::windows::fs::symlink_dir(target, at)
-    } else {
-        std::os::windows::fs::symlink_file(target, at)
-    }
-}
-
-/// Has git ignore the links even where the repository doesn't, or autoreview
-/// would commit them when it checks a fix.
-fn exclude(checkout: &Path) -> anyhow::Result<()> {
-    if !checkout.join(".git").is_dir() {
-        return Ok(());
-    }
-    let info = checkout.join(".git/info");
-    std::fs::create_dir_all(&info)?;
-    let path = info.join("exclude");
-    let mut rules = std::fs::read_to_string(&path).unwrap_or_default();
-    rules.push_str(&format!("\n{DIR}/\n"));
-    Ok(std::fs::write(path, rules)?)
+/// Bubblewrap is only for Linux.
+#[cfg(not(unix))]
+fn link(_target: &Path, _at: &Path) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
 }
 
 #[cfg(all(test, unix))]
@@ -343,17 +278,21 @@ mod tests {
         ExecutionEnv { base: checkout.clone(), head: checkout, cache, sandbox, config, copies: Default::default(), packages }
     }
 
-    /// In every kind of sandbox a test finds the installed packages, and the
-    /// workspace's own as they are in the checkout.
+    /// A test finds the installed packages, and the workspace's own as they
+    /// are in the checkout. Without bubblewrap the checkout stays as it is.
     #[test]
     fn a_test_gets_the_installed_packages_and_the_checkouts_own() {
-        for sandbox in [SandboxKind::None, detect()] {
+        for sandbox in [SandboxKind::None, SandboxKind::Unshare, detect()] {
             let root = tempfile::tempdir().unwrap();
             let (repo, checkout) = workspace(root.path());
-            std::fs::create_dir(checkout.join(".git")).unwrap();
             let mut packages = Packages::default();
             packages.link(&repo, &checkout, sandbox, &ExecutionConfig::default()).unwrap();
             assert!(packages.copied.is_empty());
+            assert!(!checkout.join("node_modules").exists(), "git and other languages don't see them");
+            if sandbox != SandboxKind::Bubblewrap {
+                assert!(packages.linked(&checkout).is_none());
+                continue;
+            }
             let files = [
                 ("node_modules/@w/a/index.js", "reviewed"),
                 ("packages/b/node_modules/a/index.js", "reviewed"),
@@ -364,16 +303,12 @@ mod tests {
                 ("node_modules/.pnpm/left-pad@1/node_modules/left-pad/index.js", "left-pad"),
             ];
             let cat = files.map(|(file, _)| format!("cat {file}; echo")).join("; ");
-            let look = "touch node_modules/.vite; ls -d node_modules/.cache node_modules/gone packages/a/node_modules 2>/dev/null; echo end";
+            let look = "touch node_modules/.vite; echo $pnpm_config_verify_deps_before_run; ls -d node_modules/.cache node_modules/gone packages/a/node_modules 2>/dev/null; echo end";
             let env = env(root.path(), checkout.clone(), sandbox, &[("javascript", format!("{cat}; {look}"))], packages);
             let output = env.run(Side::Head, "x.test.js", "x", false).unwrap().1.output;
-            let expected: Vec<_> = files.iter().map(|(_, text)| *text).chain(["end"]).collect();
+            let expected: Vec<_> = files.iter().map(|(_, text)| *text).chain(["false", "end"]).collect();
             assert_eq!(output.lines().collect::<Vec<_>>(), expected, "{sandbox:?}");
-            if sandbox == SandboxKind::Bubblewrap {
-                assert!(!checkout.join("node_modules").exists(), "git and other languages don't see them");
-            } else {
-                assert!(std::fs::read_to_string(checkout.join(".git/info/exclude")).unwrap().contains("node_modules/"));
-            }
+            assert!(!checkout.join("node_modules").exists());
         }
     }
 
@@ -444,13 +379,9 @@ mod tests {
             link(&secret, &repo.join("real")).unwrap();
             link(&secret, &checkout.join("committed/node_modules")).unwrap();
             write(repo.join("committed/node_modules/x/index.js"), "");
-            write(checkout.join("note/package.json"), "{}");
-            std::fs::create_dir_all(repo.join("note/node_modules")).unwrap();
-            link(&secret.join("package.json"), &repo.join("note/node_modules/autoreview.txt")).unwrap();
             let mut packages = Packages::default();
             packages.link(&repo, &checkout, sandbox, &ExecutionConfig::default()).unwrap();
-            assert!(packages.linked(&checkout).is_none_or(|linked| linked.mounts().is_empty()));
-            assert_eq!(std::fs::read_to_string(secret.join("package.json")).unwrap(), "{}");
+            assert!(packages.linked(&checkout).is_none());
             assert!(!checkout.join("node_modules").exists() && !checkout.join("real/node_modules").exists());
             assert_eq!(std::fs::read_dir(&secret).unwrap().count(), 2);
         }
@@ -480,10 +411,7 @@ mod tests {
         write(checkout.join("node_modules/vitest/vitest.mjs"), "committed");
         let mut packages = Packages::default();
         packages.link(&repo, &checkout, SandboxKind::Bubblewrap, &ExecutionConfig::default()).unwrap();
-        packages.link(&repo, &checkout, SandboxKind::None, &ExecutionConfig::default()).unwrap();
         assert!(!packages.linked(&checkout).unwrap().tree.path().join("node_modules").exists());
-        assert_eq!(std::fs::read_to_string(checkout.join("node_modules/vitest/vitest.mjs")).unwrap(), "committed");
-        assert!(!checkout.join("node_modules/.bin").exists());
     }
 
     #[test]
@@ -498,34 +426,24 @@ mod tests {
             link(&repo.join(real), &repo.join("packages/b/node_modules").join(name)).unwrap();
         }
         let mut packages = Packages::default();
-        packages.link(&repo, &checkout, SandboxKind::None, &ExecutionConfig::default()).unwrap();
-        assert!(checkout.join("node_modules/.pnpm/left-pad@1").exists());
+        packages.link(&repo, &checkout, SandboxKind::Bubblewrap, &ExecutionConfig::default()).unwrap();
+        assert!(packages.linked(&checkout).unwrap().tree.path().join("node_modules/.pnpm").exists());
         assert_eq!(packages.copied, BTreeSet::from([copy.into()]));
     }
 
     #[test]
-    fn a_command_that_installs_packages_gets_none() {
-        for (command, installs) in [
-            ("npm ci && npx vitest run {file}", true),
-            ("cd web; pnpm --frozen-lockfile install && pnpm test", true),
-            ("corepack yarn --immutable && yarn jest {file}", true),
-            ("(bun i) && bun test {file}", true),
-            ("npm --prefix web ci && npx vitest run {file}", true),
-            ("npx -y pnpm@9 -C web i; npx jest {file}", true),
-            ("bash -c 'npm ci && npx jest {file}'", true),
-            ("npm run ci -- {file}", false),
-            ("npm install-test", false),
-            ("npx --no-install mocha {file}", false),
-            ("pnpm exec jest {file}", false),
-            ("yarn jest install.test.js", false),
-        ] {
-            assert_eq!(is_install(command), installs, "{command}");
-            let mut config = ExecutionConfig::default();
-            config.fix.test_commands.insert("typescript".into(), command.into());
-            assert_eq!(installs_packages(&config), installs);
-            config.fix.test_commands.clear();
-            config.commands.insert("python".into(), command.into());
-            assert!(!installs_packages(&config));
+    fn a_command_that_can_install_packages_gets_none() {
+        for (language, network, gets) in [("typescript", true, false), ("typescript", false, true), ("go", true, true), ("", true, true)] {
+            for kind in 0..3 {
+                let root = tempfile::tempdir().unwrap();
+                let (repo, checkout) = workspace(root.path());
+                let mut config = ExecutionConfig { network, ..Default::default() };
+                let commands = [&mut config.commands, &mut config.fix.build_commands, &mut config.fix.test_commands];
+                commands.into_iter().nth(kind).unwrap().insert(language.into(), "npm ci && npx jest {file}".into());
+                let mut packages = Packages::default();
+                packages.link(&repo, &checkout, SandboxKind::Bubblewrap, &config).unwrap();
+                assert_eq!(packages.linked(&checkout).is_some(), gets, "{language} {network} {kind}");
+            }
         }
     }
 
@@ -545,29 +463,5 @@ mod tests {
         let linked = packages.linked(&checkout).unwrap().tree.path().join(script);
         assert_eq!(std::fs::read_to_string(&linked).unwrap(), text(&checkout));
         assert_eq!(linked.metadata().unwrap().permissions().mode() & 0o777, 0o555);
-    }
-
-    #[test]
-    fn a_go_package_can_still_embed_a_directory_with_packages() {
-        if !std::process::Command::new("go").arg("version").output().is_ok_and(|output| output.status.success()) {
-            return;
-        }
-        for sandbox in [SandboxKind::None, detect()] {
-            let root = tempfile::tempdir().unwrap();
-            let (repo, checkout) = workspace(root.path());
-            for (path, text) in [
-                ("go.mod", "module demo\n\ngo 1.21\n"),
-                ("web.go", "package demo\n\nimport \"embed\"\n\n//go:embed packages/*\nvar Web embed.FS\n"),
-                ("web_test.go", "package demo\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n"),
-            ] {
-                write(checkout.join(path), text);
-            }
-            std::fs::rename(repo.join("node_modules"), repo.join("packages/node_modules")).unwrap();
-            let mut packages = Packages::default();
-            packages.link(&repo, &checkout, sandbox, &ExecutionConfig::default()).unwrap();
-            let env = env(root.path(), checkout, sandbox, &[], packages);
-            let run = env.run(Side::Head, "web_test.go", "TestX", false).unwrap().1;
-            assert_eq!(run.exit_code, Some(0), "{sandbox:?}: {}", run.output);
-        }
     }
 }

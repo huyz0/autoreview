@@ -144,7 +144,12 @@ impl ExecutionEnv {
             sandbox::Mount { from, at: checkout.to_path_buf() },
             sandbox::Mount { from: self.cache.clone(), at: self.cache.clone() },
         ];
-        let env = self.env(checkout);
+        let mut env = self.env(checkout);
+        if packages.is_some() {
+            // Before `pnpm exec`, pnpm 11 and later install what they think
+            // is missing.
+            env.push(("pnpm_config_verify_deps_before_run".into(), "false".into()));
+        }
         let readable = self.readable();
         let spec = sandbox::SandboxSpec {
             kind: self.sandbox,
