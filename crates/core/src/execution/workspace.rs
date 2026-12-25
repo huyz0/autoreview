@@ -43,15 +43,19 @@ pub fn elsewhere(mut command: Command) -> Command {
     ] {
         command.env_remove(name);
     }
-    // After the settings that autoreview itself was started with.
-    let count = std::env::var("GIT_CONFIG_COUNT").ok().and_then(|count| count.parse().ok()).unwrap_or(0_usize);
-    let settings = [("core.hooksPath", "/dev/null"), ("core.fsmonitor", "false")];
-    for (index, (key, value)) in settings.iter().enumerate() {
-        command.env(format!("GIT_CONFIG_KEY_{}", count + index), key);
-        command.env(format!("GIT_CONFIG_VALUE_{}", count + index), value);
-    }
-    command.env("GIT_CONFIG_COUNT", (count + settings.len()).to_string());
+    command.env("GIT_CONFIG_PARAMETERS", starting_no_program(std::env::var_os("GIT_CONFIG_PARAMETERS")));
     command
+}
+
+/// `settings` as `git -c` hands them on, with more after them. git reads
+/// these last, so they win over all others.
+fn starting_no_program(settings: Option<OsString>) -> OsString {
+    let mut settings = settings.unwrap_or_default();
+    if !settings.is_empty() {
+        settings.push(" ");
+    }
+    settings.push("'core.hooksPath=/dev/null' 'core.fsmonitor=false'");
+    settings
 }
 
 /// A submodule that a commit names.
@@ -654,6 +658,10 @@ mod tests {
         for (key, value) in [("core.hooksPath", "hooks"), ("core.fsmonitor", "hooks/post-index-change")] {
             run(Command::new("git"), &["config", key, value]);
             run(elsewhere(Command::new("git")), &["add", "-A"]);
+            // From `git -c`, which started a hook that started autoreview.
+            let mut git = Command::new("git");
+            git.env("GIT_CONFIG_PARAMETERS", starting_no_program(Some(format!("'{key}'='{value}'").into())));
+            run(git, &["add", "-A"]);
             assert!(!started.exists(), "{key}");
             run(Command::new("git"), &["add", "-A"]);
             std::fs::remove_file(&started).unwrap();
