@@ -25,6 +25,10 @@ pub struct ExecutionConfig {
     /// Wall-clock limit for one test run, build included.
     #[serde(default = "default_run_timeout_sec")]
     pub run_timeout_sec: u64,
+    /// Limit for the first run in a project, which builds all that it needs.
+    /// For languages that are compiled.
+    #[serde(default = "default_setup_timeout_sec")]
+    pub setup_timeout_sec: u64,
     /// How many runs on head must all fail before a failure counts.
     #[serde(default = "default_flake_runs")]
     pub flake_runs: u32,
@@ -152,6 +156,10 @@ fn default_min_severity() -> Severity {
     Severity::Medium
 }
 
+fn default_setup_timeout_sec() -> u64 {
+    900
+}
+
 fn default_run_timeout_sec() -> u64 {
     120
 }
@@ -174,6 +182,7 @@ impl Default for ExecutionConfig {
             max_targets: default_max_targets(),
             min_severity: default_min_severity(),
             run_timeout_sec: default_run_timeout_sec(),
+            setup_timeout_sec: default_setup_timeout_sec(),
             flake_runs: default_flake_runs(),
             repair_rounds: default_repair_rounds(),
             probe_tiers: default_probe_tiers(),

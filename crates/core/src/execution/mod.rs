@@ -14,6 +14,7 @@ pub mod python;
 pub mod repro;
 pub mod runner;
 pub mod sandbox;
+pub mod setup;
 pub mod venv;
 pub mod workspace;
 
@@ -135,6 +136,11 @@ impl ExecutionEnv {
     /// The other sandbox kinds don't isolate the file system, so a copy
     /// would protect nothing.
     pub fn run_command(&self, checkout: &Path, test: &TestCommand) -> anyhow::Result<TestRun> {
+        self.run_command_for(checkout, test, Duration::from_secs(self.config.run_timeout_sec))
+    }
+
+    /// As `run_command`, for at most `limit`.
+    fn run_command_for(&self, checkout: &Path, test: &TestCommand, limit: Duration) -> anyhow::Result<TestRun> {
         let is_javascript = matches!(test.language, TestLanguage::JavaScript | TestLanguage::TypeScript);
         let packages = self.packages.linked(checkout).filter(|_| is_javascript);
         let installed = packages.map(packages::Linked::mounts).unwrap_or_default();
@@ -176,7 +182,7 @@ impl ExecutionEnv {
         };
         let process = sandbox::command(&shell, &spec);
         let redact = |output: &str| environment::redact(output, &env, &self.config.pass_env);
-        run_test(process, test.language, Duration::from_secs(self.config.run_timeout_sec), redact)
+        run_test(process, test.language, limit, redact)
     }
 
     /// The environment for `test`, a Python test in `checkout`. A command of

@@ -274,3 +274,24 @@ fn probes_skip_tiers_outside_probe_tiers() {
     assert!(!stdout.contains("probe:"), "{stdout}");
     assert!(report["findings"].as_array().unwrap().iter().all(|f| f["source"]["tool"] != "autoreview-execution"));
 }
+
+/// The model is asked for neither a test nor a probe.
+#[cfg(unix)]
+#[test]
+fn a_project_that_cannot_run_tests_costs_no_model_call() {
+    if !have("python3") {
+        return;
+    }
+    let settings = "execution:\n  commands:\n    go: no-such-program {name}\n";
+    let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", BASE), (".autoreview/config.yaml", settings)]);
+    repo.commit(&[("clamp.go", HEAD)], "clamp at the limit");
+    let (stdout, report) = review_repo(&repo, "deep", "repro,probe", &["--execute-untrusted"]);
+    assert!(stdout.contains("? inconclusive: Clamp returns hi-1 at the limit — the test command's program is not installed"), "{stdout}");
+    assert!(stdout.contains("? no probes: the test command's program is not installed"), "{stdout}");
+    assert!(!stdout.contains("repro: ") && !stdout.contains("probe: "), "{stdout}");
+    let findings = report["findings"].as_array().unwrap();
+    let finding = findings.iter().find(|finding| finding["title"] == "Clamp returns hi-1 at the limit").unwrap();
+    assert_eq!(finding["meta"]["reproduction"]["status"], "inconclusive");
+    assert_eq!(finding["meta"]["reproduction"]["attempts"], 0);
+    assert!(report["costs"]["perStage"]["execution"].is_null(), "{}", report["costs"]);
+}
