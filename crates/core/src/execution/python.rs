@@ -101,7 +101,8 @@ fn tracked_in(worktree: &Path, missing: &BTreeSet<PathBuf>) -> std::io::Result<B
     let there = submodules.into_iter().filter(|submodule| submodule.present).map(|submodule| submodule.path);
     let there = there.filter(|path| !path.ancestors().any(|outer| missing.contains(outer)));
     for repository in std::iter::once(PathBuf::new()).chain(there) {
-        let files = git(&worktree.join(&repository), &["ls-tree", "-r", "-z", "--name-only", "HEAD"])?;
+        // Named, as git would else refuse a submodule of another owner.
+        let files = git(&worktree.join(&repository), &["--git-dir=.git", "ls-tree", "-r", "-z", "--name-only", "HEAD"])?;
         for file in files.split(|byte| *byte == 0).filter(|file| !file.is_empty()) {
             for path in repository.join(path_from(file)).ancestors() {
                 if path.as_os_str().is_empty() || !tracked.insert(path.to_path_buf()) {
