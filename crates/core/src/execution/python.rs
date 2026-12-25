@@ -421,12 +421,13 @@ mod tests {
         write(repo.join("made/__init__.py"), "value = 'tree'");
         // Not in git either, though the file that it leads to is.
         symlink("space/one.py", repo.join("sample.py")).unwrap();
+        symlink("demo", repo.join("alias")).unwrap();
         // The same directory once more, and first, through a link.
         let link = repo.join("link");
         symlink(".", &link).unwrap();
         let Some(made) = environment(&root.join("env"), &[&link, &repo]) else { return };
         let python = Python::new(&repo, &[&base, &head]).unwrap();
-        let code = "import config, demo.core, generated, made, pkgutil, sample, space, importlib.util as u; \
+        let code = "import alias, config, demo.core, generated, made, pkgutil, sample, space, importlib.util as u; \
             print(config.value, made.value, demo.core.value, generated.value, u.find_spec('plugin') is not None, \
             sorted(m.name for m in pkgutil.iter_modules() if m.name in ('plugin', 'generated')), \
             sorted({m.name for m in pkgutil.iter_modules(space.__path__)}))";

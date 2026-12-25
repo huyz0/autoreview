@@ -331,8 +331,10 @@ they run the reviewed code. If that can't be set up, the report notes
   that no commit has, since the app is then in two places.
 - An editable install that setuptools made with `editable_mode=strict`, that
   meson-python or py-build-cmake made, or that is a link in the environment
-  (`flit install --symlink`) still leads to your working tree. Under `bwrap` it can't be
-  imported if the repository is in your home directory.
+  (`flit install --symlink`) still leads to your working tree. Under `bwrap` it
+  can't be imported if the repository is in your home directory.
+- A link that git doesn't have, to a package in the repository: the package is
+  found under that name, but not the modules in it.
 - What a package has outside the environment needs a place in `readablePaths`
   under `bwrap`, if it is in your home directory: a submodule or another
   directory that you installed from, or the `*.egg-info` directory that

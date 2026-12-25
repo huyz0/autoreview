@@ -211,9 +211,12 @@ def _children(directory):
 
 
 def _is_new(path):
-    """Whether what is checked out in the worktree of `path` doesn't have it,
-    also when its directory is a link."""
-    directory, name = os.path.split(os.path.normpath(path))
+    """Whether what is checked out in the worktree of a module's file doesn't
+    have it. The directory that the module is in can be a link. A module that
+    is a link itself is new if git doesn't have the link."""
+    path = os.path.normpath(path)
+    directory = os.path.dirname(_without_suffix(path))
+    name = os.path.relpath(path, directory)
     for spelling in (os.path.join(directory, name), os.path.join(os.path.realpath(directory), name)):
         for root, commit in ROOTS:
             if _below(spelling, root):
