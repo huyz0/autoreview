@@ -40,6 +40,7 @@ impl Packages {
             checkout,
             mounted: sandbox == SandboxKind::Bubblewrap,
             stores: BTreeSet::new(),
+            made: BTreeSet::new(),
             copied: &mut self.copied,
         };
         let mut dirs = vec![PathBuf::new()];
@@ -55,6 +56,7 @@ impl Packages {
                 excluded = true;
             }
             links.entries(&installed, &own, OsStr::new(""))?;
+            links.made.insert(dir);
         }
         links.own_packages_of_stores()?;
         if links.mounted {
@@ -84,6 +86,9 @@ struct Links<'a> {
     mounted: bool,
     /// The directories whose installed packages are linked to.
     stores: BTreeSet<PathBuf>,
+    /// The directories that got a `node_modules`. The reviewed commit can
+    /// have its own in another, which can be a link to anywhere.
+    made: BTreeSet<PathBuf>,
     copied: &'a mut BTreeSet<PathBuf>,
 }
 
@@ -132,14 +137,24 @@ impl Links<'_> {
             return Ok(());
         };
         let start = format!("{}/", self.repo.display());
-        let mut parts = text.split(&start);
-        let mut changed = parts.next().unwrap_or_default().to_string();
-        for part in parts {
-            let end = part.find([':', ';', '"', '\'', '\n']).unwrap_or(part.len());
-            let target = self.target(self.repo.join(&part[..end]))?;
-            changed.push_str(&target.unwrap_or_default().to_string_lossy());
-            changed.push_str(&part[end..]);
+        let (mut changed, mut rest) = (String::new(), text.as_str());
+        while let Some(at) = rest.find(&start) {
+            let (before, path) = rest.split_at(at);
+            changed.push_str(before);
+            // Not in the middle of another path, such as `../x/src/` for a
+            // repository that is `/src`.
+            let len = if before.ends_with([':', ';', '"', '\'', '=', ' ', '\n']) {
+                let len = path.find([':', ';', '"', '\'', '\n']).unwrap_or(path.len());
+                let target = self.target(PathBuf::from(&path[..len]))?;
+                changed.push_str(&target.unwrap_or_default().to_string_lossy());
+                len
+            } else {
+                changed.push_str(&start);
+                start.len()
+            };
+            rest = &path[len..];
         }
+        changed.push_str(rest);
         std::fs::write(to, changed)?;
         Ok(std::fs::set_permissions(to, from.metadata()?.permissions())?)
     }
@@ -176,7 +191,7 @@ impl Links<'_> {
     /// comes there before `NODE_PATH`, with which pnpm's scripts let a test
     /// import what its package doesn't name.
     fn own_packages_of_stores(&self) -> anyhow::Result<()> {
-        for dir in &self.stores {
+        for dir in self.stores.intersection(&self.made) {
             let modules = self.repo.join(dir).join(DIR);
             let installed = [".pnpm", ".bun", ".store"].iter().flat_map(|store| paths_in(&modules.join(store)));
             let shared = [".pnpm", ".bun"].map(|store| modules.join(store).join(DIR));
@@ -201,14 +216,22 @@ impl Links<'_> {
             return Ok(());
         }
         let Ok(real) = path.canonicalize() else { return Ok(()) };
-        let at = self.checkout.join(dir).join(DIR).join(name);
-        match real.strip_prefix(self.repo) {
-            Ok(package) if is_own(package.to_path_buf()) && at.symlink_metadata().is_err() => {
-                std::fs::create_dir_all(at.parent().unwrap_or(&at))?;
-                Ok(link(&self.checkout.join(package), &at)?)
-            }
-            _ => Ok(()),
+        let Some(package) = real.strip_prefix(self.repo).ok().filter(|package| is_own(package.to_path_buf())) else {
+            return Ok(());
+        };
+        let modules = self.checkout.join(dir).join(DIR);
+        let at = modules.join(name);
+        let scope = at.parent().filter(|scope| *scope != modules);
+        match scope.map(|scope| (scope, scope.symlink_metadata())) {
+            Some((scope, Err(_))) => std::fs::create_dir(scope)?,
+            // A link to a directory of the repository, or to any other.
+            Some((_, Ok(scope))) if !scope.is_dir() => return Ok(()),
+            _ => {}
         }
+        if at.symlink_metadata().is_err() {
+            link(&self.checkout.join(package), &at)?;
+        }
+        Ok(())
     }
 }
 
@@ -356,6 +379,26 @@ mod tests {
         assert!(!checkout.join("node_modules").exists() && !checkout.join("real/node_modules").exists());
     }
 
+    /// The same where autoreview adds links for pnpm's store: the commit has
+    /// `node_modules` as a link, or the repository has a scope as one.
+    #[test]
+    fn nothing_is_made_behind_links() {
+        for (sandbox, place) in [(SandboxKind::Bubblewrap, DIR), (SandboxKind::None, DIR), (SandboxKind::None, "node_modules/@x")] {
+            let root = tempfile::tempdir().unwrap();
+            let (repo, checkout) = workspace(root.path());
+            let outside = root.path().join("outside");
+            std::fs::create_dir(&outside).unwrap();
+            let shared = repo.join("node_modules/.pnpm/node_modules/@x");
+            std::fs::create_dir_all(&shared).unwrap();
+            link(Path::new("../../../../packages/a"), &shared.join("a")).unwrap();
+            let tree = if place == DIR { &checkout } else { &repo };
+            link(&outside, &tree.join(place)).unwrap();
+            Packages::default().link(&repo, &checkout, sandbox).unwrap();
+            assert!(checkout.join("packages/b/node_modules/left-pad").is_symlink());
+            assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0, "{place}");
+        }
+    }
+
     #[test]
     fn a_checkout_with_its_own_node_modules_keeps_it() {
         let root = tempfile::tempdir().unwrap();
@@ -453,7 +496,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let (repo, checkout) = workspace(root.path());
         write(repo.join("packages/b/node_modules/.bin/jest"), &format!(
-            "export NODE_PATH=\"{0}/node_modules/.pnpm/jest@1/node_modules:{0}/packages/b/node_modules:{0}/packages:/usr/lib\"\nexec node \"$basedir/../x\"\n# {0}/node_modules/x",
+            "export NODE_PATH=\"{0}/node_modules/.pnpm/jest@1/node_modules:{0}/packages/b/node_modules:{0}/packages:/usr/lib\"\nexec node \"$basedir/..{0}/node_modules/x\"\n# {0}/node_modules/x",
             repo.display()
         ));
         std::fs::set_permissions(repo.join("packages/b/node_modules/.bin/jest"), std::fs::Permissions::from_mode(0o555)).unwrap();
@@ -469,8 +512,8 @@ mod tests {
             if sandbox == SandboxKind::Bubblewrap {
                 let (shared, own) = (checkout.join(STORE).join(DIR), checkout.join("packages/b").join(STORE).join(DIR));
                 assert_eq!(text, format!(
-                    "export NODE_PATH=\"{0}/.pnpm/jest@1/node_modules:{1}/:{2}:/usr/lib\"\nexec node \"$basedir/../x\"\n# {0}/x",
-                    shared.display(), own.display(), checkout.join("packages").display()
+                    "export NODE_PATH=\"{0}/.pnpm/jest@1/node_modules:{1}/:{2}:/usr/lib\"\nexec node \"$basedir/..{3}/node_modules/x\"\n# {0}/x",
+                    shared.display(), own.display(), checkout.join("packages").display(), repo.display()
                 ));
             }
         }
