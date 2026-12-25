@@ -59,6 +59,7 @@ fn go_env() -> Option<(tempfile::TempDir, ExecutionEnv)> {
         config: ExecutionConfig { flake_runs: 2, repair_rounds: 1, ..Default::default() },
         copies: Default::default(),
         packages: Default::default(),
+        python: None,
     };
     for (dir, body) in [(&env.base, BASE), (&env.head, HEAD)] {
         std::fs::create_dir_all(dir).unwrap();
@@ -127,6 +128,7 @@ fn a_probe_whose_base_run_times_out_is_inconclusive_without_asking_the_judge() {
         },
         copies: Default::default(),
         packages: Default::default(),
+        python: None,
     };
     for dir in [&env.base, &env.head, &env.cache] {
         std::fs::create_dir_all(dir).unwrap();
@@ -179,6 +181,7 @@ fn no_plan_means_no_probes() {
         config: ExecutionConfig::default(),
         copies: Default::default(),
         packages: Default::default(),
+        python: None,
     };
     let run = run_probes(&scripted(&["no json here".to_string()]), &env, "", "", &options());
     assert!(run.results.is_empty() && run.findings.is_empty());

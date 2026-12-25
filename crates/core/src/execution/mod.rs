@@ -10,6 +10,7 @@ pub mod fix;
 pub mod fixer;
 pub mod packages;
 pub mod probe;
+pub mod python;
 pub mod repro;
 pub mod runner;
 pub mod sandbox;
@@ -47,6 +48,8 @@ pub struct ExecutionEnv {
     pub copies: workspace::Copies,
     /// The installed npm packages, for JavaScript tests.
     pub packages: packages::Packages,
+    /// Leads the imports of Python tests to the checkout.
+    pub python: Option<python::Python>,
 }
 
 impl ExecutionEnv {
@@ -72,7 +75,7 @@ impl ExecutionEnv {
     /// The variables a test in `checkout` gets. Build tools write caches
     /// under the home directory by default, which the sandbox keeps
     /// read-only; point them at the run's cache.
-    fn env(&self, checkout: &Path) -> environment::Variables {
+    fn env(&self, checkout: &Path, more: environment::Variables) -> environment::Variables {
         let cache = |name: &str| self.cache.join(name).into_os_string();
         let mut own: environment::Variables = vec![
             ("CARGO_TARGET_DIR".into(), cache(self.cargo_target(checkout))),
@@ -93,6 +96,7 @@ impl ExecutionEnv {
             // another. The user's own may not be writable there.
             own.push(("TMPDIR".into(), "/tmp".into()));
         }
+        own.extend(more);
         environment::build(std::env::vars_os(), &self.config.pass_env, own)
     }
 
@@ -144,13 +148,18 @@ impl ExecutionEnv {
             sandbox::Mount { from, at: checkout.to_path_buf() },
             sandbox::Mount { from: self.cache.clone(), at: self.cache.clone() },
         ];
-        let mut env = self.env(checkout);
+        let mut readable = self.readable();
+        let mut variables = environment::Variables::new();
+        if let Some(python) = self.python.as_ref().filter(|_| test.language == TestLanguage::Python) {
+            readable.push(python.directory()?);
+            variables = python.variables(checkout, std::env::var_os("PYTHONPATH"))?;
+        }
         if packages.is_some() {
             // Before `pnpm exec`, pnpm 11 and later install what they think
             // is missing.
-            env.push(("pnpm_config_verify_deps_before_run".into(), "false".into()));
+            variables.push(("pnpm_config_verify_deps_before_run".into(), "false".into()));
         }
-        let readable = self.readable();
+        let env = self.env(checkout, variables);
         let spec = sandbox::SandboxSpec {
             kind: self.sandbox,
             cwd: &test.cwd,
@@ -205,6 +214,7 @@ mod tests {
             config,
             copies: Default::default(),
             packages: Default::default(),
+            python: None,
         };
         for dir in [&env.base, &env.head, &env.cache] {
             std::fs::create_dir_all(dir).unwrap();

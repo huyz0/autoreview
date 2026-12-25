@@ -308,6 +308,38 @@ Plug'n'Play or Rush. Things to know:
   `tsconfig.json` of its own, that check rejects every fix. Set another
   command for it in `execution.fix.buildCommands`.
 
+Python tests use the Python on your `PATH`, so activate the project's
+environment before you start autoreview. It needs pytest and the project's
+dependencies. An editable install (`pip install -e .`, `uv sync`) points at
+your working tree; tests import the same package from the checkout instead, so
+they run the reviewed code. If that can't be set up, the report notes
+`python_imports_unchanged`. Things to know:
+
+- Under `bwrap`, a test sees little of your home directory. If the environment
+  is there, add it to `readablePaths`, and the Python it was made from if that
+  is there too, such as `~/.local/share/uv/python`.
+- An installed copy of the project (`pip install .`) is not changed: tests
+  would import the copy.
+- A command of your own that sets `PYTHONPATH` has to keep what is in it, as in
+  `PYTHONPATH="src:$PYTHONPATH" pytest {file}`.
+- Your working tree stays on the import path, after everything else, for what no
+  commit has: a submodule, a clone, a generated module or a new package. They
+  come from there as you have them. What git doesn't have inside a package that
+  is in the checkout is not found, such as a `_version.py` that the build
+  writes, a compiled module or a submodule. A test that needs it is reported as
+  not built. Django doesn't start if an app without `__init__.py` has a module
+  that no commit has, since the app is then in two places.
+- An editable install that setuptools made with `editable_mode=strict`, or that
+  meson-python or py-build-cmake made, still leads to your working tree. So does
+  a link that git doesn't have, such as one in the environment
+  (`flit install --symlink`), and an import that starts above the repository,
+  such as `ansible_collections.acme.core`. Under `bwrap` these can't be imported
+  if the repository is in your home directory.
+- What a package has outside the environment needs a place in `readablePaths`
+  under `bwrap`, if it is in your home directory: a submodule or another
+  directory that you installed from, or the `*.egg-info` directory that
+  `setup.py develop` leaves in your working tree.
+
 Build caches (`CARGO_TARGET_DIR`, `GOCACHE`, npm, `XDG_CACHE_HOME`) last for
 the run and are deleted afterwards. The two checkouts share them, except
 `CARGO_TARGET_DIR`: Cargo can mistake one checkout's build for the other's, so

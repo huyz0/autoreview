@@ -153,7 +153,7 @@ pub fn classify(language: TestLanguage, exit_code: Option<i32>, output: &str) ->
         TestLanguage::Go => has(&["[build failed]", "[setup failed]", "build failed", "cannot find package"]),
         TestLanguage::Python => {
             matches!(exit_code, Some(2..=5))
-                || has(&["ERROR collecting", "ImportError", "ModuleNotFoundError", "SyntaxError"])
+                || has(&["ERROR collecting", "ImportError", "ModuleNotFoundError", "PackageNotFoundError: ", "SyntaxError"])
         }
         TestLanguage::JavaScript | TestLanguage::TypeScript => has(&[
             "Failed to load",
@@ -183,6 +183,8 @@ fn missing_tool(exit_code: Option<i32>, output: &str) -> bool {
         || output.contains("code ENOTCACHED")
         || output.contains("npx canceled due to missing packages")
         || output.contains("No such file or directory (os error 2)")
+        // `python -m pytest` without pytest.
+        || output.lines().any(|line| line.trim_end().ends_with(": No module named pytest"))
         || output.lines().any(|line| {
             let line = line.trim_start();
             (line.starts_with("sh:") || line.starts_with("/bin/sh:") || line.starts_with("bash:"))
@@ -253,6 +255,11 @@ mod tests {
         assert_eq!(classify(TestLanguage::Go, Some(1), "sh: 1: go: not found"), TestOutcome::MissingTool);
         assert_eq!(classify(TestLanguage::Python, Some(1), "bash: pytest: command not found"), TestOutcome::MissingTool);
         assert_eq!(classify(TestLanguage::JavaScript, Some(1), "npm error code ENOTCACHED"), TestOutcome::MissingTool);
+        assert_eq!(classify(TestLanguage::Python, Some(1), "/usr/bin/python: No module named pytest"), TestOutcome::MissingTool);
+        let missing = "E   ModuleNotFoundError: No module named pytest_mock";
+        assert_eq!(classify(TestLanguage::Python, Some(1), missing), TestOutcome::BuildError);
+        let missing = "E   importlib.metadata.PackageNotFoundError: No package metadata was found for demo";
+        assert_eq!(classify(TestLanguage::Python, Some(1), missing), TestOutcome::BuildError);
         // An assertion message that happens to say "not found" is still a failure.
         assert_eq!(
             classify(TestLanguage::Go, Some(1), "--- FAIL: TestX\n    x_test.go:9: key: not found\nFAIL"),

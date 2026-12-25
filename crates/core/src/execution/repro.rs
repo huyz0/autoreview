@@ -465,8 +465,8 @@ impl Session<'_> {
             // No rewrite of the test can install the program, so a retry
             // would only spend model calls.
             TestOutcome::MissingTool => {
-                // What a shell says, and npx without and with a network.
-                let marks = ["not found", "only-if-cached", "npx canceled"];
+                // What a shell says, npx without and with a network, and Python.
+                let marks = ["not found", "only-if-cached", "npx canceled", "No module named pytest"];
                 let line = head.output.lines().find(|line| marks.iter().any(|mark| line.contains(mark))).unwrap_or("").trim();
                 result.reason = format!("the test command's program is not installed: {line}");
                 return Ok(Step::Done(result));

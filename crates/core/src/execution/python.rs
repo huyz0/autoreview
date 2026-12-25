@@ -1,0 +1,502 @@
+//! Has Python tests in a scratch checkout import from the checkout, although
+//! an editable install points at the user's own working tree.
+
+use std::collections::BTreeSet;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use super::environment::Variables;
+use super::workspace::elsewhere;
+
+/// Python runs a module of this name at its start.
+const CUSTOMIZE: &str = include_str!("sitecustomize.py");
+
+/// A directory with `sitecustomize.py`, for PYTHONPATH, and the paths it
+/// needs.
+pub struct Python(tempfile::TempDir);
+
+impl Python {
+    /// For tests in `checkouts` of commits of `repo`.
+    pub fn new(repo: &Path, checkouts: &[&Path]) -> std::io::Result<Self> {
+        let dir = tempfile::tempdir()?;
+        std::fs::write(dir.path().join("sitecustomize.py"), CUSTOMIZE)?;
+        let named = std::path::absolute(repo)?;
+        let repo = repo.canonicalize()?;
+        let common = directory(&repo, "--git-common-dir")?;
+        let mut tracked = BTreeSet::new();
+        for checkout in checkouts {
+            tracked.extend(tracked_in(checkout)?);
+        }
+        let own = tracked_in(&repo)?;
+        // An install can have recorded any of them. A linked worktree is
+        // often used with the environment of another.
+        let mut heads = vec![own.clone(), own];
+        let mut roots = vec![repo, named];
+        for other in worktrees(&roots[0]) {
+            if roots.contains(&other) || !is_worktree(&other, &common) {
+                continue;
+            }
+            if let Ok(head) = tracked_in(&other) {
+                heads.push(head);
+                roots.push(other);
+            }
+        }
+        for (number, head) in heads.into_iter().enumerate() {
+            std::fs::write(dir.path().join(format!("head{number}")), joined(head.iter()))?;
+            tracked.extend(head);
+        }
+        std::fs::write(dir.path().join("roots"), joined(roots.iter()))?;
+        std::fs::write(dir.path().join("tracked"), joined(tracked.iter()))?;
+        Ok(Self(dir))
+    }
+
+    /// What a test needs to read.
+    pub fn directory(&self) -> std::io::Result<PathBuf> {
+        self.0.path().canonicalize()
+    }
+
+    /// The variables for a test in `checkout`. `before` is the PYTHONPATH
+    /// that autoreview was started with.
+    pub fn variables(&self, checkout: &Path, before: Option<OsString>) -> anyhow::Result<Variables> {
+        let before = before.filter(|before| !before.is_empty());
+        let before = before.iter().flat_map(std::env::split_paths);
+        let path = std::env::join_paths(std::iter::once(self.directory()?).chain(before))?;
+        Ok(vec![("PYTHONPATH".into(), path), ("AUTOREVIEW_CHECKOUT".into(), checkout.into())])
+    }
+}
+
+/// The worktrees of the repository, `repo` among them.
+fn worktrees(repo: &Path) -> Vec<PathBuf> {
+    let list = git(repo, &["worktree", "list", "--porcelain"]).unwrap_or_default();
+    let paths = list.split(|byte| *byte == b'\n').filter_map(|line| line.strip_prefix(b"worktree "));
+    paths.map(path_from).filter(|path| path.is_dir()).collect()
+}
+
+/// What `git rev-parse` prints for `question` in `dir`: a directory.
+fn directory(dir: &Path, question: &str) -> std::io::Result<PathBuf> {
+    let found = git(dir, &["rev-parse", question])?;
+    dir.join(path_from(found.strip_suffix(b"\n").unwrap_or(&found))).canonicalize()
+}
+
+/// Whether `dir` is a worktree of the repository with the git directory
+/// `common`. Git also lists a deleted one, and something else can be there.
+fn is_worktree(dir: &Path, common: &Path) -> bool {
+    let top = directory(dir, "--show-toplevel");
+    top.is_ok_and(|top| dir.canonicalize().is_ok_and(|dir| dir == top))
+        && directory(dir, "--git-common-dir").is_ok_and(|directory| directory == common)
+}
+
+/// The files of the commit that is checked out in `worktree`, and their
+/// directories.
+fn tracked_in(worktree: &Path) -> std::io::Result<BTreeSet<PathBuf>> {
+    let mut tracked = BTreeSet::new();
+    let files = git(worktree, &["ls-tree", "-r", "-z", "--name-only", "HEAD"])?;
+    for file in files.split(|byte| *byte == 0).map(path_from) {
+        for path in file.ancestors() {
+            if path.as_os_str().is_empty() || !tracked.insert(path.to_path_buf()) {
+                break;
+            }
+        }
+    }
+    Ok(tracked)
+}
+
+fn git(repo: &Path, args: &[&str]) -> std::io::Result<Vec<u8>> {
+    let output = elsewhere(Command::new("git")).arg("-C").arg(repo).args(args).output()?;
+    if output.status.success() {
+        return Ok(output.stdout);
+    }
+    Err(std::io::Error::other(format!("git {}: {}", args[0], String::from_utf8_lossy(&output.stderr).trim())))
+}
+
+#[cfg(unix)]
+fn path_from(bytes: &[u8]) -> PathBuf {
+    use std::os::unix::ffi::OsStrExt;
+    std::ffi::OsStr::from_bytes(bytes).into()
+}
+
+#[cfg(not(unix))]
+fn path_from(bytes: &[u8]) -> PathBuf {
+    String::from_utf8_lossy(bytes).into_owned().into()
+}
+
+/// The paths with a zero byte after each, which no path has in it.
+fn joined<'a>(paths: impl Iterator<Item = &'a PathBuf>) -> Vec<u8> {
+    paths.flat_map(|path| [path.as_os_str().as_encoded_bytes(), b"\0"].concat()).collect()
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::symlink;
+    use autoreview_schema::ExecutionConfig;
+
+    use super::*;
+    use crate::execution::{detect_sandbox, ExecutionEnv, SandboxKind, Side, TestOutcome};
+
+    fn write(path: PathBuf, text: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    fn run_git(dir: &Path, args: &[&str]) {
+        std::fs::create_dir_all(dir).unwrap();
+        git(dir, &[&["-c", "user.name=a", "-c", "user.email=a@b"], args].concat()).unwrap();
+    }
+
+    /// An editable install puts the path of the user's working tree in the
+    /// environment. The tests must import from the checkouts all the same.
+    #[test]
+    fn a_test_imports_from_its_own_checkout() {
+        let scratch = tempfile::tempdir().unwrap();
+        let repo = scratch.path().join("repo");
+        let made = Command::new("python3").args(["-m", "venv", "--without-pip"]).arg(repo.join("project/.venv")).status();
+        if !made.is_ok_and(|status| status.success()) {
+            return;
+        }
+        let find = "import site; print(site.getsitepackages()[0])";
+        let found = Command::new(repo.join("project/.venv/bin/python")).args(["-c", find]).output().unwrap();
+        let packages = PathBuf::from(String::from_utf8(found.stdout).unwrap().trim());
+        write(packages.join("demo.pth"), &format!("{}\n", repo.join("project/src").display()));
+        write(packages.join("installed.py"), "");
+        run_git(&repo, &["init", "-q"]);
+        run_git(&repo, &["commit", "-q", "--allow-empty", "-m", "x"]);
+        std::fs::create_dir(scratch.path().join("cache")).unwrap();
+        for sandbox in [SandboxKind::None, detect_sandbox()] {
+            let mut config = ExecutionConfig::default();
+            let environment = repo.join("project/.venv").display().to_string();
+            config.commands.insert("python".into(), format!("{environment}/bin/python {{file}}"));
+            config.readable_paths.push(environment);
+            let env = ExecutionEnv {
+                base: scratch.path().join("base"),
+                head: scratch.path().join("head"),
+                cache: scratch.path().join("cache"),
+                sandbox,
+                config,
+                copies: Default::default(),
+                packages: Default::default(),
+                python: Some(Python::new(&repo, &[]).unwrap()),
+            };
+            for (tree, value) in [(&repo, "working tree"), (&env.base, "base"), (&env.head, "head")] {
+                write(tree.join("project/pyproject.toml"), "");
+                write(tree.join("project/src/demo.py"), &format!("value = '{value}'\n"));
+                write(tree.join("project/tests/test_x.py"), "import demo, installed\nprint(demo.value, '1 passed')\n");
+            }
+            for (side, value) in [(Side::Base, "base"), (Side::Head, "head")] {
+                let (_, run) = env.run(side, "project/tests/test_x.py", "test_x", false).unwrap();
+                assert_eq!(run.output.trim(), format!("{value} 1 passed"), "{sandbox:?}");
+                assert_eq!(run.outcome, TestOutcome::Passed);
+            }
+        }
+    }
+
+    /// Runs `code` as a program of `repo`, with the environment in `made`,
+    /// as a test in `checkout` runs.
+    fn output(repo: &Path, checkout: &Path, made: &Path, code: &str) -> String {
+        let python = Python::new(repo, &[]).unwrap();
+        let variables = python.variables(checkout, Some("/a:/b".into())).unwrap();
+        let output = Command::new(made.join("bin/python")).args(["-c", code]).envs(variables).output().unwrap();
+        String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).trim().to_string()
+    }
+
+    /// An environment with `lines` in a `.pth` file, or `None` without Python.
+    fn environment(at: &Path, lines: &[&Path]) -> Option<PathBuf> {
+        let made = Command::new("python3").args(["-m", "venv", "--without-pip"]).arg(at).status();
+        made.ok().filter(|status| status.success())?;
+        let versions = std::fs::read_dir(at.join("lib")).unwrap();
+        let packages = versions.map(|entry| entry.unwrap().path().join("site-packages")).find(|path| path.is_dir()).unwrap();
+        let lines: Vec<_> = lines.iter().map(|line| line.to_str().unwrap()).collect();
+        write(packages.join("made.pth"), &lines.join("\n"));
+        symlink("nowhere", packages.join("aaa.pth")).unwrap();
+        Some(at.to_path_buf())
+    }
+
+    /// What no commit has is still found: a clone, a submodule, a new file,
+    /// and what a legacy install wrote about a package.
+    #[test]
+    fn what_is_not_in_the_commits_comes_from_the_repository() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().canonicalize().unwrap();
+        let (repo, checkout) = (root.join("repo"), root.join("checkout"));
+        for (dir, value) in [(&repo, "tree"), (&checkout, "checkout")] {
+            write(dir.join("src/demo.py"), &format!("value = '{value}'"));
+        }
+        write(repo.join(".gitignore"), "*.egg-info\nclones\nlinks\n");
+        write(repo.join("gone/gone.py"), "");
+        write(repo.join("src/demo.egg-info/PKG-INFO"), "Metadata-Version: 2.1\nName: demo\nVersion: 1.5\n");
+        write(repo.join("clones/dep/dep.py"), "value = 'clone'");
+        write(repo.join("vendor/sub/sub.py"), "value = 'submodule'");
+        // Below a directory that is on the path, beside a module of its name.
+        write(repo.join("lib/package/__init__.py"), "value = 'package'");
+        write(repo.join("lib/same/other.py"), "");
+        for dir in [&repo, &checkout] {
+            write(dir.join("lib/same.py"), &format!("value = '{}'", dir.file_name().unwrap().to_str().unwrap()));
+        }
+        for submodule in ["lib/package", "lib/same"] {
+            std::fs::create_dir_all(checkout.join(submodule)).unwrap();
+            run_git(&repo.join(submodule), &["init", "-q"]);
+            run_git(&repo.join(submodule), &["add", "."]);
+            run_git(&repo.join(submodule), &["commit", "-qm", "x"]);
+        }
+        write(repo.join("untracked/new.py"), "value = 'new'");
+        write(repo.join("other/lib/other.py"), "value = 'repository'");
+        run_git(&repo.join("other"), &["init", "-q"]);
+        write(root.join("outside/linked.py"), "value = 'link'");
+        symlink("../outside", repo.join("links")).unwrap();
+        run_git(&repo, &["init", "-q"]);
+        run_git(&repo.join("vendor/sub"), &["init", "-q"]);
+        run_git(&repo.join("vendor/sub"), &["add", "sub.py"]);
+        run_git(&repo.join("vendor/sub"), &["commit", "-qm", "x"]);
+        symlink("../outside/committed", repo.join("committed")).unwrap();
+        write(root.join("outside/committed/far.py"), "value = 'far'");
+        run_git(&repo, &["-c", "advice.addEmbeddedRepo=false", "add", "vendor", "src", "lib", "gone", "committed"]);
+        run_git(&repo, &["commit", "-qm", "x"]);
+        std::fs::create_dir_all(checkout.join("vendor/sub")).unwrap();
+        symlink("../nowhere", checkout.join("committed")).unwrap();
+        let link = root.join("link");
+        symlink(&repo, &link).unwrap();
+        for (number, named) in [&repo, &link].into_iter().enumerate() {
+            let lines = ["src", "clones/dep", "vendor/sub", "lib", "untracked", "other/lib", "links", "committed", "gone"].map(|dir| named.join(dir));
+            let lines = lines.each_ref().map(PathBuf::as_path);
+            let Some(made) = environment(&root.join(format!("env{number}")), &lines) else { return };
+            let code = "import demo, dep, sub, package, same, other, linked, far, new, importlib.metadata as m; \
+                print(demo.value, dep.value, sub.value, package.value, same.value, other.value, linked.value, far.value, new.value, m.version('demo'), \
+                list(m.distributions(path=['/nowhere'])))";
+            assert_eq!(output(named, &checkout, &made, code), "checkout clone submodule package checkout repository link far new 1.5 []");
+            assert!(output(named, &checkout, &made, "import gone").contains("No module named 'gone'"));
+        }
+    }
+
+    /// setuptools writes lines that load a namespace package at the start.
+    #[test]
+    fn a_module_that_a_pth_file_loaded_is_of_the_checkout() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().canonicalize().unwrap();
+        let (repo, checkout) = (root.join("repo"), root.join("checkout"));
+        for (dir, value) in [(&repo, "tree"), (&checkout, "checkout")] {
+            write(dir.join("src/acme/demo.py"), &format!("value = '{value}'"));
+            write(dir.join("src/early.py"), &format!("value = '{value}'"));
+            write(dir.join("src/acme/hook.py"), &format!("value = '{value}'"));
+        }
+        run_git(&repo, &["init", "-q"]);
+        run_git(&repo, &["add", "src"]);
+        run_git(&repo, &["commit", "-qm", "x"]);
+        let source = repo.join("src");
+        let line = format!("import sys, types; m = sys.modules.setdefault('acme', types.ModuleType('acme')); m.__path__ = ['{}/acme']", source.display());
+        let lines = [source.as_path(), Path::new("import early"), Path::new(&line), Path::new("import acme.hook")];
+        let Some(made) = environment(&root.join("env"), &lines) else { return };
+        let code = "import acme.demo, early, sys; from acme import hook; print(acme.demo.value, early.value, hook.value, '/a' in sys.path)";
+        assert_eq!(output(&repo, &checkout, &made, code), "checkout checkout checkout True");
+    }
+
+    /// setuptools and `editables` keep tables of modules instead of a path.
+    /// `api` is generated beside a tracked file, `space` has a new module, and
+    /// the checkout lacks `fresh` and `later`.
+    #[test]
+    fn the_tables_of_an_install_lead_to_the_checkout() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().canonicalize().unwrap();
+        let (repo, checkout) = (root.join("repo"), root.join("checkout"));
+        for dir in [&repo, &checkout] {
+            for file in ["demo/__init__.py", "single.py", "api/a.proto", "space/one.py"] {
+                write(dir.join(file), "");
+            }
+        }
+        write(repo.join("fresh.py"), "");
+        write(repo.join("later/one.py"), "");
+        run_git(&repo, &["init", "-q"]);
+        run_git(&repo, &["add", "."]);
+        run_git(&repo, &["commit", "-qm", "x"]);
+        write(repo.join("api/__init__.py"), "");
+        write(repo.join("space/made.py"), "");
+        let tables = root.join("tables");
+        let code = "import sys\nR = 'ROOT/repo/'\n\
+            MAPPING = {n: R + n for n in ('demo', 'single', 'api', 'fresh', 'space')}\n\
+            NAMESPACES = {'space': [R + 'space'], 'later': [R + 'later'], 'none': []}\n\
+            class Finder:\n    _redirections = {n: R + n for n in ('demo/__init__.py', 'single.py', 'api/__init__.py', 'fresh.py')}\n    \
+            find_spec = staticmethod(lambda *a: None)\nsys.meta_path.append(Finder)\n";
+        write(tables.join("__editable__made.py"), &code.replace("ROOT", root.to_str().unwrap()));
+        let lines = [tables.as_path(), Path::new("import __editable__made")];
+        let Some(made) = environment(&root.join("env"), &lines) else { return };
+        let code = "import __editable__made as m; print(m.MAPPING, m.NAMESPACES, list(m.Finder._redirections.values()))";
+        let found = output(&repo, &checkout, &made, code).replace(&format!("{}/", root.display()), "");
+        assert_eq!(
+            found,
+            "{'demo': 'checkout/demo', 'single': 'checkout/single', 'api': 'repo/api', 'fresh': 'checkout/fresh', 'space': 'checkout/space'} \
+            {'space': ['checkout/space', 'repo/space'], 'none': []} \
+            ['checkout/demo/__init__.py', 'checkout/single.py', 'repo/api/__init__.py']"
+        );
+    }
+
+    /// A worktree in an ignored directory of the main one, with a package
+    /// that the checkout doesn't have. Then a bare repository, whose directory
+    /// git lists like a worktree, and a clone and a directory in place of
+    /// deleted ones.
+    #[test]
+    fn a_new_package_is_missing_in_the_checkout_of_the_base() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().canonicalize().unwrap();
+        let (repo, worktree, checkout) = (root.join("app"), root.join("app/trees/one"), root.join("checkout"));
+        write(repo.join(".gitignore"), "trees\n");
+        run_git(&repo, &["init", "-q"]);
+        run_git(&repo, &["add", ".gitignore"]);
+        run_git(&repo, &["commit", "-qm", "x"]);
+        run_git(&repo, &["worktree", "add", "-q", worktree.to_str().unwrap()]);
+        write(worktree.join("src/fresh.py"), "");
+        run_git(&worktree, &["add", "src"]);
+        run_git(&worktree, &["commit", "-qm", "x"]);
+        write(checkout.join("README"), "");
+        let Some(made) = environment(&root.join("env"), &[&worktree.join("src")]) else { return };
+        assert!(output(&worktree, &checkout, &made, "import fresh").contains("No module named 'fresh'"));
+
+        let around = root.join("around");
+        run_git(&around, &["clone", "-q", "--bare", repo.to_str().unwrap(), ".git"]);
+        run_git(&around, &["worktree", "add", "-q", "main"]);
+        write(around.join("dep/dep.py"), "value = 'beside'");
+        let clone = root.join("clone");
+        run_git(&around, &["worktree", "add", "-q", clone.to_str().unwrap()]);
+        std::fs::remove_dir_all(&clone).unwrap();
+        write(clone.join("lib/new.py"), "value = 'clone'");
+        run_git(&clone, &["init", "-q"]);
+        run_git(&clone, &["add", "lib"]);
+        run_git(&clone, &["commit", "-qm", "x"]);
+        let Some(made) = environment(&root.join("env2"), &[&around.join("dep"), &clone.join("lib")]) else { return };
+        assert_eq!(output(&around.join("main"), &checkout, &made, "import dep, new; print(dep.value, new.value)"), "beside clone");
+        std::fs::remove_dir_all(&worktree).unwrap();
+        write(worktree.join("plain.py"), "value = 'directory'");
+        let Some(made) = environment(&root.join("env3"), &[&worktree]) else { return };
+        assert_eq!(output(&repo, &checkout, &made, "import plain; print(plain.value)"), "directory");
+    }
+
+    /// The environment is from before a move, after which the old directory
+    /// is still there with files that git ignores.
+    #[test]
+    fn a_directory_that_only_the_base_has_is_missing_in_the_head() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().canonicalize().unwrap();
+        let (repo, base, head) = (root.join("repo"), root.join("base"), root.join("head"));
+        for (dir, file) in [(&repo, "src/demo/__init__.py"), (&head, "src/demo/__init__.py"), (&base, "lib/demo/__init__.py")] {
+            write(dir.join(file), "");
+            run_git(dir, &["init", "-q"]);
+            run_git(dir, &["add", "."]);
+            run_git(dir, &["commit", "-qm", "x"]);
+        }
+        write(repo.join("lib/demo/__pycache__/old.pyc"), "");
+        let Some(made) = environment(&root.join("env"), &[&repo.join("lib")]) else { return };
+        let python = Python::new(&repo, &[&base, &head]).unwrap();
+        for (checkout, imported) in [(&base, true), (&head, false)] {
+            let variables = python.variables(checkout, None).unwrap();
+            let output = Command::new(made.join("bin/python")).args(["-c", "import demo"]).envs(variables).output().unwrap();
+            assert_eq!(output.status.success(), imported, "{checkout:?}: {output:?}");
+        }
+    }
+
+    /// The base has neither the plugin nor the `__init__.py`, and the head
+    /// doesn't have the generated module any more.
+    #[test]
+    fn the_working_tree_adds_only_what_no_commit_has() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().canonicalize().unwrap();
+        let (repo, base, head) = (root.join("repo"), root.join("base"), root.join("head"));
+        for (dir, value) in [(&repo, "tree"), (&base, "base"), (&head, "head")] {
+            write(dir.join("demo/core.py"), &format!("value = '{value}'"));
+            write(dir.join("space/one.py"), "");
+            write(dir.join("made/source.proto"), "");
+            write(dir.join("made/inner/source.proto"), "");
+            if dir == &base {
+                write(dir.join("generated.py"), "value = 'base'");
+            } else {
+                write(dir.join("demo/__init__.py"), "");
+                write(dir.join("space/two.py"), "");
+                write(dir.join("plugin.py"), "");
+                write(dir.join("config/script.py"), "");
+                write(dir.join("other/__init__.py"), "");
+                symlink("other", dir.join("committed")).unwrap();
+            }
+            run_git(dir, &["init", "-q"]);
+            run_git(dir, &["add", "."]);
+            run_git(dir, &["commit", "-qm", "x"]);
+        }
+        write(repo.join("generated.py"), "value = 'tree'");
+        write(repo.join("space/made.py"), "");
+        write(repo.join("config.py"), "value = 'tree'");
+        write(repo.join("made/__init__.py"), "value = 'tree'");
+        // Not in git either, though the file that it leads to is.
+        symlink("space/one.py", repo.join("sample.py")).unwrap();
+        symlink("demo", repo.join("alias")).unwrap();
+        // The same directory once more, and first, through a link. Last, the
+        // one that the repository is in, as for an Ansible collection.
+        let link = repo.join("link");
+        symlink(".", &link).unwrap();
+        let Some(made) = environment(&root.join("env"), &[&link, &repo, &root]) else { return };
+        // As `flit install --symlink` does.
+        let versions = std::fs::read_dir(made.join("lib")).unwrap();
+        let packages = versions.map(|entry| entry.unwrap().path().join("site-packages")).find(|path| path.is_dir()).unwrap();
+        symlink(repo.join("demo"), packages.join("installed")).unwrap();
+        let python = Python::new(&repo, &[&base, &head]).unwrap();
+        let code = "import alias.core, installed.core, repo.demo.core, config, demo.core, generated, made, pkgutil, sample, space, importlib.util as u; \
+            print(alias.core.value, installed.core.value, repo.demo.core.value, config.value, made.value, demo.core.value, generated.value, \
+            [u.find_spec(name) is not None for name in ('plugin', 'other', 'committed')], \
+            sorted(m.name for m in pkgutil.iter_modules() if m.name in ('plugin', 'generated')), \
+            sorted({m.name for m in pkgutil.iter_modules(space.__path__)}))";
+        for (checkout, expected) in [
+            (&base, "tree tree tree tree tree base base [False, False, False] ['generated'] ['made', 'one']"),
+            (&head, "tree tree tree tree tree head tree [True, True, True] ['generated', 'plugin'] ['made', 'one', 'two']"),
+        ] {
+            let variables = python.variables(checkout, None).unwrap();
+            let output = Command::new(made.join("bin/python")).args(["-c", code]).envs(variables).output().unwrap();
+            assert_eq!(String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).trim(), expected);
+        }
+    }
+
+    /// The sandbox can hide the repository. Python then leaves out its path,
+    /// which has to come back before the packages of the system.
+    #[test]
+    fn a_hidden_repository_keeps_its_place_in_the_path() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().canonicalize().unwrap();
+        let (repo, checkout) = (root.join("repo"), root.join("checkout"));
+        run_git(&repo, &["init", "-q"]);
+        run_git(&repo, &["commit", "-q", "--allow-empty", "-m", "x"]);
+        write(checkout.join("src/demo.py"), "value = 'checkout'");
+        write(root.join("system/dist-packages/demo.py"), "value = 'system'");
+        // `repo/src` doesn't exist, as in the sandbox.
+        let line = format!("import site; site.addsitedir('{}')", root.join("system/dist-packages").display());
+        let Some(made) = environment(&root.join("env"), &[&repo.join("src"), Path::new(&line)]) else { return };
+        // Python 3.15 also prints a warning about the line.
+        let shown = output(&repo, &checkout, &made, "import demo; print(demo.value)");
+        assert_eq!(shown.lines().next(), Some("checkout"), "{shown}");
+    }
+
+    /// The environment around the repository, in its root, and of the main
+    /// worktree while a linked one is reviewed.
+    #[test]
+    fn an_environment_can_be_anywhere() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().canonicalize().unwrap();
+        for (name, at, repo, reviewed) in [
+            ("around", "", "app", "app"),
+            ("in its root", "app", "app", "app"),
+            ("inside", "app/env", "app", "app"),
+            ("main worktree", "app/.venv", "app", "app/trees/one"),
+            ("another worktree", "env", "app/trees/one", "app"),
+        ] {
+            let root = root.join(name);
+            // `repo` is the worktree that was installed.
+            let (installed, reviewed, checkout) = (root.join(repo), root.join(reviewed), root.join("checkout"));
+            let repo = root.join("app");
+            write(repo.join("lib/demo.py"), "value = 'tree'");
+            run_git(&repo, &["init", "-q"]);
+            run_git(&repo, &["add", "lib/demo.py"]);
+            run_git(&repo, &["commit", "-qm", "x"]);
+            for worktree in [&installed, &reviewed] {
+                if *worktree != repo {
+                    run_git(&repo, &["worktree", "add", "-q", worktree.to_str().unwrap()]);
+                }
+            }
+            write(checkout.join("lib/demo.py"), "value = 'checkout'");
+            let Some(made) = environment(&root.join(at), &[&installed.join("lib")]) else { return };
+            assert_eq!(output(&reviewed, &checkout, &made, "import demo, json; print(demo.value)"), "checkout", "{name}");
+        }
+    }
+}
