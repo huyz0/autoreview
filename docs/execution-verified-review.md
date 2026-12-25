@@ -332,8 +332,9 @@ they run the reviewed code. If that can't be set up, the report notes
 - An editable install that setuptools made with `editable_mode=strict`, or that
   meson-python or py-build-cmake made, still leads to your working tree. So does
   a link that git doesn't have, such as one in the environment
-  (`flit install --symlink`). Under `bwrap` neither can be imported if the
-  repository is in your home directory.
+  (`flit install --symlink`), and an import that starts above the repository,
+  such as `ansible_collections.acme.core`. Under `bwrap` these can't be imported
+  if the repository is in your home directory.
 - What a package has outside the environment needs a place in `readablePaths`
   under `bwrap`, if it is in your home directory: a submodule or another
   directory that you installed from, or the `*.egg-info` directory that

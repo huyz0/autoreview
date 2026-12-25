@@ -77,7 +77,7 @@ def _change(places):
     of being missing."""
     for name, place in list(places.items()):
         if isinstance(place, (list, set)):
-            new = type(place)(_with_checkout(place))
+            new = type(place)(_with_checkout(place, name))
             missing = place and not new
         elif isinstance(place, str):
             new = _place(place)
@@ -90,8 +90,8 @@ def _change(places):
             places[name] = new
 
 
-def _with_checkout(directories):
-    """Those of the checkout, each before the one of the working tree if that
+def _with_checkout(directories, package):
+    """The directories of a package: those of the checkout, each before the one of the working tree if that
     has something that no commit has. `_Rest` then finds only that."""
     found = []
     for directory in directories:
@@ -100,7 +100,7 @@ def _with_checkout(directories):
             found.append(moved)
         if moved != directory and _adds(directory, moved):
             found.append(directory)
-            KEPT.append(os.path.normpath(directory))
+            KEPT.append((os.path.normpath(directory), package))
     return found
 
 
@@ -252,18 +252,23 @@ class _Rest(FileFinder):
     """Finds the modules in a directory of the working tree that no commit
     has. All others have to come from the checkout."""
 
-    def __init__(self, path, checkout):
+    def __init__(self, path, checkout, packages):
         loaders = [(ExtensionFileLoader, EXTENSION_SUFFIXES), (SourceFileLoader, SOURCE_SUFFIXES), (SourcelessFileLoader, BYTECODE_SUFFIXES)]
         super().__init__(path, *loaders)
         self.checkout = checkout
+        self.packages = packages
 
     def find_spec(self, fullname, target=None):
         spec = super().find_spec(fullname, target)
-        if spec is None:
-            return None
+        # The directory can also be the one of a package by another name.
+        if spec is None or fullname.rpartition(".")[0] not in self.packages:
+            return spec
+        return self.without_committed(spec, fullname)
+
+    def without_committed(self, spec, fullname):
         found = os.path.join(self.checkout, fullname.rpartition(".")[2])
         if spec.loader is None:  # A directory without `__init__.py`.
-            needed = any(_adds(path, found) for path in spec.submodule_search_locations)
+            needed = any(_is_own_link(path) or _adds(path, found) for path in spec.submodule_search_locations)
         else:
             is_package = spec.submodule_search_locations is not None
             needed = not _hides(found, is_package) and _is_new(spec.origin)
@@ -273,27 +278,46 @@ class _Rest(FileFinder):
 def _modules_of(finder, prefix=""):
     """For `pkgutil`, which looks for itself what is in a directory."""
     for name, is_package in pkgutil.iter_importer_modules.dispatch(FileFinder)(finder, prefix):
-        if finder.find_spec(name[len(prefix):]) is not None:
+        name_here = name[len(prefix):]
+        spec = FileFinder.find_spec(finder, name_here)
+        if spec is not None and finder.without_committed(spec, name_here) is not None:
             yield name, is_package
 
 
-def _is_named_by_git(path):
-    """Whether a directory of the working tree is one that git knows by this
-    path. A link that git doesn't have can lead to it as well, such as one in
-    the environment. What it leads to stays the working tree."""
-    for kept in KEPT:
+def _packages_at(path):
+    """The names of the packages for which the checkout's directory comes
+    before `path`. There are none if Python got to `path` in another way: from
+    a directory above the repository, or through a link that git doesn't have,
+    such as one in the environment. That stays the working tree."""
+    found = set()
+    for kept, package in KEPT:
         if _below(path, kept):
-            real = os.path.normpath(os.path.join(os.path.realpath(kept), os.path.relpath(path, kept)))
-            if os.path.realpath(path) == real or _is_in_git(real):
-                return True
-    return _is_in_git(path)
+            parts = [part for part in os.path.relpath(path, kept).split(os.sep) if part != "."]
+            if not _has_own_link(os.path.realpath(kept), parts):
+                found.add(".".join(filter(None, [package, *parts])))
+    return found
+
+
+def _has_own_link(directory, parts):
+    for part in parts:
+        directory = os.path.join(directory, part)
+        if _is_own_link(directory):
+            return True
+        directory = os.path.realpath(directory)
+    return False
+
+
+def _is_own_link(path):
+    """Whether `path` is a link that git doesn't have."""
+    return os.path.islink(path) and not _is_in_git(os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path)))
 
 
 def _finder_for(path):
     checkout = _in_checkout(path)
-    if checkout == path or not os.path.isdir(path) or not _is_named_by_git(os.path.normpath(path)):
+    packages = _packages_at(os.path.normpath(path)) if checkout != path and os.path.isdir(path) else None
+    if not packages:
         raise ImportError("not a directory of the working tree", path=path)
-    return _Rest(path, checkout)
+    return _Rest(path, checkout, packages)
 
 
 def _use_checkout():
@@ -303,7 +327,7 @@ def _use_checkout():
     # The working tree stays, but last: it has what no commit has, such as
     # the files of submodules, and what a package says about itself.
     sys.path[:] = _with_hidden(paths) + working_tree
-    KEPT.extend(map(os.path.normpath, working_tree))
+    KEPT.extend((os.path.normpath(path), "") for path in working_tree)
     tables = []
     for name, module in list(sys.modules.items()):
         # setuptools, for a package that is not in `src`.
@@ -327,7 +351,7 @@ def _change_loaded_modules():
     namespace package, which then has a path in the working tree."""
     for name, module in list(sys.modules.items()):
         file, path = getattr(module, "__file__", None), getattr(module, "__path__", None)
-        found = _with_checkout(path) if isinstance(path, list) else None
+        found = _with_checkout(path, name) if isinstance(path, list) else None
         if _in_checkout(file) != file or path and found == []:
             del sys.modules[name]
             parent, _, child = name.rpartition(".")
@@ -356,7 +380,8 @@ if "AUTOREVIEW_CHECKOUT" in os.environ:
     ROOTS = [(root, "head" + str(at)) for at, root in enumerate(_paths_in("roots"))]
     ROOTS.sort(key=lambda root: len(root[0]), reverse=True)
     TRACKED = {}
-    # The directories of the working tree that stay on a path.
+    # The directories of the working tree that stay behind those of the
+    # checkout, and the package that each belongs to: none on `sys.path`.
     KEPT = []
     _use_checkout()
 _run_the_other_sitecustomize()
