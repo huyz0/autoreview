@@ -44,9 +44,10 @@ pub fn elsewhere(mut command: Command) -> Command {
     command
 }
 
-/// The copies that tests ran in so far, by checkout. Deleted when dropped.
+/// The copies that tests ran in so far, by checkout and whether npm packages
+/// were added. Deleted when dropped.
 #[derive(Default)]
-pub struct Copies(Mutex<HashMap<PathBuf, CheckoutCopy>>);
+pub struct Copies(Mutex<HashMap<(PathBuf, bool), CheckoutCopy>>);
 
 impl Copies {
     /// The copy of `checkout` for the next test run, brought up to date.
@@ -55,24 +56,28 @@ impl Copies {
     /// again, because build tools count on what earlier builds wrote:
     /// Cargo doesn't repeat a build script just because its output is gone
     /// or is back to an older version. `build_state` is where such a tool
-    /// keeps its records, which are of no use for a new copy. `mounts` are
-    /// for directories of the checkout, which the copy must still have.
-    pub fn refresh(&self, checkout: &Path, build_state: &Path, mounts: &[Mount]) -> anyhow::Result<PathBuf> {
+    /// keeps its records, which are of no use for a new copy.
+    ///
+    /// With `packages`, a directory to copy over it, the copy is another
+    /// one. `mounts` are for directories that it then has.
+    pub fn refresh(&self, checkout: &Path, build_state: &Path, packages: Option<&Path>, mounts: &[Mount]) -> anyhow::Result<PathBuf> {
+        let key = (checkout.to_path_buf(), packages.is_some());
         let mut copies = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(mut copy) = copies.remove(checkout) {
+        if let Some(mut copy) = copies.remove(&key) {
             // A test can leave the copy in a state that nothing can be
             // copied over, such as a directory in place of a file.
             let Err(err) = copy.update(checkout).and_then(|()| copy.check_places(checkout, mounts)) else {
                 let path = copy.path.clone();
-                copies.insert(checkout.to_path_buf(), copy);
+                copies.insert(key, copy);
                 return Ok(path);
             };
             eprintln!("  [warn] tests go on in a new copy, without earlier builds: {err:#}");
             forget_build(build_state)?;
         }
-        let copy = CheckoutCopy::new(checkout)?;
+        let copy = CheckoutCopy::new(checkout, packages)?;
+        copy.check_places(checkout, mounts)?;
         let path = copy.path.clone();
-        copies.insert(checkout.to_path_buf(), copy);
+        copies.insert(key, copy);
         Ok(path)
     }
 
@@ -82,13 +87,16 @@ impl Copies {
     /// ones stay.
     pub fn reset(&self, checkout: &Path, build_state: &Path) -> anyhow::Result<()> {
         let mut copies = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let Some(copy) = copies.get_mut(checkout) else { return Ok(()) };
+        // No JavaScript tool counts on earlier builds, so a new copy will do.
+        copies.remove(&(checkout.to_path_buf(), true));
+        let key = (checkout.to_path_buf(), false);
+        let Some(copy) = copies.get_mut(&key) else { return Ok(()) };
         // The update first: what is gone from the checkout by now, such as a
         // placed test, goes even when it is ignored.
         if let Err(err) = copy.update(checkout).and_then(|()| copy.compare(checkout)) {
             // Such as a directory that can't be entered.
             eprintln!("  [warn] tests go on in a new copy, without earlier builds: {err:#}");
-            copies.remove(checkout);
+            copies.remove(&key);
             forget_build(build_state)?;
         }
         Ok(())
@@ -96,7 +104,7 @@ impl Copies {
 
     #[cfg(test)]
     pub fn path_of(&self, checkout: &Path) -> PathBuf {
-        self.0.lock().unwrap()[checkout].path.clone()
+        self.0.lock().unwrap()[&(checkout.to_path_buf(), false)].path.clone()
     }
 
     /// Puts a directory where the next update deletes `src/lib.rs`.
@@ -130,13 +138,17 @@ struct CheckoutCopy {
 }
 
 impl CheckoutCopy {
-    fn new(checkout: &Path) -> anyhow::Result<Self> {
+    /// `added` is a directory to copy over it.
+    fn new(checkout: &Path, added: Option<&Path>) -> anyhow::Result<Self> {
         // Not `TempDir`, which can't delete all that a test can leave.
         let path = tempfile::tempdir()?.keep().canonicalize()?;
         let mut copy = Self { path, made: (0, 0), listing: listing(checkout)? };
         // File times are kept: build tools compare them with what they
         // built in an earlier run.
         finish(Command::new("cp").args(["-a", "-T", "--"]).arg(checkout).arg(&copy.path))?;
+        if let Some(added) = added {
+            finish(Command::new("cp").args(["-a", "-T", "--"]).arg(added).arg(&copy.path))?;
+        }
         copy.made = FileState::of(&tempfile::tempfile()?.metadata()?).changed;
         // Only `git diff-index` minds an old index.
         let _ = copy.refresh_index(checkout);

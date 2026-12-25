@@ -271,11 +271,10 @@ TypeScript use Jest instead of Vitest when `package.json` names Jest but not
 Vitest.
 
 JavaScript and TypeScript tests use the npm packages installed in your
-repository, so install them before the review. Each `node_modules` of your
-repository gets a counterpart with links in the scratch checkouts. The
-packages of your own workspace link to the checkout, so tests run the
-reviewed code and not your working tree. This works with npm, pnpm, Yarn and
-Bun, but not with Yarn's Plug'n'Play or Rush. Things to know:
+repository, so install them before the review. The packages of your own
+workspace come from the checkout, so tests run the reviewed code and not your
+working tree. This works with npm, pnpm, Yarn and Bun, but not with Yarn's
+Plug'n'Play or Rush. Things to know:
 
 - Only packages inside the repository count. A git worktree needs its own
   install: a `node_modules` that is a link, or one in a directory above, is
@@ -283,27 +282,25 @@ Bun, but not with Yarn's Plug'n'Play or Rush. Things to know:
 - A workspace package whose entry point is a build output outside git, such as
   `dist/index.js`, can't be imported from a checkout, because it isn't built
   there.
-- `bwrap` shows the installed packages read-only, in the directory
-  `.autoreview-packages` of the checkout. With `unshare` and `none`, tests use
-  them where they are. Then a test that writes into a package changes your
-  installed copy, and an installed package that itself imports one of your
-  workspace can get the one in your working tree. Vitest also refuses to load
-  some of them, as in `import css from "pkg/style.css?raw"`, or a package in
-  `setupFiles` with jsdom. For the latter, import the package in a setup file
-  of your own.
-- A package that looks for your project around its own `node_modules`, as
-  `app-root-path` does, doesn't find it.
+- `bwrap` shows each installed package read-only at its place in the checkout.
+  More than 2500 of them, not counting those in pnpm's or Bun's store, are too
+  many. The report notes this as `packages_unavailable`.
+- With `unshare` and `none`, the packages are links to your installed ones. A
+  test that writes into a package changes it. An installed package that itself
+  imports one of your workspace gets the one in your working tree, and with
+  pnpm so does a test that imports one its package doesn't depend on. Vitest
+  refuses to load some files of packages, as in
+  `import css from "pkg/style.css?raw"`, or a package in `setupFiles` with
+  jsdom. For the latter, import the package in a setup file of your own.
 - pnpm can install a copy of a workspace package (`injectWorkspacePackages`).
   Tests then use that copy. The report notes this as `injected_packages`.
   Yarn 1 and Bun copy `file:` dependencies in the same way, without a note.
 - With pnpm's `enableGlobalVirtualStore`, an installed package that imports one
   of your workspace gets the one in your working tree, or none.
 - The compile check of a fix also runs `tsc` then. In a project where `tsc`
-  fails in a checkout without the fix too, that check rejects every fix. Two
-  reasons are generated files that are not in git, and, with `declaration` or
-  `composite`, types that `tsc` can't name because the packages are elsewhere
-  (TS2742). Set another command for it in
-  `execution.fix.buildCommands`.
+  fails in a checkout without the fix too, for example because it needs
+  generated files that are not in git, that check rejects every fix. Set
+  another command for it in `execution.fix.buildCommands`.
 
 Build caches (`CARGO_TARGET_DIR`, `GOCACHE`, npm, `XDG_CACHE_HOME`) last for
 the run and are deleted afterwards. The two checkouts share them, except

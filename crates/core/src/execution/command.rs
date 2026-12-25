@@ -99,9 +99,7 @@ impl TestLanguage {
                 if uses_jest(project) {
                     "npx --no-install jest {dir}"
                 } else {
-                    // A project that excludes `node_modules/**` itself has only
-                    // its own in mind, and packages can have tests.
-                    "npx --no-install vitest run --dir {dir} --exclude '**/node_modules/**'"
+                    "npx --no-install vitest run --dir {dir}"
                 }
             }
             _ => return None,

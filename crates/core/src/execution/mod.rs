@@ -45,7 +45,7 @@ pub struct ExecutionEnv {
     pub config: ExecutionConfig,
     /// What tests run in instead of the checkouts, under bubblewrap.
     pub copies: workspace::Copies,
-    /// The installed npm packages that the checkouts link to.
+    /// The installed npm packages, for JavaScript tests.
     pub packages: packages::Packages,
 }
 
@@ -129,11 +129,14 @@ impl ExecutionEnv {
     /// The other sandbox kinds don't isolate the file system, so a copy
     /// would protect nothing.
     pub fn run_command(&self, checkout: &Path, test: &TestCommand) -> anyhow::Result<TestRun> {
-        // Not for the others: `python -m compileall` would go in there.
         let is_javascript = matches!(test.language, TestLanguage::JavaScript | TestLanguage::TypeScript);
-        let installed = if is_javascript { self.packages.mounts(checkout) } else { Vec::new() };
+        let packages = self.packages.linked(checkout).filter(|_| is_javascript);
+        let installed = packages.map(packages::Linked::mounts).unwrap_or_default();
         let from = match self.sandbox {
-            SandboxKind::Bubblewrap => self.copies.refresh(checkout, &self.build_state(checkout), &installed)?,
+            SandboxKind::Bubblewrap => {
+                let tree = packages.map(|packages| packages.tree.path());
+                self.copies.refresh(checkout, &self.build_state(checkout), tree, &installed)?
+            }
             SandboxKind::Unshare | SandboxKind::None => checkout.to_path_buf(),
         };
         let writable = [
