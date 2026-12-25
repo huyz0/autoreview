@@ -44,20 +44,28 @@ jobs:
           curl --fail --location --retry 3 --output "$RUNNER_TEMP/kotlin.zip" https://github.com/JetBrains/kotlin/releases/download/v${{ matrix.version }}/kotlin-compiler-${{ matrix.version }}.zip
           echo '${{ matrix.sha256 }}  '"$RUNNER_TEMP/kotlin.zip" | sha256sum --check
           unzip -q "$RUNNER_TEMP/kotlin.zip" -d "$RUNNER_TEMP/kotlin"
+      # Maven Central refuses downloads from busy runners now and then (HTTP 429).
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sshd
+          key: apache-sshd-2.17.1
       - name: Install pinned Apache SSHD test artifacts
         run: |
-          curl --fail --location --retry 3 --output "$RUNNER_TEMP/sshd-core.jar" https://repo.maven.apache.org/maven2/org/apache/sshd/sshd-core/2.17.1/sshd-core-2.17.1.jar
-          curl --fail --location --retry 3 --output "$RUNNER_TEMP/sshd-common.jar" https://repo.maven.apache.org/maven2/org/apache/sshd/sshd-common/2.17.1/sshd-common-2.17.1.jar
-          echo 'b30769bbc053da28949ed1404abed546598ccf3de9100945b627f5b3a0fe003c  '"$RUNNER_TEMP/sshd-core.jar" | sha256sum --check
-          echo '4be43cffd261eb8138da20f87bd2d5609022df85b67bf8329cee2db488c0a1a4  '"$RUNNER_TEMP/sshd-common.jar" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/sshd"
+          cd "$RUNNER_TEMP/sshd"
+          for name in sshd-core sshd-common; do
+            test -f "$name.jar" || curl --fail --location --retry 5 --output "$name.jar" "https://repo.maven.apache.org/maven2/org/apache/sshd/$name/2.17.1/$name-2.17.1.jar"
+          done
+          echo 'b30769bbc053da28949ed1404abed546598ccf3de9100945b627f5b3a0fe003c  sshd-core.jar' | sha256sum --check
+          echo '4be43cffd261eb8138da20f87bd2d5609022df85b67bf8329cee2db488c0a1a4  sshd-common.jar' | sha256sum --check
       - name: Test compiler evidence prototype
         run: |
           export AUTOREVIEW_TEST_KOTLINC="$RUNNER_TEMP/kotlin/kotlinc/bin/kotlinc"
           export AUTOREVIEW_TEST_KOTLIN_COMPILER_JAR="$RUNNER_TEMP/kotlin/kotlinc/lib/kotlin-compiler.jar"
           export AUTOREVIEW_TEST_KOTLIN_VERSION='${{ matrix.version }}'
           export AUTOREVIEW_TEST_JAVAC="$(command -v javac)"
-          export AUTOREVIEW_TEST_SSHD_CORE="$RUNNER_TEMP/sshd-core.jar"
-          export AUTOREVIEW_TEST_SSHD_COMMON="$RUNNER_TEMP/sshd-common.jar"
+          export AUTOREVIEW_TEST_SSHD_CORE="$RUNNER_TEMP/sshd/sshd-core.jar"
+          export AUTOREVIEW_TEST_SSHD_COMMON="$RUNNER_TEMP/sshd/sshd-common.jar"
           python3 tools/kotlin-callback-evidence/test_evidence.py
 
   kotlin-snapshot-windows:
