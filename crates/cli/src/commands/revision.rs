@@ -230,12 +230,12 @@ pub(super) fn merge_base(repo: &Path, base: &str, head: &str) -> anyhow::Result<
 /// External analyzers need a filesystem, and some need Git history. Share
 /// the local object store but give the review its own HEAD, index and files.
 pub(super) fn checkout_snapshot(repo_root: &Path, head: &str) -> anyhow::Result<tempfile::TempDir> {
-    snapshot_of(|args| git_path_value(repo_root, args), &[], head)
+    snapshot_of(|args| git_path_value(repo_root, args), "", head)
 }
 
 /// `git` answers questions about the repository that `head` is in, and
-/// `options` are for the checkout.
-fn snapshot_of(git: impl Fn(&[&str]) -> anyhow::Result<String>, options: &[&str], head: &str) -> anyhow::Result<tempfile::TempDir> {
+/// `config` is for all that git does in the checkout, now and later.
+fn snapshot_of(git: impl Fn(&[&str]) -> anyhow::Result<String>, config: &str, head: &str) -> anyhow::Result<tempfile::TempDir> {
     let snapshot = tempfile::tempdir()?;
     let git_dir = snapshot.path().join(".git");
     let object_format = git(&["rev-parse", "--show-object-format"])?;
@@ -256,6 +256,8 @@ fn snapshot_of(git: impl Fn(&[&str]) -> anyhow::Result<String>, options: &[&str]
         "could not initialize review checkout: {}",
         String::from_utf8_lossy(&init.stderr).trim()
     );
+    let made = std::fs::read_to_string(git_dir.join("config"))?;
+    std::fs::write(git_dir.join("config"), made + config)?;
     std::fs::write(
         git_dir.join("objects/info/alternates"),
         format!("{object_dir}\n"),
@@ -279,7 +281,6 @@ fn snapshot_of(git: impl Fn(&[&str]) -> anyhow::Result<String>, options: &[&str]
             "core.hooksPath={}",
             git_dir.join("disabled-hooks").display()
         ))
-        .args(options)
         .args(["checkout", "--detach", "--quiet", head, "--"])
         .output()?;
     anyhow::ensure!(
@@ -315,13 +316,13 @@ fn add_submodules(sources: &[PathBuf], checkout: &Path) -> anyhow::Result<Vec<Pa
     let mut missing = Vec::new();
     for submodule in submodules(checkout)? {
         let directory = checkout.join(&submodule.path);
-        let mut places = sources.iter().filter(|_| is_directory_in(checkout, &submodule.path)).map(|source| source.join(&submodule.path));
-        let found = places.find_map(|place| Some((submodule_at(&place, &submodule.commit)?, place)));
-        let Some((snapshot, place)) = found else {
+        let places: Vec<_> = sources.iter().map(|source| source.join(&submodule.path)).collect();
+        let mut usable = places.iter().filter(|_| is_directory_in(checkout, &submodule.path));
+        let Some(snapshot) = usable.find_map(|place| submodule_at(place, &submodule.commit)) else {
             missing.push(submodule.path);
             continue;
         };
-        let inner = add_submodules(&[place], snapshot.path())?;
+        let inner = add_submodules(&places, snapshot.path())?;
         missing.extend(inner.into_iter().map(|path| submodule.path.join(path)));
         std::fs::remove_dir(&directory)?;
         std::fs::rename(snapshot.path(), directory)?;
@@ -339,13 +340,13 @@ fn submodule_at(dir: &Path, commit: &str) -> Option<tempfile::TempDir> {
     };
     // Git LFS finds what the user has. It must not ask a server for the rest,
     // which the submodule itself could name.
-    snapshot_of(git, &["-c", "lfs.url=file:///dev/null"], commit).ok()
+    snapshot_of(git, "[lfs]\n\turl = file:///dev/null\n", commit).ok()
 }
 
 /// What to tell about submodules that tests do without.
 pub(super) fn missing_submodules(missing: &[PathBuf]) -> Option<String> {
     let names: Vec<_> = missing.iter().map(|path| path.display().to_string()).collect();
-    let text = "Tests run without these submodules, as the commit that the code needs isn't here";
+    let text = "Tests run without these submodules, as the commit that the code needs isn't here with all its files";
     (!names.is_empty()).then(|| format!("{text} (`git submodule update --init` may fetch it): {}", names.join(", ")))
 }
 

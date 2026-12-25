@@ -117,21 +117,31 @@ impl TestLanguage {
 
 /// Options that keep a built-in command for all of a project out of its
 /// submodules, whose own tests may need what isn't installed. The other
-/// commands stay in one package, or have no such option.
-fn leave_out(template: &str, submodules: &[&str]) -> String {
-    if submodules.is_empty() {
-        return String::new();
-    }
+/// commands stay in one package, or have no such option. The submodules are
+/// relative to the project, and `dir` is what `{dir}` stands for.
+fn leave_out(template: &str, submodules: &[&str], dir: &Path) -> String {
+    let below = submodules.iter().filter_map(|path| Path::new(path).strip_prefix(dir).ok()?.to_str());
+    let below: Vec<_> = below.filter(|path| !path.is_empty()).collect();
     if template.contains(" pytest ") {
-        return submodules.iter().map(|path| format!(" --ignore={path}")).collect();
+        return submodules.iter().map(|path| format!(" --ignore='{path}'")).collect();
     }
+    // One option, as Vitest 1 takes no more. It is relative to `--dir`.
     if template.contains(" vitest ") {
-        return submodules.iter().map(|path| format!(" --exclude '**/{path}/**'")).collect();
+        return match below[..] {
+            [] => String::new(),
+            [path] => format!(" --exclude '{path}/**'"),
+            _ => format!(" --exclude '{{{}}}/**'", below.join(",")),
+        };
     }
-    if template.contains(" compileall ") {
+    if template.contains(" compileall ") && !below.is_empty() {
         return format!(" -x '^[.]/({})/'", submodules.join("|").replace('.', "[.]"));
     }
     String::new()
+}
+
+/// Whether `path` stands for itself between single quotes, in a pattern too.
+fn is_plain(path: &str) -> bool {
+    check_relative_path(&path.replace(' ', "_")).is_ok()
 }
 
 /// The compile check or package tests for the project `file` is in, without
@@ -150,18 +160,18 @@ pub fn project_command(
     let file_path = Path::new(file);
     let project = project_dir(checkout, file_path, language);
     let cwd = checkout.join(&project);
+    let relative = file_path.strip_prefix(&project).unwrap_or(file_path);
     let template = match overrides.get(language.key()) {
         Some(template) => template.clone(),
         None => match language.default_project_template(kind, &cwd) {
             Some(template) => {
                 let inside = submodules.iter().filter_map(|path| path.strip_prefix(&project).ok()?.to_str());
-                let named: Vec<_> = inside.filter(|path| check_relative_path(path).is_ok()).collect();
-                template.to_string() + &leave_out(template, &named)
+                let named: Vec<_> = inside.filter(|path| is_plain(path)).collect();
+                template.to_string() + &leave_out(template, &named, relative.parent().unwrap_or(Path::new("")))
             }
             None => return Ok(None),
         },
     };
-    let relative = file_path.strip_prefix(&project).unwrap_or(file_path);
     let dir = match relative.parent().map(|dir| dir.to_string_lossy().into_owned()) {
         Some(dir) if !dir.is_empty() => format!("./{dir}"),
         _ => ".".to_string(),
@@ -395,12 +405,18 @@ mod tests {
         for manifest in ["pyproject.toml", "package.json", "Cargo.toml"] {
             std::fs::write(checkout.path().join("app").join(manifest), "").unwrap();
         }
-        let submodules = ["app/libs/a.b", "elsewhere", "app/x", "app/$(id)"].map(PathBuf::from);
+        let submodules = ["app/libs/a b.c", "elsewhere", "app/x", "app/$(id)", "app/it's"].map(PathBuf::from);
         let shell = |file: &str, kind| project_command(checkout.path(), file, kind, &BTreeMap::new(), &submodules).unwrap().unwrap().shell;
-        let compile = "python -m compileall -q --invalidation-mode checked-hash . -x '^[.]/(libs/a[.]b|x)/'";
-        assert_eq!(shell("app/a.py", ProjectCommand::Build), compile);
-        assert_eq!(shell("app/a.py", ProjectCommand::PackageTests), "python -m pytest -q -p no:cacheprovider --ignore=libs/a.b --ignore=x");
-        assert_eq!(shell("app/a.js", ProjectCommand::PackageTests), "npx --no-install vitest run --dir . --exclude '**/libs/a.b/**' --exclude '**/x/**'");
+        for (file, options) in [("app/a.py", " . -x '^[.]/(libs/a b[.]c|x)/'"), ("app/libs/a.py", " ./libs -x '^[.]/(libs/a b[.]c|x)/'"), ("app/y/a.py", " ./y")] {
+            let command = "python -m compileall -q --invalidation-mode checked-hash".to_string() + options;
+            assert_eq!(shell(file, ProjectCommand::Build), command);
+            let command = "python -m pytest -q -p no:cacheprovider --ignore='libs/a b.c' --ignore='x'";
+            assert_eq!(shell(file, ProjectCommand::PackageTests), command);
+        }
+        for (file, options) in [("app/a.js", " . --exclude '{libs/a b.c,x}/**'"), ("app/libs/a.js", " ./libs --exclude 'a b.c/**'"), ("app/y/a.js", " ./y")] {
+            let command = "npx --no-install vitest run --dir".to_string() + options;
+            assert_eq!(shell(file, ProjectCommand::PackageTests), command);
+        }
         assert_eq!(shell("app/a.rs", ProjectCommand::PackageTests), "cargo test --offline --quiet");
         let own = BTreeMap::from([("python".to_string(), "python -m pytest .".to_string())]);
         let command = project_command(checkout.path(), "app/a.py", ProjectCommand::PackageTests, &own, &submodules).unwrap().unwrap();
