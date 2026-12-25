@@ -352,6 +352,45 @@ mod tests {
         }
     }
 
+    /// The base has neither the plugin nor the `__init__.py`, and the head
+    /// doesn't have the generated module any more.
+    #[test]
+    fn the_working_tree_adds_only_what_no_commit_has() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().canonicalize().unwrap();
+        let (repo, base, head) = (root.join("repo"), root.join("base"), root.join("head"));
+        for (dir, value) in [(&repo, "tree"), (&base, "base"), (&head, "head")] {
+            write(dir.join("demo/core.py"), &format!("value = '{value}'"));
+            write(dir.join("space/one.py"), "");
+            if dir == &base {
+                write(dir.join("generated.py"), "value = 'base'");
+            } else {
+                write(dir.join("demo/__init__.py"), "");
+                write(dir.join("space/two.py"), "");
+                write(dir.join("plugin.py"), "");
+            }
+            run_git(dir, &["init", "-q"]);
+            run_git(dir, &["add", "."]);
+            run_git(dir, &["commit", "-qm", "x"]);
+        }
+        write(repo.join("generated.py"), "value = 'tree'");
+        write(repo.join("space/made.py"), "");
+        let Some(made) = environment(&root.join("env"), &[&repo]) else { return };
+        let python = Python::new(&repo, &[&base, &head]).unwrap();
+        let code = "import demo.core, generated, pkgutil, space, importlib.util as u; \
+            print(demo.core.value, generated.value, u.find_spec('plugin') is not None, \
+            sorted(m.name for m in pkgutil.iter_modules() if m.name in ('plugin', 'generated')), \
+            sorted({m.name for m in pkgutil.iter_modules(space.__path__)}))";
+        for (checkout, expected) in [
+            (&base, "base base False ['generated'] ['made', 'one']"),
+            (&head, "head tree True ['generated', 'plugin'] ['made', 'one', 'two']"),
+        ] {
+            let variables = python.variables(checkout, None).unwrap();
+            let output = Command::new(made.join("bin/python")).args(["-c", code]).envs(variables).output().unwrap();
+            assert_eq!(String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).trim(), expected);
+        }
+    }
+
     /// The sandbox can hide the repository. Python then leaves out its path,
     /// which has to come back before the packages of the system.
     #[test]

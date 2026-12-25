@@ -204,10 +204,10 @@ def _finder_for(path):
 def _use_checkout():
     # PYTHONPATH, and an editable install that is a path in a `.pth` file.
     paths = [_in_checkout(path) for path in sys.path]
-    changed = [(old, new) for old, new in zip(sys.path, paths) if old != new]
+    changed = [old for old, new in zip(sys.path, paths) if old != new]
     # The working tree stays, but last: it has what no commit has, such as
     # the files of submodules, and what a package says about itself.
-    sys.path[:] = _with_hidden(paths) + [old for old, _ in changed]
+    sys.path[:] = _with_hidden(paths) + changed
     tables = []
     for name, module in list(sys.modules.items()):
         # setuptools, for a package that is not in `src`.
