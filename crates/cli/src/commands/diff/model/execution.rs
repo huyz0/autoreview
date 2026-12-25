@@ -157,7 +157,7 @@ fn prepare(
         record_gap(coverage, STAGE, "packages_unavailable", format!("{err:#}"));
     }
     note_copied_packages(&packages, coverage);
-    let python = Python::new(repo)
+    let python = Python::new(repo, &[dirs[0].path(), dirs[1].path()])
         .map_err(|err| record_gap(coverage, STAGE, "python_imports_unchanged", format!("{err:#}")))
         .ok();
     let env = ExecutionEnv {

@@ -323,11 +323,11 @@ they run the reviewed code. If that can't be set up, the report notes
 - A command of your own that sets `PYTHONPATH` has to keep what is in it, as in
   `PYTHONPATH="src:$PYTHONPATH" pytest {file}`.
 - A file that is not in git is not in the checkout, such as a `_version.py`
-  that the build writes, or a compiled module. A test that needs it is
-  reported as not built.
-- What you installed from a directory that your last commit doesn't have comes
-  from your working tree. That can be a submodule, a clone inside your
-  repository, or a new package.
+  that the build writes, a compiled module, or a clone among your sources. A
+  test that needs it is reported as not built.
+- What you installed from a directory that is in none of the commits comes from
+  your working tree. That can be a clone inside your repository, or a new
+  package. The code of a submodule always comes from there, as you have it.
 - An editable install that setuptools made with `editable_mode=strict` is not
   found, and one made with meson-python still leads to your working tree. Under
   `bwrap` neither can be imported if the repository is in your home directory.

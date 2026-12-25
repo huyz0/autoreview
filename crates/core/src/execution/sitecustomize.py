@@ -39,7 +39,10 @@ def _in_checkout(path):
             # A checkout has an empty directory for a submodule.
             missing = not os.path.exists(moved) or os.path.isdir(moved) and not os.listdir(moved)
             # setuptools makes some builds of links to the sources.
-            if not missing or "__editable__" in rest or _is_tracked(rest):
+            if not missing or "__editable__" in rest:
+                return moved
+            # A link in a commit can lead out of the repository.
+            if _is_tracked(rest) and not os.path.islink(moved):
                 return moved
             break
     return path
@@ -105,6 +108,40 @@ def _with_hidden(paths):
     return found
 
 
+class _Submodules:
+    """Finds a package that is a submodule in a directory of the checkout. The
+    checkout has an empty directory for it, the working tree has the files."""
+
+    def __init__(self, places):
+        self.places = places
+
+    def find_spec(self, name, path=None, target=None):
+        entries = list(sys.path if path is None else path)
+        last = name.rpartition(".")[2]
+        found = [self.places.get(os.path.join(str(entry), last), entry) for entry in entries]
+        if found == entries:
+            return None
+        from importlib.machinery import PathFinder
+
+        return PathFinder.find_spec(name, found, target)
+
+
+def _submodules():
+    """The empty directory in the checkout of each submodule that the user
+    has, and the directory that it is in for the user."""
+    places = {}
+    for name in _paths_in("submodules"):
+        for root in ROOTS:
+            path = os.path.join(root, name)
+            if os.path.isdir(path) and os.listdir(path):
+                for checkout in (CHECKOUT, os.path.realpath(CHECKOUT)):
+                    empty = os.path.join(checkout, name)
+                    if os.path.isdir(empty) and not os.listdir(empty):
+                        places[empty] = os.path.dirname(path)
+                break
+    return places
+
+
 class _Metadata:
     """Finds what a package of the working tree says about itself, such as its
     version, and no module. A legacy install has that beside the sources."""
@@ -145,6 +182,10 @@ def _use_checkout():
     _change_loaded_modules()
     if left:
         sys.meta_path.append(_Metadata(left))
+    places = _submodules()
+    if places:
+        # Before Python's own finder, for which any directory is a package.
+        sys.meta_path.insert(0, _Submodules(places))
 
 
 def _change_loaded_modules():

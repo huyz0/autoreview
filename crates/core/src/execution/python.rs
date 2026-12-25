@@ -17,25 +17,28 @@ const CUSTOMIZE: &str = include_str!("sitecustomize.py");
 pub struct Python(tempfile::TempDir);
 
 impl Python {
-    pub fn new(repo: &Path) -> std::io::Result<Self> {
+    /// For tests in `checkouts` of commits of `repo`.
+    pub fn new(repo: &Path, checkouts: &[&Path]) -> std::io::Result<Self> {
         let dir = tempfile::tempdir()?;
         std::fs::write(dir.path().join("sitecustomize.py"), CUSTOMIZE)?;
         let named = std::path::absolute(repo)?;
         let repo = repo.canonicalize()?;
-        let (mut found, common) = (tracked(&repo)?, git_directory(&repo)?);
+        let common = directory(&repo, "--git-common-dir")?;
+        let mut tracked = Tracked::default();
+        for checkout in checkouts.iter().copied().chain([repo.as_path()]) {
+            tracked.add(checkout)?;
+        }
         // An install can have recorded any of them. A linked worktree is
         // often used with the environment of another.
         let mut roots = vec![repo, named];
         for other in worktrees(&roots[0]) {
-            // Git also lists a deleted worktree. Something else can be there.
-            let same = git_directory(&other).is_ok_and(|directory| directory == common);
-            if let (false, true, Ok(files)) = (roots.contains(&other), same, tracked(&other)) {
-                found.extend(files);
+            if !roots.contains(&other) && is_worktree(&other, &common) && tracked.add(&other).is_ok() {
                 roots.push(other);
             }
         }
         std::fs::write(dir.path().join("roots"), joined(roots.iter()))?;
-        std::fs::write(dir.path().join("tracked"), joined(found.iter()))?;
+        std::fs::write(dir.path().join("tracked"), joined(tracked.paths.iter()))?;
+        std::fs::write(dir.path().join("submodules"), joined(tracked.submodules.iter()))?;
         Ok(Self(dir))
     }
 
@@ -61,26 +64,45 @@ fn worktrees(repo: &Path) -> Vec<PathBuf> {
     paths.map(path_from).filter(|path| path.is_dir()).collect()
 }
 
-/// The common git directory of the worktrees of the repository that `dir`
-/// is in.
-fn git_directory(dir: &Path) -> std::io::Result<PathBuf> {
-    let found = git(dir, &["rev-parse", "--git-common-dir"])?;
+/// What `git rev-parse` prints for `question` in `dir`: a directory.
+fn directory(dir: &Path, question: &str) -> std::io::Result<PathBuf> {
+    let found = git(dir, &["rev-parse", question])?;
     dir.join(path_from(found.strip_suffix(b"\n").unwrap_or(&found))).canonicalize()
 }
 
-/// The files of the commit that is checked out in `worktree`, and their
-/// directories. A submodule is neither.
-fn tracked(worktree: &Path) -> std::io::Result<BTreeSet<PathBuf>> {
-    let entries = git(worktree, &["ls-tree", "-r", "-z", "HEAD"])?;
-    let entries = entries.split(|byte| *byte == 0).filter(|entry| !entry.starts_with(b"160000 "));
-    let files = entries.filter_map(|entry| entry.splitn(2, |byte| *byte == b'\t').nth(1)).map(path_from);
-    let mut found = BTreeSet::new();
-    for file in files {
-        let new = file.ancestors().take_while(|path| !path.as_os_str().is_empty() && !found.contains(*path));
-        let new: Vec<_> = new.map(Path::to_path_buf).collect();
-        found.extend(new);
+/// Whether `dir` is a worktree of the repository with the git directory
+/// `common`. Git also lists a deleted one, and something else can be there.
+fn is_worktree(dir: &Path, common: &Path) -> bool {
+    let top = directory(dir, "--show-toplevel");
+    top.is_ok_and(|top| dir.canonicalize().is_ok_and(|dir| dir == top))
+        && directory(dir, "--git-common-dir").is_ok_and(|directory| directory == common)
+}
+
+/// Files and directories of commits.
+#[derive(Default)]
+struct Tracked {
+    paths: BTreeSet<PathBuf>,
+    submodules: BTreeSet<PathBuf>,
+}
+
+impl Tracked {
+    /// Adds those of the commit that is checked out in `worktree`.
+    fn add(&mut self, worktree: &Path) -> std::io::Result<()> {
+        let entries = git(worktree, &["ls-tree", "-r", "-z", "HEAD"])?;
+        for entry in entries.split(|byte| *byte == 0) {
+            let Some(path) = entry.splitn(2, |byte| *byte == b'\t').nth(1).map(path_from) else { continue };
+            let is_submodule = entry.starts_with(b"160000 ");
+            for parent in path.ancestors().skip(usize::from(is_submodule)) {
+                if parent.as_os_str().is_empty() || !self.paths.insert(parent.to_path_buf()) {
+                    break;
+                }
+            }
+            if is_submodule {
+                self.submodules.insert(path);
+            }
+        }
+        Ok(())
     }
-    Ok(found)
 }
 
 fn git(repo: &Path, args: &[&str]) -> std::io::Result<Vec<u8>> {
@@ -156,7 +178,7 @@ mod tests {
                 config,
                 copies: Default::default(),
                 packages: Default::default(),
-                python: Some(Python::new(&repo).unwrap()),
+                python: Some(Python::new(&repo, &[]).unwrap()),
             };
             for (tree, value) in [(&repo, "working tree"), (&env.base, "base"), (&env.head, "head")] {
                 write(tree.join("project/pyproject.toml"), "");
@@ -174,7 +196,7 @@ mod tests {
     /// Runs `code` as a program of `repo`, with the environment in `made`,
     /// as a test in `checkout` runs.
     fn output(repo: &Path, checkout: &Path, made: &Path, code: &str) -> String {
-        let python = Python::new(repo).unwrap();
+        let python = Python::new(repo, &[]).unwrap();
         let variables = python.variables(checkout, Some("/a:/b".into())).unwrap();
         let output = Command::new(made.join("bin/python")).args(["-c", code]).envs(variables).output().unwrap();
         String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).trim().to_string()
@@ -216,19 +238,27 @@ mod tests {
         run_git(&repo.join("vendor/sub"), &["init", "-q"]);
         run_git(&repo.join("vendor/sub"), &["add", "sub.py"]);
         run_git(&repo.join("vendor/sub"), &["commit", "-qm", "x"]);
-        run_git(&repo, &["-c", "advice.addEmbeddedRepo=false", "add", "vendor", "src", "gone"]);
+        write(repo.join("vendor/package/__init__.py"), "value = 'package'");
+        run_git(&repo.join("vendor/package"), &["init", "-q"]);
+        run_git(&repo.join("vendor/package"), &["add", "."]);
+        run_git(&repo.join("vendor/package"), &["commit", "-qm", "x"]);
+        symlink("../outside/committed", repo.join("committed")).unwrap();
+        write(root.join("outside/committed/far.py"), "value = 'far'");
+        run_git(&repo, &["-c", "advice.addEmbeddedRepo=false", "add", "vendor", "src", "gone", "committed"]);
         run_git(&repo, &["commit", "-qm", "x"]);
         std::fs::create_dir_all(checkout.join("vendor/sub")).unwrap();
+        std::fs::create_dir_all(checkout.join("vendor/package")).unwrap();
+        symlink("../nowhere", checkout.join("committed")).unwrap();
         let link = root.join("link");
         symlink(&repo, &link).unwrap();
         for (number, named) in [&repo, &link].into_iter().enumerate() {
-            let lines = ["src", "clones/dep", "vendor/sub", "untracked", "other/lib", "links", "gone"].map(|dir| named.join(dir));
+            let lines = ["src", "clones/dep", "vendor/sub", "vendor", "untracked", "other/lib", "links", "committed", "gone"].map(|dir| named.join(dir));
             let lines = lines.each_ref().map(PathBuf::as_path);
             let Some(made) = environment(&root.join(format!("env{number}")), &lines) else { return };
-            let code = "import demo, dep, sub, other, linked, new, importlib.metadata as m; \
-                print(demo.value, dep.value, sub.value, other.value, linked.value, new.value, m.version('demo'), \
+            let code = "import demo, dep, sub, package, other, linked, far, new, importlib.metadata as m; \
+                print(demo.value, dep.value, sub.value, package.value, other.value, linked.value, far.value, new.value, m.version('demo'), \
                 list(m.distributions(path=['/nowhere'])))";
-            assert_eq!(output(named, &checkout, &made, code), "checkout clone submodule repository link new 1.5 []");
+            assert_eq!(output(named, &checkout, &made, code), "checkout clone submodule package repository link far new 1.5 []");
             assert!(output(named, &checkout, &made, "import gone").contains("No module named 'gone'"));
         }
     }
@@ -257,7 +287,8 @@ mod tests {
 
     /// A worktree in an ignored directory of the main one, with a package
     /// that the checkout doesn't have. Then a bare repository, whose directory
-    /// git lists like a worktree, and a clone in place of a deleted one.
+    /// git lists like a worktree, and a clone and a directory in place of
+    /// deleted ones.
     #[test]
     fn a_new_package_is_missing_in_the_checkout_of_the_base() {
         let scratch = tempfile::tempdir().unwrap();
@@ -288,6 +319,33 @@ mod tests {
         run_git(&clone, &["commit", "-qm", "x"]);
         let Some(made) = environment(&root.join("env2"), &[&around.join("dep"), &clone.join("lib")]) else { return };
         assert_eq!(output(&around.join("main"), &checkout, &made, "import dep, new; print(dep.value, new.value)"), "beside clone");
+        std::fs::remove_dir_all(&worktree).unwrap();
+        write(worktree.join("plain.py"), "value = 'directory'");
+        let Some(made) = environment(&root.join("env3"), &[&worktree]) else { return };
+        assert_eq!(output(&repo, &checkout, &made, "import plain; print(plain.value)"), "directory");
+    }
+
+    /// The environment is from before a move, after which the old directory
+    /// is still there with files that git ignores.
+    #[test]
+    fn a_directory_that_only_the_base_has_is_missing_in_the_head() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().canonicalize().unwrap();
+        let (repo, base, head) = (root.join("repo"), root.join("base"), root.join("head"));
+        for (dir, file) in [(&repo, "src/demo/__init__.py"), (&head, "src/demo/__init__.py"), (&base, "lib/demo/__init__.py")] {
+            write(dir.join(file), "");
+            run_git(dir, &["init", "-q"]);
+            run_git(dir, &["add", "."]);
+            run_git(dir, &["commit", "-qm", "x"]);
+        }
+        write(repo.join("lib/demo/__pycache__/old.pyc"), "");
+        let Some(made) = environment(&root.join("env"), &[&repo.join("lib")]) else { return };
+        let python = Python::new(&repo, &[&base, &head]).unwrap();
+        for (checkout, imported) in [(&base, true), (&head, false)] {
+            let variables = python.variables(checkout, None).unwrap();
+            let output = Command::new(made.join("bin/python")).args(["-c", "import demo"]).envs(variables).output().unwrap();
+            assert_eq!(output.status.success(), imported, "{checkout:?}: {output:?}");
+        }
     }
 
     /// The sandbox can hide the repository. Python then leaves out its path,
