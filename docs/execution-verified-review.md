@@ -329,12 +329,11 @@ they run the reviewed code. If that can't be set up, the report notes
   writes, a compiled module or a submodule. A test that needs it is reported as
   not built. Django doesn't start if an app without `__init__.py` has a module
   that no commit has, since the app is then in two places.
-- An editable install that setuptools made with `editable_mode=strict`, that
-  meson-python or py-build-cmake made, or that is a link in the environment
-  (`flit install --symlink`) still leads to your working tree. Under `bwrap` it
-  can't be imported if the repository is in your home directory.
-- A link that git doesn't have, to a package in the repository: the package is
-  found under that name, but not the modules in it.
+- An editable install that setuptools made with `editable_mode=strict`, or that
+  meson-python or py-build-cmake made, still leads to your working tree. So does
+  a link that git doesn't have, such as one in the environment
+  (`flit install --symlink`). Under `bwrap` neither can be imported if the
+  repository is in your home directory.
 - What a package has outside the environment needs a place in `readablePaths`
   under `bwrap`, if it is in your home directory: a submodule or another
   directory that you installed from, or the `*.egg-info` directory that

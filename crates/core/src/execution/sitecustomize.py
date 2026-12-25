@@ -100,6 +100,7 @@ def _with_checkout(directories):
             found.append(moved)
         if moved != directory and _adds(directory, moved):
             found.append(directory)
+            KEPT.append(os.path.normpath(directory))
     return found
 
 
@@ -226,7 +227,7 @@ def _is_new(path):
 def _is_in_git(path):
     for root, commit in ROOTS:
         if _below(path, root):
-            return _is_tracked(os.path.relpath(path, root), commit)
+            return path == root or _is_tracked(os.path.relpath(path, root), commit)
     return False
 
 
@@ -276,9 +277,21 @@ def _modules_of(finder, prefix=""):
             yield name, is_package
 
 
+def _is_named_by_git(path):
+    """Whether a directory of the working tree is one that git knows by this
+    path. A link that git doesn't have can lead to it as well, such as one in
+    the environment. What it leads to stays the working tree."""
+    for kept in KEPT:
+        if _below(path, kept):
+            real = os.path.normpath(os.path.join(os.path.realpath(kept), os.path.relpath(path, kept)))
+            if os.path.realpath(path) == real or _is_in_git(real):
+                return True
+    return _is_in_git(path)
+
+
 def _finder_for(path):
     checkout = _in_checkout(path)
-    if checkout == path or not os.path.isdir(path):
+    if checkout == path or not os.path.isdir(path) or not _is_named_by_git(os.path.normpath(path)):
         raise ImportError("not a directory of the working tree", path=path)
     return _Rest(path, checkout)
 
@@ -290,6 +303,7 @@ def _use_checkout():
     # The working tree stays, but last: it has what no commit has, such as
     # the files of submodules, and what a package says about itself.
     sys.path[:] = _with_hidden(paths) + working_tree
+    KEPT.extend(map(os.path.normpath, working_tree))
     tables = []
     for name, module in list(sys.modules.items()):
         # setuptools, for a package that is not in `src`.
@@ -342,5 +356,7 @@ if "AUTOREVIEW_CHECKOUT" in os.environ:
     ROOTS = [(root, "head" + str(at)) for at, root in enumerate(_paths_in("roots"))]
     ROOTS.sort(key=lambda root: len(root[0]), reverse=True)
     TRACKED = {}
+    # The directories of the working tree that stay on a path.
+    KEPT = []
     _use_checkout()
 _run_the_other_sitecustomize()

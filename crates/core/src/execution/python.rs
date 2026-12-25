@@ -428,15 +428,19 @@ mod tests {
         let link = repo.join("link");
         symlink(".", &link).unwrap();
         let Some(made) = environment(&root.join("env"), &[&link, &repo]) else { return };
+        // As `flit install --symlink` does.
+        let versions = std::fs::read_dir(made.join("lib")).unwrap();
+        let packages = versions.map(|entry| entry.unwrap().path().join("site-packages")).find(|path| path.is_dir()).unwrap();
+        symlink(repo.join("demo"), packages.join("installed")).unwrap();
         let python = Python::new(&repo, &[&base, &head]).unwrap();
-        let code = "import alias, config, demo.core, generated, made, pkgutil, sample, space, importlib.util as u; \
-            print(config.value, made.value, demo.core.value, generated.value, \
+        let code = "import alias.core, installed.core, config, demo.core, generated, made, pkgutil, sample, space, importlib.util as u; \
+            print(alias.core.value, installed.core.value, config.value, made.value, demo.core.value, generated.value, \
             [u.find_spec(name) is not None for name in ('plugin', 'other', 'committed')], \
             sorted(m.name for m in pkgutil.iter_modules() if m.name in ('plugin', 'generated')), \
             sorted({m.name for m in pkgutil.iter_modules(space.__path__)}))";
         for (checkout, expected) in [
-            (&base, "tree tree base base [False, False, False] ['generated'] ['made', 'one']"),
-            (&head, "tree tree head tree [True, True, True] ['generated', 'plugin'] ['made', 'one', 'two']"),
+            (&base, "tree tree tree tree base base [False, False, False] ['generated'] ['made', 'one']"),
+            (&head, "tree tree tree tree head tree [True, True, True] ['generated', 'plugin'] ['made', 'one', 'two']"),
         ] {
             let variables = python.variables(checkout, None).unwrap();
             let output = Command::new(made.join("bin/python")).args(["-c", code]).envs(variables).output().unwrap();
