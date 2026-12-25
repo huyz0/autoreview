@@ -321,16 +321,28 @@ Plug'n'Play or Rush. Things to know:
   `tsconfig.json` of its own, that check is skipped. To have one, set another
   command in `execution.fix.buildCommands`.
 
-Python tests use the Python on your `PATH`, so activate the project's
-environment before you start autoreview. It needs pytest and the project's
-dependencies. An editable install (`pip install -e .`, `uv sync`) points at
-your working tree; tests import the same package from the checkout instead, so
-they run the reviewed code. If that can't be set up, the report notes
+Python tests use the Python on your `PATH` if it has pytest. If it has not, they
+use the virtual environment `.venv` or `venv` in your repository: the nearest one
+with pytest, from the project's directory upwards. The environment needs the
+project's dependencies too. An editable install (`pip install -e .`, `uv sync`)
+points at your working tree; tests import the same package from the checkout
+instead, so they run the reviewed code. If that can't be set up, the report notes
 `python_imports_unchanged`. Things to know:
 
-- Under `bwrap`, a test sees little of your home directory. If the environment
-  is there, add it to `readablePaths`, and the Python it was made from if that
-  is there too, such as `~/.local/share/uv/python`.
+- Activate the project's environment if it is somewhere else, or if another
+  Python on your `PATH` has pytest but not the project's dependencies.
+- An environment that is in git, in a submodule or behind a link is not used
+  unless you activate it: the change under review must not choose the programs
+  that run. Nor is that of another worktree.
+- Under `bwrap`, tests see little of your home directory, but they see the
+  environment (also what you added to its `bin/activate`) and the Python that it
+  was made from, read-only. If the Python on your `PATH` is a script of a version
+  manager, such as the `shims` of asdf, add the manager's directory to
+  `readablePaths`.
+- If you set a command of your own for Python, in any of the settings above, it
+  gets the Python on the `PATH` and nothing more. If its environment is in your
+  home directory, add it to `readablePaths`, and the Python that it was made
+  from if that is there too, such as `~/.local/share/uv/python`.
 - An installed copy of the project (`pip install .`) is not changed: tests
   would import the copy.
 - A command of your own that sets `PYTHONPATH` has to keep what is in it, as in

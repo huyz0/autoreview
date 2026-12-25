@@ -1,20 +1,34 @@
 //! Has Python tests in a scratch checkout import from the checkout, although
 //! an editable install points at the user's own working tree.
 
-use std::collections::BTreeSet;
-use std::ffi::OsString;
+use std::collections::{BTreeSet, HashMap};
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::{Mutex, PoisonError};
 
 use super::environment::Variables;
+use super::venv::{environment_at, environment_on_path, Environment};
 use super::workspace::{all_submodules, elsewhere, path_from};
 
 /// Python runs a module of this name at its start.
 const CUSTOMIZE: &str = include_str!("sitecustomize.py");
 
-/// A directory with `sitecustomize.py`, for PYTHONPATH, and the paths it
-/// needs.
-pub struct Python(tempfile::TempDir);
+/// Where people make the virtual environment of a project.
+const ENVIRONMENTS: &[&str] = &[".venv", "venv"];
+
+pub struct Python {
+    /// A directory with `sitecustomize.py`, for PYTHONPATH, and the paths it
+    /// needs.
+    customize: tempfile::TempDir,
+    /// The user's repository, without links.
+    repo: PathBuf,
+    /// The paths of a commit, in lower case, that are named like a virtual
+    /// environment.
+    in_commits: BTreeSet<PathBuf>,
+    /// What tests of a project use, by the project's directory.
+    chosen: Mutex<HashMap<PathBuf, Environment>>,
+}
 
 impl Python {
     /// For tests in `checkouts` of commits of `repo`.
@@ -38,7 +52,7 @@ impl Python {
         // An install can have recorded any of them. A linked worktree is
         // often used with the environment of another.
         let mut heads = vec![own.clone(), own];
-        let mut roots = vec![repo, named];
+        let mut roots = vec![repo.clone(), named];
         for other in worktrees(&roots[0]) {
             if roots.contains(&other) || !is_worktree(&other, &common) {
                 continue;
@@ -54,12 +68,43 @@ impl Python {
         }
         std::fs::write(dir.path().join("roots"), joined(roots.iter()))?;
         std::fs::write(dir.path().join("tracked"), joined(tracked.iter()))?;
-        Ok(Self(dir))
+        let in_commits = tracked.iter().map(|path| lower_case(path)).filter(|path| ENVIRONMENTS.iter().any(|name| path.ends_with(name)));
+        Ok(Self { customize: dir, repo, in_commits: in_commits.collect(), chosen: Mutex::default() })
+    }
+
+    /// The environment for tests of the project in `dir` of the repository:
+    /// the first that `works`. The one on the `PATH` comes first, also if the
+    /// sandbox has to show it for that. With none, `PATH` decides. The base
+    /// and the head get the same.
+    pub fn environment(&self, dir: &Path, path: &OsStr, works: impl Fn(&Environment) -> bool) -> Environment {
+        let mut chosen = self.chosen.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(environment) = chosen.get(dir) {
+            return environment.clone();
+        }
+        let on_path = [environment_on_path(path), Default::default()].into_iter();
+        let own = dir.ancestors().flat_map(|dir| ENVIRONMENTS.iter().map(|name| dir.join(name)));
+        let own = own.filter_map(|place| self.project_environment(&place));
+        let environment = on_path.chain(own).find(works).unwrap_or_default();
+        chosen.insert(dir.to_path_buf(), environment.clone());
+        environment
+    }
+
+    /// The virtual environment at `place` in the repository, if it is the
+    /// user's own. The change under review must not choose the programs that
+    /// run: it can have a directory of this name, also in a submodule.
+    fn project_environment(&self, place: &Path) -> Option<Environment> {
+        let environment = environment_at(&self.repo.join(place))?;
+        let above = self.repo.join(place.parent()?);
+        let own = directory(&above, "--show-toplevel").is_ok_and(|top| top == self.repo);
+        let spec = format!(":(top,icase,literal){}", place.to_str()?);
+        let staged = git(&self.repo, &["ls-files", "-z", "--", &spec]);
+        let committed = self.in_commits.contains(&lower_case(place));
+        (own && !committed && staged.is_ok_and(|files| files.is_empty())).then_some(environment)
     }
 
     /// What a test needs to read.
     pub fn directory(&self) -> std::io::Result<PathBuf> {
-        self.0.path().canonicalize()
+        self.customize.path().canonicalize()
     }
 
     /// The variables for a test in `checkout`. `before` is the PYTHONPATH
@@ -70,6 +115,11 @@ impl Python {
         let path = std::env::join_paths(std::iter::once(self.directory()?).chain(before))?;
         Ok(vec![("PYTHONPATH".into(), path), ("AUTOREVIEW_CHECKOUT".into(), checkout.into())])
     }
+}
+
+/// Some file systems don't tell `.venv` from `.VENV`.
+fn lower_case(path: &Path) -> PathBuf {
+    path.to_string_lossy().to_lowercase().into()
 }
 
 /// The worktrees of the repository, `repo` among them.
@@ -145,6 +195,20 @@ mod tests {
         git(dir, &[&["-c", "user.name=a", "-c", "user.email=a@b"], args].concat()).unwrap();
     }
 
+    fn execution(root: &Path, sandbox: SandboxKind, config: ExecutionConfig, python: Python) -> ExecutionEnv {
+        ExecutionEnv {
+            base: root.join("base"),
+            head: root.join("head"),
+            cache: root.join("cache"),
+            sandbox,
+            config,
+            copies: Default::default(),
+            without_submodules: None,
+            packages: Default::default(),
+            python: Some(python),
+        }
+    }
+
     /// An editable install puts the path of the user's working tree in the
     /// environment. The tests must import from the checkouts all the same.
     #[test]
@@ -168,17 +232,7 @@ mod tests {
             let environment = repo.join("project/.venv").display().to_string();
             config.commands.insert("python".into(), format!("{environment}/bin/python {{file}}"));
             config.readable_paths.push(environment);
-            let env = ExecutionEnv {
-                base: scratch.path().join("base"),
-                head: scratch.path().join("head"),
-                cache: scratch.path().join("cache"),
-                sandbox,
-                config,
-                copies: Default::default(),
-                without_submodules: None,
-                packages: Default::default(),
-                python: Some(Python::new(&repo, &[]).unwrap()),
-            };
+            let env = execution(scratch.path(), sandbox, config, Python::new(&repo, &[]).unwrap());
             for (tree, value) in [(&repo, "working tree"), (&env.base, "base"), (&env.head, "head")] {
                 write(tree.join("project/pyproject.toml"), "");
                 write(tree.join("project/src/demo.py"), &format!("value = '{value}'\n"));
@@ -189,6 +243,120 @@ mod tests {
                 assert_eq!(run.output.trim(), format!("{value} 1 passed"), "{sandbox:?}");
                 assert_eq!(run.outcome, TestOutcome::Passed);
             }
+        }
+    }
+
+    #[test]
+    fn the_nearest_environment_of_the_users_own_is_used() {
+        let scratch = tempfile::tempdir().unwrap();
+        let repo = scratch.path().canonicalize().unwrap().join("repo");
+        let environments = [".venv", "a/venv", "a/b/.venv", "staged/.venv", "committed/.VENV", "checkout/.venv", "submodule/.venv", "file/.venv"];
+        for environment in environments {
+            write(repo.join(environment).join("pyvenv.cfg"), "");
+            write(repo.join(environment).join("bin/python"), "");
+        }
+        write(repo.join("submodule/x"), "");
+        run_git(&repo.join("submodule"), &["init", "-q"]);
+        run_git(&repo.join("submodule"), &["add", "x"]);
+        run_git(&repo.join("submodule"), &["commit", "-qm", "x"]);
+        run_git(&repo, &["init", "-q"]);
+        run_git(&repo, &["add", "committed"]);
+        run_git(&repo, &["commit", "-qm", "x"]);
+        run_git(&repo, &["rm", "-rq", "--cached", "committed"]);
+        run_git(&repo, &["add", "staged"]);
+        let checkout = scratch.path().join("checkout");
+        write(checkout.join("checkout/.venv/lib/x"), "");
+        write(checkout.join("file/.venv"), "");
+        run_git(&checkout, &["init", "-q"]);
+        run_git(&checkout, &["add", "."]);
+        run_git(&checkout, &["commit", "-qm", "x"]);
+        let python = Python::new(&repo, &[&checkout]).unwrap();
+        let used = |dir: &str, unfit: &str| {
+            let environment = python.environment(Path::new(dir), "".as_ref(), |environment| {
+                environment.activate.as_ref().is_some_and(|dir| !dir.ends_with(unfit))
+            });
+            environment.activate.map(|dir| dir.strip_prefix(&repo).unwrap().display().to_string())
+        };
+        for (dir, unfit, expected) in [
+            ("", "none", Some(".venv")),
+            ("missing/deeper", "none", Some(".venv")),
+            ("a", "none", Some("a/venv")),
+            ("a/b", "b/.venv", Some("a/venv")),
+            ("a/b/c", ".venv", Some("a/venv")),
+            ("staged", "none", Some(".venv")),
+            ("committed", "none", Some(".venv")),
+            ("checkout", "none", Some(".venv")),
+            ("submodule", "none", Some(".venv")),
+            ("file", "none", Some(".venv")),
+            // Found out once.
+            ("a/b", "", Some("a/venv")),
+            ("new", "", None),
+        ] {
+            assert_eq!(used(dir, unfit).as_deref(), expected, "{dir} {unfit}");
+        }
+    }
+
+    /// The `PATH` decides, if it has a Python that works.
+    #[test]
+    fn the_environment_on_the_path_comes_first() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().canonicalize().unwrap();
+        for environment in ["repo/.venv", "active"] {
+            write(root.join(environment).join("pyvenv.cfg"), "");
+            write(root.join(environment).join("bin/python"), "");
+        }
+        run_git(&root.join("repo"), &["init", "-q"]);
+        run_git(&root.join("repo"), &["commit", "-q", "--allow-empty", "-m", "x"]);
+        let path = root.join("active/bin");
+        let find = |works: fn(&Environment) -> bool| {
+            let python = Python::new(&root.join("repo"), &[]).unwrap();
+            python.environment(Path::new(""), path.as_os_str(), works)
+        };
+        assert_eq!(find(|_| true), environment_on_path(path.as_os_str()));
+        assert_eq!(find(|environment| environment.shown.is_empty()), Environment::default());
+        assert_eq!(find(|environment| environment.activate.is_some()).activate, Some(root.join("repo/.venv")));
+        assert_eq!(find(|_| false), Environment::default());
+    }
+
+    /// Without pytest on the `PATH`, but with one in the repository.
+    #[test]
+    fn a_test_runs_in_the_environment_of_the_project() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().canonicalize().unwrap();
+        let repo = root.join("repo");
+        let Some(made) = environment(&repo.join(".venv"), &[&repo.join("src")]) else { return };
+        let versions = std::fs::read_dir(made.join("lib")).unwrap();
+        let packages = versions.map(|entry| entry.unwrap().path().join("site-packages")).find(|path| path.is_dir()).unwrap();
+        write(packages.join("pytest/__init__.py"), "");
+        write(packages.join("pytest/__main__.py"), "import demo, os, shutil; print(demo.value, os.environ['VIRTUAL_ENV'], shutil.which('python'), '1 passed')");
+        // Must not start instead of the sandbox.
+        for name in ["bwrap", "unshare", "sh"] {
+            let path = made.join("bin").join(name);
+            write(path.clone(), "#!/bin/sh\necho wrong\n");
+            std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        }
+        run_git(&repo, &["init", "-q"]);
+        run_git(&repo, &["commit", "-q", "--allow-empty", "-m", "x"]);
+        std::fs::create_dir(root.join("cache")).unwrap();
+        for sandbox in [SandboxKind::None, detect_sandbox()] {
+            let mut env = execution(&root, sandbox, ExecutionConfig::default(), Python::new(&repo, &[]).unwrap());
+            for (tree, value) in [(&env.base, "base"), (&env.head, "head")] {
+                write(tree.join("pyproject.toml"), "");
+                write(tree.join("src/demo.py"), &format!("value = '{value}'\n"));
+                write(tree.join("test_x.py"), "");
+            }
+            let python = env.python.as_ref().unwrap();
+            let works = |environment: &Environment| environment.activate.is_some() && env.has_pytest(&env.head, environment);
+            assert_eq!(python.environment(Path::new(""), "".as_ref(), works).activate.as_ref(), Some(&made), "{sandbox:?}");
+            for (side, value) in [(Side::Base, "base"), (Side::Head, "head")] {
+                let (_, run) = env.run(side, "test_x.py", "test_x", false).unwrap();
+                let made = made.display();
+                assert_eq!(run.output.trim(), format!("{value} {made} {made}/bin/python 1 passed"), "{sandbox:?}");
+            }
+            // A command of the user's own doesn't get it.
+            env.config.fix.build_commands.insert("python".into(), "x".into());
+            let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
+            assert!(!run.output.contains(made.to_str().unwrap()), "{}", run.output);
         }
     }
 
