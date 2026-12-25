@@ -9,9 +9,10 @@ use std::time::{Duration, Instant};
 use autoreview_core::execution::packages::Packages;
 use autoreview_core::execution::python::Python;
 use autoreview_core::execution::probe::{self, ProbeOutcome};
-use autoreview_core::execution::repro::{self, ReproStatus};
+use autoreview_core::execution::repro::{self, Reproduction, ReproStatus};
+use autoreview_core::execution::setup::Setups;
 use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
-use autoreview_core::Usage;
+use autoreview_core::{FileChange, Usage};
 use autoreview_schema::{AnalysisCoverageIssue, Finding, SandboxMode};
 
 use super::super::super::revision::{checkout_to_run, git_path_value, keep_common_submodules, merge_base, missing_submodules};
@@ -58,6 +59,11 @@ pub(super) fn run_execution(
         prepared.env.sandbox.label(),
         prepared.source,
     );
+    // Before the clock starts: the first build can take long.
+    let prepared = check_setup(run, prepared, &mut findings);
+    if prepared.targets.is_empty() && !prepared.probe && !options.execute.fix {
+        return findings;
+    }
     let config = run.review.config;
     let models = Models {
         writer: super::specialists::model_for(run.kind, config, &config.budgets.models.standard),
@@ -68,7 +74,8 @@ pub(super) fn run_execution(
     let env = &prepared.env;
     let per_target = env.config.run_timeout_sec * u64::from(env.config.flake_runs + env.config.repair_rounds + 2);
     let work = prepared.targets.len() + if prepared.probe { env.config.max_targets } else { 0 };
-    let deadline = Instant::now() + Duration::from_secs(per_target * work as u64);
+    // The base may have to be built too.
+    let deadline = Instant::now() + Duration::from_secs(per_target * work as u64 + env.config.setup_timeout_sec.max(env.config.run_timeout_sec));
     let started = Instant::now();
     let mut usage = Usage::default();
     let untested = reproduce(run, &prepared, &models, deadline, &mut findings, costs, &mut usage);
@@ -95,6 +102,39 @@ pub(super) fn run_execution(
     }
     costs.record(STAGE.into(), &usage, started.elapsed().as_millis() as u64);
     findings
+}
+
+/// Leaves out the targets that no test can run for, and the probes if that
+/// is so for all changed files. No model is asked about these.
+fn check_setup(run: &ModelRun<'_>, prepared: Prepared, findings: &mut [Finding]) -> Prepared {
+    let Prepared { env, source, targets, mut probe, _dirs } = prepared;
+    let mut setups = Setups::new(&env);
+    if !targets.is_empty() || probe {
+        println!("  setup:          checking that tests can run...");
+    }
+    let mut testable = Vec::new();
+    for index in targets {
+        let finding = &mut findings[index];
+        let Some(problem) = setups.problem(&env, &finding.location.path) else {
+            testable.push(index);
+            continue;
+        };
+        println!("    ? inconclusive: {} — {problem}", finding.title);
+        repro::attach(finding, &Reproduction::inconclusive(problem, 0));
+    }
+    if probe {
+        let was_deleted = |file: &FileChange| file.additions == 0 && !env.head.join(&file.path).exists();
+        let files = run.review.facts.files.iter().filter(|file| !was_deleted(file));
+        // All of them, as this also builds their projects. One file without
+        // a problem is enough for a probe.
+        let problems: Vec<_> = files.map(|file| setups.problem(&env, &file.path)).collect();
+        let problems: Option<Vec<_>> = problems.into_iter().collect();
+        if let Some(problem) = problems.as_ref().and_then(|problems| problems.first()) {
+            println!("    ? no probes: {problem}");
+            probe = false;
+        }
+    }
+    Prepared { env, source, targets: testable, probe, _dirs }
 }
 
 /// Loads trusted settings, decides what to run and makes the checkouts,

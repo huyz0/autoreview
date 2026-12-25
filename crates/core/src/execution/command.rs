@@ -85,6 +85,9 @@ pub enum ProjectCommand {
     /// hide that the code no longer compiles.
     Vet,
     PackageTests,
+    /// Builds all that a test needs and runs no test. With Go's race
+    /// detector if `race`.
+    Setup { race: bool },
 }
 
 impl TestLanguage {
@@ -109,6 +112,14 @@ impl TestLanguage {
                 } else {
                     "npx --no-install vitest run --dir {dir}"
                 }
+            }
+            (ProjectCommand::Setup { .. }, Self::Rust) => "cargo test --offline --quiet --color never --no-run",
+            // `go test` builds nothing for a package without tests.
+            (ProjectCommand::Setup { race: false }, Self::Go) => {
+                "go build -buildvcs=false -o /dev/null {dir}; go test {dir} -run '^$' -exec true"
+            }
+            (ProjectCommand::Setup { race: true }, Self::Go) => {
+                "go build -buildvcs=false -race -o /dev/null {dir}; go test {dir} -race -run '^$' -exec true"
             }
             _ => return None,
         })
@@ -193,6 +204,11 @@ impl std::fmt::Display for CommandError {
 }
 
 impl std::error::Error for CommandError {}
+
+/// Says that `language` has no command.
+pub(super) fn no_command(language: TestLanguage) -> String {
+    CommandError::NoCommand(language.key()).to_string()
+}
 
 /// A path inside the checkout: relative, no `..`, and only characters that
 /// need no shell quoting.
@@ -321,6 +337,13 @@ mod tests {
             let all = project_command(checkout.path(), "svc/docs/conf.py", kind, &BTreeMap::new()).unwrap().unwrap();
             assert_eq!(all.dirs, [Path::new("svc"), Path::new("svc/docs")]);
         }
+    }
+
+    #[test]
+    fn a_go_setup_builds_what_a_race_test_needs() {
+        let setup = |race| project_command(Path::new("/x"), "a/b.go", ProjectCommand::Setup { race }, &BTreeMap::new()).unwrap().unwrap().shell;
+        assert_eq!(setup(true).matches(" -race ").count(), 2);
+        assert_eq!(setup(true).replace(" -race", ""), setup(false));
     }
 
     #[test]

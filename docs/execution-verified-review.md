@@ -24,6 +24,33 @@ nothing, for example because the tests fail without the fix too.
 
 Design and prior art: [execution-verified review design doc](https://claude.ai/artifact/PU1FZUfKq41Z2pE4ceP99V).
 
+## Before the first test
+
+autoreview first checks each project that has a finding to test, or a changed file
+to probe. If no test can run there, the findings are `inconclusive` with the
+reason, and no model is asked for a test. If that is so for every changed file,
+there are no probes either:
+
+| Language | Check | No test can run if |
+|---|---|---|
+| Rust | `cargo test --no-run` | `cargo` isn't installed, or the package doesn't build with its tests, also not at the second try |
+| Go | builds one package of the module and its tests | `go` isn't installed |
+| Java, Kotlin | none | neither has a command in `execution.commands` |
+
+The builds are there for the tests that follow, except for Go tests with
+`-race`. Together they get `setupTimeoutSec`, or `runTimeoutSec` if that is
+longer. A build that takes longer doesn't rule out tests, which go on from what is
+built. If they time out, raise `setupTimeoutSec`.
+
+These aren't checked:
+
+- A language with a command of your own in `execution.commands`. If its first
+  build is slow, raise `runTimeoutSec`.
+- A Rust file outside a package.
+- Python and JavaScript, because the answer depends on the directory of the test,
+  which the model chooses. If pytest or the JavaScript test runner is missing
+  there, the first test shows it.
+
 ## What happens per finding
 
 1. The writer model (the `standard` model) reads the code and returns a
@@ -35,8 +62,9 @@ Design and prior art: [execution-verified review design doc](https://claude.ai/a
 3. A test that fails is run again until `flakeRuns` runs have all failed,
    then run once on a scratch checkout of the merge base. A test that also
    fails there trips on something else (usually its setup), so it goes back
-   to the model too. A base run that times out is tried once more, since the
-   first may have been a cold build; a second timeout is inconclusive.
+   to the model too. A base run that times out is tried once more, for Rust
+   and Go after a build with the limit named above; a second timeout is
+   inconclusive.
 4. The judge model (the `cheap` model) decides whether the failure shows the
    finding's bug or something else, and whether the test runs the code at
    the finding's location. A test that shows the same bug in similar code
@@ -254,6 +282,7 @@ execution:
   minSeverity: medium  # lowest severity of a correctness finding that gets a test (low, medium, high)
   probeTiers: [deep]   # triage tiers that get probe tests
   runTimeoutSec: 120   # per test run, build included
+  setupTimeoutSec: 900 # for the builds before the first test (Rust and Go)
   flakeRuns: 3         # head runs that must all fail
   repairRounds: 3      # rounds to fix a test that does not build
   network: false
