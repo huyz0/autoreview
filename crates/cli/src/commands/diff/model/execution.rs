@@ -3,6 +3,7 @@
 //! and only adds evidence to it; `probe` writes tests for the change's
 //! intent and reports the ones that fail as new findings.
 
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use autoreview_core::execution::packages::Packages;
@@ -13,7 +14,7 @@ use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
 use autoreview_core::Usage;
 use autoreview_schema::{AnalysisCoverageIssue, Finding, SandboxMode};
 
-use super::super::super::revision::{checkout_snapshot, git_path_value, merge_base_snapshot};
+use super::super::super::revision::{checkout_to_run, git_path_value, merge_base, missing_submodules};
 use super::super::super::execution_settings::load_execution;
 use super::{build_backend, cheap_model_for, record_gap, ModelCosts, ModelRun};
 
@@ -147,7 +148,13 @@ fn prepare(
         return None;
     }
     let dirs = (|| -> anyhow::Result<_> {
-        Ok([merge_base_snapshot(repo, base, head)?, checkout_snapshot(repo, head)?, tempfile::tempdir()?])
+        let base = checkout_to_run(repo, &merge_base(repo, base, head)?)?;
+        let head = checkout_to_run(repo, head)?;
+        let missing: BTreeSet<_> = base.missing.into_iter().chain(head.missing).collect();
+        if let Some(note) = missing_submodules(&Vec::from_iter(missing)) {
+            record_gap(coverage, STAGE, "submodules_missing", note);
+        }
+        Ok([base.checkout, head.checkout, tempfile::tempdir()?])
     })()
     .map_err(|err| record_gap(coverage, STAGE, "checkout_failed", format!("{err:#}")))
     .ok()?;

@@ -18,7 +18,7 @@ use autoreview_schema::{
 };
 
 use super::execution_settings::load_execution;
-use super::revision::{checkout_snapshot, git_path_value, merge_base};
+use super::revision::{checkout_to_run, git_path_value, merge_base, missing_submodules, Runnable};
 
 /// Lines away from the original finding that still count as "the same
 /// place" when the rule fires again after the fix moved code around.
@@ -90,7 +90,10 @@ pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
          Install bubblewrap, pass --untrusted, or pass --sandbox none if this already runs in a sandbox."
     );
     println!("  settings: {source}; sandbox: {}", sandbox.label());
-    let checkout = checkout_snapshot(context.repo, &head)?;
+    let Runnable { checkout, missing } = checkout_to_run(context.repo, &head)?;
+    if let Some(note) = missing_submodules(&missing) {
+        println!("  [note] {note}");
+    }
     let cache = tempfile::tempdir()?;
     let packages = installed_packages(context.repo, checkout.path(), sandbox, &config);
     let python = Python::new(context.repo, &[checkout.path()])

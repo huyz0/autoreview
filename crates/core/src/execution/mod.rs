@@ -448,6 +448,43 @@ mod tests {
     }
 
     #[test]
+    fn a_reset_takes_back_what_tests_did_in_submodules() {
+        let test = "cat sub/file sub/inner/file; git diff-index --name-only HEAD; for dir in sub sub/inner; do git -C $dir diff-index --name-only HEAD; done; \
+                    find . -name .git -prune -o -type f -print | LC_ALL=C sort; ls -A empty; \
+                    for dir in sub sub/inner; do cd $dir; echo changed > file; mkdir -p out; touch out/built new; cd - >/dev/null; done; touch empty/new; \
+                    git -C sub -c user.name=a -c user.email=a@b commit -qam x";
+        for sandbox in [SandboxKind::None, detect_sandbox()] {
+            let scratch = tempfile::tempdir().unwrap();
+            let mut config = ExecutionConfig::default();
+            config.commands.insert("python".into(), test.into());
+            let env = env(scratch.path(), sandbox, config);
+            for repository in ["sub/inner", "sub", "empty", ""].map(|path| env.head.join(path)) {
+                std::fs::create_dir_all(&repository).unwrap();
+                std::fs::write(repository.join("file"), "committed\n").unwrap();
+                std::fs::write(repository.join(".gitignore"), "out/\n").unwrap();
+                git(&repository, &["init", "-q"]);
+                git(&repository, &["-c", "advice.addEmbeddedRepo=false", "add", "."]);
+                git(&repository, &["commit", "-qm", "one"]);
+            }
+            std::fs::remove_dir_all(env.head.join("empty")).unwrap();
+            std::fs::create_dir(env.head.join("empty")).unwrap();
+            let commit = git(&env.head, &["rev-parse", "HEAD"]);
+            let run = || env.run(Side::Head, "test_x.py", "test_x", false).unwrap().1.output;
+            let files = ["./.gitignore", "./file", "./sub/.gitignore", "./sub/file", "./sub/inner/.gitignore", "./sub/inner/file"];
+            assert_eq!(run(), format!("committed\ncommitted\n{}\n", files.join("\n")), "{sandbox:?}");
+            // The files that git ignores stay, for later builds.
+            let files = [&files[..4], &["./sub/inner/.gitignore", "./sub/inner/file", "./sub/inner/out/built", "./sub/out/built"]].concat();
+            for _ in 0..2 {
+                if sandbox == SandboxKind::None {
+                    std::fs::remove_file(env.head.join("empty/new")).unwrap();
+                }
+                fixer::reset(&env, &commit).unwrap();
+                assert_eq!(run(), format!("committed\ncommitted\n{}\n", files.join("\n")), "{sandbox:?}");
+            }
+        }
+    }
+
+    #[test]
     fn a_reset_takes_back_what_tests_did_to_the_commits_files() {
         // Lists what is there, then changes everything a test can change.
         // A file newer than the mark was written since the last run.

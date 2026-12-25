@@ -2,7 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use autoreview_core::execution::workspace::elsewhere;
+use autoreview_core::execution::python::worktrees;
+use autoreview_core::execution::workspace::{elsewhere, submodules};
 
 pub(crate) fn repository_root(cwd: &Path) -> Option<PathBuf> {
     let output = Command::new("git")
@@ -229,27 +230,16 @@ pub(super) fn merge_base(repo: &Path, base: &str, head: &str) -> anyhow::Result<
 /// External analyzers need a filesystem, and some need Git history. Share
 /// the local object store but give the review its own HEAD, index and files.
 pub(super) fn checkout_snapshot(repo_root: &Path, head: &str) -> anyhow::Result<tempfile::TempDir> {
+    snapshot_of(|args| git_path_value(repo_root, args), head)
+}
+
+/// `git` answers questions about the repository that `head` is in.
+fn snapshot_of(git: impl Fn(&[&str]) -> anyhow::Result<String>, head: &str) -> anyhow::Result<tempfile::TempDir> {
     let snapshot = tempfile::tempdir()?;
     let git_dir = snapshot.path().join(".git");
-    let object_format = git_path_value(repo_root, &["rev-parse", "--show-object-format"])?;
-    let object_dir = git_path_value(
-        repo_root,
-        &[
-            "rev-parse",
-            "--path-format=absolute",
-            "--git-path",
-            "objects",
-        ],
-    )?;
-    let shallow_file = git_path_value(
-        repo_root,
-        &[
-            "rev-parse",
-            "--path-format=absolute",
-            "--git-path",
-            "shallow",
-        ],
-    )?;
+    let object_format = git(&["rev-parse", "--show-object-format"])?;
+    let object_dir = git(&["rev-parse", "--path-format=absolute", "--git-path", "objects"])?;
+    let shallow_file = git(&["rev-parse", "--path-format=absolute", "--git-path", "shallow"])?;
 
     let init = elsewhere(Command::new("git"))
         .current_dir(snapshot.path())
@@ -298,6 +288,64 @@ pub(super) fn checkout_snapshot(repo_root: &Path, head: &str) -> anyhow::Result<
     Ok(snapshot)
 }
 
+/// A checkout for running code, and the submodules that it lacks.
+pub(super) struct Runnable {
+    pub(super) checkout: tempfile::TempDir,
+    pub(super) missing: Vec<PathBuf>,
+}
+
+/// `checkout_snapshot` for running code of `repo`: also with the submodules
+/// that the user has, each at the commit that `commit` names.
+pub(super) fn checkout_to_run(repo: &Path, commit: &str) -> anyhow::Result<Runnable> {
+    let checkout = checkout_snapshot(repo, commit)?;
+    // `git worktree add` leaves submodules out, but another worktree can
+    // have them.
+    let mut sources = vec![repo.to_path_buf()];
+    sources.extend(worktrees(repo));
+    let missing = add_submodules(&sources, checkout.path())?;
+    Ok(Runnable { checkout, missing })
+}
+
+/// Fills the empty directories that `checkout` has for submodules, from
+/// those of `sources`. Returns those that none of them has, which stay
+/// empty, as after `git clone`.
+fn add_submodules(sources: &[PathBuf], checkout: &Path) -> anyhow::Result<Vec<PathBuf>> {
+    let mut missing = Vec::new();
+    for submodule in submodules(checkout)? {
+        let mut places = sources.iter().map(|source| source.join(&submodule.path));
+        let found = places.find_map(|place| Some((submodule_at(&place, &submodule.commit)?, place)));
+        let Some((snapshot, place)) = found else {
+            missing.push(submodule.path);
+            continue;
+        };
+        let inner = add_submodules(&[place], snapshot.path())?;
+        missing.extend(inner.into_iter().map(|path| submodule.path.join(path)));
+        let directory = checkout.join(&submodule.path);
+        std::fs::remove_dir(&directory)?;
+        std::fs::rename(snapshot.path(), directory)?;
+    }
+    Ok(missing)
+}
+
+/// A checkout of `commit` of the submodule in `dir`, if it is there.
+fn submodule_at(dir: &Path, commit: &str) -> Option<tempfile::TempDir> {
+    // In an empty directory, git would find the repository around it, and
+    // in a git hook always that of the hook.
+    let git = |args: &[&str]| {
+        let output = elsewhere(Command::new("git")).args(args).current_dir(dir).output()?;
+        anyhow::ensure!(output.status.success(), "git {} failed", args.join(" "));
+        Ok(String::from_utf8(output.stdout)?.trim_end_matches(['\r', '\n']).to_owned())
+    };
+    dir.join(".git").exists().then(|| snapshot_of(git, commit).ok()).flatten()
+}
+
+/// What to tell about submodules that tests do without.
+pub(super) fn missing_submodules(missing: &[PathBuf]) -> Option<String> {
+    let names: Vec<_> = missing.iter().map(|path| path.display().to_string()).collect();
+    let text = "Tests run without these submodules, as the commit that the code needs isn't here";
+    (!names.is_empty()).then(|| format!("{text} (`git submodule update --init` may fetch it): {}", names.join(", ")))
+}
+
 pub(super) fn git_path_value(repo_root: &Path, args: &[&str]) -> anyhow::Result<String> {
     Ok(String::from_utf8(git_bytes(repo_root, args)?)?
         .trim_end_matches(['\r', '\n'])
@@ -316,4 +364,76 @@ pub(super) fn git_bytes(repo_root: &Path, args: &[&str]) -> anyhow::Result<Vec<u
         String::from_utf8_lossy(&output.stderr).trim()
     );
     Ok(output.stdout)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn git(dir: &Path, args: &[&str]) {
+        let config = ["-c", "user.name=a", "-c", "user.email=a@b", "-c", "advice.addEmbeddedRepo=false"];
+        git_bytes(dir, &[&config[..], args].concat()).unwrap();
+    }
+
+    fn commit(dir: &Path, file: &str, text: &str) -> String {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join(file), text).unwrap();
+        for args in [&["init", "-q"][..], &["add", "."], &["commit", "-qm", "x"]] {
+            git(dir, args);
+        }
+        git_path_value(dir, &["rev-parse", "HEAD"]).unwrap()
+    }
+
+    #[test]
+    fn code_runs_with_the_submodules_of_its_commit() {
+        let scratch = tempfile::tempdir().unwrap();
+        let (repo, linked) = (scratch.path().join("repo"), scratch.path().join("linked"));
+        let submodule = repo.join("libs/a b");
+        commit(&submodule.join("inner"), "inner.txt", "inner");
+        commit(&submodule, "a.txt", "one");
+        let first = commit(&repo, "own.txt", "own");
+        commit(&submodule, "a.txt", "two");
+        let second = commit(&repo, "own.txt", "changed");
+        std::fs::write(submodule.join("a.txt"), "not committed").unwrap();
+        git(&repo, &["worktree", "add", "-q", linked.to_str().unwrap()]);
+        for reviewed in [&repo, &linked] {
+            for (head, text) in [(&first, "one"), (&second, "two")] {
+                let Runnable { checkout, missing } = checkout_to_run(reviewed, head).unwrap();
+                let read = |file: &str| std::fs::read_to_string(checkout.path().join("libs/a b").join(file)).unwrap();
+                assert_eq!((read("a.txt").as_str(), read("inner/inner.txt").as_str()), (text, "inner"));
+                assert_eq!(git_path_value(checkout.path(), &["status", "--porcelain"]).unwrap(), "");
+                assert!(missing.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn a_submodule_that_is_not_there_stays_empty_and_is_named() {
+        let scratch = tempfile::tempdir().unwrap();
+        let repo = scratch.path().join("repo");
+        let submodule = repo.join("libs/a");
+        commit(&submodule.join("inner"), "inner.txt", "inner");
+        commit(&submodule, "a.txt", "one");
+        let head = commit(&repo, "own.txt", "own");
+        let missing = || {
+            let run = checkout_to_run(&repo, &head).unwrap();
+            assert!(run.checkout.path().join("own.txt").exists());
+            for path in &run.missing {
+                assert_eq!(std::fs::read_dir(run.checkout.path().join(path)).unwrap().count(), 0);
+            }
+            run.missing
+        };
+        std::fs::remove_dir_all(submodule.join("inner")).unwrap();
+        assert_eq!(missing(), [Path::new("libs/a/inner")]);
+        // Another repository, without the commit.
+        std::fs::remove_dir_all(&submodule).unwrap();
+        commit(&submodule, "a.txt", "other");
+        assert_eq!(missing(), [Path::new("libs/a")]);
+        std::fs::remove_dir_all(&submodule).unwrap();
+        assert_eq!(missing(), [Path::new("libs/a")]);
+        std::fs::create_dir(&submodule).unwrap();
+        assert_eq!(missing(), [Path::new("libs/a")]);
+        assert!(missing_submodules(&missing()).unwrap().ends_with(": libs/a"));
+        assert_eq!(missing_submodules(&[]), None);
+    }
 }

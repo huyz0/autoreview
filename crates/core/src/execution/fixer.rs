@@ -22,7 +22,7 @@ use autoreview_schema::{
 use super::command::check_relative_path;
 use super::fix::check_fix;
 use super::repro::read_only_tools;
-use super::workspace::elsewhere;
+use super::workspace::{all_submodules, elsewhere};
 use super::{ExecutionEnv, Side};
 use crate::agents::claude_code::{AgentBackend, InvokeRequest, Usage};
 use crate::agents::contract::extract_last_fenced_block;
@@ -290,6 +290,11 @@ pub fn reset(env: &ExecutionEnv, commit: &str) -> anyhow::Result<()> {
     let checkout = env.checkout(Side::Head);
     git(checkout, &["reset", "-q", "--hard", commit])?;
     git(checkout, &["clean", "-q", "-f", "-d"])?;
+    for submodule in all_submodules(checkout)?.iter().filter(|submodule| submodule.present) {
+        let submodule_dir = checkout.join(&submodule.path);
+        git(&submodule_dir, &["reset", "-q", "--hard", &submodule.commit])?;
+        git(&submodule_dir, &["clean", "-q", "-f", "-d"])?;
+    }
     env.copies.reset(checkout, &env.build_state(checkout))?;
     // Files that got a new time there must not look changed to the next reset.
     let _ = git(checkout, &["update-index", "-q", "--refresh"]);

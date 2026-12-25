@@ -44,6 +44,46 @@ pub fn elsewhere(mut command: Command) -> Command {
     command
 }
 
+/// A submodule that a commit names.
+pub struct Submodule {
+    /// Relative to the checkout.
+    pub path: PathBuf,
+    pub commit: String,
+    /// Whether the checkout has it, not only an empty directory.
+    pub present: bool,
+}
+
+/// The submodules of the commit in `checkout`, without those inside them.
+pub fn submodules(checkout: &Path) -> anyhow::Result<Vec<Submodule>> {
+    let listed = finish(elsewhere(Command::new("git")).args(["ls-tree", "-r", "-z", "HEAD"]).current_dir(checkout))?;
+    let entries = listed.split(|byte| *byte == 0).filter_map(|entry| entry.strip_prefix(b"160000 commit "));
+    let parsed = entries.filter_map(|entry| {
+        let tab = entry.iter().position(|byte| *byte == b'\t')?;
+        let path = path_from(&entry[tab + 1..]);
+        let present = checkout.join(&path).join(".git").exists();
+        Some(Submodule { commit: String::from_utf8_lossy(&entry[..tab]).into_owned(), path, present })
+    });
+    Ok(parsed.collect())
+}
+
+/// Also those inside them. An outer one comes before its inner ones.
+pub fn all_submodules(checkout: &Path) -> anyhow::Result<Vec<Submodule>> {
+    let mut all = submodules(checkout)?;
+    let mut done = 0;
+    while let Some(outer) = all.get(done) {
+        if outer.present {
+            let outer = outer.path.clone();
+            match submodules(&checkout.join(&outer)) {
+                Ok(inner) => all.extend(inner.into_iter().map(|inner| Submodule { path: outer.join(&inner.path), ..inner })),
+                // A user's own can be broken, such as one that was moved.
+                Err(_) => all[done].present = false,
+            }
+        }
+        done += 1;
+    }
+    Ok(all)
+}
+
 /// The copies that tests ran in so far, by checkout and whether npm packages
 /// were added. Deleted when dropped.
 #[derive(Default)]
@@ -160,10 +200,17 @@ impl CheckoutCopy {
     /// is the checkout's: a test may have changed the copy's.
     fn refresh_index(&self, checkout: &Path) -> anyhow::Result<()> {
         let checkout = &checkout.canonicalize()?;
-        let index = self.path.join(".git/index");
+        self.refresh_index_of(checkout, Path::new(""))?;
+        let submodules = all_submodules(checkout)?.into_iter().filter(|submodule| submodule.present);
+        submodules.map(|submodule| submodule.path).try_for_each(|path| self.refresh_index_of(checkout, &path))
+    }
+
+    /// `repository` is the checkout itself or a submodule, relative to it.
+    fn refresh_index_of(&self, checkout: &Path, repository: &Path) -> anyhow::Result<()> {
+        let (original, tree) = (checkout.join(repository), self.path.join(repository));
         let mut command = elsewhere(sandbox::writing_only(&self.path, &[checkout]));
-        command.arg("env").arg(argument("GIT_INDEX_FILE=", &index)).arg("git");
-        command.arg(argument("--git-dir=", &checkout.join(".git"))).arg(argument("--work-tree=", &self.path));
+        command.arg("env").arg(argument("GIT_INDEX_FILE=", &tree.join(".git/index"))).arg("git");
+        command.arg(argument("--git-dir=", &original.join(".git"))).arg(argument("--work-tree=", &tree));
         // All facts that git can compare, whatever the user's own setting: a
         // test's git may not see that.
         command.args(["-c", "core.checkStat=default", "-c", "core.trustctime=true"]);
@@ -186,7 +233,7 @@ impl CheckoutCopy {
         let write = |name: &str, paths: Vec<&[u8]>| std::fs::write(lists.join(name), paths.join(&0));
         let (old_dirs, old) = paths(self.listing.difference(&listing));
         let (new_dirs, new) = paths(listing.difference(&self.listing));
-        let new_index = new.contains(&b"./.git/index".as_slice());
+        let new_index = new.iter().any(|path| path.ends_with(b"/.git/index"));
         write("old", old)?;
         write("old-dirs", old_dirs)?;
         write("new", new)?;
@@ -279,14 +326,38 @@ impl CheckoutCopy {
 /// Those of `entries`, which are not in `checkout`, that its ignore rules
 /// cover, as `Entry::git_path` gives them.
 fn ignored(checkout: &Path, entries: &[&Entry]) -> anyhow::Result<HashSet<Vec<u8>>> {
-    let outside_git = entries.iter().filter(|entry| !entry.path.starts_with("./.git"));
-    let paths: Vec<_> = outside_git.map(|entry| entry.git_path()).collect();
+    let paths: Vec<_> = entries.iter().map(|entry| entry.git_path()).collect();
     if paths.is_empty() {
         return Ok(HashSet::new());
     }
+    // git doesn't answer for a path inside a submodule. The innermost comes
+    // first here, and the checkout itself last.
+    let mut repositories = vec![(b"./".to_vec(), true)];
+    repositories.extend(all_submodules(checkout)?.iter().map(|submodule| {
+        let path = Path::new(".").join(&submodule.path).join("");
+        (path.into_os_string().into_encoded_bytes(), submodule.present)
+    }));
+    let mut found = HashSet::new();
+    let mut rest = paths;
+    for (repository, present) in repositories.iter().rev() {
+        let (inside, others) = rest.into_iter().partition::<Vec<_>, _>(|path| path.starts_with(repository));
+        rest = others;
+        // Its own directory is in the checkout and can't be ignored.
+        let inside: Vec<_> = inside.iter().map(|path| &path[repository.len()..]).filter(|path| !path.is_empty()).collect();
+        let inside: Vec<_> = inside.into_iter().filter(|path| *path != b".git/" && !path.starts_with(b".git/")).collect();
+        if *present && !inside.is_empty() {
+            let ignored = ignored_in(&checkout.join(path_from(repository)), &inside)?;
+            found.extend(ignored.into_iter().filter(|path| !path.is_empty()).map(|path| [&repository[..], &path].concat()));
+        }
+    }
+    Ok(found)
+}
+
+/// Those of `paths` that the ignore rules of `repository` cover.
+fn ignored_in(repository: &Path, paths: &[&[u8]]) -> anyhow::Result<Vec<Vec<u8>>> {
     let mut git = elsewhere(Command::new("git"));
-    git.args(["check-ignore", "--no-index", "-z", "--stdin"]).current_dir(checkout);
-    let output = with_paths(&mut git, &paths)?.output()?;
+    git.args(["check-ignore", "--no-index", "-z", "--stdin"]).current_dir(repository);
+    let output = with_paths(&mut git, paths)?.output()?;
     // 1 means that none is ignored.
     let error = String::from_utf8_lossy(&output.stderr);
     anyhow::ensure!(matches!(output.status.code(), Some(0 | 1)), "git check-ignore failed: {}", error.trim());
@@ -407,6 +478,15 @@ fn paths<'a>(entries: impl Iterator<Item = &'a Entry>) -> (Vec<&'a [u8]>, Vec<&'
     }
     dirs.sort_unstable_by(|a, b| b.cmp(a));
     (dirs, files)
+}
+
+/// A path that git printed.
+pub(super) fn path_from(bytes: &[u8]) -> PathBuf {
+    #[cfg(unix)]
+    let path = <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(bytes);
+    #[cfg(not(unix))]
+    let path = String::from_utf8_lossy(bytes).into_owned();
+    path.into()
 }
 
 /// `path` with `start` in front, as one argument.
