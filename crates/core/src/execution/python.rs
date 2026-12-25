@@ -410,6 +410,8 @@ mod tests {
                 write(dir.join("space/two.py"), "");
                 write(dir.join("plugin.py"), "");
                 write(dir.join("config/script.py"), "");
+                write(dir.join("other/__init__.py"), "");
+                symlink("other", dir.join("committed")).unwrap();
             }
             run_git(dir, &["init", "-q"]);
             run_git(dir, &["add", "."]);
@@ -428,12 +430,13 @@ mod tests {
         let Some(made) = environment(&root.join("env"), &[&link, &repo]) else { return };
         let python = Python::new(&repo, &[&base, &head]).unwrap();
         let code = "import alias, config, demo.core, generated, made, pkgutil, sample, space, importlib.util as u; \
-            print(config.value, made.value, demo.core.value, generated.value, u.find_spec('plugin') is not None, \
+            print(config.value, made.value, demo.core.value, generated.value, \
+            [u.find_spec(name) is not None for name in ('plugin', 'other', 'committed')], \
             sorted(m.name for m in pkgutil.iter_modules() if m.name in ('plugin', 'generated')), \
             sorted({m.name for m in pkgutil.iter_modules(space.__path__)}))";
         for (checkout, expected) in [
-            (&base, "tree tree base base False ['generated'] ['made', 'one']"),
-            (&head, "tree tree head tree True ['generated', 'plugin'] ['made', 'one', 'two']"),
+            (&base, "tree tree base base [False, False, False] ['generated'] ['made', 'one']"),
+            (&head, "tree tree head tree [True, True, True] ['generated', 'plugin'] ['made', 'one', 'two']"),
         ] {
             let variables = python.variables(checkout, None).unwrap();
             let output = Command::new(made.join("bin/python")).args(["-c", code]).envs(variables).output().unwrap();

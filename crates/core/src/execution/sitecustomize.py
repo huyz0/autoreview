@@ -212,18 +212,22 @@ def _children(directory):
 
 def _is_new(path):
     """Whether what is checked out in the worktree of a module's file doesn't
-    have it. The directory that the module is in can be a link. A module that
-    is a link itself is new if git doesn't have the link."""
+    have it. The module can be in a directory that is a link, or be a link
+    itself, which is new if git doesn't have the link."""
     path = os.path.normpath(path)
-    directory = os.path.dirname(_without_suffix(path))
-    name = os.path.relpath(path, directory)
-    for spelling in (os.path.join(directory, name), os.path.join(os.path.realpath(directory), name)):
-        for root, commit in ROOTS:
-            if _below(spelling, root):
-                if _is_tracked(os.path.relpath(spelling, root), commit):
-                    return False
-                break
-    return True
+    module = _without_suffix(path)
+    linked = os.path.join(os.path.realpath(os.path.dirname(module)), os.path.basename(module))
+    spellings = [path, linked + path[len(module):]]
+    if os.path.islink(module) and (_is_in_git(module) or _is_in_git(linked)):
+        spellings.append(os.path.realpath(path))
+    return not any(map(_is_in_git, spellings))
+
+
+def _is_in_git(path):
+    for root, commit in ROOTS:
+        if _below(path, root):
+            return _is_tracked(os.path.relpath(path, root), commit)
+    return False
 
 
 def _adds(directory, checkout):
