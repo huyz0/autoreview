@@ -16,6 +16,10 @@ const DIR: &str = "node_modules";
 /// the project, because Vite refuses to load other files.
 const STORE: &str = ".autoreview-packages";
 
+/// In each directory that is added to a checkout. Go refuses to build a
+/// package with `//go:embed web/*` if a directory in `web` has no file.
+const NOTE: &str = "autoreview.txt";
+
 /// The npm packages that the checkouts link to.
 #[derive(Debug, Default)]
 pub struct Packages {
@@ -66,9 +70,11 @@ impl Packages {
         Ok(())
     }
 
-    /// The directories to show read-only to a test in `checkout`.
+    /// The directories to show read-only to a test in `checkout`. bwrap
+    /// follows a link to any directory of the host, so none may be one, also
+    /// not by now.
     pub fn mounts(&self, checkout: &Path) -> Vec<Mount> {
-        self.mounts.get(checkout).into_iter().flatten().cloned().collect()
+        self.mounts.get(checkout).into_iter().flatten().filter(|mount| is_plain_dir(&mount.from)).cloned().collect()
     }
 }
 
@@ -97,10 +103,16 @@ impl Links<'_> {
     /// is a `node_modules` or its directory `inner`.
     fn entries(&mut self, from: &Path, to: &Path, inner: &OsStr) -> anyhow::Result<()> {
         std::fs::create_dir(to)?;
+        if inner.is_empty() {
+            std::fs::write(to.join(NOTE), "Links to installed packages, made by autoreview.\n")?;
+        }
         for entry in std::fs::read_dir(from)? {
             let entry = entry?;
             let (name, path) = (entry.file_name(), entry.path());
             let text = name.to_string_lossy();
+            if text == NOTE {
+                continue;
+            }
             // `@scope` directories hold packages, and `.bin` programs.
             if (text.starts_with('@') || text == ".bin") && !path.is_symlink() {
                 self.entries(&path, &to.join(&name), &name)?;
@@ -145,8 +157,9 @@ impl Links<'_> {
             // repository that is `/src`.
             let len = if before.ends_with([':', ';', '"', '\'', '=', ' ', '\n']) {
                 let len = path.find([':', ';', '"', '\'', '\n']).unwrap_or(path.len());
-                let target = self.target(PathBuf::from(&path[..len]))?;
-                changed.push_str(&target.unwrap_or_default().to_string_lossy());
+                let named = Path::new(&path[..len]);
+                let in_checkout = self.checkout.join(named.strip_prefix(self.repo)?);
+                changed.push_str(&self.target(named.to_path_buf())?.unwrap_or(in_checkout).to_string_lossy());
                 len
             } else {
                 changed.push_str(&start);
@@ -160,7 +173,7 @@ impl Links<'_> {
     }
 
     /// What to link to for an entry that is `real` in the repository. `None`
-    /// if the checkout has no place for it.
+    /// if there is no place for it in the checkout.
     fn target(&mut self, real: PathBuf) -> anyhow::Result<Option<PathBuf>> {
         let Ok(path) = real.strip_prefix(self.repo) else { return Ok(Some(real)) };
         let Some(depth) = path.iter().position(|part| part == OsStr::new(DIR)) else {
@@ -168,10 +181,17 @@ impl Links<'_> {
         };
         let dir: PathBuf = path.iter().take(depth).collect();
         let place = store(self.checkout, &dir);
-        if !self.stores.contains(&dir) && is_plain_dir(&self.checkout.canonicalize()?.join(&dir)) {
+        // `real` can be any path in a script. A `node_modules` that is a link
+        // in the repository would show tests what it leads to.
+        if !self.stores.contains(&dir)
+            && is_plain_dir(&self.repo.join(&dir).join(DIR))
+            && is_plain_dir(&self.checkout.canonicalize()?.join(&dir))
+        {
             if self.mounted {
                 // Fails if the reviewed commit has something of this name.
-                std::fs::create_dir(self.checkout.join(&dir).join(STORE))?;
+                let around = self.checkout.join(&dir).join(STORE);
+                std::fs::create_dir(&around)?;
+                std::fs::write(around.join(NOTE), "For installed packages, made by autoreview.\n")?;
                 std::fs::create_dir(&place)?;
             }
             self.stores.insert(dir.clone());
@@ -396,6 +416,68 @@ mod tests {
             Packages::default().link(&repo, &checkout, sandbox).unwrap();
             assert!(checkout.join("packages/b/node_modules/left-pad").is_symlink());
             assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0, "{place}");
+        }
+    }
+
+    /// pnpm's scripts also name directories that need not exist, or that are
+    /// a link in the reviewed commit.
+    #[test]
+    fn a_script_adds_only_real_packages() {
+        let root = tempfile::tempdir().unwrap();
+        let (repo, checkout) = workspace(root.path());
+        let secret = root.path().canonicalize().unwrap().join("secret");
+        write(secret.join("key"), "");
+        std::fs::create_dir_all(repo.join("packages/a/bin")).unwrap();
+        std::fs::create_dir_all(checkout.join("packages/a/bin")).unwrap();
+        link(&secret, &repo.join("packages/a/bin/node_modules")).unwrap();
+        let named = ["packages/a/bin", "packages/a", "packages", "packages/../../secret", "gone"];
+        let named = named.map(|dir| repo.join(dir).join(DIR).display().to_string());
+        write(repo.join("node_modules/.bin/a"), &format!("export NODE_PATH=\"{}\"", named.join(":")));
+        let mut packages = Packages::default();
+        packages.link(&repo, &checkout, SandboxKind::Bubblewrap).unwrap();
+        let from: Vec<_> = packages.mounts(&checkout).into_iter().map(|mount| mount.from).collect();
+        assert_eq!(from, [repo.join(DIR)]);
+        assert!(!checkout.join("packages/a/bin").join(STORE).exists() && !checkout.join("packages").join(STORE).exists());
+        let text = std::fs::read_to_string(checkout.join("node_modules/.bin/a")).unwrap();
+        assert!(!text.contains(repo.to_str().unwrap()), "{text}");
+        // Replaced after the links were made.
+        std::fs::rename(repo.join(DIR), repo.join("before")).unwrap();
+        link(&secret, &repo.join(DIR)).unwrap();
+        assert!(packages.mounts(&checkout).is_empty());
+    }
+
+    #[test]
+    fn a_go_package_can_still_embed_a_directory_with_packages() {
+        if !std::process::Command::new("go").arg("version").output().is_ok_and(|output| output.status.success()) {
+            return;
+        }
+        for sandbox in [SandboxKind::None, detect()] {
+            let root = tempfile::tempdir().unwrap();
+            let (repo, checkout) = workspace(root.path());
+            for (path, text) in [
+                ("go.mod", "module demo\n\ngo 1.21\n"),
+                ("web.go", "package demo\n\nimport \"embed\"\n\n//go:embed packages/*\nvar Web embed.FS\n"),
+                ("web_test.go", "package demo\n\nimport \"testing\"\n\nfunc TestX(t *testing.T) {}\n"),
+            ] {
+                write(checkout.join(path), text);
+            }
+            std::fs::rename(repo.join("node_modules"), repo.join("packages/node_modules")).unwrap();
+            let mut packages = Packages::default();
+            packages.link(&repo, &checkout, sandbox).unwrap();
+            assert!(checkout.join("packages/node_modules/vitest").is_symlink());
+            let cache = root.path().join("cache");
+            std::fs::create_dir(&cache).unwrap();
+            let env = ExecutionEnv {
+                base: checkout.clone(),
+                head: checkout,
+                cache,
+                sandbox,
+                config: ExecutionConfig::default(),
+                copies: Default::default(),
+                packages,
+            };
+            let run = env.run(Side::Head, "web_test.go", "TestX", false).unwrap().1;
+            assert_eq!(run.exit_code, Some(0), "{sandbox:?}: {}", run.output);
         }
     }
 
