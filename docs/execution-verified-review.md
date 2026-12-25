@@ -327,6 +327,8 @@ they run the reviewed code. If that can't be set up, the report notes
   come from there as you have them. What git doesn't have inside a package that
   is in the checkout is not found, such as a `_version.py` that the build
   writes or a compiled module. A test that needs it is reported as not built.
+  Django doesn't start if an app without `__init__.py` has a module that no
+  commit has, since the app is then in two places.
 - An editable install that setuptools made with `editable_mode=strict`, or that
   meson-python made, still leads to your working tree. Under `bwrap` it can't be
   imported if the repository is in your home directory.

@@ -362,12 +362,15 @@ mod tests {
         for (dir, value) in [(&repo, "tree"), (&base, "base"), (&head, "head")] {
             write(dir.join("demo/core.py"), &format!("value = '{value}'"));
             write(dir.join("space/one.py"), "");
+            write(dir.join("made/source.proto"), "");
+            write(dir.join("made/inner/source.proto"), "");
             if dir == &base {
                 write(dir.join("generated.py"), "value = 'base'");
             } else {
                 write(dir.join("demo/__init__.py"), "");
                 write(dir.join("space/two.py"), "");
                 write(dir.join("plugin.py"), "");
+                write(dir.join("config/script.py"), "");
             }
             run_git(dir, &["init", "-q"]);
             run_git(dir, &["add", "."]);
@@ -375,15 +378,17 @@ mod tests {
         }
         write(repo.join("generated.py"), "value = 'tree'");
         write(repo.join("space/made.py"), "");
+        write(repo.join("config.py"), "value = 'tree'");
+        write(repo.join("made/__init__.py"), "value = 'tree'");
         let Some(made) = environment(&root.join("env"), &[&repo]) else { return };
         let python = Python::new(&repo, &[&base, &head]).unwrap();
-        let code = "import demo.core, generated, pkgutil, space, importlib.util as u; \
-            print(demo.core.value, generated.value, u.find_spec('plugin') is not None, \
+        let code = "import config, demo.core, generated, made, pkgutil, space, importlib.util as u; \
+            print(config.value, made.value, demo.core.value, generated.value, u.find_spec('plugin') is not None, \
             sorted(m.name for m in pkgutil.iter_modules() if m.name in ('plugin', 'generated')), \
             sorted({m.name for m in pkgutil.iter_modules(space.__path__)}))";
         for (checkout, expected) in [
-            (&base, "base base False ['generated'] ['made', 'one']"),
-            (&head, "head tree True ['generated', 'plugin'] ['made', 'one', 'two']"),
+            (&base, "tree tree base base False ['generated'] ['made', 'one']"),
+            (&head, "tree tree head tree True ['generated', 'plugin'] ['made', 'one', 'two']"),
         ] {
             let variables = python.variables(checkout, None).unwrap();
             let output = Command::new(made.join("bin/python")).args(["-c", code]).envs(variables).output().unwrap();

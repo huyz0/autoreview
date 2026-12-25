@@ -7,6 +7,7 @@ before any test. Here each such path is changed to the same one in the
 checkout. A module that the checkout doesn't have stays missing.
 """
 
+import itertools
 import os
 import pkgutil
 import sys
@@ -122,16 +123,24 @@ def _with_hidden(paths):
     return found
 
 
-def _has_module(path):
-    """Whether Python finds something to import at `path`. It would also take
-    any directory, such as the empty one of a submodule, for a package."""
-    if any(os.path.exists(path + suffix) for suffix in SUFFIXES):
+def _hides(path, is_package):
+    """Whether what the checkout has at `path`, without a suffix, comes before
+    a module of that name in the working tree. As in Python, a directory
+    without `__init__.py` doesn't, except that a package which only the working
+    tree has an `__init__.py` for is still the one of the checkout."""
+    stems = (path, os.path.join(path, "__init__"))
+    if any(os.path.exists(stem + suffix) for stem in stems for suffix in SUFFIXES):
         return True
-    return os.path.isdir(path) and any(map(_is_importable, _children(path)))
+    return is_package and any(map(_is_code, _files_below(path)))
 
 
-def _is_importable(path):
-    return path.endswith(tuple(SUFFIXES)) or os.path.isdir(path) and not path.endswith("__pycache__")
+def _is_code(path):
+    return path.endswith(tuple(SUFFIXES)) and os.path.basename(os.path.dirname(path)) != "__pycache__"
+
+
+def _files_below(directory):
+    for parent, _, names in os.walk(directory):
+        yield from map(os.path.join, itertools.repeat(parent), names)
 
 
 def _children(directory):
@@ -153,15 +162,16 @@ def _is_new(path):
 def _adds(directory, checkout):
     """Whether a directory of the working tree has a module that no commit
     has, which is what it is needed for beside the one of the checkout."""
-    for path in filter(_is_importable, _children(directory)):
+    for path in _children(directory):
         found = os.path.join(checkout, os.path.basename(path))
-        if not os.path.isdir(path):
-            if not os.path.exists(found) and _is_new(path):
+        package = os.path.join(path, "__init__.py")
+        if _is_code(path):
+            if not _hides(os.path.join(checkout, os.path.basename(path).partition(".")[0]), False) and _is_new(path):
                 return True
-        elif os.path.exists(os.path.join(path, "__init__.py")):
-            if not _has_module(found) and _is_new(os.path.join(path, "__init__.py")):
+        elif os.path.exists(package):
+            if not _hides(found, True) and _is_new(package):
                 return True
-        elif not os.path.islink(path) and _adds(path, found):
+        elif os.path.isdir(path) and not os.path.islink(path) and _adds(path, found):
             return True
     return False
 
@@ -183,7 +193,8 @@ class _Rest(FileFinder):
         if spec.loader is None:  # A directory without `__init__.py`.
             needed = any(_adds(path, found) for path in spec.submodule_search_locations)
         else:
-            needed = not _has_module(found) and _is_new(spec.origin)
+            is_package = spec.submodule_search_locations is not None
+            needed = not _hides(found, is_package) and _is_new(spec.origin)
         return spec if needed else None
 
 
