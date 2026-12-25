@@ -39,7 +39,7 @@ pub enum Side {
 pub struct ExecutionEnv {
     pub base: PathBuf,
     pub head: PathBuf,
-    /// Build caches for the run. Shared by both checkouts, except Cargo's
+    /// Build caches for the run. Shared by all checkouts, except Cargo's
     /// target directory (see `cargo_target`).
     pub cache: PathBuf,
     pub sandbox: SandboxKind,
@@ -50,6 +50,9 @@ pub struct ExecutionEnv {
     pub packages: packages::Packages,
     /// Leads the imports of Python tests to the checkout.
     pub python: Option<python::Python>,
+    /// If the head checkout has submodules, the same without them: with only
+    /// an empty directory for each. A reset is for both.
+    pub without_submodules: Option<Box<ExecutionEnv>>,
 }
 
 impl ExecutionEnv {
@@ -60,16 +63,13 @@ impl ExecutionEnv {
         }
     }
 
-    /// Cargo's target directory for `checkout`. The two sides must not
+    /// Cargo's target directory for `checkout`. Two checkouts must not
     /// share one: Cargo gives a package the same artifact hash in both
     /// checkouts and tells a stale build only by file times, so the side
     /// built second could run the first side's code.
-    fn cargo_target(&self, checkout: &Path) -> &'static str {
-        if checkout == self.base && self.base != self.head {
-            "cargo-target-base"
-        } else {
-            "cargo-target-head"
-        }
+    fn cargo_target(&self, checkout: &Path) -> PathBuf {
+        let name = checkout.file_name().unwrap_or_default();
+        self.cache.join(format!("cargo-target-{}", name.to_string_lossy()))
     }
 
     /// The variables a test in `checkout` gets. Build tools write caches
@@ -78,7 +78,7 @@ impl ExecutionEnv {
     fn env(&self, checkout: &Path, more: environment::Variables) -> environment::Variables {
         let cache = |name: &str| self.cache.join(name).into_os_string();
         let mut own: environment::Variables = vec![
-            ("CARGO_TARGET_DIR".into(), cache(self.cargo_target(checkout))),
+            ("CARGO_TARGET_DIR".into(), self.cargo_target(checkout).into_os_string()),
             ("CARGO_INCREMENTAL".into(), "0".into()),
             ("GOCACHE".into(), cache("go-build")),
             ("GOTOOLCHAIN".into(), "local".into()),
@@ -176,7 +176,7 @@ impl ExecutionEnv {
 
     /// Where Cargo records what it built in `checkout`.
     fn build_state(&self, checkout: &Path) -> PathBuf {
-        self.cache.join(self.cargo_target(checkout))
+        self.cargo_target(checkout)
     }
 }
 
@@ -213,6 +213,7 @@ mod tests {
             sandbox,
             config,
             copies: Default::default(),
+            without_submodules: None,
             packages: Default::default(),
             python: None,
         };
@@ -445,6 +446,76 @@ mod tests {
         git(&env.head, &["rm", "-q", "--cached", "file"]);
         fixer::reset(&env, &git(&env.head, &["rev-parse", "HEAD"])).unwrap();
         assert_eq!(run(), ".git\nfile\n");
+    }
+
+    /// A hostile commit can name a submodule below a link. git leaves the link
+    /// if it comes last.
+    #[test]
+    fn a_reset_stays_out_of_a_repository_behind_a_link() {
+        let scratch = tempfile::tempdir().unwrap();
+        let env = env(scratch.path(), SandboxKind::None, ExecutionConfig::default());
+        let victim = scratch.path().join("home/victim");
+        std::fs::create_dir_all(&victim).unwrap();
+        git(&victim, &["init", "-q"]);
+        git(&victim, &["commit", "-q", "--allow-empty", "-m", "old"]);
+        let old = git(&victim, &["rev-parse", "HEAD"]);
+        git(&victim, &["commit", "-q", "--allow-empty", "-m", "new"]);
+        let new = git(&victim, &["rev-parse", "HEAD"]);
+        std::fs::write(victim.join("notes"), "").unwrap();
+        git(&env.head, &["init", "-q"]);
+        let object = |kind: &str, content: &[u8]| {
+            std::fs::write(scratch.path().join("object"), content).unwrap();
+            git(&env.head, &["hash-object", "-t", kind, "-w", "--literally", "../object"])
+        };
+        let entry = |mode: &str, name: &str, id: &str| {
+            let id = (0..id.len()).step_by(2).map(|at| u8::from_str_radix(&id[at..at + 2], 16).unwrap());
+            format!("{mode} {name}\0").into_bytes().into_iter().chain(id).collect::<Vec<_>>()
+        };
+        let link = entry("120000", "a", &object("blob", b"../home"));
+        let tree = object("tree", &[entry("160000", "a/victim", &old), link].concat());
+        let commit = git(&env.head, &["commit-tree", "-m", "x", &tree]);
+        git(&env.head, &["checkout", "-q", "--detach", &commit]);
+        fixer::reset(&env, &commit).unwrap();
+        assert_eq!(git(&victim, &["rev-parse", "HEAD"]), new);
+        assert!(victim.join("notes").exists());
+        assert!(workspace::submodules(&env.head).unwrap().iter().all(|submodule| !submodule.present));
+    }
+
+    #[test]
+    fn a_reset_takes_back_what_tests_did_in_submodules() {
+        let test = "cat sub/file sub/inner/file; git diff-index --name-only HEAD; for dir in sub sub/inner; do git -C $dir diff-index --name-only HEAD; done; \
+                    find . -name .git -prune -o -type f -print | LC_ALL=C sort; ls -A empty; \
+                    for dir in sub sub/inner; do cd $dir; echo changed > file; mkdir -p out; touch out/built new; cd - >/dev/null; done; touch empty/new; \
+                    git -C sub -c user.name=a -c user.email=a@b commit -qam x";
+        for sandbox in [SandboxKind::None, detect_sandbox()] {
+            let scratch = tempfile::tempdir().unwrap();
+            let mut config = ExecutionConfig::default();
+            config.commands.insert("python".into(), test.into());
+            let env = env(scratch.path(), sandbox, config);
+            for repository in ["sub/inner", "sub", "empty", ""].map(|path| env.head.join(path)) {
+                std::fs::create_dir_all(&repository).unwrap();
+                std::fs::write(repository.join("file"), "committed\n").unwrap();
+                std::fs::write(repository.join(".gitignore"), "out/\n").unwrap();
+                git(&repository, &["init", "-q"]);
+                git(&repository, &["-c", "advice.addEmbeddedRepo=false", "add", "."]);
+                git(&repository, &["commit", "-qm", "one"]);
+            }
+            std::fs::remove_dir_all(env.head.join("empty")).unwrap();
+            std::fs::create_dir(env.head.join("empty")).unwrap();
+            let commit = git(&env.head, &["rev-parse", "HEAD"]);
+            let run = || env.run(Side::Head, "test_x.py", "test_x", false).unwrap().1.output;
+            let files = ["./.gitignore", "./file", "./sub/.gitignore", "./sub/file", "./sub/inner/.gitignore", "./sub/inner/file"];
+            assert_eq!(run(), format!("committed\ncommitted\n{}\n", files.join("\n")), "{sandbox:?}");
+            // The files that git ignores stay, for later builds.
+            let files = [&files[..4], &["./sub/inner/.gitignore", "./sub/inner/file", "./sub/inner/out/built", "./sub/out/built"]].concat();
+            for _ in 0..2 {
+                if sandbox == SandboxKind::None {
+                    std::fs::remove_file(env.head.join("empty/new")).unwrap();
+                }
+                fixer::reset(&env, &commit).unwrap();
+                assert_eq!(run(), format!("committed\ncommitted\n{}\n", files.join("\n")), "{sandbox:?}");
+            }
+        }
     }
 
     #[test]

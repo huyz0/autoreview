@@ -3,6 +3,7 @@
 //! and only adds evidence to it; `probe` writes tests for the change's
 //! intent and reports the ones that fail as new findings.
 
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use autoreview_core::execution::packages::Packages;
@@ -13,8 +14,9 @@ use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
 use autoreview_core::Usage;
 use autoreview_schema::{AnalysisCoverageIssue, Finding, SandboxMode};
 
-use super::super::super::revision::{checkout_snapshot, git_path_value, merge_base_snapshot};
+use super::super::super::revision::{checkout_to_run, git_path_value, keep_common_submodules, merge_base, missing_submodules};
 use super::super::super::execution_settings::load_execution;
+use super::super::super::fix_check::add_without_submodules;
 use super::{build_backend, cheap_model_for, record_gap, ModelCosts, ModelRun};
 
 mod fixes;
@@ -30,7 +32,7 @@ struct Prepared {
     source: String,
     targets: Vec<usize>,
     probe: bool,
-    _dirs: [tempfile::TempDir; 3],
+    _dirs: Vec<tempfile::TempDir>,
 }
 
 struct Models {
@@ -147,7 +149,14 @@ fn prepare(
         return None;
     }
     let dirs = (|| -> anyhow::Result<_> {
-        Ok([merge_base_snapshot(repo, base, head)?, checkout_snapshot(repo, head)?, tempfile::tempdir()?])
+        let base = checkout_to_run(repo, &merge_base(repo, base, head)?)?;
+        let head = checkout_to_run(repo, head)?;
+        keep_common_submodules(&base, &head)?;
+        let missing: BTreeSet<_> = base.missing.into_iter().chain(head.missing).collect();
+        if let Some(note) = missing_submodules(&Vec::from_iter(missing)) {
+            println!("  [note] {note}");
+        }
+        Ok([base.checkout, head.checkout, tempfile::tempdir()?])
     })()
     .map_err(|err| record_gap(coverage, STAGE, "checkout_failed", format!("{err:#}")))
     .ok()?;
@@ -160,16 +169,22 @@ fn prepare(
     let python = Python::new(repo, &[dirs[0].path(), dirs[1].path()])
         .map_err(|err| record_gap(coverage, STAGE, "python_imports_unchanged", format!("{err:#}")))
         .ok();
-    let env = ExecutionEnv {
+    let mut env = ExecutionEnv {
         base: dirs[0].path().to_path_buf(),
         head: dirs[1].path().to_path_buf(),
         cache: dirs[2].path().to_path_buf(),
         sandbox,
         config,
         copies: Default::default(),
+        without_submodules: None,
         packages,
         python,
     };
+    let mut dirs = Vec::from(dirs);
+    if review.options.execute.fix {
+        let more = add_without_submodules(&mut env, repo, head);
+        dirs.extend(more.map_err(|err| record_gap(coverage, STAGE, "checkout_failed", format!("{err:#}"))).ok()?);
+    }
     Some(Prepared { env, source: source.to_string(), targets, probe, _dirs: dirs })
 }
 

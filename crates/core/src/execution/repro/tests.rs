@@ -101,6 +101,7 @@ fn go_env() -> Option<(tempfile::TempDir, ExecutionEnv)> {
         sandbox: crate::execution::detect_sandbox(),
         config: ExecutionConfig { flake_runs: 2, repair_rounds: 1, ..Default::default() },
         copies: Default::default(),
+        without_submodules: None,
         packages: Default::default(),
         python: None,
     };
@@ -193,6 +194,7 @@ fn slow_base_env(on_base: &str) -> (tempfile::TempDir, ExecutionEnv) {
             ..Default::default()
         },
         copies: Default::default(),
+        without_submodules: None,
         packages: Default::default(),
         python: None,
     };
@@ -258,6 +260,7 @@ fn a_race_test_without_the_race_detector_is_inconclusive() {
         sandbox: SandboxKind::None,
         config,
         copies: Default::default(),
+        without_submodules: None,
         packages: Default::default(),
         python: None,
     };
@@ -313,6 +316,7 @@ fn skip_and_model_failures_are_inconclusive() {
         sandbox: SandboxKind::None,
         config: ExecutionConfig::default(),
         copies: Default::default(),
+        without_submodules: None,
         packages: Default::default(),
         python: None,
     };
@@ -336,6 +340,7 @@ fn an_unsafe_name_is_sent_back_instead_of_run() {
         sandbox: SandboxKind::None,
         config: ExecutionConfig { repair_rounds: 0, ..Default::default() },
         copies: Default::default(),
+        without_submodules: None,
         packages: Default::default(),
         python: None,
     };

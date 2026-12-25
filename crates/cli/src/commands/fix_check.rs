@@ -7,10 +7,10 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use autoreview_core::execution::fix::{check_fix, output_tail};
+use autoreview_core::execution::fix::{check_fix, commit_all, output_tail};
 use autoreview_core::execution::packages::Packages;
 use autoreview_core::execution::python::Python;
-use autoreview_core::execution::workspace::elsewhere;
+use autoreview_core::execution::workspace::{elsewhere, submodules};
 use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
 use autoreview_schema::{
     ExecutionConfig, Finding, FindingSourceKind, FixCheck, FixCheckKind, FixCheckStatus, FixVerification,
@@ -18,7 +18,7 @@ use autoreview_schema::{
 };
 
 use super::execution_settings::load_execution;
-use super::revision::{checkout_snapshot, git_path_value, merge_base};
+use super::revision::{checkout_snapshot, checkout_to_run, git_path_value, merge_base, missing_submodules, Runnable};
 
 /// Lines away from the original finding that still count as "the same
 /// place" when the rule fires again after the fix moved code around.
@@ -71,7 +71,7 @@ pub(crate) struct Scratch {
     pub env: ExecutionEnv,
     pub merge_base: String,
     pub head: String,
-    _dirs: [tempfile::TempDir; 2],
+    _dirs: Vec<tempfile::TempDir>,
 }
 
 /// Makes the scratch checkout and picks the sandbox for `context`.
@@ -90,28 +90,52 @@ pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
          Install bubblewrap, pass --untrusted, or pass --sandbox none if this already runs in a sandbox."
     );
     println!("  settings: {source}; sandbox: {}", sandbox.label());
-    let checkout = checkout_snapshot(context.repo, &head)?;
+    let Runnable { checkout, missing } = checkout_to_run(context.repo, &head)?;
+    if let Some(note) = missing_submodules(&missing) {
+        println!("  [note] {note}");
+    }
     let cache = tempfile::tempdir()?;
-    let packages = installed_packages(context.repo, checkout.path(), sandbox, &config);
-    let python = Python::new(context.repo, &[checkout.path()])
-        .map_err(|err| eprintln!("  [warn] Python tests may import from your working tree: {err}"))
-        .ok();
-    let env = ExecutionEnv {
-        base: checkout.path().to_path_buf(),
-        head: checkout.path().to_path_buf(),
-        cache: cache.path().to_path_buf(),
-        sandbox,
-        config,
-        copies: Default::default(),
-        packages,
-        python,
-    };
+    let mut env = environment(context.repo, checkout.path(), cache.path(), sandbox, config);
+    let mut dirs = vec![checkout, cache];
+    dirs.extend(add_without_submodules(&mut env, context.repo, &head)?);
     Ok(Scratch {
         env,
         merge_base,
         head,
-        _dirs: [checkout, cache],
+        _dirs: dirs,
     })
+}
+
+/// Runs code of `repo` in `checkout`.
+fn environment(repo: &Path, checkout: &Path, cache: &Path, sandbox: SandboxKind, config: ExecutionConfig) -> ExecutionEnv {
+    let packages = installed_packages(repo, checkout, sandbox, &config);
+    let python = Python::new(repo, &[checkout])
+        .map_err(|err| eprintln!("  [warn] Python tests may import from your working tree: {err}"))
+        .ok();
+    ExecutionEnv {
+        base: checkout.to_path_buf(),
+        head: checkout.to_path_buf(),
+        cache: cache.to_path_buf(),
+        sandbox,
+        config,
+        copies: Default::default(),
+        without_submodules: None,
+        packages,
+        python,
+    }
+}
+
+/// Sets `without_submodules` of `env` if there are any, for checking fixes.
+/// `head` is the commit of its head checkout. The directory that this
+/// returns has to stay as long as `env`.
+pub(super) fn add_without_submodules(env: &mut ExecutionEnv, repo: &Path, head: &str) -> anyhow::Result<Option<tempfile::TempDir>> {
+    if !submodules(&env.head)?.iter().any(|submodule| submodule.present) {
+        return Ok(None);
+    }
+    let checkout = checkout_snapshot(repo, head)?;
+    let without = environment(repo, checkout.path(), &env.cache, env.sandbox, env.config.clone());
+    env.without_submodules = Some(Box::new(without));
+    Ok(Some(checkout))
 }
 
 /// Links the npm packages of `repo`. Only JavaScript tests need them, so a
@@ -171,19 +195,6 @@ fn skipped(detail: String) -> FixCheck {
 fn snapshot_git(dir: &Path, args: &[&str]) -> anyhow::Result<String> {
     let output = elsewhere(Command::new("git"))
         .current_dir(dir)
-        .args([
-            "-c",
-            "user.name=autoreview",
-            "-c",
-            "user.email=autoreview@localhost",
-            "-c",
-            "commit.gpgsign=false",
-            "-c",
-            "core.hooksPath=/dev/null",
-            // It would go on changing `.git` in the background.
-            "-c",
-            "maintenance.auto=false",
-        ])
         .args(args)
         .output()?;
     anyhow::ensure!(
@@ -312,11 +323,7 @@ pub(crate) fn finding_gone(
     report_findings: &[Finding],
 ) -> FixCheck {
     let run = || -> anyhow::Result<FixCheck> {
-        snapshot_git(patched, &["add", "-A"])?;
-        snapshot_git(
-            patched,
-            &["commit", "-q", "--no-verify", "-m", "autoreview fix check"],
-        )?;
+        commit_all(patched)?;
         let commit = snapshot_git(patched, &["rev-parse", "HEAD"])?;
         let diff = snapshot_git(patched, &["diff", "-U0", "--no-color", "HEAD~1", "HEAD"])?;
         let scratch = tempfile::tempdir()?;

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use super::environment::Variables;
-use super::workspace::elsewhere;
+use super::workspace::{all_submodules, elsewhere, path_from};
 
 /// Python runs a module of this name at its start.
 const CUSTOMIZE: &str = include_str!("sitecustomize.py");
@@ -25,10 +25,16 @@ impl Python {
         let repo = repo.canonicalize()?;
         let common = directory(&repo, "--git-common-dir")?;
         let mut tracked = BTreeSet::new();
+        // What a checkout lacks comes from the working tree.
+        let mut missing = BTreeSet::new();
         for checkout in checkouts {
-            tracked.extend(tracked_in(checkout)?);
+            let submodules = all_submodules(checkout).map_err(std::io::Error::other)?;
+            missing.extend(submodules.into_iter().filter(|submodule| !submodule.present).map(|submodule| submodule.path));
         }
-        let own = tracked_in(&repo)?;
+        for checkout in checkouts {
+            tracked.extend(tracked_in(checkout, &missing)?);
+        }
+        let own = tracked_in(&repo, &missing)?;
         // An install can have recorded any of them. A linked worktree is
         // often used with the environment of another.
         let mut heads = vec![own.clone(), own];
@@ -37,7 +43,7 @@ impl Python {
             if roots.contains(&other) || !is_worktree(&other, &common) {
                 continue;
             }
-            if let Ok(head) = tracked_in(&other) {
+            if let Ok(head) = tracked_in(&other, &missing) {
                 heads.push(head);
                 roots.push(other);
             }
@@ -67,7 +73,7 @@ impl Python {
 }
 
 /// The worktrees of the repository, `repo` among them.
-fn worktrees(repo: &Path) -> Vec<PathBuf> {
+pub fn worktrees(repo: &Path) -> Vec<PathBuf> {
     let list = git(repo, &["worktree", "list", "--porcelain"]).unwrap_or_default();
     let paths = list.split(|byte| *byte == b'\n').filter_map(|line| line.strip_prefix(b"worktree "));
     paths.map(path_from).filter(|path| path.is_dir()).collect()
@@ -88,14 +94,20 @@ fn is_worktree(dir: &Path, common: &Path) -> bool {
 }
 
 /// The files of the commit that is checked out in `worktree`, and their
-/// directories.
-fn tracked_in(worktree: &Path) -> std::io::Result<BTreeSet<PathBuf>> {
+/// directories. Also those of its submodules, but not of the `missing` ones.
+fn tracked_in(worktree: &Path, missing: &BTreeSet<PathBuf>) -> std::io::Result<BTreeSet<PathBuf>> {
     let mut tracked = BTreeSet::new();
-    let files = git(worktree, &["ls-tree", "-r", "-z", "--name-only", "HEAD"])?;
-    for file in files.split(|byte| *byte == 0).map(path_from) {
-        for path in file.ancestors() {
-            if path.as_os_str().is_empty() || !tracked.insert(path.to_path_buf()) {
-                break;
+    let submodules = all_submodules(worktree).map_err(std::io::Error::other)?;
+    let there = submodules.into_iter().filter(|submodule| submodule.present).map(|submodule| submodule.path);
+    let there = there.filter(|path| !path.ancestors().any(|outer| missing.contains(outer)));
+    for repository in std::iter::once(PathBuf::new()).chain(there) {
+        // Named, as git would else refuse a submodule of another owner.
+        let files = git(&worktree.join(&repository), &["--git-dir=.git", "ls-tree", "-r", "-z", "--name-only", "HEAD"])?;
+        for file in files.split(|byte| *byte == 0).filter(|file| !file.is_empty()) {
+            for path in repository.join(path_from(file)).ancestors() {
+                if path.as_os_str().is_empty() || !tracked.insert(path.to_path_buf()) {
+                    break;
+                }
             }
         }
     }
@@ -108,17 +120,6 @@ fn git(repo: &Path, args: &[&str]) -> std::io::Result<Vec<u8>> {
         return Ok(output.stdout);
     }
     Err(std::io::Error::other(format!("git {}: {}", args[0], String::from_utf8_lossy(&output.stderr).trim())))
-}
-
-#[cfg(unix)]
-fn path_from(bytes: &[u8]) -> PathBuf {
-    use std::os::unix::ffi::OsStrExt;
-    std::ffi::OsStr::from_bytes(bytes).into()
-}
-
-#[cfg(not(unix))]
-fn path_from(bytes: &[u8]) -> PathBuf {
-    String::from_utf8_lossy(bytes).into_owned().into()
 }
 
 /// The paths with a zero byte after each, which no path has in it.
@@ -174,6 +175,7 @@ mod tests {
                 sandbox,
                 config,
                 copies: Default::default(),
+                without_submodules: None,
                 packages: Default::default(),
                 python: Some(Python::new(&repo, &[]).unwrap()),
             };
@@ -193,7 +195,8 @@ mod tests {
     /// Runs `code` as a program of `repo`, with the environment in `made`,
     /// as a test in `checkout` runs.
     fn output(repo: &Path, checkout: &Path, made: &Path, code: &str) -> String {
-        let python = Python::new(repo, &[]).unwrap();
+        let checkouts: &[&Path] = if checkout.join(".git").exists() { &[checkout] } else { &[] };
+        let python = Python::new(repo, checkouts).unwrap();
         let variables = python.variables(checkout, Some("/a:/b".into())).unwrap();
         let output = Command::new(made.join("bin/python")).args(["-c", code]).envs(variables).output().unwrap();
         String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).trim().to_string()
@@ -253,6 +256,13 @@ mod tests {
         run_git(&repo, &["commit", "-qm", "x"]);
         std::fs::create_dir_all(checkout.join("vendor/sub")).unwrap();
         symlink("../nowhere", checkout.join("committed")).unwrap();
+        run_git(&checkout, &["init", "-q"]);
+        run_git(&checkout, &["add", "."]);
+        for submodule in ["vendor/sub", "lib/package", "lib/same"] {
+            let entry = format!("160000,{},{submodule}", "1".repeat(40));
+            run_git(&checkout, &["update-index", "--add", "--cacheinfo", &entry]);
+        }
+        run_git(&checkout, &["commit", "-qm", "x"]);
         let link = root.join("link");
         symlink(&repo, &link).unwrap();
         for (number, named) in [&repo, &link].into_iter().enumerate() {
@@ -264,6 +274,44 @@ mod tests {
                 list(m.distributions(path=['/nowhere'])))";
             assert_eq!(output(named, &checkout, &made, code), "checkout clone submodule package checkout repository link far new 1.5 []");
             assert!(output(named, &checkout, &made, "import gone").contains("No module named 'gone'"));
+        }
+    }
+
+    #[test]
+    fn a_submodule_comes_from_the_checkout_that_has_it() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().canonicalize().unwrap();
+        let (repo, checkout) = (root.join("repo"), root.join("checkout"));
+        for (dir, value) in [(&repo, "tree"), (&checkout, "checkout")] {
+            for (submodule, file) in [("vendor/dep/inner", "deep.py"), ("vendor/dep", "dep.py"), ("vendor/other", "other.py")] {
+                write(dir.join(submodule).join(file), &format!("value = '{value}'"));
+                if dir == &repo {
+                    write(dir.join(submodule).join(format!("new_{file}")), "");
+                }
+                run_git(&dir.join(submodule), &["init", "-q"]);
+                run_git(&dir.join(submodule), &["-c", "advice.addEmbeddedRepo=false", "add", "."]);
+                run_git(&dir.join(submodule), &["commit", "-qm", "x"]);
+            }
+            run_git(dir, &["init", "-q"]);
+            run_git(dir, &["-c", "advice.addEmbeddedRepo=false", "add", "."]);
+            run_git(dir, &["commit", "-qm", "x"]);
+        }
+        // This one couldn't be fetched.
+        std::fs::remove_dir_all(checkout.join("vendor/other")).unwrap();
+        std::fs::create_dir(checkout.join("vendor/other")).unwrap();
+        std::fs::remove_dir_all(repo.join("vendor/other/.git")).unwrap();
+        std::fs::write(repo.join("vendor/other/.git"), "gitdir: /nowhere").unwrap();
+        let lines = ["vendor/dep", "vendor/dep/inner", "vendor/other"].map(|dir| repo.join(dir));
+        let Some(made) = environment(&root.join("env"), &lines.each_ref().map(PathBuf::as_path)) else { return };
+        let python = Python::new(&repo, &[&checkout]).unwrap();
+        let run = |code: &str| {
+            let variables = python.variables(&checkout, None).unwrap();
+            let output = Command::new(made.join("bin/python")).args(["-c", code]).envs(variables).output().unwrap();
+            String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).trim().to_string()
+        };
+        assert_eq!(run("import dep, deep, other, new_other; print(dep.value, deep.value, other.value)"), "checkout checkout tree");
+        for missing in ["new_dep", "new_deep"] {
+            assert!(run(&format!("import {missing}")).contains(&format!("No module named '{missing}'")));
         }
     }
 

@@ -62,12 +62,29 @@ impl Packages {
         if sandbox != SandboxKind::Bubblewrap || can_install(config) {
             return Ok(());
         }
+        let mut linked = self.links(repo, checkout, true)?;
+        if linked.mounts.len() > MOST_MOUNTS {
+            linked = self.links(repo, checkout, false)?;
+        }
+        let count = linked.mounts.len();
+        anyhow::ensure!(count <= MOST_MOUNTS, "{count} packages are too many to show them to a test");
+        if linked.tree.path().read_dir()?.next().is_some() {
+            self.linked.insert(checkout.to_path_buf(), linked);
+        }
+        Ok(())
+    }
+
+    /// `deep` is whether to look for packages in the directories of
+    /// submodules too.
+    fn links(&mut self, repo: &Path, checkout: &Path, deep: bool) -> anyhow::Result<Linked> {
         let tree = tempfile::tempdir()?;
         let mut links = Links { repo: &repo.canonicalize()?, checkout, mounts: Vec::new(), copied: &mut self.copied };
         let mut dirs = vec![PathBuf::new()];
-        let mut found = false;
         while let Some(dir) = dirs.pop() {
-            dirs.extend(directories(checkout, &dir)?);
+            let in_submodule = !dir.as_os_str().is_empty() && checkout.join(&dir).join(".git").exists();
+            if deep || !in_submodule {
+                dirs.extend(directories(checkout, &dir)?);
+            }
             let (installed, own) = (links.repo.join(&dir).join(DIR), checkout.join(&dir).join(DIR));
             if own.symlink_metadata().is_ok() || !is_plain_dir(&installed) {
                 continue;
@@ -75,14 +92,9 @@ impl Packages {
             let to = tree.path().join(&dir);
             std::fs::create_dir_all(&to)?;
             links.entries(&installed, &to.join(DIR), &own)?;
-            found = true;
         }
-        if found {
-            let mounts = links.mounts;
-            anyhow::ensure!(mounts.len() <= MOST_MOUNTS, "{} packages are too many to show them to a test", mounts.len());
-            self.linked.insert(checkout.to_path_buf(), Linked { tree, mounts });
-        }
-        Ok(())
+        let mounts = links.mounts;
+        Ok(Linked { tree, mounts })
     }
 
     /// What a JavaScript test in `checkout` gets.
@@ -279,7 +291,7 @@ mod tests {
         std::fs::create_dir_all(&cache).unwrap();
         let mut config = ExecutionConfig::default();
         config.commands.extend(commands.iter().map(|(language, command)| (language.to_string(), command.clone())));
-        ExecutionEnv { base: checkout.clone(), head: checkout, cache, sandbox, config, copies: Default::default(), packages, python: None }
+        ExecutionEnv { base: checkout.clone(), head: checkout, cache, sandbox, config, copies: Default::default(), packages, python: None, without_submodules: None }
     }
 
     /// A test finds the installed packages, and the workspace's own as they
@@ -434,6 +446,27 @@ mod tests {
         packages.link(&repo, &checkout, SandboxKind::Bubblewrap, &ExecutionConfig::default()).unwrap();
         assert!(packages.linked(&checkout).unwrap().tree.path().join("node_modules/.pnpm").exists());
         assert_eq!(packages.copied, BTreeSet::from([copy.into()]));
+    }
+
+    #[test]
+    fn the_packages_of_a_submodule_do_not_take_those_of_the_project() {
+        let root = tempfile::tempdir().unwrap();
+        let (repo, checkout) = workspace(root.path());
+        std::fs::create_dir_all(checkout.join("sub/examples")).unwrap();
+        std::fs::create_dir(checkout.join("sub/.git")).unwrap();
+        write(repo.join("sub/node_modules/own/index.js"), "");
+        let linked = || {
+            let mut packages = Packages::default();
+            packages.link(&repo, &checkout, SandboxKind::Bubblewrap, &ExecutionConfig::default()).unwrap();
+            let has = |at: &str| packages.linked(&checkout).unwrap().mounts().iter().any(|mount| mount.at == checkout.join(at));
+            [has("node_modules/vitest"), has("sub/node_modules/own"), has("sub/examples/node_modules/p1")]
+        };
+        std::fs::create_dir_all(repo.join("sub/examples/node_modules/p1")).unwrap();
+        assert_eq!(linked(), [true, true, true]);
+        for number in 0..MOST_MOUNTS {
+            std::fs::create_dir(repo.join(format!("sub/examples/node_modules/more{number}"))).unwrap();
+        }
+        assert_eq!(linked(), [true, true, false]);
     }
 
     #[test]

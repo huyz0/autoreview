@@ -12,6 +12,16 @@ of the finding, runs it, and attaches what happened to the finding. The
 tests are throwaway: they run in scratch checkouts and are never written to
 your working tree.
 
+A scratch checkout holds the files of its commit. It also has the submodules
+that you have, each at the commit that the reviewed commit names. One that you
+haven't fetched, or not with all files of that commit, is an empty directory
+there, and autoreview prints a note. Tests before and after the change then get
+only the submodules that both have. Nothing is downloaded for submodules, also
+not from Git LFS. The reviewed code itself doesn't include submodules. The
+build and the existing tests of a fix run without submodules first, whose own
+tests often need what isn't installed. They run with submodules if that shows
+nothing, for example because the tests fail without the fix too.
+
 Design and prior art: [execution-verified review design doc](https://claude.ai/artifact/PU1FZUfKq41Z2pE4ceP99V).
 
 ## What happens per finding
@@ -111,7 +121,7 @@ checks run in order, stopping at the first failure:
    --all-targets`, `go build` + `go vet` on the package, `python -m
    compileall`, `tsc --noEmit`). If a check fails without the
    fix too, it is skipped, and an error that the fix adds there goes unnoticed
-   unless a test meets it.
+   unless a test meets it. This doesn't excuse a package that the fix adds.
 4. **repro test**: for a finding that `--execute repro` reproduced, its
    test now passes `flakeRuns` times.
 5. **existing tests**: each touched package's tests pass (`cargo test` for
@@ -325,13 +335,15 @@ they run the reviewed code. If that can't be set up, the report notes
   would import the copy.
 - A command of your own that sets `PYTHONPATH` has to keep what is in it, as in
   `PYTHONPATH="src:$PYTHONPATH" pytest {file}`.
-- Your working tree stays on the import path, after everything else, for what no
-  commit has: a submodule, a clone, a generated module or a new package. They
-  come from there as you have them. What git doesn't have inside a package that
-  is in the checkout is not found, such as a `_version.py` that the build
-  writes, a compiled module or a submodule. A test that needs it is reported as
-  not built. Django doesn't start if an app without `__init__.py` has a module
-  that no commit has, since the app is then in two places.
+- Your working tree stays on the import path, after everything else, for what
+  no commit has: a clone, a generated module or a new package. A submodule that
+  the checkout lacks, as described at the top, comes from there too. They come
+  from there as you have them. What git doesn't have inside a package that is
+  in the checkout is not found, also not in a submodule, such as a
+  `_version.py` that the build writes or a compiled module. A test that needs
+  it is reported as not built. Django doesn't start if an app without
+  `__init__.py` has a module that no commit has, since the app is then in two
+  places.
 - An editable install that setuptools made with `editable_mode=strict`, or that
   meson-python or py-build-cmake made, still leads to your working tree. So does
   a link that git doesn't have, such as one in the environment
@@ -339,8 +351,8 @@ they run the reviewed code. If that can't be set up, the report notes
   such as `ansible_collections.acme.core`. Under `bwrap` these can't be imported
   if the repository is in your home directory.
 - What a package has outside the environment needs a place in `readablePaths`
-  under `bwrap`, if it is in your home directory: a submodule or another
-  directory that you installed from, or the `*.egg-info` directory that
+  under `bwrap`, if it is in your home directory: another directory that you
+  installed from, or the `*.egg-info` directory that
   `setup.py develop` leaves in your working tree.
 
 Build caches (`CARGO_TARGET_DIR`, `GOCACHE`, npm, `XDG_CACHE_HOME`) last for
