@@ -325,9 +325,9 @@ they run the reviewed code. If that can't be set up, the report notes
 - A file that is not in git is not in the checkout, such as a `_version.py`
   that the build writes, or a compiled module. A test that needs it is
   reported as not built.
-- What you installed from a submodule, another repository inside yours, or a
-  directory that git ignores comes from your working tree, because the checkout
-  doesn't have it.
+- What you installed from a directory that your last commit doesn't have comes
+  from your working tree. That can be a submodule, a clone inside your
+  repository, or a new package.
 - An editable install that setuptools made with `editable_mode=strict` is not
   found, and one made with meson-python still leads to your working tree. Under
   `bwrap` neither can be imported if the repository is in your home directory.

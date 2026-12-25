@@ -39,27 +39,18 @@ def _in_checkout(path):
             # A checkout has an empty directory for a submodule.
             missing = not os.path.exists(moved) or os.path.isdir(moved) and not os.listdir(moved)
             # setuptools makes some builds of links to the sources.
-            if not missing or "__editable__" in rest or not _is_kept(spelling, root):
+            if not missing or "__editable__" in rest or _is_tracked(rest):
                 return moved
             break
     return path
 
 
-def _is_kept(path, root):
-    """Whether no checkout can have `path`: it is in a directory that git
-    ignores, or in another repository, such as a submodule."""
-    # Git names a repository without the links that lead to it.
-    real_root = os.path.realpath(root)
-    named = os.path.normpath(os.path.join(real_root, os.path.relpath(path, root)))
-    for directory in KEPT:
-        # A whole worktree can be in an ignored directory of another.
-        if _below(named, directory) and not _below(real_root, directory):
-            return True
-    while path != root:
-        if os.path.exists(os.path.join(path, ".git")):
-            return True
-        path = os.path.dirname(path)
-    return False
+def _is_tracked(path):
+    """Whether a commit has the file or directory. If not, such as a clone or
+    a submodule, it is not part of what is reviewed."""
+    if not TRACKED:
+        TRACKED.update(_paths_in("tracked"))
+    return path in TRACKED
 
 
 def _change(paths):
@@ -187,6 +178,6 @@ if "AUTOREVIEW_CHECKOUT" in os.environ:
     CHECKOUT = os.environ["AUTOREVIEW_CHECKOUT"]
     # The longest first: a worktree can be in the main one.
     ROOTS = sorted(_paths_in("roots"), key=len, reverse=True)
-    KEPT = _paths_in("kept")
+    TRACKED = set()
     _use_checkout()
 _run_the_other_sitecustomize()
