@@ -88,6 +88,7 @@ fn go_env(extra: &[(&str, &str)]) -> Option<(tempfile::TempDir, ExecutionEnv)> {
             ..Default::default()
         },
         copies: Default::default(),
+        without_submodules: None,
         packages: Default::default(),
         python: None,
     };
@@ -250,6 +251,7 @@ fn each_project_counts_unless_it_fails_without_the_fix_too() {
             sandbox: SandboxKind::None,
             config,
             copies: Default::default(),
+            without_submodules: None,
             packages: Default::default(),
             python: None,
         };
@@ -257,11 +259,10 @@ fn each_project_counts_unless_it_fails_without_the_fix_too() {
         std::fs::write(&patch_file, &patch).unwrap();
         let (result, paths) = apply(&head, &patch_file);
         let paths = paths.unwrap_or_else(|| panic!("{result:?}"));
-        let applied = Applied { checkout: &head, patch_file: &patch_file };
-        let built = super::build(&env, &applied, &paths);
+        let built = super::build(&env, &patch_file, &paths);
         assert_eq!(built.status, build, "{projects:?}: {}", built.detail);
         assert!(built.detail.contains(detail), "{projects:?}: {}", built.detail);
-        let tested = existing_tests(&env, &applied, &paths);
+        let tested = existing_tests(&env, &patch_file, &paths);
         assert_eq!(tested.status, tests, "{projects:?}: {}", tested.detail);
         let left = std::fs::read_to_string(head.join("a/x.ts")).unwrap();
         assert!(left.ends_with("// fixed\n"), "the fix stays applied");
@@ -288,7 +289,7 @@ fn python_imports_the_fixed_code_after_the_check() {
     // As if the first run had taken a while.
     let earlier = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
     std::fs::File::options().append(true).open(head.join("calc.py")).unwrap().set_modified(earlier).unwrap();
-    let built = super::build(&env, &Applied { checkout: head, patch_file: &patch_file }, &paths.unwrap());
+    let built = super::build(&env, &patch_file, &paths.unwrap());
     assert!(built.status == FixCheckStatus::Skipped && built.detail.starts_with("already failing"), "{built:?}");
     let output = run(head, &["-c", "import calc; print(calc.value)"]).unwrap();
     assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "3");
@@ -307,6 +308,33 @@ fn a_command_that_changes_the_fixed_file_does_not_undo_the_fix() {
     let failure = verification.failure().unwrap();
     assert_eq!(failure.kind, FixCheckKind::Builds);
     assert!(failure.detail.contains("could not be put back"), "{}", failure.detail);
+}
+
+#[test]
+fn a_command_that_fails_without_submodules_runs_with_them() {
+    let Some((_scratch, mut env)) = go_env(&[("sub/ok", "")]) else { return };
+    let Some((_other, without)) = go_env(&[]) else { return };
+    env.without_submodules = Some(Box::new(without));
+    let fixed = "! grep -q 'v > hi' clamp.go";
+    for (command, status, detail) in [
+        ("test ! -e sub/ok".to_string(), FixCheckStatus::Passed, ""),
+        ("test -e sub/ok".to_string(), FixCheckStatus::Passed, ""),
+        ("test -e sub/ok || exit 127".to_string(), FixCheckStatus::Passed, ""),
+        (format!("test -e sub/ok && {fixed}"), FixCheckStatus::Failed, ""),
+        (fixed.to_string(), FixCheckStatus::Failed, ""),
+        ("false".to_string(), FixCheckStatus::Skipped, "already failing without the fix: false"),
+    ] {
+        env.config.fix.build_commands.insert("go".into(), command.clone());
+        env.without_submodules.as_mut().unwrap().config = env.config.clone();
+        let patch = patch_for(FIXED);
+        let verification = check_fix(&env, &finding(false), &patch, 1, &mut gone).unwrap();
+        let built = verification.checks.iter().find(|check| check.kind == FixCheckKind::Builds).unwrap();
+        assert_eq!((built.status, built.detail.as_str()), (status, detail), "{command}");
+        crate::execution::fixer::reset(&env, "HEAD").unwrap();
+        for env in [&env, env.without_submodules.as_ref().unwrap()] {
+            assert_eq!(std::fs::read_to_string(env.head.join("clamp.go")).unwrap(), HEAD);
+        }
+    }
 }
 
 #[test]
@@ -336,7 +364,7 @@ fn an_old_vet_warning_does_not_hide_a_compile_error() {
         let patch_file = scratch.path().join("fix.patch");
         std::fs::write(&patch_file, patch_for(&body)).unwrap();
         let (_, paths) = apply(&env.head, &patch_file);
-        let built = super::build(&env, &Applied { checkout: &env.head, patch_file: &patch_file }, &paths.unwrap());
+        let built = super::build(&env, &patch_file, &paths.unwrap());
         assert!(built.status == status && built.detail.contains(detail), "{built:?}");
     }
 }
@@ -353,7 +381,7 @@ fn a_go_program_builds_where_git_does_not_work() {
     let (_, paths) = apply(&env.head, &patch_file);
     std::fs::write(env.head.join(".git/HEAD"), "ref: refs/heads/gone\n").unwrap();
     std::fs::write(env.head.join(".git/index"), "broken").unwrap();
-    let built = super::build(&env, &Applied { checkout: &env.head, patch_file: &patch_file }, &paths.unwrap());
+    let built = super::build(&env, &patch_file, &paths.unwrap());
     assert_eq!(built.status, FixCheckStatus::Passed, "{}", built.detail);
     assert!(!env.head.join("tool").exists());
 }
@@ -389,7 +417,7 @@ fn only_code_that_exists_without_the_fix_excuses_it() {
         std::fs::write(&patch_file, files.iter().map(|path| file(path)).collect::<String>()).unwrap();
         let (applies, paths) = apply(&env.head, &patch_file);
         let paths = paths.unwrap_or_else(|| panic!("{applies:?}"));
-        let built = super::build(&env, &Applied { checkout: &env.head, patch_file: &patch_file }, &paths);
+        let built = super::build(&env, &patch_file, &paths);
         assert_eq!(built.status, status, "{command} {files:?}: {}", built.detail);
     }
 }
@@ -425,7 +453,7 @@ fn existing_tests_are_compared_with_a_run_without_the_fix() {
         let patch_file = scratch.path().join("fix.patch");
         std::fs::write(&patch_file, format!("--- /dev/null\n+++ b/{path}\n@@ -0,0 +1 @@\n+x\n")).unwrap();
         let (_, paths) = apply(&env.head, &patch_file);
-        let tested = existing_tests(&env, &Applied { checkout: &env.head, patch_file: &patch_file }, &paths.unwrap());
+        let tested = existing_tests(&env, &patch_file, &paths.unwrap());
         assert_eq!(tested.status, status, "{command}: {}", tested.detail);
         assert!(tested.detail.contains(detail), "{command}: {}", tested.detail);
     }
@@ -455,7 +483,7 @@ fn exit_codes_and_signals_decide_about_a_build() {
         let patch_file = scratch.path().join("fix.patch");
         std::fs::write(&patch_file, patch_for(FIXED)).unwrap();
         let (_, paths) = apply(&env.head, &patch_file);
-        let built = super::build(&env, &Applied { checkout: &env.head, patch_file: &patch_file }, &paths.unwrap());
+        let built = super::build(&env, &patch_file, &paths.unwrap());
         assert_eq!(built.status, status, "{command}: {}", built.detail);
     }
 }

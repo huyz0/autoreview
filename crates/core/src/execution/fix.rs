@@ -24,7 +24,7 @@ use autoreview_schema::{
 use super::command::{ProjectCommand, TestCommand, TestLanguage, check_relative_path, language_for_path, project_command};
 use super::repro::{ReproStatus, Reproduction};
 use super::runner::{TestOutcome, TestRun};
-use super::workspace::{elsewhere, place_test, submodules};
+use super::workspace::{elsewhere, place_test};
 use super::{ExecutionEnv, Side};
 use crate::patch_check::parses_cleanly;
 
@@ -191,14 +191,13 @@ fn project_commands(
     kind: ProjectCommand,
     overrides: &std::collections::BTreeMap<String, String>,
 ) -> Vec<TestCommand> {
-    let submodules: Vec<_> = submodules(checkout).unwrap_or_default().into_iter().map(|submodule| submodule.path).collect();
     let mut seen = BTreeSet::new();
     let mut commands = Vec::new();
     for path in paths {
         if check_relative_path(path).is_err() {
             continue;
         }
-        let Ok(Some(command)) = project_command(checkout, path, kind, overrides, &submodules) else {
+        let Ok(Some(command)) = project_command(checkout, path, kind, overrides) else {
             continue;
         };
         if seen.insert((command.cwd.clone(), command.shell.clone())) {
@@ -220,25 +219,33 @@ fn shown(checkout: &Path, command: &TestCommand) -> String {
 /// Check 3. Every touched project must compile. One that doesn't compile
 /// without the fix either says nothing about it: which errors a compiler
 /// reports then, and how many, can change without a new mistake.
-fn build(env: &ExecutionEnv, applied: &Applied<'_>, paths: &[String]) -> FixCheck {
+fn build(env: &ExecutionEnv, patch_file: &Path, paths: &[String]) -> FixCheck {
     let own = &env.config.fix.build_commands;
-    let mut commands = project_commands(applied.checkout, paths, ProjectCommand::Build, own);
+    let checkout = first(env).checkout(Side::Head);
+    let mut commands = project_commands(checkout, paths, ProjectCommand::Build, own);
     // A command from the config replaces both checks.
-    let vet = project_commands(applied.checkout, paths, ProjectCommand::Vet, &Default::default());
+    let vet = project_commands(checkout, paths, ProjectCommand::Vet, &Default::default());
     commands.extend(vet.into_iter().filter(|command| !own.contains_key(command.language.key())));
     if commands.is_empty() {
         let detail = "no compile check for these files; set execution.fix.buildCommands";
         return check(FixCheckKind::Builds, FixCheckStatus::Skipped, None, detail);
     }
-    projects(env, applied, &commands, FixCheckKind::Builds)
+    projects(env, patch_file, &commands, FixCheckKind::Builds)
 }
 
-/// Runs a command of each touched project, which one failure decides.
-fn projects(env: &ExecutionEnv, applied: &Applied<'_>, commands: &[TestCommand], kind: FixCheckKind) -> FixCheck {
+/// Where the commands for whole projects run first. In submodules they would
+/// also run tests that need what isn't installed.
+fn first(env: &ExecutionEnv) -> &ExecutionEnv {
+    env.without_submodules.as_deref().unwrap_or(env)
+}
+
+/// Runs a command of each touched project, which one failure decides. The
+/// commands are for the checkout of `first`.
+fn projects(env: &ExecutionEnv, patch_file: &Path, commands: &[TestCommand], kind: FixCheckKind) -> FixCheck {
     let (mut passed, mut already_failing, mut unknown) = (Vec::new(), Vec::new(), Vec::new());
     for command in commands {
-        let text = shown(applied.checkout, command);
-        match project(env, applied, command, kind) {
+        let text = shown(first(env).checkout(Side::Head), command);
+        match project(env, patch_file, command, kind) {
             Ok(Project::Passed) => passed.push(text),
             Ok(Project::NothingRan) => {}
             Ok(Project::AlreadyFailing) => already_failing.push(text),
@@ -262,6 +269,8 @@ fn projects(env: &ExecutionEnv, applied: &Applied<'_>, commands: &[TestCommand],
     check(kind, status, (!passed.is_empty()).then(|| passed.join("; ")), details.join("; "))
 }
 
+const NOT_INSTALLED: &str = "the command's program is not installed";
+
 /// What the command of one project showed.
 enum Project {
     Passed,
@@ -272,13 +281,27 @@ enum Project {
     Unknown(&'static str),
 }
 
-fn project(env: &ExecutionEnv, applied: &Applied<'_>, command: &TestCommand, kind: FixCheckKind) -> anyhow::Result<Project> {
+/// If it already fails without the fix, it may need the submodules. Cargo's
+/// error about a missing file there reads as one about a missing program.
+fn project(env: &ExecutionEnv, patch_file: &Path, command: &TestCommand, kind: FixCheckKind) -> anyhow::Result<Project> {
+    let result = project_in(first(env), patch_file, command, kind)?;
+    if env.without_submodules.is_none() || !matches!(result, Project::AlreadyFailing | Project::Unknown(NOT_INSTALLED)) {
+        return Ok(result);
+    }
+    let project = command.cwd.strip_prefix(first(env).checkout(Side::Head))?;
+    let command = TestCommand { cwd: env.checkout(Side::Head).join(project), ..command.clone() };
+    let again = project_in(env, patch_file, &command, kind)?;
+    Ok(if matches!(again, Project::Passed | Project::Failed(_)) { again } else { result })
+}
+
+fn project_in(env: &ExecutionEnv, patch_file: &Path, command: &TestCommand, kind: FixCheckKind) -> anyhow::Result<Project> {
+    let applied = Applied { checkout: env.checkout(Side::Head), patch_file };
     let fixed = env.run_command(applied.checkout, command)?;
     match fixed.outcome {
         // A build has no tests whose number could matter.
         _ if kind == FixCheckKind::Builds && fixed.exit_code == Some(0) => return Ok(Project::Passed),
         TestOutcome::TimedOut => return Ok(Project::Unknown("timed out; raise execution.runTimeoutSec")),
-        TestOutcome::MissingTool => return Ok(Project::Unknown("the command's program is not installed")),
+        TestOutcome::MissingTool => return Ok(Project::Unknown(NOT_INSTALLED)),
         TestOutcome::NotRun if kind != FixCheckKind::Builds => return Ok(Project::NothingRan),
         TestOutcome::Passed => return Ok(Project::Passed),
         TestOutcome::NotRun | TestOutcome::Failed | TestOutcome::BuildError => {}
@@ -447,16 +470,17 @@ fn repro_test(env: &ExecutionEnv, checkout: &Path, finding: &Finding) -> FixChec
 
 /// Check 5. Each touched package's tests must pass with the fix, unless
 /// they also fail without it.
-fn existing_tests(env: &ExecutionEnv, applied: &Applied<'_>, paths: &[String]) -> FixCheck {
+fn existing_tests(env: &ExecutionEnv, patch_file: &Path, paths: &[String]) -> FixCheck {
     let skipped = |detail: &str| check(FixCheckKind::ExistingTests, FixCheckStatus::Skipped, None, detail);
     if env.config.fix.test_scope == FixTestScope::None {
         return skipped("execution.fix.testScope is none");
     }
-    let commands = project_commands(applied.checkout, paths, ProjectCommand::PackageTests, &env.config.fix.test_commands);
+    let checkout = first(env).checkout(Side::Head);
+    let commands = project_commands(checkout, paths, ProjectCommand::PackageTests, &env.config.fix.test_commands);
     if commands.is_empty() {
         return skipped("no test command for these files; set execution.fix.testCommands");
     }
-    projects(env, applied, &commands, FixCheckKind::ExistingTests)
+    projects(env, patch_file, &commands, FixCheckKind::ExistingTests)
 }
 
 /// Runs the check ladder for `patch` on `env`'s head checkout, which it
@@ -476,7 +500,10 @@ pub fn check_fix(
     let mut checks = Vec::new();
     let finish = |checks: Vec<FixCheck>| Ok(FixVerification::from_checks(checks, rounds));
 
-    let (applied, paths) = apply(checkout, &patch_file);
+    let (mut applied, mut paths) = apply(first(env).checkout(Side::Head), &patch_file);
+    if paths.is_some() && env.without_submodules.is_some() {
+        (applied, paths) = apply(checkout, &patch_file);
+    }
     checks.push(applied);
     let Some(paths) = paths else {
         return finish(checks);
@@ -489,8 +516,7 @@ pub fn check_fix(
         return finish(checks);
     }
 
-    let applied = Applied { checkout, patch_file: &patch_file };
-    let built = build(env, &applied, &paths);
+    let built = build(env, &patch_file, &paths);
     let stop = built.status == FixCheckStatus::Failed;
     checks.push(built);
     if stop {
@@ -504,7 +530,7 @@ pub fn check_fix(
         return finish(checks);
     }
 
-    checks.push(existing_tests(env, &applied, &paths));
+    checks.push(existing_tests(env, &patch_file, &paths));
     finish(checks)
 }
 

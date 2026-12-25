@@ -58,6 +58,7 @@ fn go_env() -> Option<(tempfile::TempDir, ExecutionEnv)> {
         sandbox: crate::execution::detect_sandbox(),
         config: ExecutionConfig { flake_runs: 2, repair_rounds: 1, ..Default::default() },
         copies: Default::default(),
+        without_submodules: None,
         packages: Default::default(),
         python: None,
     };
@@ -127,6 +128,7 @@ fn a_probe_whose_base_run_times_out_is_inconclusive_without_asking_the_judge() {
             ..Default::default()
         },
         copies: Default::default(),
+        without_submodules: None,
         packages: Default::default(),
         python: None,
     };
@@ -180,6 +182,7 @@ fn no_plan_means_no_probes() {
         sandbox: crate::execution::SandboxKind::None,
         config: ExecutionConfig::default(),
         copies: Default::default(),
+        without_submodules: None,
         packages: Default::default(),
         python: None,
     };

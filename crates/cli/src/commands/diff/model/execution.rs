@@ -16,6 +16,7 @@ use autoreview_schema::{AnalysisCoverageIssue, Finding, SandboxMode};
 
 use super::super::super::revision::{checkout_to_run, git_path_value, merge_base, missing_submodules};
 use super::super::super::execution_settings::load_execution;
+use super::super::super::fix_check::add_without_submodules;
 use super::{build_backend, cheap_model_for, record_gap, ModelCosts, ModelRun};
 
 mod fixes;
@@ -31,7 +32,7 @@ struct Prepared {
     source: String,
     targets: Vec<usize>,
     probe: bool,
-    _dirs: [tempfile::TempDir; 3],
+    _dirs: Vec<tempfile::TempDir>,
 }
 
 struct Models {
@@ -167,16 +168,22 @@ fn prepare(
     let python = Python::new(repo, &[dirs[0].path(), dirs[1].path()])
         .map_err(|err| record_gap(coverage, STAGE, "python_imports_unchanged", format!("{err:#}")))
         .ok();
-    let env = ExecutionEnv {
+    let mut env = ExecutionEnv {
         base: dirs[0].path().to_path_buf(),
         head: dirs[1].path().to_path_buf(),
         cache: dirs[2].path().to_path_buf(),
         sandbox,
         config,
         copies: Default::default(),
+        without_submodules: None,
         packages,
         python,
     };
+    let mut dirs = Vec::from(dirs);
+    if review.options.execute.fix {
+        let more = add_without_submodules(&mut env, repo, head);
+        dirs.extend(more.map_err(|err| record_gap(coverage, STAGE, "checkout_failed", format!("{err:#}"))).ok()?);
+    }
     Some(Prepared { env, source: source.to_string(), targets, probe, _dirs: dirs })
 }
 

@@ -86,8 +86,9 @@ pub fn run_fix(repo: &Path, finding_id: &str, options: FixOptions) -> anyhow::Re
     let model = fixer_model(kind, &config);
     let rounds = 1 + env.config.fix.fix_rounds;
     // The compile check, two commands for Go, and the existing tests can each
-    // run twice.
-    let per_round = env.config.run_timeout_sec * u64::from(env.config.flake_runs + 6);
+    // run twice, and that again with submodules.
+    let whole_projects = if env.without_submodules.is_some() { 12 } else { 6 };
+    let per_round = env.config.run_timeout_sec * u64::from(env.config.flake_runs + whole_projects);
     let backend = build_backend(kind, &config);
     let fixer = FixerOptions {
         backend: backend.as_ref(),

@@ -16,9 +16,10 @@ A scratch checkout holds the files of its commit. It also has the submodules
 that you have, each at the commit that the reviewed commit names. One that you
 haven't fetched, or not with all files of that commit, is an empty directory
 there, and the report says so. Nothing is downloaded for submodules, also not
-from Git LFS. The reviewed code itself doesn't include submodules, and the
-built-in commands that check a fix leave out submodules, except Jest, `tsc`,
-and pytest for paths that its `testpaths` setting names.
+from Git LFS. The reviewed code itself doesn't include submodules. The build and
+the existing tests of a fix run without submodules first, whose own tests often
+need what isn't installed, and with them only if that also fails without the
+fix.
 
 Design and prior art: [execution-verified review design doc](https://claude.ai/artifact/PU1FZUfKq41Z2pE4ceP99V).
 

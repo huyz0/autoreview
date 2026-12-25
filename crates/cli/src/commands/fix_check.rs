@@ -10,7 +10,7 @@ use std::process::Command;
 use autoreview_core::execution::fix::{check_fix, output_tail};
 use autoreview_core::execution::packages::Packages;
 use autoreview_core::execution::python::Python;
-use autoreview_core::execution::workspace::elsewhere;
+use autoreview_core::execution::workspace::{elsewhere, submodules};
 use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
 use autoreview_schema::{
     ExecutionConfig, Finding, FindingSourceKind, FixCheck, FixCheckKind, FixCheckStatus, FixVerification,
@@ -18,7 +18,7 @@ use autoreview_schema::{
 };
 
 use super::execution_settings::load_execution;
-use super::revision::{checkout_to_run, git_path_value, merge_base, missing_submodules, Runnable};
+use super::revision::{checkout_snapshot, checkout_to_run, git_path_value, merge_base, missing_submodules, Runnable};
 
 /// Lines away from the original finding that still count as "the same
 /// place" when the rule fires again after the fix moved code around.
@@ -71,7 +71,7 @@ pub(crate) struct Scratch {
     pub env: ExecutionEnv,
     pub merge_base: String,
     pub head: String,
-    _dirs: [tempfile::TempDir; 2],
+    _dirs: Vec<tempfile::TempDir>,
 }
 
 /// Makes the scratch checkout and picks the sandbox for `context`.
@@ -94,9 +94,26 @@ pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
     if let Some(note) = missing_submodules(&missing) {
         println!("  [note] {note}");
     }
+    let (mut env, mut dirs) = environment(context.repo, checkout, sandbox, config)?;
+    dirs.extend(add_without_submodules(&mut env, context.repo, &head)?);
+    Ok(Scratch {
+        env,
+        merge_base,
+        head,
+        _dirs: dirs,
+    })
+}
+
+/// Runs code in `checkout`. The directories have to stay as long.
+fn environment(
+    repo: &Path,
+    checkout: tempfile::TempDir,
+    sandbox: SandboxKind,
+    config: ExecutionConfig,
+) -> anyhow::Result<(ExecutionEnv, Vec<tempfile::TempDir>)> {
     let cache = tempfile::tempdir()?;
-    let packages = installed_packages(context.repo, checkout.path(), sandbox, &config);
-    let python = Python::new(context.repo, &[checkout.path()])
+    let packages = installed_packages(repo, checkout.path(), sandbox, &config);
+    let python = Python::new(repo, &[checkout.path()])
         .map_err(|err| eprintln!("  [warn] Python tests may import from your working tree: {err}"))
         .ok();
     let env = ExecutionEnv {
@@ -106,15 +123,23 @@ pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
         sandbox,
         config,
         copies: Default::default(),
+        without_submodules: None,
         packages,
         python,
     };
-    Ok(Scratch {
-        env,
-        merge_base,
-        head,
-        _dirs: [checkout, cache],
-    })
+    Ok((env, vec![checkout, cache]))
+}
+
+/// Sets `without_submodules` of `env` if there are any, for checking fixes.
+/// `head` is the commit of its head checkout. The directories that this
+/// returns have to stay as long as `env`.
+pub(super) fn add_without_submodules(env: &mut ExecutionEnv, repo: &Path, head: &str) -> anyhow::Result<Vec<tempfile::TempDir>> {
+    if !submodules(&env.head)?.iter().any(|submodule| submodule.present) {
+        return Ok(Vec::new());
+    }
+    let (without, dirs) = environment(repo, checkout_snapshot(repo, head)?, env.sandbox, env.config.clone())?;
+    env.without_submodules = Some(Box::new(without));
+    Ok(dirs)
 }
 
 /// Links the npm packages of `repo`. Only JavaScript tests need them, so a

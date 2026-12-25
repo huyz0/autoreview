@@ -175,6 +175,7 @@ mod tests {
                 sandbox,
                 config,
                 copies: Default::default(),
+                without_submodules: None,
                 packages: Default::default(),
                 python: Some(Python::new(&repo, &[]).unwrap()),
             };

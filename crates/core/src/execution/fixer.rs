@@ -297,7 +297,7 @@ pub fn reset(env: &ExecutionEnv, commit: &str) -> anyhow::Result<()> {
     for submodule in all_submodules(checkout)?.iter().filter(|submodule| submodule.present) {
         let _ = git(&checkout.join(&submodule.path), &["--git-dir=.git", "--work-tree=.", "update-index", "-q", "--refresh"]);
     }
-    Ok(())
+    env.without_submodules.as_ref().map_or(Ok(()), |env| reset(env, commit))
 }
 
 /// The outer ones first, whose commits name the inner ones.

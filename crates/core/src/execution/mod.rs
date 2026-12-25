@@ -50,6 +50,9 @@ pub struct ExecutionEnv {
     pub packages: packages::Packages,
     /// Leads the imports of Python tests to the checkout.
     pub python: Option<python::Python>,
+    /// If the head checkout has submodules, the same without them: with only
+    /// an empty directory for each. A reset is for both.
+    pub without_submodules: Option<Box<ExecutionEnv>>,
 }
 
 impl ExecutionEnv {
@@ -213,6 +216,7 @@ mod tests {
             sandbox,
             config,
             copies: Default::default(),
+            without_submodules: None,
             packages: Default::default(),
             python: None,
         };
