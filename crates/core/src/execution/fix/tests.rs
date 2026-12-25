@@ -343,6 +343,27 @@ fn a_command_that_fails_without_submodules_runs_with_them() {
     }
 }
 
+/// The build can write what the test needs, or the submodule can have it.
+#[test]
+fn a_reproduced_test_needs_to_pass_with_or_without_submodules() {
+    for (build, test, status) in [
+        ("touch made", "test -e made && echo '--- PASS'", FixCheckStatus::Passed),
+        ("test -e sub/ok && touch made", "test -e made && echo '--- PASS'", FixCheckStatus::Passed),
+        ("true", "test -e sub/ok && echo '--- PASS'", FixCheckStatus::Passed),
+        ("true", "echo '--- FAIL'; false", FixCheckStatus::Failed),
+    ] {
+        let Some((_scratch, mut env)) = go_env(&[("sub/ok", "")]) else { return };
+        let Some((_other, mut without)) = go_env(&[]) else { return };
+        env.config.fix.build_commands.insert("go".into(), build.into());
+        env.config.commands.insert("go".into(), test.into());
+        without.config = env.config.clone();
+        env.without_submodules = Some(Box::new(without));
+        let verification = check_fix(&env, &finding(true), &patch_for(FIXED), 1, &mut gone).unwrap();
+        let tested = verification.checks.iter().find(|check| check.kind == FixCheckKind::ReproTest).unwrap();
+        assert_eq!(tested.status, status, "{build}, {test}: {}", tested.detail);
+    }
+}
+
 #[test]
 fn a_new_package_is_not_excused_by_failing_where_it_does_not_exist() {
     // Neither directory is a package without the fix.

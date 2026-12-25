@@ -233,8 +233,9 @@ fn build(env: &ExecutionEnv, patch_file: &Path, paths: &[String]) -> FixCheck {
     projects(env, patch_file, &commands, FixCheckKind::Builds)
 }
 
-/// Where the commands for whole projects run first. In submodules they would
-/// also run tests that need what isn't installed.
+/// Where each check runs first. With submodules, a command for the whole
+/// project would also run their tests, which can need what isn't installed.
+/// So they are only there for what doesn't work without them.
 fn first(env: &ExecutionEnv) -> &ExecutionEnv {
     env.without_submodules.as_deref().unwrap_or(env)
 }
@@ -387,7 +388,8 @@ fn entries(place: &Path) -> Vec<PathBuf> {
 }
 
 /// Check 4. The reproduced test must now pass on every run.
-fn repro_test(env: &ExecutionEnv, checkout: &Path, finding: &Finding) -> FixCheck {
+fn repro_test(env: &ExecutionEnv, finding: &Finding) -> FixCheck {
+    let checkout = env.checkout(Side::Head);
     let skipped = |detail: &str| {
         check(
             FixCheckKind::ReproTest,
@@ -483,12 +485,6 @@ fn existing_tests(env: &ExecutionEnv, patch_file: &Path, paths: &[String]) -> Fi
     projects(env, patch_file, &commands, FixCheckKind::ExistingTests)
 }
 
-/// Whether git finds nothing in `checkout` that isn't committed.
-fn is_clean(checkout: &Path) -> anyhow::Result<bool> {
-    let output = git(checkout, &["status", "--porcelain"])?;
-    Ok(output.status.success() && output.stdout.is_empty())
-}
-
 /// Commits everything in a scratch checkout.
 pub fn commit_all(checkout: &Path) -> anyhow::Result<()> {
     let own = ["-c", "user.name=autoreview", "-c", "user.email=autoreview@localhost", "-c", "commit.gpgsign=false"];
@@ -501,9 +497,9 @@ pub fn commit_all(checkout: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Runs the check ladder for `patch` on `env`'s head checkout, which it
-/// leaves patched. `finding_gone` is check 2: it gets the patched checkout
-/// and the changed paths.
+/// Runs the check ladder for `patch` on `env`'s head checkout, and the one
+/// without submodules, which it leaves patched. `finding_gone` is check 2:
+/// it gets a patched checkout and the changed paths.
 pub fn check_fix(
     env: &ExecutionEnv,
     finding: &Finding,
@@ -511,7 +507,6 @@ pub fn check_fix(
     rounds: u32,
     finding_gone: &mut dyn FnMut(&Path, &[String]) -> FixCheck,
 ) -> anyhow::Result<FixVerification> {
-    let checkout = env.checkout(Side::Head);
     let scratch = tempfile::tempdir()?;
     let patch_file = scratch.path().join("fix.patch");
     std::fs::write(&patch_file, patch)?;
@@ -520,18 +515,20 @@ pub fn check_fix(
 
     let (mut applied, mut paths) = apply(first(env).checkout(Side::Head), &patch_file);
     if paths.is_some() && env.without_submodules.is_some() {
-        (applied, paths) = apply(checkout, &patch_file);
+        (applied, paths) = apply(env.checkout(Side::Head), &patch_file);
     }
     checks.push(applied);
     let Some(paths) = paths else {
         return finish(checks);
     };
 
-    let first = first(env).checkout(Side::Head);
-    let gone = finding_gone(first, &paths);
-    if env.without_submodules.is_some() && is_clean(first)? {
-        // Tests can ask git what isn't committed.
-        commit_all(checkout)?;
+    let first = first(env);
+    let head = || git(first.checkout(Side::Head), &["rev-parse", "HEAD"]).map(|output| output.stdout);
+    let reviewed = head()?;
+    let gone = finding_gone(first.checkout(Side::Head), &paths);
+    if env.without_submodules.is_some() && head()? != reviewed {
+        // It committed the fix. Tests can ask git what isn't committed.
+        let _ = commit_all(env.checkout(Side::Head));
     }
     let stop = gone.status == FixCheckStatus::Failed;
     checks.push(gone);
@@ -546,7 +543,13 @@ pub fn check_fix(
         return finish(checks);
     }
 
-    let repro = repro_test(env, checkout, finding);
+    let mut repro = repro_test(first, finding);
+    if env.without_submodules.is_some() && repro.status != FixCheckStatus::Passed {
+        let again = repro_test(env, finding);
+        if again.status != FixCheckStatus::Skipped {
+            repro = again;
+        }
+    }
     let stop = repro.status == FixCheckStatus::Failed;
     checks.push(repro);
     if stop {
