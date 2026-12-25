@@ -151,9 +151,11 @@ fn prepare(
     let dirs = (|| -> anyhow::Result<_> {
         let base = checkout_to_run(repo, &merge_base(repo, base, head)?)?;
         let head = checkout_to_run(repo, head)?;
+        base.leave_out(&head.missing)?;
+        head.leave_out(&base.missing)?;
         let missing: BTreeSet<_> = base.missing.into_iter().chain(head.missing).collect();
         if let Some(note) = missing_submodules(&Vec::from_iter(missing)) {
-            record_gap(coverage, STAGE, "submodules_missing", note);
+            println!("  [note] {note}");
         }
         Ok([base.checkout, head.checkout, tempfile::tempdir()?])
     })()

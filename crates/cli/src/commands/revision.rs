@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use autoreview_core::execution::python::worktrees;
-use autoreview_core::execution::workspace::{elsewhere, is_directory_in, submodules};
+use autoreview_core::execution::workspace::{all_submodules, elsewhere, is_directory_in, submodules};
 
 pub(crate) fn repository_root(cwd: &Path) -> Option<PathBuf> {
     let output = Command::new("git")
@@ -297,6 +297,23 @@ pub(super) struct Runnable {
     pub(super) missing: Vec<PathBuf>,
 }
 
+impl Runnable {
+    /// Empties the submodules `missing` in the checkout of another commit.
+    /// A test that has one only before the change, or only after it, would
+    /// take that for an effect of the change.
+    pub(super) fn leave_out(&self, missing: &[PathBuf]) -> anyhow::Result<()> {
+        let checkout = self.checkout.path();
+        for submodule in all_submodules(checkout)? {
+            // One inside another that is empty by now isn't there.
+            if submodule.present && missing.contains(&submodule.path) && is_directory_in(checkout, &submodule.path) {
+                std::fs::remove_dir_all(checkout.join(&submodule.path))?;
+                std::fs::create_dir(checkout.join(&submodule.path))?;
+            }
+        }
+        Ok(())
+    }
+}
+
 /// `checkout_snapshot` for running code of `repo`: also with the submodules
 /// that the user has, each at the commit that `commit` names.
 pub(super) fn checkout_to_run(repo: &Path, commit: &str) -> anyhow::Result<Runnable> {
@@ -415,6 +432,23 @@ mod tests {
                 assert!(missing.is_empty());
             }
         }
+    }
+
+    #[test]
+    fn a_submodule_that_one_commit_lacks_is_left_out_of_the_other() {
+        let scratch = tempfile::tempdir().unwrap();
+        let repo = scratch.path().join("repo");
+        let submodule = repo.join("libs/a");
+        commit(&submodule.join("inner"), "inner.txt", "inner");
+        commit(&submodule, "a.txt", "one");
+        commit(&repo.join("other"), "other.txt", "other");
+        let run = checkout_to_run(&repo, &commit(&repo, "own.txt", "own")).unwrap();
+        let files = |dir: &str| std::fs::read_dir(run.checkout.path().join(dir)).unwrap().count();
+        run.leave_out(&["libs/a/inner", "libs", "libs/new", "own.txt"].map(PathBuf::from)).unwrap();
+        assert_eq!((files("libs/a"), files("libs/a/inner"), files("other")), (3, 0, 2));
+        run.leave_out(&["libs/a", "libs/a/inner"].map(PathBuf::from)).unwrap();
+        assert_eq!((files("libs/a"), files("other")), (0, 2));
+        assert_eq!(git_path_value(run.checkout.path(), &["status", "--porcelain"]).unwrap(), "");
     }
 
     #[test]
