@@ -32,11 +32,11 @@ reason, and no model is asked for a test:
 
 | Language | Check | No test can run if |
 |---|---|---|
-| Rust | `cargo test --no-run` | the package doesn't build with its tests |
+| Rust | `cargo test --no-run` | the package doesn't build with its tests, also not at the second try |
 | Go | builds the package and its tests | `go` isn't installed |
 | Java, Kotlin | none | neither has a command in `execution.commands` |
 
-The builds are there for the tests that follow. Together they get
+The builds are there for the tests that follow, except for Go tests with `-race`. Together they get
 `setupTimeoutSec`, or `runTimeoutSec` if that is longer. If the first one takes
 longer, its project is `inconclusive` too. A language with a command of your own
 in `execution.commands` isn't checked. If its first build is slow, raise

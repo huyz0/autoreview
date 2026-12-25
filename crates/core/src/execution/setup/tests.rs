@@ -154,6 +154,22 @@ fn a_slow_build_of_the_base_does_not_use_up_the_time_of_the_test() {
     assert_eq!(run_on_base(&env, &test).unwrap().unwrap().outcome, TestOutcome::Passed);
 }
 
+#[test]
+fn a_build_that_fails_only_once_is_no_problem() {
+    if !tool("cargo") {
+        return;
+    }
+    let scratch = tempfile::tempdir().unwrap();
+    let mut env = env(scratch.path(), &[]);
+    env.config.setup_timeout_sec = 100;
+    rust_package(&env.head);
+    let mark = scratch.path().join("mark");
+    let build = format!("fn main() {{ let mark = {:?}; if !std::path::Path::new(mark).exists() {{ std::fs::write(mark, \"\").unwrap(); panic!() }} }}", mark.display().to_string());
+    std::fs::write(env.head.join("build.rs"), build).unwrap();
+    assert_eq!(Setups::new(&env).problem(&env, "src/lib.rs"), None);
+    assert!(mark.exists());
+}
+
 /// The build is there for the tests that follow, and no test runs: one that
 /// is a program of its own can fail in any way.
 #[test]
@@ -180,5 +196,5 @@ fn a_rust_project_has_to_build() {
     assert!(problem.starts_with("the project doesn't build: error"), "{problem}");
     manifest("[dependencies]\nsibling = { path = \"../sibling\" }\n");
     let problem = Setups::new(&env).problem(&env, "src/lib.rs").unwrap();
-    assert!(problem.starts_with("the project doesn't build: error") && problem.contains("sibling"), "{problem}");
+    assert!(problem.starts_with("the project doesn't build: error") && problem.contains("package `demo v0.1.0 (.)`"), "{problem}");
 }

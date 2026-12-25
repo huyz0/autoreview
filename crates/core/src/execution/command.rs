@@ -340,6 +340,13 @@ mod tests {
     }
 
     #[test]
+    fn a_go_setup_builds_what_a_race_test_needs() {
+        let setup = |race| project_command(Path::new("/x"), "a/b.go", ProjectCommand::Setup { race }, &BTreeMap::new()).unwrap().unwrap().shell;
+        assert_eq!(setup(true).matches(" -race ").count(), 2);
+        assert_eq!(setup(true).replace(" -race", ""), setup(false));
+    }
+
+    #[test]
     fn go_runs_in_the_module_directory() {
         let checkout = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(checkout.path().join("svc/internal/cache")).unwrap();

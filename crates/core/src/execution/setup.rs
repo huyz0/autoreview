@@ -45,7 +45,12 @@ impl Setups {
         if let Some(known) = self.known.get(&key) {
             return known.clone();
         }
-        let problem = self.check(env, &command);
+        let mut problem = self.check(env, &command);
+        if problem.is_some() && !self.left.is_zero() {
+            // A build can fail once, for example for lack of memory. The next
+            // one goes on from what is there.
+            problem = self.check(env, &command);
+        }
         self.known.insert(key, problem.clone());
         problem
     }
@@ -63,7 +68,7 @@ impl Setups {
             (TestOutcome::TimedOut, _) => had_all
                 .then(|| format!("the project's build took more than {} s; raise execution.setupTimeoutSec", full.as_secs())),
             (_, Some(127)) => Some(missing_tool(&run)),
-            (_, Some(code)) if code != 0 && command.language == TestLanguage::Rust => Some(build_error(&run)),
+            (_, Some(code)) if code != 0 && command.language == TestLanguage::Rust => Some(build_error(env, &run)),
             // Go's can be about one package only.
             _ => None,
         }
@@ -75,9 +80,10 @@ fn limit(env: &ExecutionEnv) -> Duration {
     Duration::from_secs(env.config.setup_timeout_sec.max(env.config.run_timeout_sec))
 }
 
-fn build_error(run: &TestRun) -> String {
+fn build_error(env: &ExecutionEnv, run: &TestRun) -> String {
     let line = run.output.lines().map(str::trim).find(|line| line.starts_with("error")).unwrap_or("cargo test --no-run failed");
-    format!("the project doesn't build: {line}")
+    // The checkout's name is another one each time.
+    format!("the project doesn't build: {}", line.replace(&env.head.display().to_string(), "."))
 }
 
 /// Builds the base for the test in `file`, with more time than a test gets.
