@@ -151,7 +151,7 @@ fn prepare(
     })()
     .map_err(|err| record_gap(coverage, STAGE, "checkout_failed", format!("{err:#}")))
     .ok()?;
-    let packages = link_packages(repo, &[dirs[0].path(), dirs[1].path()], coverage);
+    let packages = link_packages(repo, &[dirs[0].path(), dirs[1].path()], sandbox, coverage);
     let env = ExecutionEnv {
         base: dirs[0].path().to_path_buf(),
         head: dirs[1].path().to_path_buf(),
@@ -166,9 +166,9 @@ fn prepare(
 
 /// Links the npm packages of `repo` into the checkouts and records what
 /// tests can't rely on.
-fn link_packages(repo: &Path, checkouts: &[&Path], coverage: &mut Vec<AnalysisCoverageIssue>) -> Packages {
+fn link_packages(repo: &Path, checkouts: &[&Path], sandbox: SandboxKind, coverage: &mut Vec<AnalysisCoverageIssue>) -> Packages {
     let mut packages = Packages::default();
-    if let Err(err) = checkouts.iter().try_for_each(|checkout| packages.link(repo, checkout)) {
+    if let Err(err) = checkouts.iter().try_for_each(|checkout| packages.link(repo, checkout, sandbox)) {
         record_gap(coverage, STAGE, "packages_unavailable", format!("{err:#}"));
     }
     if let Some(copy) = packages.copied.first() {

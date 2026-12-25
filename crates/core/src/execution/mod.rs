@@ -129,20 +129,14 @@ impl ExecutionEnv {
     /// The other sandbox kinds don't isolate the file system, so a copy
     /// would protect nothing.
     pub fn run_command(&self, checkout: &Path, test: &TestCommand) -> anyhow::Result<TestRun> {
+        let installed = self.packages.mounts(checkout);
         let from = match self.sandbox {
-            SandboxKind::Bubblewrap => self.copies.refresh(checkout, &self.build_state(checkout))?,
+            SandboxKind::Bubblewrap => self.copies.refresh(checkout, &self.build_state(checkout), &installed)?,
             SandboxKind::Unshare | SandboxKind::None => checkout.to_path_buf(),
         };
-        let is_javascript = matches!(test.language, TestLanguage::JavaScript | TestLanguage::TypeScript);
-        let working_tree = self.packages.repo.as_deref().filter(|_| is_javascript && !self.packages.installed.is_empty());
-        // Only those that this checkout has a place for.
-        let root = checkout.canonicalize()?;
-        let has_place = |dir: &Path| packages::is_plain_dir(&root.join(dir).join("node_modules"));
-        let installed = self.packages.installed.iter().filter(|(_, dir)| is_javascript && has_place(dir));
-        let installed: Vec<_> = installed.map(|(path, _)| path.clone()).collect();
         let writable = [
-            sandbox::Writable { from, at: checkout.to_path_buf() },
-            sandbox::Writable { from: self.cache.clone(), at: self.cache.clone() },
+            sandbox::Mount { from, at: checkout.to_path_buf() },
+            sandbox::Mount { from: self.cache.clone(), at: self.cache.clone() },
         ];
         let env = self.env(checkout);
         let readable = self.readable();
@@ -150,8 +144,6 @@ impl ExecutionEnv {
             kind: self.sandbox,
             cwd: &test.cwd,
             writable: &writable,
-            checkout,
-            working_tree,
             installed: &installed,
             network: self.config.network,
             env: &env,

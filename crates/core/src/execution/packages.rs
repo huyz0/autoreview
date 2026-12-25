@@ -4,19 +4,23 @@
 //! repository instead.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+
+use super::sandbox::{Mount, SandboxKind};
 
 const DIR: &str = "node_modules";
 
-/// What `link_packages` linked to.
+/// Beside a `node_modules` of a checkout. bubblewrap shows the installed
+/// packages in the `node_modules` of this directory: they have to be inside
+/// the project, because Vite refuses to load other files.
+const STORE: &str = ".autoreview-packages";
+
+/// The npm packages that the checkouts link to.
 #[derive(Debug, Default)]
 pub struct Packages {
-    /// The `node_modules` directories that hold the installed packages, each
-    /// with the directory of the checkout that it is for.
-    pub installed: BTreeMap<PathBuf, PathBuf>,
-    /// The repository that they are in. An installed package that imports one
-    /// of the workspace looks for it there.
-    pub repo: Option<PathBuf>,
+    /// For each checkout, what bubblewrap has to mount there.
+    mounts: BTreeMap<PathBuf, BTreeSet<Mount>>,
     /// Copies of the workspace's own packages that pnpm made when it
     /// installed, so they are not of the reviewed commit.
     pub copied: BTreeSet<PathBuf>,
@@ -30,37 +34,74 @@ impl Packages {
     /// caches in it. Its entries are links to what is installed, except that
     /// a package of the workspace itself links to its sources in the
     /// checkout: the ones in `repo` can be of any version.
-    pub fn link(&mut self, repo: &Path, checkout: &Path) -> anyhow::Result<()> {
-        let repo = repo.canonicalize()?;
+    pub fn link(&mut self, repo: &Path, checkout: &Path, sandbox: SandboxKind) -> anyhow::Result<()> {
+        let mut links = Links {
+            repo: &repo.canonicalize()?,
+            checkout,
+            mounted: sandbox == SandboxKind::Bubblewrap,
+            stores: BTreeSet::new(),
+            copied: &mut self.copied,
+        };
         let mut dirs = vec![PathBuf::new()];
-        let mut linked = false;
+        let mut excluded = false;
         while let Some(dir) = dirs.pop() {
             dirs.extend(directories(checkout, &dir)?);
-            let (installed, own) = (repo.join(&dir).join(DIR), checkout.join(&dir).join(DIR));
+            let (installed, own) = (links.repo.join(&dir).join(DIR), checkout.join(&dir).join(DIR));
             if own.symlink_metadata().is_ok() || !is_plain_dir(&installed) {
                 continue;
             }
-            if !linked {
+            if !excluded {
                 exclude(checkout)?;
-                linked = true;
+                excluded = true;
             }
-            self.link_entries(&repo, checkout, &installed, &own)?;
-            self.installed.insert(installed, dir);
+            links.entries(&installed, &own, OsStr::new(""))?;
         }
-        self.repo = Some(repo);
+        links.own_packages_of_stores()?;
+        let mount = |dir: &PathBuf| Mount { from: links.repo.join(dir).join(DIR), at: store(checkout, dir) };
+        self.mounts.insert(checkout.to_path_buf(), links.stores.iter().map(mount).collect());
         Ok(())
     }
 
-    /// Makes the directory `to` with a link for each entry of `from`.
-    fn link_entries(&mut self, repo: &Path, checkout: &Path, from: &Path, to: &Path) -> anyhow::Result<()> {
+    /// The directories to show read-only to a test in `checkout`.
+    pub fn mounts(&self, checkout: &Path) -> Vec<Mount> {
+        self.mounts.get(checkout).into_iter().flatten().cloned().collect()
+    }
+}
+
+/// Where the packages installed in `dir` are mounted.
+fn store(checkout: &Path, dir: &Path) -> PathBuf {
+    checkout.join(dir).join(STORE).join(DIR)
+}
+
+/// The links made in one checkout.
+struct Links<'a> {
+    repo: &'a Path,
+    checkout: &'a Path,
+    /// Whether the packages will be mounted in the checkout. If not, the
+    /// links lead to the repository.
+    mounted: bool,
+    /// The directories whose installed packages are linked to.
+    stores: BTreeSet<PathBuf>,
+    copied: &'a mut BTreeSet<PathBuf>,
+}
+
+impl Links<'_> {
+    /// Makes the directory `to` with a link for each entry of `from`, which
+    /// is a `node_modules` or its directory `inner`.
+    fn entries(&mut self, from: &Path, to: &Path, inner: &OsStr) -> anyhow::Result<()> {
         std::fs::create_dir(to)?;
         for entry in std::fs::read_dir(from)? {
             let entry = entry?;
             let (name, path) = (entry.file_name(), entry.path());
             let text = name.to_string_lossy();
-            // `@scope` directories hold packages, and `.bin` the programs.
+            // `@scope` directories hold packages, and `.bin` programs.
             if (text.starts_with('@') || text == ".bin") && !path.is_symlink() {
-                self.link_entries(repo, checkout, &path, &to.join(&name))?;
+                self.entries(&path, &to.join(&name), &name)?;
+                continue;
+            }
+            // A script that starts a program by its path relative to this one.
+            if inner == ".bin" && !path.is_symlink() && path.is_file() {
+                std::fs::copy(&path, to.join(&name))?;
                 continue;
             }
             // pnpm's programs look for `.pnpm` by path, and `.prisma` holds
@@ -69,25 +110,84 @@ impl Packages {
             if text.starts_with('.') && text != ".pnpm" && text != ".prisma" {
                 continue;
             }
-            let Ok(target) = path.canonicalize() else { continue };
-            link(&self.target(repo, checkout, target), &to.join(&name))?;
+            let Ok(real) = path.canonicalize() else { continue };
+            if let Some(target) = self.target(real)? {
+                link(&target, &to.join(&name))?;
+            }
         }
         Ok(())
     }
 
-    /// What to link to for an entry that is `real` in `repo`.
-    fn target(&mut self, repo: &Path, checkout: &Path, real: PathBuf) -> PathBuf {
-        let Ok(path) = real.strip_prefix(repo) else { return real };
-        let path = path.to_path_buf();
-        if !path.components().any(|part| part.as_os_str() == DIR) {
-            return checkout.join(path);
-        }
+    /// What to link to for an entry that is `real` in the repository. `None`
+    /// if the checkout has no place for it.
+    fn target(&mut self, real: PathBuf) -> anyhow::Result<Option<PathBuf>> {
+        let Ok(path) = real.strip_prefix(self.repo) else { return Ok(Some(real)) };
+        let Some(depth) = path.iter().position(|part| part == OsStr::new(DIR)) else {
+            return Ok(Some(self.checkout.join(path)));
+        };
         // pnpm names a copy after the path, as in `.pnpm/a@file+packages+a`.
         if path.to_string_lossy().contains("@file+") {
-            self.copied.insert(path);
+            self.copied.insert(path.to_path_buf());
         }
-        real
+        if !self.mounted {
+            return Ok(Some(real));
+        }
+        let dir: PathBuf = path.iter().take(depth).collect();
+        let place = store(self.checkout, &dir);
+        if !self.stores.contains(&dir) {
+            if !is_plain_dir(&self.checkout.canonicalize()?.join(&dir)) {
+                return Ok(None);
+            }
+            // Fails if the reviewed commit has something of this name.
+            std::fs::create_dir(self.checkout.join(&dir).join(STORE))?;
+            std::fs::create_dir(&place)?;
+            self.stores.insert(dir);
+        }
+        Ok(Some(place.join(path.iter().skip(depth + 1).collect::<PathBuf>())))
     }
+
+    /// An installed package can import one of the workspace. pnpm and Bun put
+    /// a relative link for that beside it, which leads nowhere from a mounted
+    /// store. Node then looks in the `node_modules` around the store.
+    fn own_packages_of_stores(&self) -> anyhow::Result<()> {
+        for dir in &self.stores {
+            let modules = self.repo.join(dir).join(DIR);
+            let installed = [".pnpm", ".bun", ".store"].iter().flat_map(|store| paths_in(&modules.join(store)));
+            for around in installed.map(|package| package.join(DIR)) {
+                let named = paths_in(&around);
+                let is_scope = |path: &&PathBuf| path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('@'));
+                let scopes = named.iter().filter(is_scope);
+                for path in scopes.flat_map(|scope| paths_in(scope)).chain(named.iter().cloned()) {
+                    self.own_package(dir, path.strip_prefix(&around)?, &path)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Links to the package `name` for what is installed in `dir`, if `path`
+    /// is a link to a package of the workspace.
+    fn own_package(&self, dir: &Path, name: &Path, path: &Path) -> anyhow::Result<()> {
+        // Most links are to another package of the store.
+        let is_own = |to: PathBuf| !to.iter().any(|part| part == OsStr::new(DIR));
+        if !path.read_link().is_ok_and(is_own) {
+            return Ok(());
+        }
+        let Ok(real) = path.canonicalize() else { return Ok(()) };
+        let at = self.checkout.join(dir).join(DIR).join(name);
+        match real.strip_prefix(self.repo) {
+            Ok(package) if is_own(package.to_path_buf()) && at.symlink_metadata().is_err() => {
+                std::fs::create_dir_all(at.parent().unwrap_or(&at))?;
+                Ok(link(&self.checkout.join(package), &at)?)
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+/// What is in the directory `dir`, if it is one.
+fn paths_in(dir: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path()).collect()
 }
 
 /// The directories in `dir` of `checkout` that can hold packages. No links,
@@ -96,7 +196,7 @@ fn directories(checkout: &Path, dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     let mut found = Vec::new();
     for entry in std::fs::read_dir(checkout.join(dir))? {
         let entry = entry?;
-        if entry.file_type()?.is_dir() && entry.file_name() != ".git" && entry.file_name() != DIR {
+        if entry.file_type()?.is_dir() && [".git", DIR, STORE].iter().all(|name| entry.file_name() != *name) {
             found.push(dir.join(entry.file_name()));
         }
     }
@@ -134,7 +234,7 @@ fn exclude(checkout: &Path) -> anyhow::Result<()> {
     std::fs::create_dir_all(&info)?;
     let path = info.join("exclude");
     let mut rules = std::fs::read_to_string(&path).unwrap_or_default();
-    rules.push_str("\nnode_modules/\n");
+    rules.push_str(&format!("\n{DIR}/\n{STORE}/\n"));
     Ok(std::fs::write(path, rules)?)
 }
 
@@ -142,7 +242,7 @@ fn exclude(checkout: &Path) -> anyhow::Result<()> {
 mod tests {
     use autoreview_schema::ExecutionConfig;
 
-    use super::super::sandbox::{detect, SandboxKind};
+    use super::super::sandbox::detect;
     use super::super::{ExecutionEnv, Side};
     use super::*;
 
@@ -189,11 +289,8 @@ mod tests {
         let (repo, checkout) = workspace(root.path());
         std::fs::create_dir(checkout.join(".git")).unwrap();
         let mut packages = Packages::default();
-        packages.link(&repo, &checkout).unwrap();
-        let installed = [(repo.join("node_modules"), "".into()), (repo.join("packages/b/node_modules"), "packages/b".into())];
-        assert_eq!(packages.installed, BTreeMap::from(installed));
-        assert_eq!(packages.repo.as_ref(), Some(&repo));
-        assert!(packages.copied.is_empty());
+        packages.link(&repo, &checkout, SandboxKind::None).unwrap();
+        assert!(packages.copied.is_empty() && packages.mounts(&checkout).is_empty());
         for (path, text) in [
             ("node_modules/@w/a/index.js", "reviewed"),
             ("packages/b/node_modules/a/index.js", "reviewed"),
@@ -228,8 +325,7 @@ mod tests {
         write(checkout.join("real/package.json"), "{}");
         link(&secret, &repo.join("real")).unwrap();
         let mut packages = Packages::default();
-        packages.link(&repo, &checkout).unwrap();
-        assert!(packages.installed.is_empty());
+        packages.link(&repo, &checkout, SandboxKind::None).unwrap();
         assert!(!checkout.join("node_modules").exists() && !checkout.join("real/node_modules").exists());
     }
 
@@ -238,7 +334,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let (repo, checkout) = workspace(root.path());
         write(checkout.join("node_modules/vitest/vitest.mjs"), "committed");
-        Packages::default().link(&repo, &checkout).unwrap();
+        Packages::default().link(&repo, &checkout, SandboxKind::None).unwrap();
         assert_eq!(std::fs::read_to_string(checkout.join("node_modules/vitest/vitest.mjs")).unwrap(), "committed");
         assert!(!checkout.join("node_modules/.bin").exists());
     }
@@ -251,43 +347,97 @@ mod tests {
         let copy = "node_modules/.pnpm/@w+c@file+packages+c/node_modules/@w/c";
         link(&repo.join(copy), &repo.join("packages/b/node_modules/c")).unwrap();
         let mut packages = Packages::default();
-        packages.link(&repo, &checkout).unwrap();
+        packages.link(&repo, &checkout, SandboxKind::None).unwrap();
         assert!(checkout.join("node_modules/.pnpm/left-pad@1").exists());
         assert_eq!(packages.copied, BTreeSet::from([copy.into()]));
     }
 
-    /// Under bubblewrap an installed package that imports one of the
-    /// workspace gets the reviewed one, also when the working tree is in a
-    /// directory that tests may read. The test puts a link where the second
-    /// run mounts packages, through which bwrap would make directories.
+    /// Under bubblewrap the packages are inside the checkout, and one that
+    /// imports a package of the workspace finds the reviewed one, as Node
+    /// looks for it: in each `node_modules` above. The test then puts a link
+    /// where the next run mounts packages, which bwrap would follow.
     #[test]
-    fn installed_packages_see_the_checkouts_packages() {
+    fn packages_are_mounted_inside_the_checkout() {
         if detect() != SandboxKind::Bubblewrap {
             return;
         }
+        let attacks = [
+            "mv {store} moved; ln -s /oldroot{root} {store}",
+            "mv packages moved; ln -s /oldroot{root} packages",
+        ];
+        for (dir, attack) in ["", "packages/b"].iter().zip(attacks) {
+            let root = tempfile::tempdir().unwrap();
+            let (repo, checkout) = workspace(root.path());
+            let (top, scoped) = (repo.join(dir), Path::new("@w/a"));
+            if !dir.is_empty() {
+                // Everything is installed in `packages/b`, by itself.
+                std::fs::rename(top.join(DIR), repo.join("unused")).unwrap();
+                std::fs::rename(repo.join(DIR), top.join(DIR)).unwrap();
+                std::fs::rename(top.join(DIR).join(scoped), repo.join("unused/a")).unwrap();
+                link(Path::new("../../../a"), &top.join(DIR).join(scoped)).unwrap();
+            }
+            let mut packages = Packages::default();
+            packages.link(&repo, &checkout, SandboxKind::Bubblewrap).unwrap();
+            let store = Path::new(dir).join(STORE);
+            let expected = Mount { from: top.join(DIR), at: checkout.join(&store).join(DIR) };
+            assert_eq!(packages.mounts(&checkout), [expected]);
+            let attack = attack.replace("{store}", &store.display().to_string()).replace("{root}", &root.path().display().to_string());
+            let mut config = ExecutionConfig::default();
+            let commands = [
+                format!("cd ./{dir}"),
+                "cat node_modules/@w/a/index.js node_modules/vitest/vitest.mjs node_modules/.bin/vitest".into(),
+                "cat node_modules/.pnpm/left-pad@1/node_modules/left-pad/index.js".into(),
+                "readlink -f node_modules/vitest; touch node_modules/vitest/x; touch node_modules/.x".into(),
+                format!("cd {} && {attack}", checkout.display()),
+                "echo end".into(),
+            ];
+            config.commands.insert("javascript".into(), commands.join("; "));
+            let cache = root.path().join("cache");
+            std::fs::create_dir(&cache).unwrap();
+            let env = ExecutionEnv {
+                base: checkout.clone(),
+                head: checkout.clone(),
+                cache,
+                sandbox: SandboxKind::Bubblewrap,
+                config,
+                copies: Default::default(),
+                packages,
+            };
+            for _ in 0..3 {
+                let output = env.run(Side::Head, "x.test.js", "x", false).unwrap().1.output;
+                let real = checkout.join(&store).join("node_modules/vitest");
+                let start = format!("reviewedvitestvitestleft-pad{}\n", real.display());
+                assert!(output.starts_with(&start) && output.contains("end"), "{output}");
+                assert_eq!(output.matches("Read-only file system").count(), 1, "{output}");
+            }
+            let left: BTreeSet<_> = std::fs::read_dir(root.path()).unwrap().map(|entry| entry.unwrap().file_name()).collect();
+            assert_eq!(left, ["cache", "checkout", "repo"].map(Into::into).into());
+        }
+    }
+
+    /// Only packages in pnpm's store depend on these.
+    #[test]
+    fn an_installed_package_finds_the_workspaces_own_around_the_store() {
         let root = tempfile::tempdir().unwrap();
         let (repo, checkout) = workspace(root.path());
-        let mut packages = Packages::default();
-        packages.link(&repo, &checkout).unwrap();
-        let mut config = ExecutionConfig::default();
-        config.readable_paths.push(root.path().display().to_string());
-        let read = format!("cd {} && cat packages/a/index.js node_modules/vitest/vitest.mjs", repo.display());
-        config.commands.insert("javascript".into(), format!("{read}; touch node_modules/vitest/x packages/a/x || true; mv packages p2; ln -s /oldroot{} packages", root.path().display()));
-        let cache = root.path().join("cache");
-        std::fs::create_dir(&cache).unwrap();
-        let env = ExecutionEnv {
-            base: checkout.clone(),
-            head: checkout,
-            cache,
-            sandbox: SandboxKind::Bubblewrap,
-            config,
-            copies: Default::default(),
-            packages,
-        };
-        for _ in 0..2 {
-            let output = env.run(Side::Head, "x.test.js", "x", false).unwrap().1.output;
-            assert!(output.starts_with("reviewedvitest") && output.contains("Read-only file system"), "{output}");
+        let around = repo.join("node_modules/.pnpm/left-pad@1/node_modules");
+        std::fs::create_dir(around.join("@x")).unwrap();
+        for (target, name) in [("../../../../packages/a", "other"), ("../../../../../packages/a", "@x/a"), ("../../vitest@1/node_modules/vitest", "v")] {
+            link(Path::new(target), &around.join(name)).unwrap();
         }
-        assert!(!repo.join("packages/a/x").exists() && !root.path().join("b").exists());
+        Packages::default().link(&repo, &checkout, SandboxKind::Bubblewrap).unwrap();
+        for name in ["other", "@x/a", "@w/a"] {
+            assert_eq!(std::fs::read_link(checkout.join(DIR).join(name)).unwrap(), checkout.join("packages/a"), "{name}");
+        }
+        assert!(checkout.join(DIR).join("v").symlink_metadata().is_err());
+    }
+
+    #[test]
+    fn a_commit_that_has_the_stores_name_is_refused() {
+        let root = tempfile::tempdir().unwrap();
+        let (repo, checkout) = workspace(root.path());
+        link(root.path(), &checkout.join(STORE)).unwrap();
+        assert!(Packages::default().link(&repo, &checkout, SandboxKind::Bubblewrap).is_err());
+        assert!(!root.path().join(DIR).exists());
     }
 }

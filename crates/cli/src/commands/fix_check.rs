@@ -98,7 +98,7 @@ pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
         sandbox,
         config,
         copies: Default::default(),
-        packages: installed_packages(context.repo, checkout.path()),
+        packages: installed_packages(context.repo, checkout.path(), sandbox),
     };
     Ok(Scratch {
         env,
@@ -110,9 +110,9 @@ pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
 
 /// Links the npm packages of `repo`. Only JavaScript tests need them, so a
 /// failure is no reason to stop.
-fn installed_packages(repo: &Path, checkout: &Path) -> Packages {
+fn installed_packages(repo: &Path, checkout: &Path, sandbox: SandboxKind) -> Packages {
     let mut packages = Packages::default();
-    if let Err(err) = packages.link(repo, checkout) {
+    if let Err(err) = packages.link(repo, checkout, sandbox) {
         eprintln!("  [warn] npm packages are not available to tests: {err:#}");
     }
     packages

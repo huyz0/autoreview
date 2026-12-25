@@ -13,7 +13,8 @@ use std::time::{Duration, SystemTime};
 
 use super::command::{check_relative_path, TestLanguage};
 use super::runner::{run_test, TestOutcome};
-use super::sandbox;
+use super::packages::is_plain_dir;
+use super::sandbox::{self, Mount};
 
 /// How a generated test enters the tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -54,13 +55,14 @@ impl Copies {
     /// again, because build tools count on what earlier builds wrote:
     /// Cargo doesn't repeat a build script just because its output is gone
     /// or is back to an older version. `build_state` is where such a tool
-    /// keeps its records, which are of no use for a new copy.
-    pub fn refresh(&self, checkout: &Path, build_state: &Path) -> anyhow::Result<PathBuf> {
+    /// keeps its records, which are of no use for a new copy. `mounts` are
+    /// for directories of the checkout, which the copy must still have.
+    pub fn refresh(&self, checkout: &Path, build_state: &Path, mounts: &[Mount]) -> anyhow::Result<PathBuf> {
         let mut copies = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(mut copy) = copies.remove(checkout) {
             // A test can leave the copy in a state that nothing can be
             // copied over, such as a directory in place of a file.
-            let Err(err) = copy.update(checkout) else {
+            let Err(err) = copy.update(checkout).and_then(|()| copy.check_places(checkout, mounts)) else {
                 let path = copy.path.clone();
                 copies.insert(checkout.to_path_buf(), copy);
                 return Ok(path);
@@ -184,6 +186,17 @@ impl CheckoutCopy {
             self.refresh_index(checkout)?;
         }
         self.listing = listing;
+        Ok(())
+    }
+
+    /// Fails if a test has put a link on the way to where something will be
+    /// mounted: bwrap follows links, and makes directories that are missing,
+    /// out of the sandbox.
+    fn check_places(&self, checkout: &Path, mounts: &[Mount]) -> anyhow::Result<()> {
+        for mount in mounts {
+            let place = self.path.join(mount.at.strip_prefix(checkout)?);
+            anyhow::ensure!(is_plain_dir(&place), "a test replaced {}", mount.at.display());
+        }
         Ok(())
     }
 

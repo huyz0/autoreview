@@ -283,21 +283,21 @@ Bun, but not with Yarn's Plug'n'Play or Rush. Things to know:
 - A workspace package whose entry point is a build output outside git, such as
   `dist/index.js`, can't be imported from a checkout, because it isn't built
   there.
-- `bwrap` shows the installed packages read-only. With `unshare` and `none` a
-  test that writes into a package changes your installed copy, and an
-  installed package that itself imports one of your workspace gets the one in
-  your working tree.
+- `bwrap` shows the installed packages read-only, in the directory
+  `.autoreview-packages` of the checkout. With `unshare` and `none`, tests use
+  them where they are. Then a test that writes into a package changes your
+  installed copy, and an installed package that itself imports one of your
+  workspace can get the one in your working tree. Vitest also refuses to load
+  some of them, as in `import css from "pkg/style.css?raw"`, or a package in
+  `setupFiles` with jsdom. For the latter, import the package in a setup file
+  of your own.
 - pnpm can install a copy of a workspace package (`injectWorkspacePackages`).
   Tests then use that copy. The report notes this as `injected_packages`.
   Yarn 1 and Bun copy `file:` dependencies in the same way, without a note.
-- Under `bwrap` these tests can't use a Node that is itself in the repository.
-  Name its directory in `readablePaths`.
 - The compile check of a fix also runs `tsc` then. In a project where `tsc`
   fails anyway, for example because it needs generated files that are not in
   git, that check rejects every fix. Set another command for it in
   `execution.fix.buildCommands`.
-- Vitest refuses to import an installed file as text, as in
-  `import css from "pkg/style.css?raw"`.
 
 Build caches (`CARGO_TARGET_DIR`, `GOCACHE`, npm, `XDG_CACHE_HOME`) last for
 the run and are deleted afterwards. The two checkouts share them, except

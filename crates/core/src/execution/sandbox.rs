@@ -50,11 +50,11 @@ pub fn detect() -> SandboxKind {
     }
 }
 
-/// A directory a test may write. `at` is the path the test sees and `from`
-/// is where its writes go; they differ only under bubblewrap, which can
-/// show one directory at the path of another.
-#[derive(Debug, Clone)]
-pub struct Writable {
+/// A directory that a test sees at the path `at`. `from` is where it really
+/// is; they differ only under bubblewrap, which can show one directory at
+/// the path of another.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Mount {
     pub from: PathBuf,
     pub at: PathBuf,
 }
@@ -65,15 +65,12 @@ pub struct SandboxSpec<'a> {
     pub kind: SandboxKind,
     pub cwd: &'a Path,
     /// Directories the test may write: the checkout and the caches.
-    pub writable: &'a [Writable],
+    pub writable: &'a [Mount],
+    /// npm packages to show read-only, in directories that a writable one
+    /// has. The caller checks that they are there and that none is reached
+    /// through a link: bwrap would follow it out of the sandbox.
+    pub installed: &'a [Mount],
     pub network: bool,
-    /// The checkout that no test can write to.
-    pub checkout: &'a Path,
-    /// The user's own working tree, if bubblewrap is to show the checkout in
-    /// its place, read-only.
-    pub working_tree: Option<&'a Path>,
-    /// The npm packages in the working tree, to show read-only.
-    pub installed: &'a [PathBuf],
     /// The whole environment: nothing else is passed on.
     pub env: &'a [(OsString, OsString)],
     /// Extra directories to keep readable, of the home directory, `/tmp` or
@@ -152,33 +149,14 @@ fn without_var_run(path: &Path) -> PathBuf {
 }
 
 /// bwrap arguments that replace the home directory with an empty one and
-/// put back what tests may see, all read-only: the toolchain directories
-/// and, wherever they are, `readable`, the checkout in place of the user's
-/// working tree, and the installed packages.
-fn show_only_whats_needed(bwrap: &mut Command, spec: &SandboxSpec<'_>) {
-    let home = dirs::home_dir().filter(|home| home.parent().is_some());
-    if let Some(home) = &home {
-        bwrap.arg("--tmpfs").arg(home);
+/// put back the toolchain directories, read-only.
+fn hide_home(bwrap: &mut Command, home: &Path) {
+    if home.parent().is_none() {
+        return;
     }
-    let toolchains = home.iter().flat_map(|home| TOOLCHAIN_HOME_DIRS.iter().map(|dir| home.join(dir)));
-    let readable: Vec<_> = toolchains.chain(spec.readable.iter().map(|path| without_var_run(path))).collect();
-    let mut bind = |from: &Path, at: &Path| {
-        bwrap.arg("--ro-bind-try").arg(from).arg(at);
-    };
-    for path in &readable {
-        bind(path, path);
-    }
-    // Not when one of those or a scratch directory is in it, as in a
-    // repository that is the home directory: they would have no place there.
-    let others = readable.iter().chain(spec.writable.iter().map(|dir| &dir.at));
-    let inside: Vec<_> = others.filter(|path| path.exists()).collect();
-    if let Some(tree) = spec.working_tree.filter(|tree| !inside.iter().any(|path| path.starts_with(tree))) {
-        bind(spec.checkout, tree);
-    }
-    // The checkout has a directory at each of these places. bwrap would have
-    // to make a missing one, and must not do that where a test can put links.
-    for path in spec.installed {
-        bind(path, path);
+    bwrap.arg("--tmpfs").arg(home);
+    for dir in TOOLCHAIN_HOME_DIRS.iter().map(|dir| home.join(dir)) {
+        bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
     }
 }
 
@@ -218,11 +196,19 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
             let mut bwrap = read_only_system();
             bwrap.args(["--tmpfs", "/tmp"]);
             hide_services(&mut bwrap, spec.env);
-            show_only_whats_needed(&mut bwrap, spec);
+            if let Some(home) = dirs::home_dir() {
+                hide_home(&mut bwrap, &home);
+            }
+            for dir in spec.readable.iter().map(|path| without_var_run(path)) {
+                bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
+            }
             // Bound last, so a checkout under /tmp or the home directory
             // shows through the empty directories mounted above.
             for dir in spec.writable {
                 bwrap.arg("--bind").arg(&dir.from).arg(&dir.at);
+            }
+            for dir in spec.installed {
+                bwrap.arg("--ro-bind-try").arg(&dir.from).arg(&dir.at);
             }
             bwrap.arg("--new-session");
             if !spec.network {
@@ -256,15 +242,13 @@ mod tests {
     #[test]
     fn bubblewrap_binds_only_the_writable_dirs() {
         let writable = [
-            Writable { from: "/tmp/copy".into(), at: "/tmp/scratch/head".into() },
-            Writable { from: "/tmp/scratch/cache".into(), at: "/tmp/scratch/cache".into() },
+            Mount { from: "/tmp/copy".into(), at: "/tmp/scratch/head".into() },
+            Mount { from: "/tmp/scratch/cache".into(), at: "/tmp/scratch/cache".into() },
         ];
         let spec = SandboxSpec {
             kind: SandboxKind::Bubblewrap,
             cwd: Path::new("/tmp/scratch/head"),
             writable: &writable,
-            checkout: Path::new("/"),
-            working_tree: None,
             installed: &[],
             network: false,
             env: &[],
@@ -293,8 +277,6 @@ mod tests {
             kind: SandboxKind::Bubblewrap,
             cwd: Path::new("/"),
             writable: &[],
-            checkout: Path::new("/"),
-            working_tree: None,
             installed: &[],
             network: true,
             env: &[("FNM_MULTISHELL_PATH".into(), link.into())],
@@ -314,8 +296,6 @@ mod tests {
             kind: SandboxKind::Unshare,
             cwd: Path::new("/"),
             writable: &[],
-            checkout: Path::new("/"),
-            working_tree: None,
             installed: &[],
             network: true,
             env: &[],
