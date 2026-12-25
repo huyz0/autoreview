@@ -227,12 +227,18 @@ fn installs_packages(config: &ExecutionConfig) -> bool {
 /// Finds `npm ci`, `pnpm --frozen-lockfile install`, `yarn` and the like.
 fn is_install(command: &str) -> bool {
     command.split(['&', '|', ';', '\n', '(', ')']).any(|command| {
-        let mut words = command.split_whitespace().skip_while(|word| !["npm", "pnpm", "yarn", "bun"].contains(word));
-        let Some(program) = words.next() else { return false };
-        match words.find(|word| !word.starts_with('-')) {
-            Some(verb) => ["ci", "clean-install", "i", "install", "add"].contains(&verb),
-            None => program == "yarn",
+        let words = command.split_whitespace().map(|word| word.trim_matches(['"', '\'']));
+        // `pnpm@9` names a version.
+        let mut words = words.map(|word| word.split_once('@').map_or(word, |(name, _)| name));
+        let Some(program) = words.find(|word| ["npm", "pnpm", "yarn", "bun"].contains(word)) else { return false };
+        while let Some(word) = words.next() {
+            if ["-C", "--dir", "--prefix", "--cwd", "-F", "--filter", "-w", "--workspace"].contains(&word) {
+                words.next();
+            } else if !word.starts_with('-') {
+                return ["ci", "clean-install", "i", "install", "add"].contains(&word);
+            }
         }
+        program == "yarn"
     })
 }
 
@@ -504,6 +510,11 @@ mod tests {
             ("cd web; pnpm --frozen-lockfile install && pnpm test", true),
             ("corepack yarn --immutable && yarn jest {file}", true),
             ("(bun i) && bun test {file}", true),
+            ("npm --prefix web ci && npx vitest run {file}", true),
+            ("npx -y pnpm@9 -C web i; npx jest {file}", true),
+            ("bash -c 'npm ci && npx jest {file}'", true),
+            ("npm run ci -- {file}", false),
+            ("npm install-test", false),
             ("npx --no-install mocha {file}", false),
             ("pnpm exec jest {file}", false),
             ("yarn jest install.test.js", false),

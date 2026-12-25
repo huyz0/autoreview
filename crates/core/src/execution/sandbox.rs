@@ -163,8 +163,7 @@ fn hide_home(bwrap: &mut Command, home: &Path) {
         bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
     }
     // `pnpm install` has to be able to write there.
-    let store = home.join(PNPM_STORE);
-    if store.is_dir() {
+    if let Ok(store) = home.join(PNPM_STORE).canonicalize() {
         bwrap.arg("--tmpfs").arg(store);
     }
 }
@@ -297,6 +296,30 @@ mod tests {
         let sockets = if Path::new("/var/run").is_symlink() { "/run/postgresql" } else { "/var/run/postgresql" };
         assert!(args.windows(3).any(|w| w == ["--ro-bind-try", sockets, sockets]));
         assert!(!args.contains(&"/run/systemd/resolve".to_string()));
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn pnpm_can_write_a_store_of_its_own() {
+        if detect() != SandboxKind::Bubblewrap {
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let home = home.path().canonicalize().unwrap();
+        let (pnpm, store, other) = (home.join(".local/share/pnpm"), home.join(PNPM_STORE), home.join("other"));
+        std::fs::create_dir_all(&store).unwrap();
+        std::fs::create_dir(&other).unwrap();
+        let run = || {
+            let mut bwrap = read_only_system();
+            hide_home(&mut bwrap, &home);
+            let script = r#"touch "$1/store/x" && ! touch "$1/y""#;
+            assert!(bwrap.args(["sh", "-c", script, "sh"]).arg(&pnpm).status().unwrap().success());
+            assert!(!store.join("x").exists());
+        };
+        run();
+        std::fs::remove_dir(&store).unwrap();
+        std::os::unix::fs::symlink(&other, &store).unwrap();
+        run();
     }
 
     #[test]
