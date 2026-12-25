@@ -57,8 +57,10 @@ impl Packages {
             links.entries(&installed, &own, OsStr::new(""))?;
         }
         links.own_packages_of_stores()?;
-        let mount = |dir: &PathBuf| Mount { from: links.repo.join(dir).join(DIR), at: store(checkout, dir) };
-        self.mounts.insert(checkout.to_path_buf(), links.stores.iter().map(mount).collect());
+        if links.mounted {
+            let mount = |dir: &PathBuf| Mount { from: links.repo.join(dir).join(DIR), at: store(checkout, dir) };
+            self.mounts.insert(checkout.to_path_buf(), links.stores.iter().map(mount).collect());
+        }
         Ok(())
     }
 
@@ -99,9 +101,8 @@ impl Links<'_> {
                 self.entries(&path, &to.join(&name), &name)?;
                 continue;
             }
-            // A script that starts a program by its path relative to this one.
             if inner == ".bin" && !path.is_symlink() && path.is_file() {
-                std::fs::copy(&path, to.join(&name))?;
+                self.script(&path, &to.join(&name))?;
                 continue;
             }
             // pnpm's programs look for `.pnpm` by path, and `.prisma` holds
@@ -111,11 +112,36 @@ impl Links<'_> {
                 continue;
             }
             let Ok(real) = path.canonicalize() else { continue };
+            // pnpm names a copy after the path, as in `.pnpm/a@file+packages+a`.
+            if let Some(path) = real.strip_prefix(self.repo).ok().filter(|path| path.to_string_lossy().contains("@file+")) {
+                self.copied.insert(path.to_path_buf());
+            }
             if let Some(target) = self.target(real)? {
                 link(&target, &to.join(&name))?;
             }
         }
         Ok(())
+    }
+
+    /// Copies a script of `.bin`. pnpm's start a program by its path relative
+    /// to the script, and name directories of the repository in `NODE_PATH`:
+    /// these become the ones that a link would lead to.
+    fn script(&mut self, from: &Path, to: &Path) -> anyhow::Result<()> {
+        let (Ok(text), true) = (std::fs::read_to_string(from), self.mounted) else {
+            std::fs::copy(from, to)?;
+            return Ok(());
+        };
+        let start = format!("{}/", self.repo.display());
+        let mut parts = text.split(&start);
+        let mut changed = parts.next().unwrap_or_default().to_string();
+        for part in parts {
+            let end = part.find([':', ';', '"', '\'', '\n']).unwrap_or(part.len());
+            let target = self.target(self.repo.join(&part[..end]))?;
+            changed.push_str(&target.unwrap_or_default().to_string_lossy());
+            changed.push_str(&part[end..]);
+        }
+        std::fs::write(to, changed)?;
+        Ok(std::fs::set_permissions(to, from.metadata()?.permissions())?)
     }
 
     /// What to link to for an entry that is `real` in the repository. `None`
@@ -125,35 +151,36 @@ impl Links<'_> {
         let Some(depth) = path.iter().position(|part| part == OsStr::new(DIR)) else {
             return Ok(Some(self.checkout.join(path)));
         };
-        // pnpm names a copy after the path, as in `.pnpm/a@file+packages+a`.
-        if path.to_string_lossy().contains("@file+") {
-            self.copied.insert(path.to_path_buf());
+        let dir: PathBuf = path.iter().take(depth).collect();
+        let place = store(self.checkout, &dir);
+        if !self.stores.contains(&dir) && is_plain_dir(&self.checkout.canonicalize()?.join(&dir)) {
+            if self.mounted {
+                // Fails if the reviewed commit has something of this name.
+                std::fs::create_dir(self.checkout.join(&dir).join(STORE))?;
+                std::fs::create_dir(&place)?;
+            }
+            self.stores.insert(dir.clone());
         }
         if !self.mounted {
             return Ok(Some(real));
         }
-        let dir: PathBuf = path.iter().take(depth).collect();
-        let place = store(self.checkout, &dir);
         if !self.stores.contains(&dir) {
-            if !is_plain_dir(&self.checkout.canonicalize()?.join(&dir)) {
-                return Ok(None);
-            }
-            // Fails if the reviewed commit has something of this name.
-            std::fs::create_dir(self.checkout.join(&dir).join(STORE))?;
-            std::fs::create_dir(&place)?;
-            self.stores.insert(dir);
+            return Ok(None);
         }
         Ok(Some(place.join(path.iter().skip(depth + 1).collect::<PathBuf>())))
     }
 
     /// An installed package can import one of the workspace. pnpm and Bun put
     /// a relative link for that beside it, which leads nowhere from a mounted
-    /// store. Node then looks in the `node_modules` around the store.
+    /// store. Node then looks in the `node_modules` around the store. It also
+    /// comes there before `NODE_PATH`, with which pnpm's scripts let a test
+    /// import what its package doesn't name.
     fn own_packages_of_stores(&self) -> anyhow::Result<()> {
         for dir in &self.stores {
             let modules = self.repo.join(dir).join(DIR);
             let installed = [".pnpm", ".bun", ".store"].iter().flat_map(|store| paths_in(&modules.join(store)));
-            for around in installed.map(|package| package.join(DIR)) {
+            let shared = [".pnpm", ".bun"].map(|store| modules.join(store).join(DIR));
+            for around in installed.map(|package| package.join(DIR)).chain(shared) {
                 let named = paths_in(&around);
                 let is_scope = |path: &&PathBuf| path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('@'));
                 let scopes = named.iter().filter(is_scope);
@@ -412,6 +439,37 @@ mod tests {
             }
             let left: BTreeSet<_> = std::fs::read_dir(root.path()).unwrap().map(|entry| entry.unwrap().file_name()).collect();
             assert_eq!(left, ["cache", "checkout", "repo"].map(Into::into).into());
+        }
+    }
+
+    /// pnpm's script for a program, which names the repository, and the
+    /// place where it links to all packages of the workspace.
+    #[test]
+    fn pnpms_scripts_lead_to_the_checkout() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = tempfile::tempdir().unwrap();
+        let (repo, checkout) = workspace(root.path());
+        write(repo.join("packages/b/node_modules/.bin/jest"), &format!(
+            "export NODE_PATH=\"{0}/node_modules/.pnpm/jest@1/node_modules:{0}/packages/b/node_modules:{0}/packages:/usr/lib\"\nexec node \"$basedir/../x\"\n# {0}/node_modules/x",
+            repo.display()
+        ));
+        std::fs::set_permissions(repo.join("packages/b/node_modules/.bin/jest"), std::fs::Permissions::from_mode(0o555)).unwrap();
+        std::fs::create_dir_all(repo.join("node_modules/.pnpm/node_modules/@x")).unwrap();
+        link(Path::new("../../../../packages/a"), &repo.join("node_modules/.pnpm/node_modules/@x/hoisted")).unwrap();
+        for sandbox in [SandboxKind::Bubblewrap, SandboxKind::None] {
+            let checkout = if sandbox == SandboxKind::None { workspace(&root.path().join("none")).1 } else { checkout.clone() };
+            Packages::default().link(&repo, &checkout, sandbox).unwrap();
+            assert_eq!(checkout.join("node_modules/@x/hoisted").read_link().unwrap(), checkout.join("packages/a"));
+            let script = checkout.join("packages/b/node_modules/.bin/jest");
+            assert_eq!(script.metadata().unwrap().permissions().mode() & 0o777, 0o555);
+            let text = std::fs::read_to_string(script).unwrap();
+            if sandbox == SandboxKind::Bubblewrap {
+                let (shared, own) = (checkout.join(STORE).join(DIR), checkout.join("packages/b").join(STORE).join(DIR));
+                assert_eq!(text, format!(
+                    "export NODE_PATH=\"{0}/.pnpm/jest@1/node_modules:{1}/:{2}:/usr/lib\"\nexec node \"$basedir/../x\"\n# {0}/x",
+                    shared.display(), own.display(), checkout.join("packages").display()
+                ));
+            }
         }
     }
 
