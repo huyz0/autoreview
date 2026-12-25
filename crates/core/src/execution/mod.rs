@@ -48,7 +48,7 @@ pub struct ExecutionEnv {
     pub copies: workspace::Copies,
     /// The installed npm packages, for JavaScript tests.
     pub packages: packages::Packages,
-    /// The user's Python environment, for Python tests.
+    /// Leads the imports of Python tests to the checkout.
     pub python: Option<python::Python>,
 }
 
@@ -151,9 +151,8 @@ impl ExecutionEnv {
         let mut readable = self.readable();
         let mut variables = environment::Variables::new();
         if let Some(python) = self.python.as_ref().filter(|_| test.language == TestLanguage::Python) {
-            let setup = python.setup(checkout, |name| std::env::var_os(name))?;
-            readable.extend(setup.readable);
-            variables = setup.variables;
+            readable.push(python.directory()?);
+            variables = python.variables(checkout, std::env::var_os("PYTHONPATH"))?;
         }
         if packages.is_some() {
             // Before `pnpm exec`, pnpm 11 and later install what they think

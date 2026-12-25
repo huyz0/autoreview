@@ -1,12 +1,9 @@
-//! What a Python test in a scratch checkout needs: to import from the
-//! checkout, although an editable install points at the user's own working
-//! tree, and to see the active environment in the sandbox.
+//! Has Python tests in a scratch checkout import from the checkout, although
+//! an editable install points at the user's own working tree.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-
-use autoreview_schema::ExecutionConfig;
 
 use super::environment::Variables;
 use super::workspace::elsewhere;
@@ -14,34 +11,14 @@ use super::workspace::elsewhere;
 /// Python runs a module of this name at its start.
 const CUSTOMIZE: &str = include_str!("sitecustomize.py");
 
-/// What a test needs of an environment. The rest can hold a password for a
-/// package index, in `pip.conf` or `.condarc`.
-const PARTS: &[&str] = &["bin", "lib", "lib64", "include", "share", "ssl", "pyvenv.cfg", "Scripts", "Lib", "DLLs"];
-
-pub struct Python {
-    /// A directory with `sitecustomize.py`, for PYTHONPATH, and the paths it
-    /// needs. Tests can't write to it.
-    customize: tempfile::TempDir,
-    /// Whether the sandbox shows the active environment.
-    shows_environment: bool,
-}
-
-/// What a run of a Python test gets besides what every test gets.
-pub struct Setup {
-    pub variables: Variables,
-    pub readable: Vec<PathBuf>,
-}
+/// A directory with `sitecustomize.py`, for PYTHONPATH, and the paths it
+/// needs.
+pub struct Python(tempfile::TempDir);
 
 impl Python {
-    /// With the network, the user's own command for Python can install
-    /// packages, as in `pip install -e . && …`. It could not do that in an
-    /// environment that the sandbox shows read-only.
-    pub fn new(repo: &Path, config: &ExecutionConfig) -> std::io::Result<Self> {
-        let commands = [&config.commands, &config.fix.build_commands, &config.fix.test_commands];
-        let own = commands.iter().any(|commands| commands.contains_key("python"));
-        let shows_environment = !(own && config.network);
-        let customize = tempfile::tempdir()?;
-        std::fs::write(customize.path().join("sitecustomize.py"), CUSTOMIZE)?;
+    pub fn new(repo: &Path) -> std::io::Result<Self> {
+        let dir = tempfile::tempdir()?;
+        std::fs::write(dir.path().join("sitecustomize.py"), CUSTOMIZE)?;
         let named = std::path::absolute(repo)?;
         let repo = repo.canonicalize()?;
         let mut kept = not_in_commits(&repo)?;
@@ -54,24 +31,23 @@ impl Python {
                 roots.push(other);
             }
         }
-        std::fs::write(customize.path().join("roots"), joined(&roots))?;
-        std::fs::write(customize.path().join("kept"), joined(&kept))?;
-        Ok(Self { customize, shows_environment })
+        std::fs::write(dir.path().join("roots"), joined(&roots))?;
+        std::fs::write(dir.path().join("kept"), joined(&kept))?;
+        Ok(Self(dir))
     }
 
-    /// For a test in `checkout`. `parent` looks up a variable that
-    /// autoreview was started with.
-    pub fn setup(&self, checkout: &Path, parent: impl Fn(&str) -> Option<OsString>) -> anyhow::Result<Setup> {
-        let customize = self.customize.path().canonicalize()?;
-        let rest = parent("PYTHONPATH").filter(|rest| !rest.is_empty());
-        let rest = rest.iter().flat_map(std::env::split_paths);
-        let path = std::env::join_paths(std::iter::once(customize.clone()).chain(rest))?;
-        let variables = vec![("PYTHONPATH".into(), path), ("AUTOREVIEW_CHECKOUT".into(), checkout.into())];
-        let environments = ["VIRTUAL_ENV", "CONDA_PREFIX"].into_iter().filter(|_| self.shows_environment);
-        let environments = environments.filter_map(|name| Path::new(&parent(name)?).canonicalize().ok());
-        let mut readable: Vec<_> = environments.flat_map(|environment| parts(&environment)).collect();
-        readable.push(customize);
-        Ok(Setup { variables, readable })
+    /// What a test needs to read.
+    pub fn directory(&self) -> std::io::Result<PathBuf> {
+        self.0.path().canonicalize()
+    }
+
+    /// The variables for a test in `checkout`. `before` is the PYTHONPATH
+    /// that autoreview was started with.
+    pub fn variables(&self, checkout: &Path, before: Option<OsString>) -> anyhow::Result<Variables> {
+        let before = before.filter(|before| !before.is_empty());
+        let before = before.iter().flat_map(std::env::split_paths);
+        let path = std::env::join_paths(std::iter::once(self.directory()?).chain(before))?;
+        Ok(vec![("PYTHONPATH".into(), path), ("AUTOREVIEW_CHECKOUT".into(), checkout.into())])
     }
 }
 
@@ -117,15 +93,11 @@ fn joined(paths: &[PathBuf]) -> Vec<u8> {
     paths.iter().flat_map(|path| [path.as_os_str().as_encoded_bytes(), b"\0"].concat()).collect()
 }
 
-/// The `PARTS` that `environment` has, except links to somewhere else.
-fn parts(environment: &Path) -> Vec<PathBuf> {
-    let parts = PARTS.iter().map(|part| environment.join(part));
-    parts.filter(|part| part.canonicalize().is_ok_and(|real| real.starts_with(environment))).collect()
-}
-
 #[cfg(all(test, unix))]
 mod tests {
     use std::os::unix::fs::symlink;
+    use autoreview_schema::ExecutionConfig;
+
     use super::*;
     use crate::execution::{detect_sandbox, ExecutionEnv, SandboxKind, Side, TestOutcome};
 
@@ -137,35 +109,6 @@ mod tests {
     fn run_git(dir: &Path, args: &[&str]) {
         std::fs::create_dir_all(dir).unwrap();
         git(dir, &[&["-c", "user.name=a", "-c", "user.email=a@b"], args].concat()).unwrap();
-    }
-
-    #[test]
-    fn the_active_environment_is_shown_without_its_settings() {
-        let scratch = tempfile::tempdir().unwrap();
-        let root = scratch.path().canonicalize().unwrap();
-        let (repo, active) = (root.join("repo"), root.join("active"));
-        run_git(&repo, &["init", "-q"]);
-        write(active.join("bin/python"), "");
-        write(active.join("pip.conf"), "secret");
-        write(root.join("other/x"), "");
-        symlink(root.join("other"), active.join("lib")).unwrap();
-        for variable in ["VIRTUAL_ENV", "CONDA_PREFIX"] {
-            for (language, network, shown) in [("", true, true), ("go", true, true), ("python", false, true), ("python", true, false)] {
-                let mut config = ExecutionConfig { network, ..Default::default() };
-                config.commands.insert(language.into(), "pip install -e . && pytest {file}".into());
-                let python = Python::new(&repo, &config).unwrap();
-                let parent = |name: &str| match name {
-                    "PYTHONPATH" => Some("/a:/b".into()),
-                    _ => (name == variable).then(|| active.clone().into_os_string()),
-                };
-                let setup = python.setup(Path::new("/checkout"), parent).unwrap();
-                let (customize, bin) = (python.customize.path().canonicalize().unwrap(), active.join("bin"));
-                let expected = if shown { vec![bin, customize.clone()] } else { vec![customize.clone()] };
-                assert_eq!(setup.readable, expected, "{variable} {language} {network}");
-                let path = format!("{}:/a:/b", customize.display());
-                assert_eq!(setup.variables[0], ("PYTHONPATH".into(), path.into()));
-            }
-        }
     }
 
     /// An editable install puts the path of the user's working tree in the
@@ -198,7 +141,7 @@ mod tests {
                 config,
                 copies: Default::default(),
                 packages: Default::default(),
-                python: Some(Python::new(&repo, &ExecutionConfig::default()).unwrap()),
+                python: Some(Python::new(&repo).unwrap()),
             };
             for (tree, value) in [(&repo, "working tree"), (&env.base, "base"), (&env.head, "head")] {
                 write(tree.join("project/pyproject.toml"), "");
@@ -216,9 +159,9 @@ mod tests {
     /// Runs `code` as a program of `repo`, with the environment in `made`,
     /// as a test in `checkout` runs.
     fn output(repo: &Path, checkout: &Path, made: &Path, code: &str) -> String {
-        let python = Python::new(repo, &ExecutionConfig::default()).unwrap();
-        let setup = python.setup(checkout, |_| None).unwrap();
-        let output = Command::new(made.join("bin/python")).args(["-c", code]).envs(setup.variables).output().unwrap();
+        let python = Python::new(repo).unwrap();
+        let variables = python.variables(checkout, Some("/a:/b".into())).unwrap();
+        let output = Command::new(made.join("bin/python")).args(["-c", code]).envs(variables).output().unwrap();
         String::from_utf8_lossy(&[output.stdout, output.stderr].concat()).trim().to_string()
     }
 
@@ -284,8 +227,8 @@ mod tests {
         let line = format!("import sys, types; m = sys.modules.setdefault('acme', types.ModuleType('acme')); m.__path__ = ['{}/acme']", source.display());
         let lines = [source.as_path(), Path::new("import early"), Path::new(&line)];
         let Some(made) = environment(&root.join("env"), &lines) else { return };
-        let code = "import acme.demo, early; print(acme.demo.value, early.value)";
-        assert_eq!(output(&repo, &checkout, &made, code), "checkout checkout");
+        let code = "import acme.demo, early, sys; print(acme.demo.value, early.value, '/a' in sys.path)";
+        assert_eq!(output(&repo, &checkout, &made, code), "checkout checkout True");
     }
 
     /// The environment around the repository, in its root, and of the main

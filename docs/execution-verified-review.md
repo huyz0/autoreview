@@ -314,9 +314,13 @@ dependencies. An editable install (`pip install -e .`, `uv sync`) points at
 your working tree; tests import the same package from the checkout instead, so
 they run the reviewed code. Things to know:
 
-- `bwrap` shows the active environment read-only. If you set your own command
-  for Python and `network: true`, it stays hidden where it is in your home
-  directory, because the command could not install into it.
+- Under `bwrap`, a test sees little of your home directory. If the environment
+  is there, add it to `readablePaths`, and the Python it was made from if that
+  is there too, such as `~/.local/share/uv/python`.
+- An installed copy of the project (`pip install .`) is not changed: tests
+  would import the copy.
+- A command of your own that sets `PYTHONPATH` has to keep what is in it, as in
+  `PYTHONPATH="src:$PYTHONPATH" pytest {file}`.
 - A file that is not in git is not in the checkout, such as a `_version.py`
   that the build writes, or a compiled module. A test that needs it is
   reported as not built.
@@ -325,11 +329,10 @@ they run the reviewed code. Things to know:
 - An editable install that setuptools made with `editable_mode=strict` is not
   found, and one made with meson-python still leads to your working tree. Under
   `bwrap` neither can be imported if the repository is in your home directory.
-- Under `bwrap`, a test sees no more of your home directory than the active
-  environment and common places of a Python, such as those of uv, pyenv and
-  conda. Add others to `readablePaths`: a Python that asdf or mise installed, a
-  submodule, a package installed from a directory elsewhere, or the
-  `*.egg-info` directory that `setup.py develop` leaves in your working tree.
+- What a package has outside the environment needs a place in `readablePaths`
+  under `bwrap`, if it is in your home directory: a submodule or another
+  directory that you installed from, or the `*.egg-info` directory that
+  `setup.py develop` leaves in your working tree.
 
 Build caches (`CARGO_TARGET_DIR`, `GOCACHE`, npm, `XDG_CACHE_HOME`) last for
 the run and are deleted afterwards. The two checkouts share them, except

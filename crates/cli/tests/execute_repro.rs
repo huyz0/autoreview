@@ -182,7 +182,8 @@ fn a_javascript_test_uses_the_installed_packages() {
     assert!(reproduction["head"]["excerpt"].as_str().unwrap().contains("clamp(5, 5) = 4, want 5"));
 }
 
-/// The same for Python: the active environment has pytest and an
+/// The same for Python, without a sandbox, which would hide `/tmp` and so the
+/// environment here. The active environment has pytest and an
 /// editable install, which points at the working tree.
 #[cfg(unix)]
 #[test]
@@ -201,7 +202,7 @@ fn a_python_test_uses_the_environment_but_not_the_working_tree() {
     let packages = std::path::PathBuf::from(String::from_utf8(found.stdout).unwrap().trim());
     std::fs::write(packages.join("pytest.py"), FAKE_PYTEST).unwrap();
     std::fs::write(packages.join("demo.pth"), repo.path().join("src").to_str().unwrap()).unwrap();
-    let (stdout, report) = review_repo(&repo, "standard", "repro", &["--execute-untrusted"]);
+    let (stdout, report) = review_repo(&repo, "standard", "repro", &["--execute-sandbox", "none"]);
     let found = report["findings"].as_array().unwrap().iter().find(|finding| finding["meta"]["reproduction"].is_object());
     let reproduction = &found.expect("the agent finding is reported")["meta"]["reproduction"];
     assert_eq!(reproduction["status"], "reproduced", "{stdout}\n{reproduction}");
