@@ -48,12 +48,9 @@ impl Setups {
         if let Some(known) = self.known.get(&command.cwd) {
             return known.clone();
         }
-        let mut problem = self.check(env, &command);
-        if problem.is_some() && !self.left.is_zero() {
-            // A build can fail once, for example for lack of memory. The next
-            // one goes on from what is there.
-            problem = self.check(env, &command);
-        }
+        // A build can fail once, for example for lack of memory. The next one
+        // goes on from what is there.
+        let problem = self.check(env, &command).and_then(|_| self.check(env, &command));
         self.known.insert(command.cwd, problem.clone());
         problem
     }
@@ -62,14 +59,12 @@ impl Setups {
         if self.left.is_zero() {
             return None;
         }
-        let full = limit(env);
-        let had_all = self.left == full;
         let started = Instant::now();
         let run = env.run_command_for(&env.head, command, self.left).ok()?;
         self.left = self.left.saturating_sub(started.elapsed());
         match (run.outcome, run.exit_code) {
-            (TestOutcome::TimedOut, _) => had_all
-                .then(|| format!("the project's build took more than {} s; raise execution.setupTimeoutSec", full.as_secs())),
+            // The tests go on from what is built.
+            (TestOutcome::TimedOut, _) => None,
             (_, Some(127)) => Some(missing_tool(&run)),
             (_, Some(code)) if code != 0 && command.language == TestLanguage::Rust => Some(build_error(env, &run)),
             // Go's can be about one package only.

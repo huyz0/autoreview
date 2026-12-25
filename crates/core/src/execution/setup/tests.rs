@@ -122,12 +122,11 @@ fn projects_share_the_time_for_builds() {
         return;
     }
     let mut setups = Setups::new(&env);
-    let slow = Some("the project's build took more than 1 s; raise execution.setupTimeoutSec".to_string());
-    assert_eq!(setups.problem(&env, "a/src/lib.rs"), slow);
+    // The tests can go on from what is built.
+    assert_eq!(setups.problem(&env, "a/src/lib.rs"), None);
+    assert!(setups.left.is_zero());
     // Nothing is known about it, as it had no time.
     assert_eq!(setups.problem(&env, "b/src/lib.rs"), None);
-    // Known already.
-    assert_eq!(setups.problem(&env, "a/src/other.rs"), slow);
 }
 
 /// On the base, a test in a cold project times out. Then the build gets its

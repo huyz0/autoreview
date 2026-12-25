@@ -28,7 +28,8 @@ Design and prior art: [execution-verified review design doc](https://claude.ai/a
 
 autoreview first checks each project that has a finding to test, or a changed file
 to probe. If no test can run there, the findings are `inconclusive` with the
-reason, and no model is asked for a test:
+reason, and no model is asked for a test. If that is so for every changed file,
+there are no probes either:
 
 | Language | Check | No test can run if |
 |---|---|---|
@@ -38,7 +39,8 @@ reason, and no model is asked for a test:
 
 The builds are there for the tests that follow, except for Go tests with
 `-race`. Together they get `setupTimeoutSec`, or `runTimeoutSec` if that is
-longer. If the first one takes longer, its project is `inconclusive` too.
+longer. A build that takes longer doesn't rule out tests, which go on from what is
+built. If they time out, raise `setupTimeoutSec`.
 
 These aren't checked:
 
