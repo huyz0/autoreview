@@ -14,10 +14,11 @@ your working tree.
 
 A scratch checkout holds the files of its commit. It also has the submodules
 that you have, each at the commit that the reviewed commit names. One that you
-haven't fetched, or not up to that commit, is an empty directory there, and the
-report says so. Nothing is downloaded for submodules, also not from Git LFS. The
-reviewed code itself doesn't include submodules, and the built-in commands that
-check a fix leave out submodules, except Jest and `tsc`.
+haven't fetched, or not with all files of that commit, is an empty directory
+there, and the report says so. Nothing is downloaded for submodules, also not
+from Git LFS. The reviewed code itself doesn't include submodules, and the
+built-in commands that check a fix leave out submodules, except Jest, `tsc`,
+and pytest for paths that its `testpaths` setting names.
 
 Design and prior art: [execution-verified review design doc](https://claude.ai/artifact/PU1FZUfKq41Z2pE4ceP99V).
 
@@ -332,14 +333,15 @@ they run the reviewed code. If that can't be set up, the report notes
   would import the copy.
 - A command of your own that sets `PYTHONPATH` has to keep what is in it, as in
   `PYTHONPATH="src:$PYTHONPATH" pytest {file}`.
-- Your working tree stays on the import path, after everything else, for what no
-  commit has: a clone, a generated module or a new package. A submodule that
-  the checkout lacks, as described at the top, comes from there too. They
-  come from there as you have them. What git doesn't have inside a package that
-  is in the checkout is not found, such as a `_version.py` that the build
-  writes or a compiled module. A test that needs it is reported as
-  not built. Django doesn't start if an app without `__init__.py` has a module
-  that no commit has, since the app is then in two places.
+- Your working tree stays on the import path, after everything else, for what
+  no commit has: a clone, a generated module or a new package. A submodule that
+  the checkout lacks, as described at the top, comes from there too. They come
+  from there as you have them. What git doesn't have inside a package that is
+  in the checkout is not found, also not in a submodule, such as a
+  `_version.py` that the build writes or a compiled module. A test that needs
+  it is reported as not built. Django doesn't start if an app without
+  `__init__.py` has a module that no commit has, since the app is then in two
+  places.
 - An editable install that setuptools made with `editable_mode=strict`, or that
   meson-python or py-build-cmake made, still leads to your working tree. So does
   a link that git doesn't have, such as one in the environment

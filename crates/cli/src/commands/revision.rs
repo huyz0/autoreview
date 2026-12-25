@@ -340,7 +340,12 @@ fn submodule_at(dir: &Path, commit: &str) -> Option<tempfile::TempDir> {
     };
     // Git LFS finds what the user has. It must not ask a server for the rest,
     // which the submodule itself could name.
-    snapshot_of(git, "[lfs]\n\turl = file:///dev/null\n", commit).ok()
+    let snapshot = snapshot_of(git, "[lfs]\n\turl = file:///dev/null\n", commit).ok()?;
+    // In a partial clone, files can be missing. The first checkout leaves
+    // them out and succeeds, but a reset doesn't.
+    let reset = ["--git-dir=.git", "--work-tree=.", "reset", "--quiet", "--hard", commit];
+    let output = elsewhere(Command::new("git")).args(reset).current_dir(snapshot.path()).output().ok()?;
+    output.status.success().then_some(snapshot)
 }
 
 /// What to tell about submodules that tests do without.
@@ -429,6 +434,10 @@ mod tests {
         };
         std::fs::remove_dir_all(submodule.join("inner")).unwrap();
         assert_eq!(missing(), [Path::new("libs/a/inner")]);
+        // A partial clone, which has the commit but not all of its files.
+        let object = git_path_value(&submodule, &["rev-parse", "HEAD:a.txt"]).unwrap();
+        std::fs::remove_file(submodule.join(".git/objects").join(&object[..2]).join(&object[2..])).unwrap();
+        assert_eq!(missing(), [Path::new("libs/a")]);
         // Another repository, without the commit.
         std::fs::remove_dir_all(&submodule).unwrap();
         commit(&submodule, "a.txt", "other");
