@@ -224,6 +224,11 @@ impl std::fmt::Display for CommandError {
 
 impl std::error::Error for CommandError {}
 
+/// Says that `language` has no command.
+pub(super) fn no_command(language: TestLanguage) -> String {
+    CommandError::NoCommand(language.key()).to_string()
+}
+
 /// A path inside the checkout: relative, no `..`, and only characters that
 /// need no shell quoting.
 pub fn check_relative_path(path: &str) -> Result<(), CommandError> {

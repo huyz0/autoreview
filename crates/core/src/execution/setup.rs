@@ -6,9 +6,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use super::command::{language_for_path, project_command, ProjectCommand};
+use super::command::{language_for_path, no_command, project_command, ProjectCommand};
 use super::repro::missing_tool;
-use super::{CommandError, ExecutionEnv, TestCommand, TestLanguage, TestOutcome, TestRun};
+use super::{ExecutionEnv, TestCommand, TestLanguage, TestOutcome, TestRun};
 
 /// Why no test can run in a project, by the command that showed it. `None`
 /// for one where tests may run.
@@ -31,7 +31,7 @@ impl Setups {
             return None;
         }
         if matches!(language, TestLanguage::Java | TestLanguage::Kotlin) {
-            return Some(CommandError::NoCommand(language.key()).to_string());
+            return Some(no_command(language));
         }
         let setup = ProjectCommand::Setup { race: false };
         let command = project_command(&env.head, file, setup, &BTreeMap::new()).ok()??;
