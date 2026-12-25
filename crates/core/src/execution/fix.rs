@@ -290,8 +290,15 @@ fn project(env: &ExecutionEnv, applied: &Applied<'_>, command: &TestCommand, kin
         // The checks after this one would run without the fix.
         Err(err) => Project::Failed(format!("the command changes files of the fix, which could not be put back after a run without it: {err:#}")),
         Ok(Ok(unfixed)) if kind != FixCheckKind::Builds && found_no_tests(&unfixed, command.language) => {
-            // Else the failing tests are the fix's own.
-            if found_no_tests(&fixed, command.language) { Project::NothingRan } else { Project::Failed(fixed.output) }
+            if found_no_tests(&fixed, command.language) {
+                Project::NothingRan
+            } else if fixed.outcome == TestOutcome::BuildError && unfixed.outcome != TestOutcome::NotRun {
+                // Perhaps no test can be loaded in this checkout.
+                Project::Unknown("the tests that the fix adds can't be loaded, and there are none without it to compare with")
+            } else {
+                // The failing tests are the fix's own.
+                Project::Failed(fixed.output)
+            }
         }
         Ok(Ok(unfixed)) if fails(&unfixed, kind) => Project::AlreadyFailing,
         Ok(_) => Project::Failed(fixed.output),
