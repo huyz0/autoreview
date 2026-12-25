@@ -88,6 +88,7 @@ fn go_env(extra: &[(&str, &str)]) -> Option<(tempfile::TempDir, ExecutionEnv)> {
         },
         copies: Default::default(),
         packages: Default::default(),
+        python: None,
     };
     Some((scratch, env))
 }

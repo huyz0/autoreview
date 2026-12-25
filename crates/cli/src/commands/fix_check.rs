@@ -9,6 +9,7 @@ use std::process::Command;
 
 use autoreview_core::execution::fix::{check_fix, output_tail};
 use autoreview_core::execution::packages::Packages;
+use autoreview_core::execution::python::Python;
 use autoreview_core::execution::workspace::elsewhere;
 use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
 use autoreview_schema::{
@@ -92,6 +93,7 @@ pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
     let checkout = checkout_snapshot(context.repo, &head)?;
     let cache = tempfile::tempdir()?;
     let packages = installed_packages(context.repo, checkout.path(), sandbox, &config);
+    let python = Python::new(context.repo, sandbox, &config)?;
     let env = ExecutionEnv {
         base: checkout.path().to_path_buf(),
         head: checkout.path().to_path_buf(),
@@ -100,6 +102,7 @@ pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
         config,
         copies: Default::default(),
         packages,
+        python: Some(python),
     };
     Ok(Scratch {
         env,

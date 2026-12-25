@@ -6,6 +6,7 @@
 use std::time::{Duration, Instant};
 
 use autoreview_core::execution::packages::Packages;
+use autoreview_core::execution::python::Python;
 use autoreview_core::execution::probe::{self, ProbeOutcome};
 use autoreview_core::execution::repro::{self, ReproStatus};
 use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
@@ -156,6 +157,9 @@ fn prepare(
         record_gap(coverage, STAGE, "packages_unavailable", format!("{err:#}"));
     }
     note_copied_packages(&packages, coverage);
+    let python = Python::new(repo, sandbox, &config)
+        .map_err(|err| record_gap(coverage, STAGE, "python_environment_unavailable", format!("{err:#}")))
+        .ok();
     let env = ExecutionEnv {
         base: dirs[0].path().to_path_buf(),
         head: dirs[1].path().to_path_buf(),
@@ -164,6 +168,7 @@ fn prepare(
         config,
         copies: Default::default(),
         packages,
+        python,
     };
     Some(Prepared { env, source: source.to_string(), targets, probe, _dirs: dirs })
 }

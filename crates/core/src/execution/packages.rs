@@ -279,7 +279,7 @@ mod tests {
         std::fs::create_dir_all(&cache).unwrap();
         let mut config = ExecutionConfig::default();
         config.commands.extend(commands.iter().map(|(language, command)| (language.to_string(), command.clone())));
-        ExecutionEnv { base: checkout.clone(), head: checkout, cache, sandbox, config, copies: Default::default(), packages }
+        ExecutionEnv { base: checkout.clone(), head: checkout, cache, sandbox, config, copies: Default::default(), packages, python: None }
     }
 
     /// A test finds the installed packages, and the workspace's own as they

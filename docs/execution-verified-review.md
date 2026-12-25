@@ -308,6 +308,25 @@ Plug'n'Play or Rush. Things to know:
   `tsconfig.json` of its own, that check rejects every fix. Set another
   command for it in `execution.fix.buildCommands`.
 
+Python tests use the environment of the project: the nearest `.venv` or `venv`
+in the repository, at the project or above it, else the one that is active
+when you start autoreview. It needs pytest and the project's dependencies, so
+install them before the review. An editable install (`pip install -e .`,
+`uv sync`) points at your working tree; tests import the same package from the
+checkout instead, so they run the reviewed code. Things to know:
+
+- If you set your own command for Python, it gets the environment only under
+  `bwrap` without `network: true`, where it can't change it. Else it runs with
+  what is on your `PATH`, as in `pip install -e . && pytest {file}`.
+- A file that is not in git is not in the checkout, such as a `_version.py`
+  that the build writes, or a compiled module. A test that needs it is
+  reported as not built.
+- An editable install that setuptools made with `editable_mode=strict` is not
+  found, and one made with meson-python still leads to your working tree. Under
+  `bwrap` neither can be imported if the repository is in your home directory.
+- Under `bwrap`, a package installed from a directory elsewhere in your home
+  directory needs that directory in `readablePaths`.
+
 Build caches (`CARGO_TARGET_DIR`, `GOCACHE`, npm, `XDG_CACHE_HOME`) last for
 the run and are deleted afterwards. The two checkouts share them, except
 `CARGO_TARGET_DIR`: Cargo can mistake one checkout's build for the other's, so
