@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use autoreview_core::execution::python::worktrees;
-use autoreview_core::execution::workspace::{all_submodules, elsewhere, is_directory_in, submodules};
+use autoreview_core::execution::workspace::{elsewhere, is_directory_in, submodules};
 
 pub(crate) fn repository_root(cwd: &Path) -> Option<PathBuf> {
     let output = Command::new("git")
@@ -298,34 +298,33 @@ pub(super) struct Runnable {
 }
 
 impl Runnable {
-    fn submodules(&self) -> anyhow::Result<BTreeSet<PathBuf>> {
-        let there = all_submodules(self.checkout.path())?.into_iter().filter(|submodule| submodule.present);
-        Ok(there.map(|submodule| submodule.path).collect())
-    }
-
-    fn keep_submodules(&self, kept: &BTreeSet<PathBuf>) -> anyhow::Result<()> {
-        let checkout = self.checkout.path();
-        for path in self.submodules()?.difference(kept) {
-            // One inside another that is empty by now isn't there.
-            if is_directory_in(checkout, path) {
-                std::fs::remove_dir_all(checkout.join(path))?;
-                std::fs::create_dir(checkout.join(path))?;
-            }
-        }
-        Ok(())
+    /// The submodules that are there, each with those inside it that are
+    /// missing.
+    fn submodules(&self) -> anyhow::Result<BTreeMap<PathBuf, Vec<&PathBuf>>> {
+        let there = submodules(self.checkout.path())?.into_iter().filter(|submodule| submodule.present);
+        Ok(there.map(|submodule| {
+            let inside = self.missing.iter().filter(|path| path.starts_with(&submodule.path)).collect();
+            (submodule.path, inside)
+        }).collect())
     }
 }
 
 /// If either lacks a submodule that it should have, leaves only those that
-/// both have. A test would else take what is only there before the change
-/// for an effect of the change, also if that moved or replaced a submodule.
+/// both have with the same ones missing inside. A test would else take what
+/// is only there before the change for an effect of the change, also if that
+/// moved or replaced a submodule.
 pub(super) fn keep_common_submodules(base: &Runnable, head: &Runnable) -> anyhow::Result<()> {
     if base.missing.is_empty() && head.missing.is_empty() {
         return Ok(());
     }
-    let common = base.submodules()?.intersection(&head.submodules()?).cloned().collect();
-    base.keep_submodules(&common)?;
-    head.keep_submodules(&common)
+    let (before, after) = (base.submodules()?, head.submodules()?);
+    for (checkout, own, other) in [(&base.checkout, &before, &after), (&head.checkout, &after, &before)] {
+        for (path, _) in own.iter().filter(|(path, inside)| other.get(*path) != Some(*inside)) {
+            std::fs::remove_dir_all(checkout.path().join(path))?;
+            std::fs::create_dir(checkout.path().join(path))?;
+        }
+    }
+    Ok(())
 }
 
 /// `checkout_snapshot` for running code of `repo`: also with the submodules
@@ -469,13 +468,28 @@ mod tests {
             keep_common_submodules(&runs[0], &runs[1]).unwrap();
             runs.map(|run| {
                 assert_eq!(git_path_value(run.checkout.path(), &["status", "--porcelain"]).unwrap(), "");
-                Vec::from_iter(run.submodules().unwrap())
+                Vec::from_iter(run.submodules().unwrap().into_keys())
             })
         };
         let common = ["bumped", "same"].map(PathBuf::from);
         assert_eq!(filled(&[]), [common.clone(), common]);
         std::fs::rename(repo.join("new"), repo.join("moved/x")).unwrap();
         assert_eq!(filled(&["bumped"]), [vec![PathBuf::from("same")], vec![PathBuf::from("same")]]);
+        // One inside `same`: missing for both, then only after the change.
+        // `moved/x` is only there in the first case.
+        let nested = |file: &str| {
+            commit(&repo.join("same"), file, "");
+            commit(&repo, "own.txt", file)
+        };
+        commit(&repo.join("same/deep"), "a.txt", "deep");
+        let deep = nested("b.txt");
+        std::fs::remove_dir_all(repo.join("same/deep")).unwrap();
+        std::fs::create_dir(repo.join("same/deep")).unwrap();
+        for (base, count) in [(&deep, 2), (&head, 0)] {
+            let runs = [base, &deep].map(|commit| checkout_to_run(&repo, commit).unwrap());
+            keep_common_submodules(&runs[0], &runs[1]).unwrap();
+            assert_eq!(runs.map(|run| run.submodules().unwrap().len()), [count, count]);
+        }
     }
 
     #[test]
@@ -491,7 +505,7 @@ mod tests {
         let head = git_path_value(&repo, &["rev-parse", "HEAD"]).unwrap();
         let runs = [&base, &head].map(|commit| checkout_to_run(&repo, commit).unwrap());
         keep_common_submodules(&runs[0], &runs[1]).unwrap();
-        assert_eq!(runs.map(|run| Vec::from_iter(run.submodules().unwrap())), [[PathBuf::from("old")], [PathBuf::from("new")]]);
+        assert_eq!(runs.map(|run| Vec::from_iter(run.submodules().unwrap().into_keys())), [[PathBuf::from("old")], [PathBuf::from("new")]]);
     }
 
     #[test]
