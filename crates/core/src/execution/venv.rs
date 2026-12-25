@@ -7,13 +7,16 @@ use std::path::{Component, Path, PathBuf};
 
 use super::sandbox::TOOLCHAIN_HOME_DIRS;
 
-/// What Python and its programs need. Not `pip.conf`, which can hold a
-/// password.
-/// pip puts packages from a repository, installed with `-e`, in `src`.
-const PARTS: &[&str] = &["bin", "lib", "lib64", "include", "share", "src", "ssl", "pyvenv.cfg"];
+/// What Python needs of the directory that it is installed in.
+const INSTALLED: &[&str] = &["bin", "lib", "lib64", "include"];
+
+/// What an environment has besides, which is for nothing but Python. pip puts
+/// packages from a repository, installed with `-e`, in `src`. Not `pip.conf`,
+/// which can hold a password.
+const ENVIRONMENT: &[&str] = &["share", "src", "ssl", "pyvenv.cfg"];
 
 /// More links than this in a row lead nowhere.
-const MAX_LINKS: usize = 20;
+const MAX_LINKS: usize = 40;
 
 /// How tests get Python.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -56,21 +59,20 @@ impl Environment {
 
 /// The directories that `python` needs, of those that the sandbox hides: its
 /// environment's, and those of the installation that this was made from.
-/// `None` if one of them isn't the user's `own`: a link in it could lead to
-/// anything else.
+/// `None` if one of them, or a link on the way, isn't the user's `own`: it
+/// could lead to anything else.
 fn needed_by(python: &Path, own: impl Fn(&Path) -> bool) -> Option<Vec<PathBuf>> {
     let mut needed = Vec::new();
     let mut programs = vec![python.to_path_buf()];
     for number in 0..MAX_LINKS {
         let Some(program) = programs.get(number).cloned() else { break };
+        resolved(&program, &own)?;
         let root = program.parent().and_then(Path::parent)?;
-        let real = root.canonicalize().ok()?;
-        if !own(root) || !own(&real) {
-            return None;
-        }
-        if is_python(root) {
+        let parts = parts(root);
+        if !parts.is_empty() {
+            let real = resolved(root, &own)?;
             // A link out of the environment is no part of it.
-            let parts = PARTS.iter().filter(|part| real.join(part).canonicalize().is_ok_and(|part| part.starts_with(&real)));
+            let parts = parts.into_iter().filter(|part| real.join(part).canonicalize().is_ok_and(|part| part.starts_with(&real)));
             needed.extend(parts.flat_map(|part| [real.join(part), without_linked_home(root).join(part)]));
             programs.extend(made_from(root).filter(|program| !programs.contains(program)));
         }
@@ -84,11 +86,46 @@ fn needed_by(python: &Path, own: impl Fn(&Path) -> bool) -> Option<Vec<PathBuf>>
     Some(needed)
 }
 
-/// Whether `root` is a virtual environment or an installation of Python, and
-/// not a directory such as the home directory, with a `bin` of its own.
-fn is_python(root: &Path) -> bool {
+/// `path` without links, if every link that leads there and what is there is
+/// the user's `own`. Each is given to `own` without links above it.
+fn resolved(path: &Path, own: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+    let mut place = PathBuf::new();
+    let mut rest = path.to_path_buf();
+    let mut links = 0;
+    while let Some(first) = rest.components().next() {
+        let after = rest.strip_prefix(first).ok()?.to_path_buf();
+        if first == Component::ParentDir {
+            place.pop();
+        } else if first != Component::CurDir {
+            place.push(first);
+        }
+        rest = after;
+        if let Ok(target) = place.read_link() {
+            links += 1;
+            if links > MAX_LINKS || !own(&place) {
+                return None;
+            }
+            place.pop();
+            // An absolute one replaces `place`.
+            rest = target.join(rest);
+        }
+    }
+    (place.exists() && own(&place)).then_some(place)
+}
+
+/// What tests may see of `root`, if that is an environment or an installation
+/// of Python. Nothing of the home directory or `~/.local`: with Python
+/// installed there, `share` and `src` still hold everything else.
+fn parts(root: &Path) -> Vec<&'static str> {
+    let is_environment = root.join("pyvenv.cfg").is_file() || root.join("conda-meta").is_dir();
     let libraries = ["lib", "lib64"].iter().filter_map(|lib| root.join(lib).read_dir().ok()).flatten().flatten();
-    root.join("pyvenv.cfg").is_file() || libraries.map(|dir| dir.path()).any(|dir| dir.join("os.py").is_file())
+    let is_python = is_environment || libraries.map(|dir| dir.path()).any(|dir| dir.join("os.py").is_file());
+    let real = root.canonicalize().unwrap_or_default();
+    let is_shared = home().is_some_and(|(_, home)| home.starts_with(&real) || real == home.join(".local"));
+    if !is_python || is_shared {
+        return Vec::new();
+    }
+    [INSTALLED, if is_environment { ENVIRONMENT } else { &[] }].concat()
 }
 
 /// The Python that the virtual environment `root` was made from. Its own
@@ -96,7 +133,9 @@ fn is_python(root: &Path) -> bool {
 fn made_from(root: &Path) -> Option<PathBuf> {
     let config = std::fs::read_to_string(root.join("pyvenv.cfg")).ok()?;
     let home = config.lines().filter_map(|line| line.split_once('=')).find(|(name, _)| name.trim() == "home")?.1;
-    Some(Path::new(home.trim()).join("python")).filter(|python| python.is_absolute())
+    // Debian has no `python`.
+    let programs = ["python", "python3"].map(|name| Path::new(home.trim()).join(name));
+    programs.into_iter().find(|program| program.is_absolute() && program.is_file())
 }
 
 /// `dir` and `path` below it, without `..`, as a link in a directory that is
@@ -141,7 +180,7 @@ fn hidden(path: &Path) -> bool {
 }
 
 #[cfg(all(test, unix))]
-mod tests {
+pub mod tests {
     use std::os::unix::fs::symlink;
 
     use super::*;
@@ -152,7 +191,7 @@ mod tests {
     }
 
     /// Below the home directory, which the sandbox hides.
-    fn scratch() -> Option<(tempfile::TempDir, PathBuf)> {
+    pub fn hidden_directory() -> Option<(tempfile::TempDir, PathBuf)> {
         let dir = tempfile::Builder::new().prefix(".autoreview-test").tempdir_in(dirs::home_dir()?).ok()?;
         let root = dir.path().canonicalize().ok()?;
         Some((dir, root))
@@ -171,7 +210,7 @@ mod tests {
 
     #[test]
     fn an_environment_is_shown_with_what_it_was_made_from() {
-        let Some((_dir, root)) = scratch() else { return };
+        let Some((_dir, root)) = hidden_directory() else { return };
         installation(&root);
         let installed = ["python3.12.5/bin", "python3.12.5/lib", "python3.12/bin", "python3.12/lib"];
         for (kind, config) in [("link", ""), ("copy", "version = 3.12.5\nhome = ROOT/python3.12/bin\n"), ("relative", "home = bin\n")] {
@@ -199,7 +238,7 @@ mod tests {
         let mut expected = installed.map(|part| root.join(part));
         expected.sort();
         assert_eq!(environment_on_path(path.as_os_str(), |_| true).unwrap().shown, expected);
-        for refused in ["", "python3.12", "python3.12.5"] {
+        for refused in ["bin/python", "python3.12", "python3.12.5"] {
             assert_eq!(environment_on_path(path.as_os_str(), |dir| *dir != root.join(refused)), None, "{refused}");
         }
         assert_eq!(environment_on_path("/nowhere".as_ref(), |_| true), None);
@@ -208,7 +247,7 @@ mod tests {
     /// `~/tools` is a link to a larger disk, or so.
     #[test]
     fn a_directory_behind_a_link_is_shown_at_both_places() {
-        let Some((_dir, root)) = scratch() else { return };
+        let Some((_dir, root)) = hidden_directory() else { return };
         installation(&root.join("disk"));
         symlink("disk", root.join("tools")).unwrap();
         write(root.join("disk/env/pyvenv.cfg"), "");
@@ -227,9 +266,55 @@ mod tests {
         );
     }
 
+    /// A test must not see the rest of a directory that Python shares.
+    #[test]
+    fn of_an_installation_only_what_python_needs_is_shown() {
+        let Some((_dir, root)) = hidden_directory() else { return };
+        for (name, more) in [("python", &[][..]), ("conda", &["share", "src", "ssl"])] {
+            let root = root.join(name);
+            for file in ["bin/python", "lib/python3.12/os.py", "include/x", "share/x", "src/x", "ssl/x", "etc/x"] {
+                write(root.join(file), "");
+            }
+            if name == "conda" {
+                std::fs::create_dir(root.join("conda-meta")).unwrap();
+            }
+            write(root.join("env/pyvenv.cfg"), &format!("home = {}/bin", root.display()));
+            write(root.join("env/bin/python"), "");
+            std::fs::rename(root.join("bin/python"), root.join("bin/python3")).unwrap();
+            let shown = environment_at(&root.join("env"), |_| true).unwrap().shown;
+            assert!(shown.contains(&root.join("lib")) && !shown.contains(&root.join("etc")));
+            std::fs::rename(root.join("bin/python3"), root.join("bin/python")).unwrap();
+            let expected: Vec<_> = ["bin", "include", "lib"].iter().chain(more).map(|part| root.join(part)).collect();
+            assert_eq!(environment_on_path(root.join("bin").as_os_str(), |_| true).unwrap().shown, expected);
+        }
+        let home = dirs::home_dir().unwrap();
+        for shared in [home.clone(), home.parent().unwrap().to_path_buf(), home.join(".local")] {
+            assert!(parts(&shared).is_empty());
+        }
+    }
+
+    #[test]
+    fn every_link_on_the_way_is_checked() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().canonicalize().unwrap();
+        write(root.join("a/b/file"), "");
+        symlink("a", root.join("one")).unwrap();
+        symlink(root.join("one/../one/b"), root.join("a/two")).unwrap();
+        symlink("three", root.join("three")).unwrap();
+        let seen = std::cell::RefCell::new(Vec::new());
+        let note = |path: &Path| {
+            seen.borrow_mut().push(path.strip_prefix(&root).unwrap().display().to_string());
+            true
+        };
+        assert_eq!(resolved(&root.join("one/two/./file"), note), Some(root.join("a/b/file")));
+        assert_eq!(*seen.borrow(), ["one", "a/two", "one", "one", "a/b/file"]);
+        assert_eq!(resolved(&root.join("three"), |_| true), None);
+        assert_eq!(resolved(&root.join("missing"), |_| true), None);
+    }
+
     #[test]
     fn links_in_a_circle_end() {
-        let Some((_dir, root)) = scratch() else { return };
+        let Some((_dir, root)) = hidden_directory() else { return };
         for (from, to) in [("a", "b"), ("b", "a")] {
             write(root.join(from).join("pyvenv.cfg"), &format!("home = {}/bin", root.join(to).display()));
             write(root.join(from).join("bin/python"), "");

@@ -331,11 +331,16 @@ can't be set up, the report notes `python_imports_unchanged`. Things to know:
 
 - Activate the project's environment if it is somewhere else, or if another
   Python on your `PATH` has pytest but not the project's dependencies.
-- Under `bwrap`, tests see little of your home directory, but they see the
-  environment (also what you added to its `bin/activate`) and the Python that it
-  was made from, read-only. A link in the environment that leads out of it is
-  not followed. If the Python on your `PATH` is a script of a version manager,
-  such as the `shims` of asdf, add the manager's directory to `readablePaths`.
+- Under `bwrap`, tests see little of your home directory. If there is no Python
+  with pytest among that, the environment on your `PATH` is shown before a `.venv`
+  is looked for: read-only, with what you added to its `bin/activate`, and with
+  the Python that it was made from. A link that leads out of the environment is
+  not followed.
+- A Python that is installed in `~` or `~/.local` itself isn't shown, as this
+  would show your other files too. Nor is an environment with your repository in
+  it. If the Python on your `PATH` is a script of a version manager, such as the
+  `shims` of asdf, it needs the manager's directory. For these, use
+  `readablePaths`.
 - The change under review must not choose the programs that run, or what tests
   can see. So a `.venv` that has a file in git, or that is in a submodule or
   behind a link, isn't used. If you activate one that has a file in git or is in

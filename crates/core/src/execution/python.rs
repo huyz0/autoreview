@@ -21,7 +21,8 @@ pub struct Python {
     /// A directory with `sitecustomize.py`, for PYTHONPATH, and the paths it
     /// needs.
     customize: tempfile::TempDir,
-    /// The worktrees of the user's repository, first the one under review.
+    /// The worktrees of the user's repository, without links. First the one
+    /// under review.
     worktrees: Vec<PathBuf>,
     /// All files and directories of the commits, in lower case: some file
     /// systems don't tell `.venv` from `.VENV`.
@@ -69,48 +70,47 @@ impl Python {
         std::fs::write(dir.path().join("roots"), joined(roots.iter()))?;
         std::fs::write(dir.path().join("tracked"), joined(tracked.iter()))?;
         let in_commits = tracked.iter().map(|path| lower_case(path)).collect();
-        Ok(Self { customize: dir, worktrees: roots, in_commits, chosen: Mutex::default() })
+        Ok(Self { customize: dir, worktrees: roots.iter().filter_map(|root| root.canonicalize().ok()).collect(), in_commits, chosen: Mutex::default() })
     }
 
     /// The environment for tests in `dir` of the repository: the first that
-    /// `works`. The one on `path` comes first, if the sandbox has to show it
-    /// for that. With none, `PATH` decides. The base and the head get the
-    /// same.
+    /// `works`. If the `PATH` alone gives one, all stays so. Next is what the
+    /// sandbox hides of the one on `path`, then those of the repository. The
+    /// base and the head get the same.
     pub fn environment(&self, dir: &Path, path: Option<&OsStr>, works: impl Fn(&Environment) -> bool) -> Environment {
         let mut chosen = self.chosen.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(environment) = chosen.get(dir) {
             return environment.clone();
         }
-        let own = |root: &Path| self.is_own(root);
-        let on_path = path.and_then(|path| environment_on_path(path, own)).filter(|environment| !environment.shown.is_empty());
+        let own = |path: &Path| self.is_own(path);
+        let hidden = path.and_then(|path| environment_on_path(path, own)).filter(|environment| !environment.shown.is_empty());
         let places = dir.ancestors().flat_map(|dir| ENVIRONMENTS.iter().map(move |name| dir.join(name)));
-        let places = places.map(|place| self.worktrees[0].join(place));
-        let candidates = on_path.into_iter().chain([Environment::default()]);
-        let environment = candidates.chain(places.filter_map(|place| environment_at(&place, own))).find(works).unwrap_or_default();
+        let others = hidden.into_iter().chain(places.filter_map(|place| environment_at(&self.worktrees[0].join(place), own)));
+        // Of the user's working tree, tests see nothing but the environment.
+        let shows_worktree = |environment: &Environment| {
+            environment.shown.iter().any(|shown| self.worktrees.iter().any(|worktree| worktree.starts_with(shown)))
+        };
+        let others = others.filter(|environment| !shows_worktree(environment));
+        let environment = std::iter::once(Environment::default()).chain(others).find(works).unwrap_or_default();
         chosen.insert(dir.to_path_buf(), environment.clone());
         environment
     }
 
-    /// Whether nothing at or below `root` is from a commit under review, nor
-    /// a link that leads there. Such a commit must not choose the programs
-    /// that run, or what the sandbox shows: with the user's environment in
-    /// `.venv`, it can add `.venv/share` as a link to anywhere.
-    fn is_own(&self, root: &Path) -> bool {
-        let Some(top) = root.ancestors().find(|dir| dir.join(".git").symlink_metadata().is_ok()) else { return true };
-        let Ok(place) = root.strip_prefix(top) else { return false };
+    /// Whether nothing at or below `path` is from a commit under review. Such
+    /// a commit must not choose the programs that run, or what the sandbox
+    /// shows: with the user's environment in `.venv`, it can add `.venv/share`
+    /// as a link to anywhere. `path` has no links above it.
+    fn is_own(&self, path: &Path) -> bool {
+        let Some(top) = path.ancestors().find(|dir| dir.join(".git").symlink_metadata().is_ok()) else { return true };
+        let place = path.strip_prefix(top).unwrap_or(path);
         // What is staged isn't in a commit yet.
         let Some(spec) = place.to_str().filter(|place| !place.is_empty()) else { return false };
         let staged = git(top, &["ls-files", "-z", "--", &format!(":(top,icase,literal){spec}")]);
-        if !staged.is_ok_and(|files| files.is_empty()) {
-            return false;
-        }
-        if !self.worktrees.iter().any(|worktree| worktree == top) {
-            // Another repository, unless it is a submodule.
-            return !self.worktrees.iter().any(|worktree| top.starts_with(worktree));
-        }
-        let is_in_commits = |path: &Path| self.in_commits.contains(&lower_case(path));
-        let linked = place.ancestors().any(|dir| top.join(dir).is_symlink() && is_in_commits(dir));
-        !linked && !is_in_commits(place)
+        let is_worktree = self.worktrees.iter().any(|worktree| worktree == top);
+        // Else another repository of the user.
+        let is_submodule = !is_worktree && self.worktrees.iter().any(|worktree| top.starts_with(worktree));
+        let is_in_commits = is_worktree && self.in_commits.contains(&lower_case(place));
+        staged.is_ok_and(|files| files.is_empty()) && !is_submodule && !is_in_commits
     }
 
     /// What a test needs to read.
@@ -309,8 +309,7 @@ mod tests {
     /// The `PATH` decides, if it has a Python that works.
     #[test]
     fn the_environment_on_the_path_comes_first() {
-        let scratch = tempfile::tempdir().unwrap();
-        let root = scratch.path().canonicalize().unwrap();
+        let Some((_dir, root)) = crate::execution::venv::tests::hidden_directory() else { return };
         for environment in ["repo/.venv", "active"] {
             write(root.join(environment).join("pyvenv.cfg"), "");
             write(root.join(environment).join("bin/python"), "");
@@ -322,8 +321,8 @@ mod tests {
             let python = Python::new(&root.join("repo"), &[]).unwrap();
             python.environment(Path::new(""), Some(path.as_os_str()), works)
         };
-        assert_eq!(find(|_| true).shown, ["bin", "pyvenv.cfg"].map(|part| root.join("active").join(part)));
-        assert_eq!(find(|environment| environment.shown.is_empty()), Environment::default());
+        assert_eq!(find(|_| true), Environment::default());
+        assert_eq!(find(|environment| !environment.shown.is_empty()).shown, ["bin", "pyvenv.cfg"].map(|part| root.join("active").join(part)));
         assert_eq!(find(|environment| environment.activate.is_some()).activate, Some(root.join("repo/.venv")));
         assert_eq!(find(|_| false), Environment::default());
     }
@@ -332,8 +331,7 @@ mod tests {
     /// that has a whole one, must not have the sandbox show anything.
     #[test]
     fn a_commit_cannot_choose_what_the_sandbox_shows() {
-        let scratch = tempfile::tempdir().unwrap();
-        let root = scratch.path().canonicalize().unwrap();
+        let Some((_dir, root)) = crate::execution::venv::tests::hidden_directory() else { return };
         let (repo, worktree) = (root.join("repo"), root.join("worktree"));
         write(root.join("secret/lib/python3/os.py"), "");
         write(root.join("secret/bin/python"), "");
@@ -358,6 +356,11 @@ mod tests {
         run_git(&worktree, &["add", "added/share", "committed", "tools", "away"]);
         run_git(&worktree, &["commit", "-qm", "x"]);
         run_git(&worktree, &["add", "staged/x"]);
+        symlink(".", root.join("alias")).unwrap();
+        // The repository is in the environment, where pip puts packages.
+        write(root.join("around/pyvenv.cfg"), "");
+        write(root.join("around/bin/python"), "");
+        run_git(&repo, &["worktree", "add", "-q", root.join("around/src/app").to_str().unwrap()]);
         // A submodule and a clone, which can be one of the same repository.
         for other in [worktree.join("submodule"), root.join("clone")] {
             write(other.join("env/pyvenv.cfg"), "");
@@ -375,11 +378,14 @@ mod tests {
             ("worktree/committed/bin", &[]),
             ("worktree/tools", &[]),
             ("worktree/away/.venv/bin", &[]),
+            ("alias/worktree/away/.venv/bin", &[]),
+            ("alias/worktree/added/bin", &[]),
+            ("around/bin", &[]),
             ("worktree/submodule/env/bin", &[]),
         ] {
             for reviewed in [&repo, &worktree] {
                 let python = Python::new(reviewed, &[]).unwrap();
-                let found = python.environment(Path::new(""), Some(root.join(dir).as_os_str()), |_| true);
+                let found = python.environment(Path::new(""), Some(root.join(dir).as_os_str()), |environment| !environment.shown.is_empty());
                 let shown: Vec<_> = shown.iter().map(|path| root.join(path)).collect();
                 assert_eq!(found, Environment { shown, activate: None }, "{dir}");
             }
@@ -388,7 +394,7 @@ mod tests {
         std::fs::remove_dir_all(root.join("clone/.git")).unwrap();
         symlink(root.join("secret"), root.join("clone/env/share")).unwrap();
         let python = Python::new(&repo, &[]).unwrap();
-        let found = python.environment(Path::new(""), Some(root.join("clone/env/bin").as_os_str()), |_| true);
+        let found = python.environment(Path::new(""), Some(root.join("clone/env/bin").as_os_str()), |environment| !environment.shown.is_empty());
         assert!(!found.shown.contains(&root.join("clone/env/share")) && !found.shown.is_empty());
     }
 
@@ -463,7 +469,9 @@ mod tests {
             for (side, value) in [(Side::Base, "base"), (Side::Head, "head")] {
                 let (_, run) = env.run(side, "test_x.py", "test_x", false).unwrap();
                 let made = made.display();
-                assert_eq!(run.output.trim(), format!("{value} {made} {made}/bin/python 1 passed"), "{sandbox:?}");
+                let expected = format!("{value} {made} {made}/bin/python 1 passed\n");
+                // Python 3.15 warns of the `.pth` file after it.
+                assert!(run.output.starts_with(&expected), "{sandbox:?}: {}", run.output);
             }
             // A command of the user's own doesn't get it.
             env.config.fix.build_commands.insert("python".into(), "x".into());
