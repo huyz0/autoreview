@@ -85,7 +85,8 @@ pub fn run_fix(repo: &Path, finding_id: &str, options: FixOptions) -> anyhow::Re
     let env = &scratch.env;
     let model = fixer_model(kind, &config);
     let rounds = 1 + env.config.fix.fix_rounds;
-    let per_round = env.config.run_timeout_sec * u64::from(env.config.flake_runs + 3);
+    // The compile check and the existing tests can each run twice.
+    let per_round = env.config.run_timeout_sec * u64::from(env.config.flake_runs + 4);
     let backend = build_backend(kind, &config);
     let fixer = FixerOptions {
         backend: backend.as_ref(),

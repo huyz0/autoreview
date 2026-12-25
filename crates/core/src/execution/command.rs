@@ -90,7 +90,9 @@ impl TestLanguage {
         Some(match (kind, self) {
             (ProjectCommand::Build, Self::Rust) => "cargo check --offline --quiet --all-targets",
             (ProjectCommand::Build, Self::Go) => "go build {dir} && go vet {dir}",
-            (ProjectCommand::Build, Self::Python) => "python -m compileall -q {dir}",
+            // Not by time and size, which a fix that is put back can share
+            // with the code without it.
+            (ProjectCommand::Build, Self::Python) => "python -m compileall -q --invalidation-mode checked-hash {dir}",
             (ProjectCommand::Build, Self::TypeScript) => "npx --no-install tsc --noEmit -p .",
             (ProjectCommand::PackageTests, Self::Rust) => "cargo test --offline --quiet",
             (ProjectCommand::PackageTests, Self::Go) => "go test {dir} -count=1",
