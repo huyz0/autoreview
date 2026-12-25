@@ -365,7 +365,7 @@ fn existing_tests_are_compared_with_a_run_without_the_fix() {
     use FixCheckStatus::{Failed, Passed, Skipped};
     let pytest = "echo 'no tests ran in 0.01s'; exit 5";
     let crash = "echo INTERNALERROR; echo 'no tests ran in 0.01s'; exit 3";
-    let vitest = "echo 'No test files found, exiting with code 1'; exit 1";
+    let vitest = "printf '\\033[31mNo test files found, exiting with code 1\\033[39m\\n'; exit 1";
     let jest = "echo 'No tests found, exiting with code 1'; exit 1";
     let already = "already failing without the fix";
     for (path, fixed, unfixed, status, detail) in [
@@ -373,6 +373,7 @@ fn existing_tests_are_compared_with_a_run_without_the_fix() {
         ("new/a.py", "exit 1", "exit 0", Failed, ""),
         ("new/a.py", "exit 1", "exit 1", Skipped, already),
         ("new/a.py", "exit 1", pytest, Failed, ""),
+        ("new/a.py", "exit 1", "exit 5", Failed, ""),
         ("new/a.py", pytest, "exit 0", Failed, "no tests ran in"),
         ("new/a.py", pytest, "exit 1", Skipped, already),
         ("new/a.py", pytest, pytest, Skipped, "no tests ran"),

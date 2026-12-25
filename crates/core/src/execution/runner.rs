@@ -73,6 +73,16 @@ fn stop(child: &mut Child) {
     let _ = child.wait();
 }
 
+/// Without the terminal's colors, which Vitest prints with `CI` set also
+/// when nobody sees them, and which hide the messages that are looked for.
+fn plain(text: &str) -> String {
+    let mut parts = text.split("\u{1b}[");
+    let first = parts.next().unwrap_or_default().to_string();
+    // A sequence ends with a letter, after numbers and `;` or `?`.
+    let rest = parts.map(|part| part.trim_start_matches(|c: char| ('\u{20}'..='?').contains(&c)));
+    first + &rest.map(|part| part.strip_prefix(|c: char| ('@'..='~').contains(&c)).unwrap_or(part)).collect::<String>()
+}
+
 fn trim_output(text: String) -> String {
     if text.len() <= OUTPUT_HEAD + OUTPUT_TAIL {
         return text;
@@ -119,7 +129,7 @@ pub fn run_test(
     };
     let mut combined = stdout.join().unwrap_or_default();
     combined.extend(stderr.join().unwrap_or_default());
-    let output = trim_output(redact(&String::from_utf8_lossy(&combined)));
+    let output = trim_output(redact(&plain(&String::from_utf8_lossy(&combined))));
     let wall_ms = started.elapsed().as_millis() as u64;
     let Some(status) = status else {
         return Ok(TestRun { outcome: TestOutcome::TimedOut, exit_code: None, output, wall_ms });
@@ -210,6 +220,21 @@ fn rust_ran_some(output: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn colors_are_taken_out() {
+        for (text, expected) in [
+            ("", ""),
+            ("plain [0] text", "plain [0] text"),
+            ("\u{1b}[31mNo test files found\u{1b}[39m\n", "No test files found\n"),
+            ("a\u{1b}[1m\u{1b}[38;5;9m7 passed\u{1b}[0m b", "a7 passed b"),
+            ("\u{1b}[2K\u{1b}[?25l\u{e9}\u{1b}[m", "\u{e9}"),
+            ("cut \u{1b}[", "cut "),
+            ("cut \u{1b}[3", "cut "),
+        ] {
+            assert_eq!(plain(text), expected, "{text:?}");
+        }
+    }
 
     #[test]
     fn rust_assertion_failure_is_a_failure() {

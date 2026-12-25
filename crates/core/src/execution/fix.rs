@@ -289,9 +289,9 @@ fn project(env: &ExecutionEnv, applied: &Applied<'_>, command: &TestCommand, kin
     Ok(match unfixed {
         // The checks after this one would run without the fix.
         Err(err) => Project::Failed(format!("the command changes files of the fix, which could not be put back after a run without it: {err:#}")),
-        Ok(Ok(unfixed)) if kind != FixCheckKind::Builds && found_no_tests(&unfixed) => {
+        Ok(Ok(unfixed)) if kind != FixCheckKind::Builds && found_no_tests(&unfixed, command.language) => {
             // Else the failing tests are the fix's own.
-            if found_no_tests(&fixed) { Project::NothingRan } else { Project::Failed(fixed.output) }
+            if found_no_tests(&fixed, command.language) { Project::NothingRan } else { Project::Failed(fixed.output) }
         }
         Ok(Ok(unfixed)) if fails(&unfixed, kind) => Project::AlreadyFailing,
         Ok(_) => Project::Failed(fixed.output),
@@ -307,12 +307,13 @@ fn fails(run: &TestRun, kind: FixCheckKind) -> bool {
 }
 
 /// pytest, Vitest and Jest fail when there is no test at all.
-fn found_no_tests(run: &TestRun) -> bool {
+fn found_no_tests(run: &TestRun, language: TestLanguage) -> bool {
     let says = |line: &str| line.starts_with("No test files found, exiting") || line.starts_with("No tests found, exiting");
     match run.outcome {
         TestOutcome::NotRun => true,
-        // pytest also ends with "no tests ran" when it can't load one.
-        TestOutcome::BuildError if run.exit_code == Some(5) => run.output.contains("no tests ran in "),
+        // For pytest the exit code says it. "no tests ran" also ends a crash,
+        // and is missing with `-qq` or when each file skips itself.
+        TestOutcome::BuildError if language == TestLanguage::Python => run.exit_code == Some(5),
         // Jest's counts as a failed test.
         TestOutcome::Failed | TestOutcome::BuildError => run.output.lines().any(|line| says(line.trim_start())),
         _ => false,
