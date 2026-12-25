@@ -447,6 +447,39 @@ mod tests {
         assert_eq!(run(), ".git\nfile\n");
     }
 
+    /// A hostile commit can name a submodule below a link. git leaves the link
+    /// if it comes last.
+    #[test]
+    fn a_reset_stays_out_of_a_repository_behind_a_link() {
+        let scratch = tempfile::tempdir().unwrap();
+        let env = env(scratch.path(), SandboxKind::None, ExecutionConfig::default());
+        let victim = scratch.path().join("home/victim");
+        std::fs::create_dir_all(&victim).unwrap();
+        git(&victim, &["init", "-q"]);
+        git(&victim, &["commit", "-q", "--allow-empty", "-m", "old"]);
+        let old = git(&victim, &["rev-parse", "HEAD"]);
+        git(&victim, &["commit", "-q", "--allow-empty", "-m", "new"]);
+        let new = git(&victim, &["rev-parse", "HEAD"]);
+        std::fs::write(victim.join("notes"), "").unwrap();
+        git(&env.head, &["init", "-q"]);
+        let object = |kind: &str, content: &[u8]| {
+            std::fs::write(scratch.path().join("object"), content).unwrap();
+            git(&env.head, &["hash-object", "-t", kind, "-w", "--literally", "../object"])
+        };
+        let entry = |mode: &str, name: &str, id: &str| {
+            let id = (0..id.len()).step_by(2).map(|at| u8::from_str_radix(&id[at..at + 2], 16).unwrap());
+            format!("{mode} {name}\0").into_bytes().into_iter().chain(id).collect::<Vec<_>>()
+        };
+        let link = entry("120000", "a", &object("blob", b"../home"));
+        let tree = object("tree", &[entry("160000", "a/victim", &old), link].concat());
+        let commit = git(&env.head, &["commit-tree", "-m", "x", &tree]);
+        git(&env.head, &["checkout", "-q", "--detach", &commit]);
+        fixer::reset(&env, &commit).unwrap();
+        assert_eq!(git(&victim, &["rev-parse", "HEAD"]), new);
+        assert!(victim.join("notes").exists());
+        assert!(workspace::submodules(&env.head).unwrap().iter().all(|submodule| !submodule.present));
+    }
+
     #[test]
     fn a_reset_takes_back_what_tests_did_in_submodules() {
         let test = "cat sub/file sub/inner/file; git diff-index --name-only HEAD; for dir in sub sub/inner; do git -C $dir diff-index --name-only HEAD; done; \

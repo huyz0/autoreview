@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::fs::Metadata;
 use std::io::{Seek as _, Write as _};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
@@ -49,18 +49,34 @@ pub struct Submodule {
     /// Relative to the checkout.
     pub path: PathBuf,
     pub commit: String,
-    /// Whether the checkout has it, not only an empty directory.
+    /// Whether the checkout has it, not only an empty directory. Never
+    /// behind a link.
     pub present: bool,
+}
+
+/// Whether each part of `path` below `checkout` is a directory and no link.
+/// A hostile commit can name the same path as a link and as a directory with
+/// a submodule: git leaves the link, which can lead to any repository of the
+/// user.
+pub fn is_directory_in(checkout: &Path, path: &Path) -> bool {
+    let mut place = checkout.to_path_buf();
+    path.components().all(|part| {
+        place.push(part);
+        matches!(part, Component::Normal(_)) && place.symlink_metadata().is_ok_and(|meta| meta.is_dir())
+    })
 }
 
 /// The submodules of the commit in `checkout`, without those inside them.
 pub fn submodules(checkout: &Path) -> anyhow::Result<Vec<Submodule>> {
-    let listed = finish(elsewhere(Command::new("git")).args(["ls-tree", "-r", "-z", "HEAD"]).current_dir(checkout))?;
+    let mut git = elsewhere(Command::new("git"));
+    // Named, as git would else look for a repository around a broken one.
+    let listed = finish(git.args(["--git-dir=.git", "ls-tree", "-r", "-z", "HEAD"]).current_dir(checkout))?;
     let entries = listed.split(|byte| *byte == 0).filter_map(|entry| entry.strip_prefix(b"160000 commit "));
     let parsed = entries.filter_map(|entry| {
         let tab = entry.iter().position(|byte| *byte == b'\t')?;
         let path = path_from(&entry[tab + 1..]);
-        let present = checkout.join(&path).join(".git").exists();
+        let own = checkout.join(&path).join(".git").symlink_metadata();
+        let present = is_directory_in(checkout, &path) && own.is_ok_and(|meta| !meta.is_symlink());
         Some(Submodule { commit: String::from_utf8_lossy(&entry[..tab]).into_owned(), path, present })
     });
     Ok(parsed.collect())

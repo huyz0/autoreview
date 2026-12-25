@@ -24,7 +24,7 @@ use autoreview_schema::{
 use super::command::{ProjectCommand, TestCommand, TestLanguage, check_relative_path, language_for_path, project_command};
 use super::repro::{ReproStatus, Reproduction};
 use super::runner::{TestOutcome, TestRun};
-use super::workspace::{elsewhere, place_test};
+use super::workspace::{elsewhere, place_test, submodules};
 use super::{ExecutionEnv, Side};
 use crate::patch_check::parses_cleanly;
 
@@ -191,13 +191,14 @@ fn project_commands(
     kind: ProjectCommand,
     overrides: &std::collections::BTreeMap<String, String>,
 ) -> Vec<TestCommand> {
+    let submodules: Vec<_> = submodules(checkout).unwrap_or_default().into_iter().map(|submodule| submodule.path).collect();
     let mut seen = BTreeSet::new();
     let mut commands = Vec::new();
     for path in paths {
         if check_relative_path(path).is_err() {
             continue;
         }
-        let Ok(Some(command)) = project_command(checkout, path, kind, overrides) else {
+        let Ok(Some(command)) = project_command(checkout, path, kind, overrides, &submodules) else {
             continue;
         };
         if seen.insert((command.cwd.clone(), command.shell.clone())) {

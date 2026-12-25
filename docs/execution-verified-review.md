@@ -15,7 +15,9 @@ your working tree.
 A scratch checkout holds the files of its commit. It also has the submodules
 that you have, each at the commit that the reviewed commit names. One that you
 haven't fetched, or not up to that commit, is an empty directory there, and the
-report says so. The reviewed code itself doesn't include submodules.
+report says so. Nothing is downloaded, also not from Git LFS. The reviewed code
+itself doesn't include submodules, and the built-in commands that check a fix
+leave out the tests of submodules, except with Jest.
 
 Design and prior art: [execution-verified review design doc](https://claude.ai/artifact/PU1FZUfKq41Z2pE4ceP99V).
 

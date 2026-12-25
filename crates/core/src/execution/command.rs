@@ -115,13 +115,34 @@ impl TestLanguage {
     }
 }
 
-/// The compile check or package tests for the project `file` is in.
-/// `Ok(None)` when the language has no such command and config sets none.
+/// Options that keep a built-in command for all of a project out of its
+/// submodules, whose own tests may need what isn't installed. The other
+/// commands stay in one package, or have no such option.
+fn leave_out(template: &str, submodules: &[&str]) -> String {
+    if submodules.is_empty() {
+        return String::new();
+    }
+    if template.contains(" pytest ") {
+        return submodules.iter().map(|path| format!(" --ignore={path}")).collect();
+    }
+    if template.contains(" vitest ") {
+        return submodules.iter().map(|path| format!(" --exclude '**/{path}/**'")).collect();
+    }
+    if template.contains(" compileall ") {
+        return format!(" -x '^[.]/({})/'", submodules.join("|").replace('.', "[.]"));
+    }
+    String::new()
+}
+
+/// The compile check or package tests for the project `file` is in, without
+/// its `submodules` where that is possible. `Ok(None)` when the language has
+/// no such command and config sets none.
 pub fn project_command(
     checkout: &Path,
     file: &str,
     kind: ProjectCommand,
     overrides: &BTreeMap<String, String>,
+    submodules: &[PathBuf],
 ) -> Result<Option<TestCommand>, CommandError> {
     check_relative_path(file)?;
     let language =
@@ -130,9 +151,13 @@ pub fn project_command(
     let project = project_dir(checkout, file_path, language);
     let cwd = checkout.join(&project);
     let template = match overrides.get(language.key()) {
-        Some(template) => template.as_str(),
+        Some(template) => template.clone(),
         None => match language.default_project_template(kind, &cwd) {
-            Some(template) => template,
+            Some(template) => {
+                let inside = submodules.iter().filter_map(|path| path.strip_prefix(&project).ok()?.to_str());
+                let named: Vec<_> = inside.filter(|path| check_relative_path(path).is_ok()).collect();
+                template.to_string() + &leave_out(template, &named)
+            }
             None => return Ok(None),
         },
     };
@@ -349,18 +374,37 @@ mod tests {
         std::fs::write(checkout.path().join("svc/go.mod"), "module svc\n").unwrap();
         let file = "svc/internal/cache/lru.go";
         let none = BTreeMap::new();
-        let build = project_command(checkout.path(), file, ProjectCommand::Build, &none).unwrap().unwrap();
+        let build = project_command(checkout.path(), file, ProjectCommand::Build, &none, &[]).unwrap().unwrap();
         assert_eq!(build.cwd, checkout.path().join("svc"));
         assert_eq!(build.shell, "go build -buildvcs=false -o /dev/null ./internal/cache");
-        let vet = project_command(checkout.path(), file, ProjectCommand::Vet, &none).unwrap().unwrap();
+        let vet = project_command(checkout.path(), file, ProjectCommand::Vet, &none, &[]).unwrap().unwrap();
         assert_eq!(vet.shell, "go vet ./internal/cache");
-        let tests = project_command(checkout.path(), file, ProjectCommand::PackageTests, &none).unwrap().unwrap();
+        let tests = project_command(checkout.path(), file, ProjectCommand::PackageTests, &none, &[]).unwrap().unwrap();
         assert_eq!(tests.shell, "go test ./internal/cache -count=1");
-        let java = project_command(checkout.path(), "src/Main.java", ProjectCommand::Build, &none).unwrap();
+        let java = project_command(checkout.path(), "src/Main.java", ProjectCommand::Build, &none, &[]).unwrap();
         assert!(java.is_none());
         let custom = BTreeMap::from([("go".to_string(), "make vet DIR={dir}".to_string())]);
-        let build = project_command(checkout.path(), file, ProjectCommand::Build, &custom).unwrap().unwrap();
+        let build = project_command(checkout.path(), file, ProjectCommand::Build, &custom, &[]).unwrap().unwrap();
         assert_eq!(build.shell, "make vet DIR=./internal/cache");
+    }
+
+    #[test]
+    fn a_command_for_the_whole_project_leaves_out_its_submodules() {
+        let checkout = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(checkout.path().join("app")).unwrap();
+        for manifest in ["pyproject.toml", "package.json", "Cargo.toml"] {
+            std::fs::write(checkout.path().join("app").join(manifest), "").unwrap();
+        }
+        let submodules = ["app/libs/a.b", "elsewhere", "app/x", "app/$(id)"].map(PathBuf::from);
+        let shell = |file: &str, kind| project_command(checkout.path(), file, kind, &BTreeMap::new(), &submodules).unwrap().unwrap().shell;
+        let compile = "python -m compileall -q --invalidation-mode checked-hash . -x '^[.]/(libs/a[.]b|x)/'";
+        assert_eq!(shell("app/a.py", ProjectCommand::Build), compile);
+        assert_eq!(shell("app/a.py", ProjectCommand::PackageTests), "python -m pytest -q -p no:cacheprovider --ignore=libs/a.b --ignore=x");
+        assert_eq!(shell("app/a.js", ProjectCommand::PackageTests), "npx --no-install vitest run --dir . --exclude '**/libs/a.b/**' --exclude '**/x/**'");
+        assert_eq!(shell("app/a.rs", ProjectCommand::PackageTests), "cargo test --offline --quiet");
+        let own = BTreeMap::from([("python".to_string(), "python -m pytest .".to_string())]);
+        let command = project_command(checkout.path(), "app/a.py", ProjectCommand::PackageTests, &own, &submodules).unwrap().unwrap();
+        assert_eq!(command.shell, "python -m pytest .");
     }
 
     #[test]

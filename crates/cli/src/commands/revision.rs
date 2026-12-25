@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use autoreview_core::execution::python::worktrees;
-use autoreview_core::execution::workspace::{elsewhere, submodules};
+use autoreview_core::execution::workspace::{elsewhere, is_directory_in, submodules};
 
 pub(crate) fn repository_root(cwd: &Path) -> Option<PathBuf> {
     let output = Command::new("git")
@@ -230,11 +230,12 @@ pub(super) fn merge_base(repo: &Path, base: &str, head: &str) -> anyhow::Result<
 /// External analyzers need a filesystem, and some need Git history. Share
 /// the local object store but give the review its own HEAD, index and files.
 pub(super) fn checkout_snapshot(repo_root: &Path, head: &str) -> anyhow::Result<tempfile::TempDir> {
-    snapshot_of(|args| git_path_value(repo_root, args), head)
+    snapshot_of(|args| git_path_value(repo_root, args), &[], head)
 }
 
-/// `git` answers questions about the repository that `head` is in.
-fn snapshot_of(git: impl Fn(&[&str]) -> anyhow::Result<String>, head: &str) -> anyhow::Result<tempfile::TempDir> {
+/// `git` answers questions about the repository that `head` is in, and
+/// `options` are for the checkout.
+fn snapshot_of(git: impl Fn(&[&str]) -> anyhow::Result<String>, options: &[&str], head: &str) -> anyhow::Result<tempfile::TempDir> {
     let snapshot = tempfile::tempdir()?;
     let git_dir = snapshot.path().join(".git");
     let object_format = git(&["rev-parse", "--show-object-format"])?;
@@ -278,6 +279,7 @@ fn snapshot_of(git: impl Fn(&[&str]) -> anyhow::Result<String>, head: &str) -> a
             "core.hooksPath={}",
             git_dir.join("disabled-hooks").display()
         ))
+        .args(options)
         .args(["checkout", "--detach", "--quiet", head, "--"])
         .output()?;
     anyhow::ensure!(
@@ -312,7 +314,8 @@ pub(super) fn checkout_to_run(repo: &Path, commit: &str) -> anyhow::Result<Runna
 fn add_submodules(sources: &[PathBuf], checkout: &Path) -> anyhow::Result<Vec<PathBuf>> {
     let mut missing = Vec::new();
     for submodule in submodules(checkout)? {
-        let mut places = sources.iter().map(|source| source.join(&submodule.path));
+        let directory = checkout.join(&submodule.path);
+        let mut places = sources.iter().filter(|_| is_directory_in(checkout, &submodule.path)).map(|source| source.join(&submodule.path));
         let found = places.find_map(|place| Some((submodule_at(&place, &submodule.commit)?, place)));
         let Some((snapshot, place)) = found else {
             missing.push(submodule.path);
@@ -320,7 +323,6 @@ fn add_submodules(sources: &[PathBuf], checkout: &Path) -> anyhow::Result<Vec<Pa
         };
         let inner = add_submodules(&[place], snapshot.path())?;
         missing.extend(inner.into_iter().map(|path| submodule.path.join(path)));
-        let directory = checkout.join(&submodule.path);
         std::fs::remove_dir(&directory)?;
         std::fs::rename(snapshot.path(), directory)?;
     }
@@ -329,14 +331,15 @@ fn add_submodules(sources: &[PathBuf], checkout: &Path) -> anyhow::Result<Vec<Pa
 
 /// A checkout of `commit` of the submodule in `dir`, if it is there.
 fn submodule_at(dir: &Path, commit: &str) -> Option<tempfile::TempDir> {
-    // In an empty directory, git would find the repository around it, and
-    // in a git hook always that of the hook.
+    // In a git hook, git would always answer for the repository of the hook.
     let git = |args: &[&str]| {
-        let output = elsewhere(Command::new("git")).args(args).current_dir(dir).output()?;
+        let output = elsewhere(Command::new("git")).arg("--git-dir=.git").args(args).current_dir(dir).output()?;
         anyhow::ensure!(output.status.success(), "git {} failed", args.join(" "));
         Ok(String::from_utf8(output.stdout)?.trim_end_matches(['\r', '\n']).to_owned())
     };
-    dir.join(".git").exists().then(|| snapshot_of(git, commit).ok()).flatten()
+    // Git LFS finds what the user has. It must not ask a server for the rest,
+    // which the submodule itself could name.
+    snapshot_of(git, &["-c", "lfs.url=file:///dev/null"], commit).ok()
 }
 
 /// What to tell about submodules that tests do without.
