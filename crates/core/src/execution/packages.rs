@@ -419,6 +419,7 @@ mod tests {
                 "echo end".into(),
             ];
             config.commands.insert("javascript".into(), commands.join("; "));
+            config.commands.insert("python".into(), format!("ls -A {}", checkout.join(&store).join(DIR).display()));
             let cache = root.path().join("cache");
             std::fs::create_dir(&cache).unwrap();
             let env = ExecutionEnv {
@@ -430,6 +431,8 @@ mod tests {
                 copies: Default::default(),
                 packages,
             };
+            let python = env.run(Side::Head, "test_x.py", "x", false).unwrap().1;
+            assert_eq!((python.output.as_str(), python.exit_code), ("", Some(0)), "only JavaScript tests get the packages");
             for _ in 0..3 {
                 let output = env.run(Side::Head, "x.test.js", "x", false).unwrap().1.output;
                 let real = checkout.join(&store).join("node_modules/vitest");

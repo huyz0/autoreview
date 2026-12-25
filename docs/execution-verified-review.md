@@ -291,14 +291,18 @@ Bun, but not with Yarn's Plug'n'Play or Rush. Things to know:
   some of them, as in `import css from "pkg/style.css?raw"`, or a package in
   `setupFiles` with jsdom. For the latter, import the package in a setup file
   of your own.
+- A package that looks for your project around its own `node_modules`, as
+  `app-root-path` does, doesn't find it.
 - pnpm can install a copy of a workspace package (`injectWorkspacePackages`).
   Tests then use that copy. The report notes this as `injected_packages`.
   Yarn 1 and Bun copy `file:` dependencies in the same way, without a note.
 - With pnpm's `enableGlobalVirtualStore`, an installed package that imports one
   of your workspace gets the one in your working tree, or none.
 - The compile check of a fix also runs `tsc` then. In a project where `tsc`
-  fails anyway, for example because it needs generated files that are not in
-  git, that check rejects every fix. Set another command for it in
+  fails in a checkout without the fix too, that check rejects every fix. Two
+  reasons are generated files that are not in git, and, with `declaration` or
+  `composite`, types that `tsc` can't name because the packages are elsewhere
+  (TS2742). Set another command for it in
   `execution.fix.buildCommands`.
 
 Build caches (`CARGO_TARGET_DIR`, `GOCACHE`, npm, `XDG_CACHE_HOME`) last for

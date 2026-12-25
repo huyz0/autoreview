@@ -129,7 +129,9 @@ impl ExecutionEnv {
     /// The other sandbox kinds don't isolate the file system, so a copy
     /// would protect nothing.
     pub fn run_command(&self, checkout: &Path, test: &TestCommand) -> anyhow::Result<TestRun> {
-        let installed = self.packages.mounts(checkout);
+        // Not for the others: `python -m compileall` would go in there.
+        let is_javascript = matches!(test.language, TestLanguage::JavaScript | TestLanguage::TypeScript);
+        let installed = if is_javascript { self.packages.mounts(checkout) } else { Vec::new() };
         let from = match self.sandbox {
             SandboxKind::Bubblewrap => self.copies.refresh(checkout, &self.build_state(checkout), &installed)?,
             SandboxKind::Unshare | SandboxKind::None => checkout.to_path_buf(),
