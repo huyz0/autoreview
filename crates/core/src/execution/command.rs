@@ -142,7 +142,8 @@ pub fn project_command(
         _ => ".".to_string(),
     };
     let shell = template.replace("{dir}", &dir);
-    Ok(Some(TestCommand { language, shell, cwd, dir: directory_of(file_path) }))
+    // Not that of the file: this runs all tests of the project.
+    Ok(Some(TestCommand { language, shell, cwd, dir: project }))
 }
 
 /// The test language for a source or test file, by extension.
@@ -162,13 +163,10 @@ pub struct TestCommand {
     pub shell: String,
     /// Absolute: the checkout joined with the project directory.
     pub cwd: PathBuf,
-    /// The directory of the file it is for, relative to the checkout. Unlike
-    /// `cwd`, it is the same in the base and the head.
+    /// Where to look for an environment first, relative to the checkout: the
+    /// directory of the test, which unlike `cwd` is the same in the base and
+    /// the head. For a command that is for a whole project, the project's.
     pub dir: PathBuf,
-}
-
-fn directory_of(file: &Path) -> PathBuf {
-    file.parent().unwrap_or(file).to_path_buf()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -286,7 +284,7 @@ pub fn build_test_command(
         .replace("{stem}", &stem)
         .replace("{dir}", &dir)
         .replace("{race}", if race { " -race" } else { "" });
-    Ok(TestCommand { language, shell, cwd, dir: directory_of(file_path) })
+    Ok(TestCommand { language, shell, cwd, dir: file_path.parent().unwrap_or(file_path).to_path_buf() })
 }
 
 #[cfg(test)]
@@ -308,6 +306,19 @@ mod tests {
         }
         assert!(check_test_name("TestParse/empty_input").is_ok());
         assert!(check_test_name("TestCache::test_eviction").is_ok());
+    }
+
+    #[test]
+    fn the_environment_is_looked_for_where_the_tests_are() {
+        let checkout = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(checkout.path().join("svc/docs")).unwrap();
+        std::fs::write(checkout.path().join("svc/pyproject.toml"), "").unwrap();
+        let test = build_test_command(checkout.path(), "svc/docs/test_x.py", "x", false, &BTreeMap::new()).unwrap();
+        assert_eq!(test.dir, Path::new("svc/docs"));
+        for kind in [ProjectCommand::Build, ProjectCommand::PackageTests] {
+            let all = project_command(checkout.path(), "svc/docs/conf.py", kind, &BTreeMap::new()).unwrap().unwrap();
+            assert_eq!(all.dir, Path::new("svc"));
+        }
     }
 
     #[test]

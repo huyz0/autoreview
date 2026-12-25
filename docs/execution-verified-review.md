@@ -323,8 +323,9 @@ Plug'n'Play or Rush. Things to know:
 
 Python tests use the Python on your `PATH` if it has pytest. If it has not, they
 use the virtual environment `.venv` or `venv` in your repository: the nearest one
-with pytest, from the directory of the test upwards. The base and the head use the
-same. The environment needs the project's dependencies too. An editable install
+with pytest, from the directory of the test upwards. To compile, and to run all
+tests of a project, that is from the project's directory upwards. The base and the
+head use the same. The environment needs the project's dependencies too. An editable install
 (`pip install -e .`, `uv sync`) points at your working tree; tests import the
 same package from the checkout instead, so they run the reviewed code. If that
 can't be set up, the report notes `python_imports_unchanged`. Things to know:
@@ -336,11 +337,11 @@ can't be set up, the report notes `python_imports_unchanged`. Things to know:
   is looked for: read-only, with what you added to its `bin/activate`, and with
   the Python that it was made from. A link that leads out of the environment is
   not followed.
-- A Python that is installed in `~` or `~/.local` itself isn't shown, as this
-  would show your other files too. Nor is an environment with your repository in
-  it. If the Python on your `PATH` is a script of a version manager, such as the
-  `shims` of asdf, it needs the manager's directory. For these, use
-  `readablePaths`.
+- What tests would see too much with isn't shown: a Python that is installed in
+  `~` itself, and an environment that has your repository in one of its own
+  directories, such as `src`. If the Python on your `PATH` is a script of a
+  version manager, such as the `shims` of asdf, it needs the manager's directory.
+  For these, use `readablePaths`.
 - The change under review must not choose the programs that run, or what tests
   can see. So a `.venv` that has a file in git, or that is in a submodule or
   behind a link, isn't used. If you activate one that has a file in git or is in
