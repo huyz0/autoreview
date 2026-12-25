@@ -24,21 +24,20 @@ impl Python {
         let named = std::path::absolute(repo)?;
         let repo = repo.canonicalize()?;
         let common = directory(&repo, "--git-common-dir")?;
-        let mut tracked = Tracked::default();
+        let mut tracked = BTreeSet::new();
         for checkout in checkouts.iter().copied().chain([repo.as_path()]) {
-            tracked.add(checkout)?;
+            add_tracked(&mut tracked, checkout)?;
         }
         // An install can have recorded any of them. A linked worktree is
         // often used with the environment of another.
         let mut roots = vec![repo, named];
         for other in worktrees(&roots[0]) {
-            if !roots.contains(&other) && is_worktree(&other, &common) && tracked.add(&other).is_ok() {
+            if !roots.contains(&other) && is_worktree(&other, &common) && add_tracked(&mut tracked, &other).is_ok() {
                 roots.push(other);
             }
         }
         std::fs::write(dir.path().join("roots"), joined(roots.iter()))?;
-        std::fs::write(dir.path().join("tracked"), joined(tracked.paths.iter()))?;
-        std::fs::write(dir.path().join("submodules"), joined(tracked.submodules.iter()))?;
+        std::fs::write(dir.path().join("tracked"), joined(tracked.iter()))?;
         Ok(Self(dir))
     }
 
@@ -58,7 +57,7 @@ impl Python {
 }
 
 /// The worktrees of the repository, `repo` among them.
-fn worktrees(repo: &Path) -> Vec<PathBuf> {
+pub fn worktrees(repo: &Path) -> Vec<PathBuf> {
     let list = git(repo, &["worktree", "list", "--porcelain"]).unwrap_or_default();
     let paths = list.split(|byte| *byte == b'\n').filter_map(|line| line.strip_prefix(b"worktree "));
     paths.map(path_from).filter(|path| path.is_dir()).collect()
@@ -78,31 +77,18 @@ fn is_worktree(dir: &Path, common: &Path) -> bool {
         && directory(dir, "--git-common-dir").is_ok_and(|directory| directory == common)
 }
 
-/// Files and directories of commits.
-#[derive(Default)]
-struct Tracked {
-    paths: BTreeSet<PathBuf>,
-    submodules: BTreeSet<PathBuf>,
-}
-
-impl Tracked {
-    /// Adds those of the commit that is checked out in `worktree`.
-    fn add(&mut self, worktree: &Path) -> std::io::Result<()> {
-        let entries = git(worktree, &["ls-tree", "-r", "-z", "HEAD"])?;
-        for entry in entries.split(|byte| *byte == 0) {
-            let Some(path) = entry.splitn(2, |byte| *byte == b'\t').nth(1).map(path_from) else { continue };
-            let is_submodule = entry.starts_with(b"160000 ");
-            for parent in path.ancestors().skip(usize::from(is_submodule)) {
-                if parent.as_os_str().is_empty() || !self.paths.insert(parent.to_path_buf()) {
-                    break;
-                }
-            }
-            if is_submodule {
-                self.submodules.insert(path);
+/// Adds the files of the commit that is checked out in `worktree`, and
+/// their directories, to `tracked`.
+fn add_tracked(tracked: &mut BTreeSet<PathBuf>, worktree: &Path) -> std::io::Result<()> {
+    let files = git(worktree, &["ls-tree", "-r", "-z", "--name-only", "HEAD"])?;
+    for file in files.split(|byte| *byte == 0).map(path_from) {
+        for path in file.ancestors() {
+            if path.as_os_str().is_empty() || !tracked.insert(path.to_path_buf()) {
+                break;
             }
         }
-        Ok(())
     }
+    Ok(())
 }
 
 fn git(repo: &Path, args: &[&str]) -> std::io::Result<Vec<u8>> {
@@ -238,27 +224,22 @@ mod tests {
         run_git(&repo.join("vendor/sub"), &["init", "-q"]);
         run_git(&repo.join("vendor/sub"), &["add", "sub.py"]);
         run_git(&repo.join("vendor/sub"), &["commit", "-qm", "x"]);
-        write(repo.join("vendor/package/__init__.py"), "value = 'package'");
-        run_git(&repo.join("vendor/package"), &["init", "-q"]);
-        run_git(&repo.join("vendor/package"), &["add", "."]);
-        run_git(&repo.join("vendor/package"), &["commit", "-qm", "x"]);
         symlink("../outside/committed", repo.join("committed")).unwrap();
         write(root.join("outside/committed/far.py"), "value = 'far'");
         run_git(&repo, &["-c", "advice.addEmbeddedRepo=false", "add", "vendor", "src", "gone", "committed"]);
         run_git(&repo, &["commit", "-qm", "x"]);
         std::fs::create_dir_all(checkout.join("vendor/sub")).unwrap();
-        std::fs::create_dir_all(checkout.join("vendor/package")).unwrap();
         symlink("../nowhere", checkout.join("committed")).unwrap();
         let link = root.join("link");
         symlink(&repo, &link).unwrap();
         for (number, named) in [&repo, &link].into_iter().enumerate() {
-            let lines = ["src", "clones/dep", "vendor/sub", "vendor", "untracked", "other/lib", "links", "committed", "gone"].map(|dir| named.join(dir));
+            let lines = ["src", "clones/dep", "vendor/sub", "untracked", "other/lib", "links", "committed", "gone"].map(|dir| named.join(dir));
             let lines = lines.each_ref().map(PathBuf::as_path);
             let Some(made) = environment(&root.join(format!("env{number}")), &lines) else { return };
-            let code = "import demo, dep, sub, package, other, linked, far, new, importlib.metadata as m; \
-                print(demo.value, dep.value, sub.value, package.value, other.value, linked.value, far.value, new.value, m.version('demo'), \
+            let code = "import demo, dep, sub, other, linked, far, new, importlib.metadata as m; \
+                print(demo.value, dep.value, sub.value, other.value, linked.value, far.value, new.value, m.version('demo'), \
                 list(m.distributions(path=['/nowhere'])))";
-            assert_eq!(output(named, &checkout, &made, code), "checkout clone submodule package repository link far new 1.5 []");
+            assert_eq!(output(named, &checkout, &made, code), "checkout clone submodule repository link far new 1.5 []");
             assert!(output(named, &checkout, &made, "import gone").contains("No module named 'gone'"));
         }
     }

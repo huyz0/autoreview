@@ -12,6 +12,10 @@ of the finding, runs it, and attaches what happened to the finding. The
 tests are throwaway: they run in scratch checkouts and are never written to
 your working tree.
 
+A scratch checkout holds the files of its commit. It also has the submodules
+that you have, each at the commit that the reviewed commit names. A submodule
+that you haven't fetched is an empty directory there.
+
 Design and prior art: [execution-verified review design doc](https://claude.ai/artifact/PU1FZUfKq41Z2pE4ceP99V).
 
 ## What happens per finding
@@ -327,14 +331,14 @@ they run the reviewed code. If that can't be set up, the report notes
   test that needs it is reported as not built.
 - What you installed from a directory that is in none of the commits comes from
   your working tree. That can be a clone inside your repository, or a new
-  package. The code of a submodule always comes from there, as you have it.
+  package.
 - An editable install that setuptools made with `editable_mode=strict` is not
   found, and one made with meson-python still leads to your working tree. Under
   `bwrap` neither can be imported if the repository is in your home directory.
 - What a package has outside the environment needs a place in `readablePaths`
-  under `bwrap`, if it is in your home directory: a submodule or another
-  directory that you installed from, or the `*.egg-info` directory that
-  `setup.py develop` leaves in your working tree.
+  under `bwrap`, if it is in your home directory: another directory that you
+  installed from, or the `*.egg-info` directory that `setup.py develop` leaves
+  in your working tree.
 
 Build caches (`CARGO_TARGET_DIR`, `GOCACHE`, npm, `XDG_CACHE_HOME`) last for
 the run and are deleted afterwards. The two checkouts share them, except
