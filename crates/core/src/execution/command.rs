@@ -81,6 +81,9 @@ impl TestLanguage {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProjectCommand {
     Build,
+    /// A second compile check, judged on its own: an old warning must not
+    /// hide that the code no longer compiles.
+    Vet,
     PackageTests,
 }
 
@@ -89,7 +92,10 @@ impl TestLanguage {
     fn default_project_template(self, kind: ProjectCommand, project: &Path) -> Option<&'static str> {
         Some(match (kind, self) {
             (ProjectCommand::Build, Self::Rust) => "cargo check --offline --quiet --all-targets",
-            (ProjectCommand::Build, Self::Go) => "go build {dir} && go vet {dir}",
+            // Without the commit in the binary: the sandbox can hide the
+            // repository that the checkout shares its objects with.
+            (ProjectCommand::Build, Self::Go) => "go build -buildvcs=false -o /dev/null {dir}",
+            (ProjectCommand::Vet, Self::Go) => "go vet {dir}",
             // Not by time and size, which a fix that is put back can share
             // with the code without it.
             (ProjectCommand::Build, Self::Python) => "python -m compileall -q --invalidation-mode checked-hash {dir}",
@@ -345,7 +351,9 @@ mod tests {
         let none = BTreeMap::new();
         let build = project_command(checkout.path(), file, ProjectCommand::Build, &none).unwrap().unwrap();
         assert_eq!(build.cwd, checkout.path().join("svc"));
-        assert_eq!(build.shell, "go build ./internal/cache && go vet ./internal/cache");
+        assert_eq!(build.shell, "go build -buildvcs=false -o /dev/null ./internal/cache");
+        let vet = project_command(checkout.path(), file, ProjectCommand::Vet, &none).unwrap().unwrap();
+        assert_eq!(vet.shell, "go vet ./internal/cache");
         let tests = project_command(checkout.path(), file, ProjectCommand::PackageTests, &none).unwrap().unwrap();
         assert_eq!(tests.shell, "go test ./internal/cache -count=1");
         let java = project_command(checkout.path(), "src/Main.java", ProjectCommand::Build, &none).unwrap();

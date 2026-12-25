@@ -220,7 +220,11 @@ fn shown(checkout: &Path, command: &TestCommand) -> String {
 /// without the fix either says nothing about it: which errors a compiler
 /// reports then, and how many, can change without a new mistake.
 fn build(env: &ExecutionEnv, applied: &Applied<'_>, paths: &[String]) -> FixCheck {
-    let commands = project_commands(applied.checkout, paths, ProjectCommand::Build, &env.config.fix.build_commands);
+    let own = &env.config.fix.build_commands;
+    let mut commands = project_commands(applied.checkout, paths, ProjectCommand::Build, own);
+    // A command from the config replaces both checks.
+    let vet = project_commands(applied.checkout, paths, ProjectCommand::Vet, &Default::default());
+    commands.extend(vet.into_iter().filter(|command| !own.contains_key(command.language.key())));
     if commands.is_empty() {
         let detail = "no compile check for these files; set execution.fix.buildCommands";
         return check(FixCheckKind::Builds, FixCheckStatus::Skipped, None, detail);

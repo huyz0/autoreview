@@ -109,7 +109,7 @@ checks run in order, stopping at the first failure:
    the second part applies to it.
 3. **builds**: each touched project's compile check passes (`cargo check
    --all-targets`, `go build` + `go vet` on the package, `python -m
-   compileall`, `tsc --noEmit`). If a project's check fails without the
+   compileall`, `tsc --noEmit`). If a check fails without the
    fix too, it is skipped, and an error that the fix adds there goes unnoticed
    unless a test meets it.
 4. **repro test**: for a finding that `--execute repro` reproduced, its

@@ -323,6 +323,41 @@ fn a_new_package_is_not_excused_by_failing_where_it_does_not_exist() {
     }
 }
 
+#[test]
+fn an_old_vet_warning_does_not_hide_a_compile_error() {
+    let old = "package demo\n\nimport \"fmt\"\n\nfunc warn() { fmt.Printf(\"%d\\n\", \"s\") }\n";
+    for (body, status, detail) in [
+        (FIXED.to_string(), FixCheckStatus::Skipped, "already failing without the fix: go vet ."),
+        (FIXED.replace("return v\n", "return nope\n"), FixCheckStatus::Failed, "undefined: nope"),
+    ] {
+        let Some((scratch, env)) = go_env(&[("old.go", old)]) else {
+            return;
+        };
+        let patch_file = scratch.path().join("fix.patch");
+        std::fs::write(&patch_file, patch_for(&body)).unwrap();
+        let (_, paths) = apply(&env.head, &patch_file);
+        let built = super::build(&env, &Applied { checkout: &env.head, patch_file: &patch_file }, &paths.unwrap());
+        assert!(built.status == status && built.detail.contains(detail), "{built:?}");
+    }
+}
+
+/// `go build` asks git about a program's commit, which fails in the sandbox
+/// when the repository is in the home directory. The binary stays out too.
+#[test]
+fn a_go_program_builds_where_git_does_not_work() {
+    let Some((scratch, env)) = go_env(&[("cmd/tool/main.go", "package main\n\nfunc main() {}\n")]) else {
+        return;
+    };
+    let patch_file = scratch.path().join("fix.patch");
+    std::fs::write(&patch_file, "--- a/cmd/tool/main.go\n+++ b/cmd/tool/main.go\n@@ -1,3 +1,3 @@\n package main\n \n-func main() {}\n+func main() { println() }\n").unwrap();
+    let (_, paths) = apply(&env.head, &patch_file);
+    std::fs::write(env.head.join(".git/HEAD"), "ref: refs/heads/gone\n").unwrap();
+    std::fs::write(env.head.join(".git/index"), "broken").unwrap();
+    let built = super::build(&env, &Applied { checkout: &env.head, patch_file: &patch_file }, &paths.unwrap());
+    assert_eq!(built.status, FixCheckStatus::Passed, "{}", built.detail);
+    assert!(!env.head.join("tool").exists());
+}
+
 /// Each command fails, and leaves files where the fix adds something.
 #[test]
 fn only_code_that_exists_without_the_fix_excuses_it() {

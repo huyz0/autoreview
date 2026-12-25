@@ -124,7 +124,8 @@ finding's language has a toolchain on this machine.
 For a finding with no patch, `autoreview fix <id>` asks the configured
 model for one and runs the same checks, sending a failed check's output
 back for another try. `--apply` writes the fix when no check failed. A
-model's fix without a reproduced test stops at `builds`.
+model's fix without a reproduced test stops at `builds`, or at
+`unchecked` if the compile check was skipped.
 
 `--execute fix` on `autoreview diff` does the same during the review:
 tool patches are checked, the fixer writes up to `execution.fix.maxFixes`
