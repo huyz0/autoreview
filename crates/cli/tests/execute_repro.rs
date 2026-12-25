@@ -75,6 +75,8 @@ elif "# Correctness review" in system:
     }]}
     if "clamp.js" in prompt:
         body["findings"][0]["location"] = {"path": "clamp.js", "range": {"startLine": 2, "endLine": 2}, "snippet": "  if (v >= hi) {"}
+    if "clamp.rs" in prompt:
+        body["findings"][0]["location"] = {"path": "clamp.rs", "range": {"startLine": 2, "endLine": 2}, "snippet": "    if v >= hi {"}
     if "clamp.py" in prompt:
         body["findings"][0]["location"] = {"path": "src/demo/clamp.py", "range": {"startLine": 2, "endLine": 2}, "snippet": "    if v >= hi:"}
 else:
@@ -275,24 +277,30 @@ fn probes_skip_tiers_outside_probe_tiers() {
     assert!(report["findings"].as_array().unwrap().iter().all(|f| f["source"]["tool"] != "autoreview-execution"));
 }
 
-/// The model is asked for neither a test nor a probe.
+/// The model is asked for neither a test nor a probe. A changed file for
+/// which nothing is known brings the probes back.
 #[cfg(unix)]
 #[test]
 fn a_project_that_cannot_run_tests_costs_no_model_call() {
-    if !have("python3") || !have("npx") {
+    if !have("python3") || !have("cargo") {
         return;
     }
-    let before = "export function clamp(v, hi) {\n  if (v > hi) {\n    return hi;\n  }\n  return v;\n}\n";
-    let after = "export function clamp(v, hi) {\n  if (v >= hi) {\n    return hi - 1;\n  }\n  return v;\n}\n";
-    let repo = init_repo(&[("package.json", "{\"name\": \"@w/clamp\"}"), ("clamp.js", before)]);
-    repo.commit(&[("clamp.js", after)], "clamp at the limit");
+    let manifest = "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[lib]\npath = \"clamp.rs\"\n[dependencies]\nmissing = { path = \"missing\" }\n";
+    let before = "pub fn clamp(v: i32, hi: i32) -> i32 {\n    if v > hi {\n        return hi;\n    }\n    v\n}\n";
+    let after = "pub fn clamp(v: i32, hi: i32) -> i32 {\n    if v >= hi {\n        return hi - 1;\n    }\n    v\n}\n";
+    let repo = init_repo(&[("Cargo.toml", manifest), ("clamp.rs", before)]);
+    repo.commit(&[("clamp.rs", after)], "clamp at the limit");
     let (stdout, report) = review_repo(&repo, "deep", "repro,probe", &["--execute-untrusted"]);
-    assert!(stdout.contains("? inconclusive: Clamp returns hi-1 at the limit — the test command's program is not installed"), "{stdout}");
-    assert!(stdout.contains("? no probes: the test command's program is not installed"), "{stdout}");
+    assert!(stdout.contains("? inconclusive: Clamp returns hi-1 at the limit — the project doesn't build: error: failed to get `missing`"), "{stdout}");
+    assert!(stdout.contains("? no probes: the project doesn't build: error: "), "{stdout}");
     assert!(!stdout.contains("repro: ") && !stdout.contains("probe: "), "{stdout}");
     let findings = report["findings"].as_array().unwrap();
     let finding = findings.iter().find(|finding| finding["title"] == "Clamp returns hi-1 at the limit").unwrap();
     assert_eq!(finding["meta"]["reproduction"]["status"], "inconclusive");
     assert_eq!(finding["meta"]["reproduction"]["attempts"], 0);
     assert!(report["costs"]["perStage"]["execution"].is_null(), "{}", report["costs"]);
+    repo.commit(&[("clamp.rs", before), ("page.vue", "")], "back");
+    repo.commit(&[("clamp.rs", after), ("page.vue", "<p/>\n")], "clamp at the limit");
+    let (stdout, _) = review_repo(&repo, "deep", "probe", &["--execute-untrusted"]);
+    assert!(stdout.contains("probe: ") && !stdout.contains("no probes"), "{stdout}");
 }

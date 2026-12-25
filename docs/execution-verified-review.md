@@ -34,15 +34,15 @@ reason, and no model is asked for a test:
 |---|---|---|
 | Rust | `cargo test --no-run` | the package doesn't build with its tests |
 | Go | builds the package and its tests | `go` isn't installed |
-| Python | `python -m pytest --version` | pytest isn't installed |
-| JavaScript, TypeScript | `npx --no-install vitest --version`, or `jest` | the test runner isn't installed |
 | Java, Kotlin | none | neither has a command in `execution.commands` |
 
 The builds are there for the tests that follow. Together they get
-`setupTimeoutSec` instead of the `runTimeoutSec` of a test. If the first one takes
+`setupTimeoutSec`, or `runTimeoutSec` if that is longer. If the first one takes
 longer, its project is `inconclusive` too. A language with a command of your own
 in `execution.commands` isn't checked. If its first build is slow, raise
-`runTimeoutSec`.
+`runTimeoutSec`. Python and JavaScript aren't checked, because the answer depends
+on the directory of the test, which the model chooses. If pytest or the
+JavaScript test runner is missing there, the first test shows it.
 
 ## What happens per finding
 

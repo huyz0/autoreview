@@ -26,7 +26,7 @@ pub struct ExecutionConfig {
     #[serde(default = "default_run_timeout_sec")]
     pub run_timeout_sec: u64,
     /// Limit for the builds before the first test, of all projects together.
-    /// For Rust and Go with the built-in commands.
+    /// For Rust and Go with the built-in commands. At least `run_timeout_sec`.
     #[serde(default = "default_setup_timeout_sec")]
     pub setup_timeout_sec: u64,
     /// How many runs on head must all fail before a failure counts.

@@ -57,32 +57,34 @@ fn an_own_command_is_not_run() {
     let scratch = tempfile::tempdir().unwrap();
     let log = scratch.path().join("log");
     let command = format!("echo x >> {}; no-such-program {{file}} {{name}}", log.display());
-    for language in ["rust", "go", "python", "javascript", "typescript", "java"] {
+    for (language, file) in [("rust", "x.rs"), ("go", "x.go"), ("java", "x.java"), ("java", "x.kt")] {
         let env = env(scratch.path(), &[(language, &command)]);
-        let files = ["x.rs", "x.go", "x.py", "x.js", "x.tsx", "x.kt"];
-        let own = files.iter().filter(|file| {
-            let of_tests = language_for_path(file).unwrap().of_tests();
-            of_tests.iter().any(|one| one.key() == language)
-        });
-        for file in own {
-            assert_eq!(Setups::new(&env).problem(&env, file), None, "{language} {file}");
-        }
+        assert_eq!(Setups::new(&env).problem(&env, file), None, "{language} {file}");
     }
     assert!(!log.exists());
 }
 
+/// Whether they have a test runner depends on the directory of the test.
 #[test]
-fn a_test_runner_that_is_not_installed_is_a_problem() {
-    if !tool("npx") {
-        return;
+fn python_and_javascript_are_not_checked() {
+    let scratch = tempfile::tempdir().unwrap();
+    let env = env(scratch.path(), &[]);
+    let mut setups = Setups::new(&env);
+    for file in ["x.py", "x.js", "x.tsx"] {
+        assert_eq!(setups.problem(&env, file), None);
     }
+    assert!(setups.known.is_empty());
+}
+
+/// Those who raised it for a slow build keep what they have.
+#[test]
+fn a_build_gets_no_less_time_than_a_test() {
     let scratch = tempfile::tempdir().unwrap();
     let mut env = env(scratch.path(), &[]);
-    env.config.run_timeout_sec = 60;
-    env.sandbox = crate::execution::detect_sandbox();
-    std::fs::write(env.head.join("package.json"), "{}").unwrap();
-    let problem = Setups::new(&env).problem(&env, "x.ts").unwrap();
-    assert!(problem.starts_with("the test command's program is not installed: ") && problem.contains("vitest"), "{problem}");
+    env.config.run_timeout_sec = 3000;
+    assert_eq!(limit(&env), Duration::from_secs(3000));
+    env.config.setup_timeout_sec = 5000;
+    assert_eq!(limit(&env), Duration::from_secs(5000));
 }
 
 /// Neither its tests nor its `TestMain` run, which can wait for something.

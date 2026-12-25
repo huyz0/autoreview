@@ -1,6 +1,10 @@
 //! Whether tests can run at all in the project of a file, found out before a
 //! model is asked to write any. Finding it out also builds the project, with
 //! more time than a test gets. This runs no test and no own command.
+//!
+//! Only for languages where the answer is the same for all tests of a package.
+//! In Python and JavaScript, each directory can have its own environment or
+//! packages, and the model chooses the one of the test.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -20,18 +24,20 @@ pub struct Setups {
 
 impl Setups {
     pub fn new(env: &ExecutionEnv) -> Self {
-        Self { known: HashMap::new(), left: Duration::from_secs(env.config.setup_timeout_sec) }
+        Self { known: HashMap::new(), left: limit(env) }
     }
 
     /// Why no test for the code in `file` can run on the head, or `None` if
     /// it may. In doubt, the answer is that it may.
     pub fn problem(&mut self, env: &ExecutionEnv, file: &str) -> Option<String> {
         let language = language_for_path(file)?;
-        if language.of_tests().iter().any(|language| env.config.commands.contains_key(language.key())) {
-            return None;
-        }
         if matches!(language, TestLanguage::Java | TestLanguage::Kotlin) {
-            return Some(no_command(language));
+            // The tests of one can be written in the other.
+            let has_command = ["java", "kotlin"].iter().any(|key| env.config.commands.contains_key(*key));
+            return (!has_command).then(|| no_command(language));
+        }
+        if env.config.commands.contains_key(language.key()) {
+            return None;
         }
         let setup = ProjectCommand::Setup { race: false };
         let command = project_command(&env.head, file, setup, &BTreeMap::new()).ok()??;
@@ -45,27 +51,28 @@ impl Setups {
     }
 
     fn check(&mut self, env: &ExecutionEnv, command: &TestCommand) -> Option<String> {
-        if !matches!(command.language, TestLanguage::Rust | TestLanguage::Go) {
-            let run = env.run_command(&env.head, command).ok()?;
-            return (run.outcome == TestOutcome::MissingTool).then(|| missing_tool(&run));
-        }
-        let full = env.config.setup_timeout_sec;
-        let had_all = self.left == Duration::from_secs(full);
         if self.left.is_zero() {
             return None;
         }
+        let full = limit(env);
+        let had_all = self.left == full;
         let started = Instant::now();
         let run = env.run_command_for(&env.head, command, self.left).ok()?;
         self.left = self.left.saturating_sub(started.elapsed());
         match (run.outcome, run.exit_code) {
             (TestOutcome::TimedOut, _) => had_all
-                .then(|| format!("the project's build took more than {full} s; raise execution.setupTimeoutSec")),
+                .then(|| format!("the project's build took more than {} s; raise execution.setupTimeoutSec", full.as_secs())),
             (_, Some(127)) => Some(missing_tool(&run)),
             (_, Some(code)) if code != 0 && command.language == TestLanguage::Rust => Some(build_error(&run)),
             // Go's can be about one package only.
             _ => None,
         }
     }
+}
+
+/// A test's own limit includes its build, so the build never gets less.
+fn limit(env: &ExecutionEnv) -> Duration {
+    Duration::from_secs(env.config.setup_timeout_sec.max(env.config.run_timeout_sec))
 }
 
 fn build_error(run: &TestRun) -> String {
@@ -79,10 +86,9 @@ pub(super) fn build_base(env: &ExecutionEnv, file: &str, race: bool) {
     let Ok(Some(command)) = project_command(&env.base, file, ProjectCommand::Setup { race }, &BTreeMap::new()) else {
         return;
     };
-    let builds = matches!(command.language, TestLanguage::Rust | TestLanguage::Go);
-    if builds && !env.config.commands.contains_key(command.language.key()) {
+    if !env.config.commands.contains_key(command.language.key()) {
         // If this fails, the test shows it.
-        let _ = env.run_command_for(&env.base, &command, Duration::from_secs(env.config.setup_timeout_sec));
+        let _ = env.run_command_for(&env.base, &command, limit(env));
     }
 }
 

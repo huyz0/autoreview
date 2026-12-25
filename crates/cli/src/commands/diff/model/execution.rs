@@ -6,7 +6,6 @@
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
-use autoreview_core::execution::command::language_for_path;
 use autoreview_core::execution::packages::Packages;
 use autoreview_core::execution::python::Python;
 use autoreview_core::execution::probe::{self, ProbeOutcome};
@@ -76,7 +75,7 @@ pub(super) fn run_execution(
     let per_target = env.config.run_timeout_sec * u64::from(env.config.flake_runs + env.config.repair_rounds + 2);
     let work = prepared.targets.len() + if prepared.probe { env.config.max_targets } else { 0 };
     // The base may have to be built too.
-    let deadline = Instant::now() + Duration::from_secs(per_target * work as u64 + env.config.setup_timeout_sec);
+    let deadline = Instant::now() + Duration::from_secs(per_target * work as u64 + env.config.setup_timeout_sec.max(env.config.run_timeout_sec));
     let started = Instant::now();
     let mut usage = Usage::default();
     let untested = reproduce(run, &prepared, &models, deadline, &mut findings, costs, &mut usage);
@@ -125,14 +124,12 @@ fn check_setup(run: &ModelRun<'_>, prepared: Prepared, findings: &mut [Finding])
     }
     if probe {
         let diff = run.diff();
-        let files = diff.lines().filter_map(|line| line.strip_prefix("+++ b/")).map(str::trim);
-        let mut problems = files.filter(|file| language_for_path(file).is_some()).map(|file| setups.problem(&env, file)).peekable();
-        // With no file that has tests, the model still may think of one.
-        if problems.peek().is_some() {
-            if let Some(problems) = problems.collect::<Option<Vec<_>>>() {
-                println!("    ? no probes: {}", problems[0]);
-                probe = false;
-            }
+        let files = diff.lines().filter_map(|line| line.strip_prefix("+++ ")).map(str::trim).filter(|file| *file != "/dev/null");
+        // One file without a problem is enough for a probe.
+        let problems: Option<Vec<_>> = files.map(|file| setups.problem(&env, file.strip_prefix("b/")?)).collect();
+        if let Some(problem) = problems.as_ref().and_then(|problems| problems.first()) {
+            println!("    ? no probes: {problem}");
+            probe = false;
         }
     }
     Prepared { env, source, targets: testable, probe, _dirs }
