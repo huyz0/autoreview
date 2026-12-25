@@ -125,8 +125,10 @@ fn check_setup(run: &ModelRun<'_>, prepared: Prepared, findings: &mut [Finding])
     if probe {
         let diff = run.diff();
         let files = diff.lines().filter_map(|line| line.strip_prefix("+++ ")).map(str::trim).filter(|file| *file != "/dev/null");
-        // One file without a problem is enough for a probe.
-        let problems: Option<Vec<_>> = files.map(|file| setups.problem(&env, file.strip_prefix("b/")?)).collect();
+        // All of them, as this also builds their projects. One file without
+        // a problem is enough for a probe.
+        let problems: Vec<_> = files.map(|file| setups.problem(&env, file.strip_prefix("b/")?)).collect();
+        let problems: Option<Vec<_>> = problems.into_iter().collect();
         if let Some(problem) = problems.as_ref().and_then(|problems| problems.first()) {
             println!("    ? no probes: {problem}");
             probe = false;

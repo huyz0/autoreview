@@ -154,6 +154,28 @@ fn a_slow_build_of_the_base_does_not_use_up_the_time_of_the_test() {
     assert_eq!(run_on_base(&env, &test).unwrap().unwrap().outcome, TestOutcome::Passed);
 }
 
+/// The package that has it as a module may be fine, whatever is above it.
+#[test]
+fn a_rust_file_outside_a_package_is_not_checked() {
+    let scratch = tempfile::tempdir().unwrap();
+    let env = env(scratch.path(), &[]);
+    let mut setups = Setups::new(&env);
+    assert_eq!(setups.problem(&env, "src/lib.rs"), None);
+    std::fs::write(env.head.join("Cargo.toml"), "[workspace]\nmembers = [\"none\"]\n").unwrap();
+    assert_eq!(setups.problem(&env, "shared/x.rs"), None);
+    assert!(setups.known.is_empty());
+}
+
+#[test]
+fn a_program_that_is_not_installed_is_a_problem() {
+    let scratch = tempfile::tempdir().unwrap();
+    let env = env(scratch.path(), &[]);
+    let mut command = project_command(&env.head, "x.go", ProjectCommand::Setup { race: false }, &BTreeMap::new()).unwrap().unwrap();
+    command.shell = command.shell.replace("go ", "no-such-go ");
+    let problem = Setups::new(&env).check(&env, &command).unwrap();
+    assert!(problem.starts_with("the test command's program is not installed: ") && problem.contains("no-such-go"), "{problem}");
+}
+
 #[test]
 fn a_build_that_fails_only_once_is_no_problem() {
     if !tool("cargo") {

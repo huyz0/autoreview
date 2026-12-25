@@ -7,17 +7,17 @@
 //! packages, and the model chooses the one of the test.
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use super::command::{language_for_path, no_command, project_command, ProjectCommand};
 use super::repro::missing_tool;
 use super::{ExecutionEnv, TestCommand, TestLanguage, TestOutcome, TestRun};
 
-/// Why no test can run in a project, by the command that showed it. `None`
-/// for one where tests may run.
+/// Why no test can run in a project, by its directory. `None` for one where
+/// tests may run. Of a Go module, the package of the first file is built.
 pub struct Setups {
-    known: HashMap<(PathBuf, String), Option<String>>,
+    known: HashMap<PathBuf, Option<String>>,
     /// The time left for builds, of all projects together.
     left: Duration,
 }
@@ -41,8 +41,11 @@ impl Setups {
         }
         let setup = ProjectCommand::Setup { race: false };
         let command = project_command(&env.head, file, setup, &BTreeMap::new()).ok()??;
-        let key = (command.cwd.clone(), command.shell.clone());
-        if let Some(known) = self.known.get(&key) {
+        if language == TestLanguage::Rust && !is_package(&command.cwd) {
+            // Another package has the file as a module, and its tests.
+            return None;
+        }
+        if let Some(known) = self.known.get(&command.cwd) {
             return known.clone();
         }
         let mut problem = self.check(env, &command);
@@ -51,7 +54,7 @@ impl Setups {
             // one goes on from what is there.
             problem = self.check(env, &command);
         }
-        self.known.insert(key, problem.clone());
+        self.known.insert(command.cwd, problem.clone());
         problem
     }
 
@@ -78,6 +81,11 @@ impl Setups {
 /// A test's own limit includes its build, so the build never gets less.
 fn limit(env: &ExecutionEnv) -> Duration {
     Duration::from_secs(env.config.setup_timeout_sec.max(env.config.run_timeout_sec))
+}
+
+/// Not for a workspace without a package of its own.
+fn is_package(dir: &Path) -> bool {
+    std::fs::read_to_string(dir.join("Cargo.toml")).is_ok_and(|manifest| manifest.lines().any(|line| line.trim() == "[package]"))
 }
 
 fn build_error(env: &ExecutionEnv, run: &TestRun) -> String {
