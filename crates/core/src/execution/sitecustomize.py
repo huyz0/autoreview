@@ -8,7 +8,19 @@ checkout. A module that the checkout doesn't have stays missing.
 """
 
 import os
+import pkgutil
 import sys
+from importlib.machinery import (
+    BYTECODE_SUFFIXES,
+    EXTENSION_SUFFIXES,
+    SOURCE_SUFFIXES,
+    ExtensionFileLoader,
+    FileFinder,
+    SourceFileLoader,
+    SourcelessFileLoader,
+)
+
+SUFFIXES = EXTENSION_SUFFIXES + SOURCE_SUFFIXES + BYTECODE_SUFFIXES
 
 
 def _paths_in(name):
@@ -27,7 +39,7 @@ def _in_checkout(path):
         return path
     library = os.path.dirname(os.path.abspath(os.__file__))
     for spelling in (os.path.normpath(path), os.path.realpath(path)):
-        for root in ROOTS:
+        for root, _ in ROOTS:
             if not _below(spelling, root):
                 continue
             rest = os.path.relpath(spelling, root)
@@ -50,12 +62,12 @@ def _in_checkout(path):
     return path
 
 
-def _is_tracked(path):
-    """Whether a commit has the file or directory. If not, such as a clone or
-    a submodule, it is not part of what is reviewed."""
-    if not TRACKED:
-        TRACKED.update(_paths_in("tracked"))
-    return path in TRACKED
+def _is_tracked(path, commits="tracked"):
+    """Whether a commit has the file or directory: any commit, or the one
+    that is checked out in a worktree."""
+    if commits not in TRACKED:
+        TRACKED[commits] = frozenset(_paths_in(commits))
+    return path in TRACKED[commits]
 
 
 def _change(paths):
@@ -111,41 +123,82 @@ def _with_hidden(paths):
 
 
 def _has_module(path):
-    return os.path.lexists(path) or os.path.lexists(path + ".py")
+    """Whether Python finds something to import at `path`. It would also take
+    any directory, such as the empty one of a submodule, for a package."""
+    if any(os.path.exists(path + suffix) for suffix in SUFFIXES):
+        return True
+    return os.path.isdir(path) and any(map(_is_importable, _children(path)))
 
 
-class _Removed:
-    """Finds a module as if the working tree, which is last in `sys.path`,
-    didn't have what a commit has and this checkout doesn't."""
+def _is_importable(path):
+    return path.endswith(tuple(SUFFIXES)) or os.path.isdir(path) and not path.endswith("__pycache__")
 
-    def __init__(self, changed):
-        # Each with a slash at its end.
-        self.changed = {os.path.join(old, ""): os.path.join(new, "") for old, new in changed}
 
-    def _is_removed(self, directory, name):
-        path = os.path.join(str(directory), "")
-        if not path.startswith(tuple(self.changed)):
-            return False
-        old = next(old for old in self.changed if path.startswith(old))
-        found = self.changed[old] + path[len(old):] + name
-        # The cheap questions first: this runs for each import.
-        if not _has_module(path + name) or _has_module(found):
-            return False
-        found = os.path.relpath(found, CHECKOUT)
-        return _is_tracked(found) or _is_tracked(found + ".py")
+def _children(directory):
+    try:
+        return [os.path.join(directory, name) for name in os.listdir(directory)]
+    except OSError:
+        return []
 
-    def find_spec(self, name, path=None, target=None):
-        last = name.rpartition(".")[2]
-        entries = list(sys.path if path is None else path)
-        left = [entry for entry in entries if not self._is_removed(entry, last)]
-        if left == entries:
+
+def _is_new(path):
+    """Whether what is checked out in the worktree of `path` doesn't have it."""
+    for spelling in (os.path.normpath(path), os.path.realpath(path)):
+        for root, commit in ROOTS:
+            if _below(spelling, root):
+                return not _is_tracked(os.path.relpath(spelling, root), commit)
+    return True
+
+
+def _adds(directory, checkout):
+    """Whether a directory of the working tree has a module that no commit
+    has, which is what it is needed for beside the one of the checkout."""
+    for path in filter(_is_importable, _children(directory)):
+        found = os.path.join(checkout, os.path.basename(path))
+        if not os.path.isdir(path):
+            if not os.path.exists(found) and _is_new(path):
+                return True
+        elif os.path.exists(os.path.join(path, "__init__.py")):
+            if not _has_module(found) and _is_new(os.path.join(path, "__init__.py")):
+                return True
+        elif not os.path.islink(path) and _adds(path, found):
+            return True
+    return False
+
+
+class _Rest(FileFinder):
+    """Finds the modules in a directory of the working tree that no commit
+    has. All others have to come from the checkout."""
+
+    def __init__(self, path, checkout):
+        loaders = [(ExtensionFileLoader, EXTENSION_SUFFIXES), (SourceFileLoader, SOURCE_SUFFIXES), (SourcelessFileLoader, BYTECODE_SUFFIXES)]
+        super().__init__(path, *loaders)
+        self.checkout = checkout
+
+    def find_spec(self, fullname, target=None):
+        spec = super().find_spec(fullname, target)
+        if spec is None:
             return None
-        for finder in sys.meta_path:
-            if finder is not self and hasattr(finder, "find_spec"):
-                spec = finder.find_spec(name, left, target)
-                if spec is not None:
-                    return spec
-        raise ModuleNotFoundError("No module named " + repr(name), name=name)
+        found = os.path.join(self.checkout, fullname.rpartition(".")[2])
+        if spec.loader is None:  # A directory without `__init__.py`.
+            needed = any(_adds(path, found) for path in spec.submodule_search_locations)
+        else:
+            needed = not _has_module(found) and _is_new(spec.origin)
+        return spec if needed else None
+
+
+def _modules_of(finder, prefix=""):
+    """For `pkgutil`, which looks for itself what is in a directory."""
+    for name, is_package in pkgutil.iter_importer_modules.dispatch(FileFinder)(finder, prefix):
+        if finder.find_spec(name[len(prefix):]) is not None:
+            yield name, is_package
+
+
+def _finder_for(path):
+    checkout = _in_checkout(path)
+    if checkout == path or not os.path.isdir(path):
+        raise ImportError("not a directory of the working tree", path=path)
+    return _Rest(path, checkout)
 
 
 def _use_checkout():
@@ -169,7 +222,9 @@ def _use_checkout():
             _change(table)
     _change_loaded_modules()
     if changed:
-        sys.meta_path.insert(0, _Removed(changed))
+        pkgutil.iter_importer_modules.register(_Rest, _modules_of)
+        sys.path_hooks.insert(0, _finder_for)
+        sys.path_importer_cache.clear()
 
 
 def _change_loaded_modules():
@@ -202,7 +257,8 @@ def _run_the_other_sitecustomize():
 if "AUTOREVIEW_CHECKOUT" in os.environ:
     CHECKOUT = os.environ["AUTOREVIEW_CHECKOUT"]
     # The longest first: a worktree can be in the main one.
-    ROOTS = sorted(_paths_in("roots"), key=len, reverse=True)
-    TRACKED = set()
+    ROOTS = [(root, "head" + str(at)) for at, root in enumerate(_paths_in("roots"))]
+    ROOTS.sort(key=lambda root: len(root[0]), reverse=True)
+    TRACKED = {}
     _use_checkout()
 _run_the_other_sitecustomize()

@@ -25,16 +25,26 @@ impl Python {
         let repo = repo.canonicalize()?;
         let common = directory(&repo, "--git-common-dir")?;
         let mut tracked = BTreeSet::new();
-        for checkout in checkouts.iter().copied().chain([repo.as_path()]) {
-            add_tracked(&mut tracked, checkout)?;
+        for checkout in checkouts {
+            tracked.extend(tracked_in(checkout)?);
         }
+        let own = tracked_in(&repo)?;
         // An install can have recorded any of them. A linked worktree is
         // often used with the environment of another.
+        let mut heads = vec![own.clone(), own];
         let mut roots = vec![repo, named];
         for other in worktrees(&roots[0]) {
-            if !roots.contains(&other) && is_worktree(&other, &common) && add_tracked(&mut tracked, &other).is_ok() {
+            if roots.contains(&other) || !is_worktree(&other, &common) {
+                continue;
+            }
+            if let Ok(head) = tracked_in(&other) {
+                heads.push(head);
                 roots.push(other);
             }
+        }
+        for (number, head) in heads.into_iter().enumerate() {
+            std::fs::write(dir.path().join(format!("head{number}")), joined(head.iter()))?;
+            tracked.extend(head);
         }
         std::fs::write(dir.path().join("roots"), joined(roots.iter()))?;
         std::fs::write(dir.path().join("tracked"), joined(tracked.iter()))?;
@@ -77,9 +87,10 @@ fn is_worktree(dir: &Path, common: &Path) -> bool {
         && directory(dir, "--git-common-dir").is_ok_and(|directory| directory == common)
 }
 
-/// Adds the files of the commit that is checked out in `worktree`, and
-/// their directories, to `tracked`.
-fn add_tracked(tracked: &mut BTreeSet<PathBuf>, worktree: &Path) -> std::io::Result<()> {
+/// The files of the commit that is checked out in `worktree`, and their
+/// directories.
+fn tracked_in(worktree: &Path) -> std::io::Result<BTreeSet<PathBuf>> {
+    let mut tracked = BTreeSet::new();
     let files = git(worktree, &["ls-tree", "-r", "-z", "--name-only", "HEAD"])?;
     for file in files.split(|byte| *byte == 0).map(path_from) {
         for path in file.ancestors() {
@@ -88,7 +99,7 @@ fn add_tracked(tracked: &mut BTreeSet<PathBuf>, worktree: &Path) -> std::io::Res
             }
         }
     }
-    Ok(())
+    Ok(tracked)
 }
 
 fn git(repo: &Path, args: &[&str]) -> std::io::Result<Vec<u8>> {
