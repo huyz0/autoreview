@@ -199,8 +199,10 @@ A test run executes code from the reviewed change, build scripts included.
   nothing they write reaches the checkout itself. Before each run, what
   changed in the checkout is copied again; what earlier builds and tests
   wrote stays. Between fixes the copy is reset to the reviewed commit, like
-  the checkout, and only ignored files stay. `unshare` and `none` don't
-  isolate the file system, so there tests run in the checkout itself.
+  the checkout, and only ignored files stay. JavaScript and TypeScript tests
+  that get the installed packages start with a new copy instead. `unshare` and
+  `none` don't isolate the file system, so there tests run in the checkout
+  itself.
 - Under `bwrap` a test has no capabilities, even when autoreview runs as
   root, so one that needs `chown` or `mount` fails.
 - Tests don't get your environment. With every sandbox setting, `none`
@@ -286,7 +288,7 @@ Plug'n'Play or Rush. Things to know:
   `node_modules` in another way: it can't replace the installed packages.
 - Only packages inside the repository count. A git worktree needs its own
   install: a `node_modules` that is a link, or one in a directory above, is
-  not used.
+  not used. Nor is one with a file that is in git.
 - A workspace package whose entry point is a build output outside git, such as
   `dist/index.js`, can't be imported from a checkout, because it isn't built
   there.
@@ -302,8 +304,9 @@ Plug'n'Play or Rush. Things to know:
   still gets the one in your working tree, or none.
 - The compile check of a fix also runs `tsc` then, under `bwrap`. In a project
   where `tsc` fails in a checkout without the fix too, for example because it
-  needs generated files that are not in git, that check rejects every fix. Set
-  another command for it in `execution.fix.buildCommands`.
+  needs generated files that are not in git, or because a package has no
+  `tsconfig.json` of its own, that check rejects every fix. Set another
+  command for it in `execution.fix.buildCommands`.
 
 Build caches (`CARGO_TARGET_DIR`, `GOCACHE`, npm, `XDG_CACHE_HOME`) last for
 the run and are deleted afterwards. The two checkouts share them, except
