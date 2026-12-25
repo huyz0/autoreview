@@ -387,17 +387,24 @@ fn entries(place: &Path) -> Vec<PathBuf> {
     entries.flatten().map(|entry| entry.path()).collect()
 }
 
-/// Check 4. The reproduced test must now pass on every run.
+/// Check 4. The reproduced test must now pass on every run. If it never does
+/// without submodules, it may need them. One that fails only now and then
+/// doesn't, and more runs could hide that.
 fn repro_test(env: &ExecutionEnv, finding: &Finding) -> FixCheck {
+    let alone = env.without_submodules.is_none();
+    let (result, is_settled) = repro_runs(first(env), finding, alone);
+    if alone || is_settled {
+        return result;
+    }
+    repro_runs(env, finding, true).0
+}
+
+/// Also returns whether the test passed at least once and no run was without
+/// a result. `stop` is for not going on after a first run that fails.
+fn repro_runs(env: &ExecutionEnv, finding: &Finding, stop: bool) -> (FixCheck, bool) {
     let checkout = env.checkout(Side::Head);
-    let skipped = |detail: &str| {
-        check(
-            FixCheckKind::ReproTest,
-            FixCheckStatus::Skipped,
-            None,
-            detail,
-        )
-    };
+    let ended = |status, command, detail: &str| (check(FixCheckKind::ReproTest, status, command, detail), false);
+    let skipped = |detail: &str| ended(FixCheckStatus::Skipped, None, detail);
     let Some(reproduction) = Reproduction::of(finding) else {
         return skipped("the finding has no reproduced test");
     };
@@ -412,7 +419,7 @@ fn repro_test(env: &ExecutionEnv, finding: &Finding) -> FixCheck {
         Err(err) => return skipped(&format!("could not place the test: {err:#}")),
     };
     let runs = env.config.flake_runs.max(1);
-    let mut command = None;
+    let (mut command, mut failure) = (None, None);
     for _ in 0..runs {
         let result = env
             .command(Side::Head, &test.file, &test.name, test.race)
@@ -429,45 +436,19 @@ fn repro_test(env: &ExecutionEnv, finding: &Finding) -> FixCheck {
         match run.outcome {
             TestOutcome::Passed => command = Some(text),
             TestOutcome::Failed | TestOutcome::BuildError => {
-                return check(
-                    FixCheckKind::ReproTest,
-                    FixCheckStatus::Failed,
-                    Some(text),
-                    output_tail(&run.output),
-                );
+                failure = failure.or(Some(check(FixCheckKind::ReproTest, FixCheckStatus::Failed, Some(text), output_tail(&run.output))));
             }
-            TestOutcome::NotRun => {
-                return check(
-                    FixCheckKind::ReproTest,
-                    FixCheckStatus::Skipped,
-                    Some(text),
-                    "the test filter matched no test",
-                );
-            }
-            TestOutcome::MissingTool => {
-                return check(
-                    FixCheckKind::ReproTest,
-                    FixCheckStatus::Skipped,
-                    Some(text),
-                    "the test command's program is not installed",
-                );
-            }
-            TestOutcome::TimedOut => {
-                return check(
-                    FixCheckKind::ReproTest,
-                    FixCheckStatus::Skipped,
-                    Some(text),
-                    "timed out",
-                );
-            }
+            TestOutcome::NotRun => return ended(FixCheckStatus::Skipped, Some(text), "the test filter matched no test"),
+            TestOutcome::MissingTool => return ended(FixCheckStatus::Skipped, Some(text), "the test command's program is not installed"),
+            TestOutcome::TimedOut => return ended(FixCheckStatus::Skipped, Some(text), "timed out"),
+        }
+        if failure.is_some() && (stop || command.is_some()) {
+            break;
         }
     }
-    check(
-        FixCheckKind::ReproTest,
-        FixCheckStatus::Passed,
-        command,
-        format!("{} passed {runs} time(s)", test.name),
-    )
+    let passed = command.is_some();
+    let detail = format!("{} passed {runs} time(s)", test.name);
+    (failure.unwrap_or_else(|| check(FixCheckKind::ReproTest, FixCheckStatus::Passed, command, detail)), passed)
 }
 
 /// Check 5. Each touched package's tests must pass with the fix, unless
@@ -543,13 +524,7 @@ pub fn check_fix(
         return finish(checks);
     }
 
-    let mut repro = repro_test(first, finding);
-    if env.without_submodules.is_some() && repro.status != FixCheckStatus::Passed {
-        let again = repro_test(env, finding);
-        if again.status != FixCheckStatus::Skipped {
-            repro = again;
-        }
-    }
+    let repro = repro_test(env, finding);
     let stop = repro.status == FixCheckStatus::Failed;
     checks.push(repro);
     if stop {

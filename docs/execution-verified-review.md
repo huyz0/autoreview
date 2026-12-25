@@ -19,7 +19,7 @@ there, and the report says so. Nothing is downloaded for submodules, also not
 from Git LFS. The reviewed code itself doesn't include submodules. Each check of
 a fix runs without submodules first, whose own tests often need what isn't
 installed, and with them only for what doesn't work without: a reproduced test
-that doesn't pass, or a build or tests that fail without the fix too.
+that never passes, or a build or tests that fail without the fix too.
 
 Design and prior art: [execution-verified review design doc](https://claude.ai/artifact/PU1FZUfKq41Z2pE4ceP99V).
 
