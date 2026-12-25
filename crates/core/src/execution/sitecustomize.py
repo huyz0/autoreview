@@ -211,11 +211,15 @@ def _children(directory):
 
 
 def _is_new(path):
-    """Whether what is checked out in the worktree of `path` doesn't have it."""
-    for spelling in (os.path.normpath(path), os.path.realpath(path)):
+    """Whether what is checked out in the worktree of `path` doesn't have it,
+    also when its directory is a link."""
+    directory, name = os.path.split(os.path.normpath(path))
+    for spelling in (os.path.join(directory, name), os.path.join(os.path.realpath(directory), name)):
         for root, commit in ROOTS:
             if _below(spelling, root):
-                return not _is_tracked(os.path.relpath(spelling, root), commit)
+                if _is_tracked(os.path.relpath(spelling, root), commit):
+                    return False
+                break
     return True
 
 
