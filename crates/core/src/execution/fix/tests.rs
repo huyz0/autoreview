@@ -359,23 +359,47 @@ fn only_code_that_exists_without_the_fix_excuses_it() {
     }
 }
 
+/// Every way that tests can end with the fix and without it.
 #[test]
-fn failing_tests_that_the_fix_adds_are_not_excused_by_having_none_before() {
-    let none = "echo 'no tests ran in 0.01s'; exit 5";
-    for (command, status, detail) in [
-        (none.to_string(), FixCheckStatus::Skipped, "no tests ran"),
-        (format!("test -e test_new.py && exit 1; {none}"), FixCheckStatus::Failed, ""),
-        ("exit 1".to_string(), FixCheckStatus::Skipped, "already failing without the fix: exit 1"),
+fn existing_tests_are_compared_with_a_run_without_the_fix() {
+    use FixCheckStatus::{Failed, Passed, Skipped};
+    let pytest = "echo 'no tests ran in 0.01s'; exit 5";
+    let crash = "echo INTERNALERROR; echo 'no tests ran in 0.01s'; exit 3";
+    let vitest = "echo 'No test files found, exiting with code 1'; exit 1";
+    let jest = "echo 'No tests found, exiting with code 1'; exit 1";
+    let already = "already failing without the fix";
+    for (path, fixed, unfixed, status, detail) in [
+        ("new/a.py", "exit 0", "exit 1", Passed, ""),
+        ("new/a.py", "exit 1", "exit 0", Failed, ""),
+        ("new/a.py", "exit 1", "exit 1", Skipped, already),
+        ("new/a.py", "exit 1", pytest, Failed, ""),
+        ("new/a.py", pytest, "exit 0", Failed, "no tests ran in"),
+        ("new/a.py", pytest, "exit 1", Skipped, already),
+        ("new/a.py", pytest, pytest, Skipped, "no tests ran"),
+        ("new/a.py", crash, "exit 0", Failed, "INTERNALERROR"),
+        ("new/a.py", crash, pytest, Failed, "INTERNALERROR"),
+        ("new/a.py", crash, crash, Skipped, already),
+        ("new/a.js", "exit 1", vitest, Failed, ""),
+        ("new/a.js", vitest, "echo 1 passed", Failed, "No test files found"),
+        ("new/a.js", vitest, vitest, Skipped, "no tests ran"),
+        ("new/a.js", "exit 1", jest, Failed, ""),
+        ("new/a.js", jest, jest, Skipped, "no tests ran"),
+        ("new/a.js", "exit 1; : {dir}", "exit 1", Skipped, already),
+        ("new/a.py", "exit 1; : {dir}", "exit 1", Failed, ""),
     ] {
-        let Some((scratch, mut env)) = go_env(&[("a.py", "")]) else {
+        let Some((scratch, mut env)) = go_env(&[("a.py", ""), ("a.js", "")]) else {
             return;
         };
-        env.config.fix.test_commands.insert("python".into(), command.clone());
+        let command = format!("if test -e {path}; then {fixed}; else {unfixed}; fi");
+        for language in ["python", "javascript"] {
+            env.config.fix.test_commands.insert(language.into(), command.clone());
+        }
         let patch_file = scratch.path().join("fix.patch");
-        std::fs::write(&patch_file, "--- /dev/null\n+++ b/test_new.py\n@@ -0,0 +1 @@\n+# new\n").unwrap();
+        std::fs::write(&patch_file, format!("--- /dev/null\n+++ b/{path}\n@@ -0,0 +1 @@\n+x\n")).unwrap();
         let (_, paths) = apply(&env.head, &patch_file);
         let tested = existing_tests(&env, &Applied { checkout: &env.head, patch_file: &patch_file }, &paths.unwrap());
-        assert_eq!((tested.status, tested.detail.as_str()), (status, detail), "{command}");
+        assert_eq!(tested.status, status, "{command}: {}", tested.detail);
+        assert!(tested.detail.contains(detail), "{command}: {}", tested.detail);
     }
 }
 
