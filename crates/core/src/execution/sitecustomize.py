@@ -71,13 +71,76 @@ def _is_tracked(path, commits="tracked"):
     return path in TRACKED[commits]
 
 
-def _change(paths):
-    """Changes a dictionary of modules and their paths in place."""
-    for name, path in list(paths.items()):
-        if isinstance(path, (list, set)):
-            paths[name] = type(path)(map(_in_checkout, path))
+def _change(places):
+    """Changes a dictionary of modules and where they are in place. A module
+    that is not there any more is left out, or it would fail to load instead
+    of being missing."""
+    for name, place in list(places.items()):
+        if isinstance(place, (list, set)):
+            new = type(place)(_with_checkout(place))
+            missing = place and not new
+        elif isinstance(place, str):
+            new = _place(place)
+            missing = _is_code(new) and not os.path.exists(new)
         else:
-            paths[name] = _in_checkout(path)
+            continue
+        if missing:
+            del places[name]
+        else:
+            places[name] = new
+
+
+def _with_checkout(directories):
+    """Those of the checkout, each before the one of the working tree if that
+    has something that no commit has. `_Rest` then finds only that."""
+    found = []
+    for directory in directories:
+        moved = _in_checkout(directory)
+        if moved == directory or os.path.isdir(moved):
+            found.append(moved)
+        if moved != directory and _adds(directory, moved):
+            found.append(directory)
+    return found
+
+
+def _place(place):
+    """Where a module comes from that an install has at `place`: a file, or a
+    path without `.py` or `/__init__.py`."""
+    origin = place if _is_code(place) else _file_of(place)
+    path = _without_suffix(place)
+    found = _in_checkout(path)
+    if found == path:
+        found = os.path.join(_in_checkout(os.path.dirname(path)), os.path.basename(path))
+    if found == path:
+        return place
+    if origin is None and _file_of(found) is None:
+        return _in_checkout(place)
+    if origin is not None and _is_new(origin) and not _hides(found, _is_init(origin)):
+        return place
+    if place == path:
+        return found
+    return _file_of(found) or found + place[len(path):]
+
+
+def _is_init(file):
+    return os.path.basename(file).startswith("__init__.")
+
+
+def _without_suffix(place):
+    if not _is_code(place):
+        return place
+    if _is_init(place):
+        return os.path.dirname(place)
+    return os.path.join(os.path.dirname(place), os.path.basename(place).partition(".")[0])
+
+
+def _file_of(path):
+    """The file that Python loads for the module at `path`, if any."""
+    for stem in (os.path.join(path, "__init__"), path):
+        for suffix in SUFFIXES:
+            if os.path.isfile(stem + suffix):
+                return stem + suffix
+    return None
 
 
 def _lines_of_pth_files(directory):
@@ -128,10 +191,7 @@ def _hides(path, is_package):
     a module of that name in the working tree. As in Python, a directory
     without `__init__.py` doesn't, except that a package which only the working
     tree has an `__init__.py` for is still the one of the checkout."""
-    stems = (path, os.path.join(path, "__init__"))
-    if any(os.path.exists(stem + suffix) for stem in stems for suffix in SUFFIXES):
-        return True
-    return is_package and any(map(_is_code, _files_below(path)))
+    return _file_of(path) is not None or is_package and any(map(_is_code, _files_below(path)))
 
 
 def _is_code(path):
@@ -166,7 +226,7 @@ def _adds(directory, checkout):
         found = os.path.join(checkout, os.path.basename(path))
         package = os.path.join(path, "__init__.py")
         if _is_code(path):
-            if not _hides(os.path.join(checkout, os.path.basename(path).partition(".")[0]), False) and _is_new(path):
+            if not _hides(_without_suffix(found), False) and _is_new(path):
                 return True
         elif os.path.exists(package):
             if not _hides(found, True) and _is_new(package):
@@ -215,10 +275,10 @@ def _finder_for(path):
 def _use_checkout():
     # PYTHONPATH, and an editable install that is a path in a `.pth` file.
     paths = [_in_checkout(path) for path in sys.path]
-    changed = [old for old, new in zip(sys.path, paths) if old != new]
+    working_tree = [old for old, new in zip(sys.path, paths) if old != new]
     # The working tree stays, but last: it has what no commit has, such as
     # the files of submodules, and what a package says about itself.
-    sys.path[:] = _with_hidden(paths) + changed
+    sys.path[:] = _with_hidden(paths) + working_tree
     tables = []
     for name, module in list(sys.modules.items()):
         # setuptools, for a package that is not in `src`.
@@ -232,10 +292,9 @@ def _use_checkout():
         if isinstance(table, dict):
             _change(table)
     _change_loaded_modules()
-    if changed:
-        pkgutil.iter_importer_modules.register(_Rest, _modules_of)
-        sys.path_hooks.insert(0, _finder_for)
-        sys.path_importer_cache.clear()
+    pkgutil.iter_importer_modules.register(_Rest, _modules_of)
+    sys.path_hooks.insert(0, _finder_for)
+    sys.path_importer_cache.clear()
 
 
 def _change_loaded_modules():
@@ -243,13 +302,14 @@ def _change_loaded_modules():
     namespace package, which then has a path in the working tree."""
     for name, module in list(sys.modules.items()):
         file, path = getattr(module, "__file__", None), getattr(module, "__path__", None)
-        if _in_checkout(file) != file:
+        found = _with_checkout(path) if isinstance(path, list) else None
+        if _in_checkout(file) != file or path and found == []:
             del sys.modules[name]
             parent, _, child = name.rpartition(".")
             if parent in sys.modules:
                 vars(sys.modules[parent]).pop(child, None)
-        elif isinstance(path, list):
-            module.__path__ = list(map(_in_checkout, path))
+        elif found is not None:
+            module.__path__ = found
 
 
 def _run_the_other_sitecustomize():

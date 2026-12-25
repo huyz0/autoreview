@@ -289,6 +289,45 @@ mod tests {
         assert_eq!(output(&repo, &checkout, &made, code), "checkout checkout checkout True");
     }
 
+    /// setuptools and `editables` keep tables of modules instead of a path.
+    /// `api` is generated beside a tracked file, `space` has a new module, and
+    /// the checkout lacks `fresh` and `later`.
+    #[test]
+    fn the_tables_of_an_install_lead_to_the_checkout() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().canonicalize().unwrap();
+        let (repo, checkout) = (root.join("repo"), root.join("checkout"));
+        for dir in [&repo, &checkout] {
+            for file in ["demo/__init__.py", "single.py", "api/a.proto", "space/one.py"] {
+                write(dir.join(file), "");
+            }
+        }
+        write(repo.join("fresh.py"), "");
+        write(repo.join("later/one.py"), "");
+        run_git(&repo, &["init", "-q"]);
+        run_git(&repo, &["add", "."]);
+        run_git(&repo, &["commit", "-qm", "x"]);
+        write(repo.join("api/__init__.py"), "");
+        write(repo.join("space/made.py"), "");
+        let tables = root.join("tables");
+        let code = "import sys\nR = 'ROOT/repo/'\n\
+            MAPPING = {n: R + n for n in ('demo', 'single', 'api', 'fresh', 'space')}\n\
+            NAMESPACES = {'space': [R + 'space'], 'later': [R + 'later'], 'none': []}\n\
+            class Finder:\n    _redirections = {n: R + n for n in ('demo/__init__.py', 'single.py', 'api/__init__.py', 'fresh.py')}\n    \
+            find_spec = staticmethod(lambda *a: None)\nsys.meta_path.append(Finder)\n";
+        write(tables.join("__editable__made.py"), &code.replace("ROOT", root.to_str().unwrap()));
+        let lines = [tables.as_path(), Path::new("import __editable__made")];
+        let Some(made) = environment(&root.join("env"), &lines) else { return };
+        let code = "import __editable__made as m; print(m.MAPPING, m.NAMESPACES, list(m.Finder._redirections.values()))";
+        let found = output(&repo, &checkout, &made, code).replace(&format!("{}/", root.display()), "");
+        assert_eq!(
+            found,
+            "{'demo': 'checkout/demo', 'single': 'checkout/single', 'api': 'repo/api', 'fresh': 'checkout/fresh', 'space': 'checkout/space'} \
+            {'space': ['checkout/space', 'repo/space'], 'none': []} \
+            ['checkout/demo/__init__.py', 'checkout/single.py', 'repo/api/__init__.py']"
+        );
+    }
+
     /// A worktree in an ignored directory of the main one, with a package
     /// that the checkout doesn't have. Then a bare repository, whose directory
     /// git lists like a worktree, and a clone and a directory in place of
