@@ -14,7 +14,7 @@ use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
 use autoreview_core::Usage;
 use autoreview_schema::{AnalysisCoverageIssue, Finding, SandboxMode};
 
-use super::super::super::revision::{checkout_to_run, git_path_value, merge_base, missing_submodules};
+use super::super::super::revision::{checkout_to_run, git_path_value, keep_common_submodules, merge_base, missing_submodules};
 use super::super::super::execution_settings::load_execution;
 use super::super::super::fix_check::add_without_submodules;
 use super::{build_backend, cheap_model_for, record_gap, ModelCosts, ModelRun};
@@ -151,8 +151,7 @@ fn prepare(
     let dirs = (|| -> anyhow::Result<_> {
         let base = checkout_to_run(repo, &merge_base(repo, base, head)?)?;
         let head = checkout_to_run(repo, head)?;
-        base.leave_out(&head.missing)?;
-        head.leave_out(&base.missing)?;
+        keep_common_submodules(&base, &head)?;
         let missing: BTreeSet<_> = base.missing.into_iter().chain(head.missing).collect();
         if let Some(note) = missing_submodules(&Vec::from_iter(missing)) {
             println!("  [note] {note}");

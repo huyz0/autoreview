@@ -15,12 +15,12 @@ your working tree.
 A scratch checkout holds the files of its commit. It also has the submodules
 that you have, each at the commit that the reviewed commit names. One that you
 haven't fetched, or not with all files of that commit, is an empty directory
-there, before and after the change, and autoreview prints a note. Nothing is
-downloaded for submodules, also not from Git LFS. The reviewed code itself
-doesn't include submodules. The build and the existing tests of a fix run
-without submodules first, whose own tests often need what isn't installed. They
-run with submodules if that shows nothing, for example because the tests fail
-without the fix too.
+there, and autoreview prints a note. Tests before and after the change then get
+only the submodules that both have. Nothing is downloaded for submodules, also
+not from Git LFS. The reviewed code itself doesn't include submodules. The
+build and the existing tests of a fix run without submodules first, whose own
+tests often need what isn't installed. They run with submodules if that shows
+nothing, for example because the tests fail without the fix too.
 
 Design and prior art: [execution-verified review design doc](https://claude.ai/artifact/PU1FZUfKq41Z2pE4ceP99V).
 

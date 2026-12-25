@@ -298,20 +298,34 @@ pub(super) struct Runnable {
 }
 
 impl Runnable {
-    /// Empties the submodules `missing` in the checkout of another commit.
-    /// A test that has one only before the change, or only after it, would
-    /// take that for an effect of the change.
-    pub(super) fn leave_out(&self, missing: &[PathBuf]) -> anyhow::Result<()> {
+    fn submodules(&self) -> anyhow::Result<BTreeSet<PathBuf>> {
+        let there = all_submodules(self.checkout.path())?.into_iter().filter(|submodule| submodule.present);
+        Ok(there.map(|submodule| submodule.path).collect())
+    }
+
+    fn keep_submodules(&self, kept: &BTreeSet<PathBuf>) -> anyhow::Result<()> {
         let checkout = self.checkout.path();
-        for submodule in all_submodules(checkout)? {
+        for path in self.submodules()?.difference(kept) {
             // One inside another that is empty by now isn't there.
-            if submodule.present && missing.contains(&submodule.path) && is_directory_in(checkout, &submodule.path) {
-                std::fs::remove_dir_all(checkout.join(&submodule.path))?;
-                std::fs::create_dir(checkout.join(&submodule.path))?;
+            if is_directory_in(checkout, path) {
+                std::fs::remove_dir_all(checkout.join(path))?;
+                std::fs::create_dir(checkout.join(path))?;
             }
         }
         Ok(())
     }
+}
+
+/// If either lacks a submodule that it should have, leaves only those that
+/// both have. A test would else take what is only there before the change
+/// for an effect of the change, also if that moved or replaced a submodule.
+pub(super) fn keep_common_submodules(base: &Runnable, head: &Runnable) -> anyhow::Result<()> {
+    if base.missing.is_empty() && head.missing.is_empty() {
+        return Ok(());
+    }
+    let common = base.submodules()?.intersection(&head.submodules()?).cloned().collect();
+    base.keep_submodules(&common)?;
+    head.keep_submodules(&common)
 }
 
 /// `checkout_snapshot` for running code of `repo`: also with the submodules
@@ -435,20 +449,49 @@ mod tests {
     }
 
     #[test]
-    fn a_submodule_that_one_commit_lacks_is_left_out_of_the_other() {
+    fn a_missing_submodule_leaves_those_that_both_commits_have() {
         let scratch = tempfile::tempdir().unwrap();
         let repo = scratch.path().join("repo");
-        let submodule = repo.join("libs/a");
-        commit(&submodule.join("inner"), "inner.txt", "inner");
-        commit(&submodule, "a.txt", "one");
-        commit(&repo.join("other"), "other.txt", "other");
-        let run = checkout_to_run(&repo, &commit(&repo, "own.txt", "own")).unwrap();
-        let files = |dir: &str| std::fs::read_dir(run.checkout.path().join(dir)).unwrap().count();
-        run.leave_out(&["libs/a/inner", "libs", "libs/new", "own.txt"].map(PathBuf::from)).unwrap();
-        assert_eq!((files("libs/a"), files("libs/a/inner"), files("other")), (3, 0, 2));
-        run.leave_out(&["libs/a", "libs/a/inner"].map(PathBuf::from)).unwrap();
-        assert_eq!((files("libs/a"), files("other")), (0, 2));
-        assert_eq!(git_path_value(run.checkout.path(), &["status", "--porcelain"]).unwrap(), "");
+        for submodule in ["moved/inner", "moved", "same", "bumped"] {
+            commit(&repo.join(submodule), "a.txt", submodule);
+        }
+        let base = commit(&repo, "own.txt", "own");
+        // As after a checkout without an update of the submodules.
+        std::fs::rename(repo.join("moved"), repo.join("new")).unwrap();
+        commit(&repo.join("bumped"), "a.txt", "two");
+        let head = commit(&repo, "own.txt", "changed");
+        std::fs::create_dir(repo.join("moved")).unwrap();
+        let filled = |remove: &[&str]| {
+            for dir in remove {
+                std::fs::remove_dir_all(repo.join(dir)).unwrap();
+            }
+            let runs = [&base, &head].map(|commit| checkout_to_run(&repo, commit).unwrap());
+            keep_common_submodules(&runs[0], &runs[1]).unwrap();
+            runs.map(|run| {
+                assert_eq!(git_path_value(run.checkout.path(), &["status", "--porcelain"]).unwrap(), "");
+                Vec::from_iter(run.submodules().unwrap())
+            })
+        };
+        let common = ["bumped", "same"].map(PathBuf::from);
+        assert_eq!(filled(&[]), [common.clone(), common]);
+        std::fs::rename(repo.join("new"), repo.join("moved/x")).unwrap();
+        assert_eq!(filled(&["bumped"]), [vec![PathBuf::from("same")], vec![PathBuf::from("same")]]);
+    }
+
+    #[test]
+    fn the_change_decides_which_submodules_there_are() {
+        let scratch = tempfile::tempdir().unwrap();
+        let repo = scratch.path().join("repo");
+        commit(&repo.join("old"), "a.txt", "old");
+        let base = commit(&repo, "own.txt", "own");
+        commit(&repo.join("new"), "a.txt", "new");
+        git(&repo, &["rm", "-q", "--cached", "old"]);
+        git(&repo, &["add", "new"]);
+        git(&repo, &["commit", "-qm", "x"]);
+        let head = git_path_value(&repo, &["rev-parse", "HEAD"]).unwrap();
+        let runs = [&base, &head].map(|commit| checkout_to_run(&repo, commit).unwrap());
+        keep_common_submodules(&runs[0], &runs[1]).unwrap();
+        assert_eq!(runs.map(|run| Vec::from_iter(run.submodules().unwrap())), [[PathBuf::from("old")], [PathBuf::from("new")]]);
     }
 
     #[test]
