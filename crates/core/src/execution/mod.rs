@@ -8,6 +8,7 @@ pub mod command;
 pub mod environment;
 pub mod fix;
 pub mod fixer;
+pub mod packages;
 pub mod probe;
 pub mod repro;
 pub mod runner;
@@ -44,6 +45,8 @@ pub struct ExecutionEnv {
     pub config: ExecutionConfig,
     /// What tests run in instead of the checkouts, under bubblewrap.
     pub copies: workspace::Copies,
+    /// The installed npm packages, for JavaScript tests.
+    pub packages: packages::Packages,
 }
 
 impl ExecutionEnv {
@@ -81,6 +84,10 @@ impl ExecutionEnv {
             ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
             ("CI".into(), "true".into()),
         ];
+        if self.sandbox != SandboxKind::None && !self.config.network {
+            // npx would retry for minutes when a program is not installed.
+            own.push(("npm_config_offline".into(), "true".into()));
+        }
         if self.sandbox == SandboxKind::Bubblewrap {
             // New and empty for each run, so that no run finds the files of
             // another. The user's own may not be writable there.
@@ -123,20 +130,32 @@ impl ExecutionEnv {
     /// The other sandbox kinds don't isolate the file system, so a copy
     /// would protect nothing.
     pub fn run_command(&self, checkout: &Path, test: &TestCommand) -> anyhow::Result<TestRun> {
+        let is_javascript = matches!(test.language, TestLanguage::JavaScript | TestLanguage::TypeScript);
+        let packages = self.packages.linked(checkout).filter(|_| is_javascript);
+        let installed = packages.map(packages::Linked::mounts).unwrap_or_default();
         let from = match self.sandbox {
-            SandboxKind::Bubblewrap => self.copies.refresh(checkout, &self.build_state(checkout))?,
+            SandboxKind::Bubblewrap => {
+                let tree = packages.map(|packages| packages.tree.path());
+                self.copies.refresh(checkout, &self.build_state(checkout), tree, &installed)?
+            }
             SandboxKind::Unshare | SandboxKind::None => checkout.to_path_buf(),
         };
         let writable = [
-            sandbox::Writable { from, at: checkout.to_path_buf() },
-            sandbox::Writable { from: self.cache.clone(), at: self.cache.clone() },
+            sandbox::Mount { from, at: checkout.to_path_buf() },
+            sandbox::Mount { from: self.cache.clone(), at: self.cache.clone() },
         ];
-        let env = self.env(checkout);
+        let mut env = self.env(checkout);
+        if packages.is_some() {
+            // Before `pnpm exec`, pnpm 11 and later install what they think
+            // is missing.
+            env.push(("pnpm_config_verify_deps_before_run".into(), "false".into()));
+        }
         let readable = self.readable();
         let spec = sandbox::SandboxSpec {
             kind: self.sandbox,
             cwd: &test.cwd,
             writable: &writable,
+            installed: &installed,
             network: self.config.network,
             env: &env,
             readable: &readable,
@@ -185,6 +204,7 @@ mod tests {
             sandbox,
             config,
             copies: Default::default(),
+            packages: Default::default(),
         };
         for dir in [&env.base, &env.head, &env.cache] {
             std::fs::create_dir_all(dir).unwrap();

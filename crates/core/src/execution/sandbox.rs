@@ -50,11 +50,11 @@ pub fn detect() -> SandboxKind {
     }
 }
 
-/// A directory a test may write. `at` is the path the test sees and `from`
-/// is where its writes go; they differ only under bubblewrap, which can
-/// show one directory at the path of another.
-#[derive(Debug, Clone)]
-pub struct Writable {
+/// A directory that a test sees at the path `at`. `from` is where it really
+/// is; they differ only under bubblewrap, which can show one directory at
+/// the path of another.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Mount {
     pub from: PathBuf,
     pub at: PathBuf,
 }
@@ -65,7 +65,11 @@ pub struct SandboxSpec<'a> {
     pub kind: SandboxKind,
     pub cwd: &'a Path,
     /// Directories the test may write: the checkout and the caches.
-    pub writable: &'a [Writable],
+    pub writable: &'a [Mount],
+    /// npm packages to show read-only, in directories that a writable one
+    /// has. The caller checks that they are there and that none is reached
+    /// through a link: bwrap would follow it out of the sandbox.
+    pub installed: &'a [Mount],
     pub network: bool,
     /// The whole environment: nothing else is passed on.
     pub env: &'a [(OsString, OsString)],
@@ -202,6 +206,9 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
             for dir in spec.writable {
                 bwrap.arg("--bind").arg(&dir.from).arg(&dir.at);
             }
+            for dir in spec.installed {
+                bwrap.arg("--ro-bind-try").arg(&dir.from).arg(&dir.at);
+            }
             bwrap.arg("--new-session");
             if !spec.network {
                 bwrap.arg("--unshare-net");
@@ -234,13 +241,14 @@ mod tests {
     #[test]
     fn bubblewrap_binds_only_the_writable_dirs() {
         let writable = [
-            Writable { from: "/tmp/copy".into(), at: "/tmp/scratch/head".into() },
-            Writable { from: "/tmp/scratch/cache".into(), at: "/tmp/scratch/cache".into() },
+            Mount { from: "/tmp/copy".into(), at: "/tmp/scratch/head".into() },
+            Mount { from: "/tmp/scratch/cache".into(), at: "/tmp/scratch/cache".into() },
         ];
         let spec = SandboxSpec {
             kind: SandboxKind::Bubblewrap,
             cwd: Path::new("/tmp/scratch/head"),
             writable: &writable,
+            installed: &[],
             network: false,
             env: &[],
             readable: &[],
@@ -268,6 +276,7 @@ mod tests {
             kind: SandboxKind::Bubblewrap,
             cwd: Path::new("/"),
             writable: &[],
+            installed: &[],
             network: true,
             env: &[("FNM_MULTISHELL_PATH".into(), link.into())],
             readable: &["/var/run/postgresql".into()],
@@ -286,6 +295,7 @@ mod tests {
             kind: SandboxKind::Unshare,
             cwd: Path::new("/"),
             writable: &[],
+            installed: &[],
             network: true,
             env: &[],
             readable: &[],

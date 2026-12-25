@@ -101,6 +101,7 @@ fn go_env() -> Option<(tempfile::TempDir, ExecutionEnv)> {
         sandbox: crate::execution::detect_sandbox(),
         config: ExecutionConfig { flake_runs: 2, repair_rounds: 1, ..Default::default() },
         copies: Default::default(),
+        packages: Default::default(),
     };
     for (dir, body) in [(&env.base, BASE), (&env.head, HEAD)] {
         std::fs::create_dir_all(dir).unwrap();
@@ -191,6 +192,7 @@ fn slow_base_env(on_base: &str) -> (tempfile::TempDir, ExecutionEnv) {
             ..Default::default()
         },
         copies: Default::default(),
+        packages: Default::default(),
     };
     for dir in [&env.base, &env.head, &env.cache] {
         std::fs::create_dir_all(dir).unwrap();
@@ -224,13 +226,21 @@ fn a_base_run_that_times_out_once_is_run_again() {
 #[test]
 fn a_missing_test_program_is_inconclusive_without_a_retry() {
     let Some((_scratch, mut env)) = go_env() else { return };
-    env.config.commands.insert("go".into(), "autoreview-no-such-program test {dir} -run '^{name}$'".into());
-    let backend = Scripted::new(&[draft(GOOD_TEST)]);
-    let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
-    assert_eq!(run.reproduction.status, ReproStatus::Inconclusive, "{:?}", run.reproduction);
-    assert!(run.reproduction.reason.contains("not installed"), "{}", run.reproduction.reason);
-    assert!(run.reproduction.retries.is_empty());
-    assert_eq!(backend.prompts.lock().unwrap().len(), 1, "no repair or judge call");
+    let npx = "npm error request to https://registry.npmjs.org/vitest failed: cache mode is 'only-if-cached'";
+    for (command, says) in [
+        ("autoreview-no-such-program test {dir} -run '^{name}$'".to_string(), "autoreview-no-such-program"),
+        (format!("echo npm error code ENOTCACHED; echo \"{npx}\"; exit 1"), "org/vitest"),
+        ("echo 'npm error npx canceled due to missing packages: [vitest@5]'; exit 1".into(), "vitest@5"),
+    ] {
+        env.config.commands.insert("go".into(), command);
+        let backend = Scripted::new(&[draft(GOOD_TEST)]);
+        let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
+        assert_eq!(run.reproduction.status, ReproStatus::Inconclusive, "{:?}", run.reproduction);
+        let reason = &run.reproduction.reason;
+        assert!(reason.contains("not installed") && reason.contains(says), "{reason}");
+        assert!(run.reproduction.retries.is_empty());
+        assert_eq!(backend.prompts.lock().unwrap().len(), 1, "no repair or judge call");
+    }
 }
 
 #[test]
@@ -245,6 +255,7 @@ fn a_race_test_without_the_race_detector_is_inconclusive() {
         sandbox: SandboxKind::None,
         config,
         copies: Default::default(),
+        packages: Default::default(),
     };
     let json = serde_json::json!({"file": "x_autoreview_test.go", "name": "TestAutoreviewReproRace", "race": true, "code": "package x"});
     let backend = Scripted::new(&[format!("```json\n{json}\n```")]);
@@ -298,6 +309,7 @@ fn skip_and_model_failures_are_inconclusive() {
         sandbox: SandboxKind::None,
         config: ExecutionConfig::default(),
         copies: Default::default(),
+        packages: Default::default(),
     };
     let skip = Scripted::new(&["```json\n{\"skip\": true, \"reason\": \"needs a database\"}\n```".to_string()]);
     let run = reproduce(&skip, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
@@ -319,6 +331,7 @@ fn an_unsafe_name_is_sent_back_instead_of_run() {
         sandbox: SandboxKind::None,
         config: ExecutionConfig { repair_rounds: 0, ..Default::default() },
         copies: Default::default(),
+        packages: Default::default(),
     };
     let json = serde_json::json!({"file": "x_test.go", "name": "Test; touch /tmp/pwned", "code": "package x"});
     let backend = Scripted::new(&[format!("```json\n{json}\n```")]);

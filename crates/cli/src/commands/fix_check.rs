@@ -8,10 +8,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use autoreview_core::execution::fix::{check_fix, output_tail};
+use autoreview_core::execution::packages::Packages;
 use autoreview_core::execution::workspace::elsewhere;
 use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
 use autoreview_schema::{
-    Finding, FindingSourceKind, FixCheck, FixCheckKind, FixCheckStatus, FixVerification,
+    ExecutionConfig, Finding, FindingSourceKind, FixCheck, FixCheckKind, FixCheckStatus, FixVerification,
     ReviewReport, ReviewTarget, SandboxMode,
 };
 
@@ -90,6 +91,7 @@ pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
     println!("  settings: {source}; sandbox: {}", sandbox.label());
     let checkout = checkout_snapshot(context.repo, &head)?;
     let cache = tempfile::tempdir()?;
+    let packages = installed_packages(context.repo, checkout.path(), sandbox, &config);
     let env = ExecutionEnv {
         base: checkout.path().to_path_buf(),
         head: checkout.path().to_path_buf(),
@@ -97,6 +99,7 @@ pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
         sandbox,
         config,
         copies: Default::default(),
+        packages,
     };
     Ok(Scratch {
         env,
@@ -104,6 +107,16 @@ pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
         head,
         _dirs: [checkout, cache],
     })
+}
+
+/// Links the npm packages of `repo`. Only JavaScript tests need them, so a
+/// failure is no reason to stop.
+fn installed_packages(repo: &Path, checkout: &Path, sandbox: SandboxKind, config: &ExecutionConfig) -> Packages {
+    let mut packages = Packages::default();
+    if let Err(err) = packages.link(repo, checkout, sandbox, config) {
+        eprintln!("  [warn] npm packages are not available to tests: {err:#}");
+    }
+    packages
 }
 
 impl Scratch {

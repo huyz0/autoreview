@@ -199,8 +199,10 @@ A test run executes code from the reviewed change, build scripts included.
   nothing they write reaches the checkout itself. Before each run, what
   changed in the checkout is copied again; what earlier builds and tests
   wrote stays. Between fixes the copy is reset to the reviewed commit, like
-  the checkout, and only ignored files stay. `unshare` and `none` don't
-  isolate the file system, so there tests run in the checkout itself.
+  the checkout, and only ignored files stay. JavaScript and TypeScript tests
+  that get the installed packages start with a new copy instead. `unshare` and
+  `none` don't isolate the file system, so there tests run in the checkout
+  itself.
 - Under `bwrap` a test has no capabilities, even when autoreview runs as
   root, so one that needs `chown` or `mount` fails.
 - Tests don't get your environment. With every sandbox setting, `none`
@@ -266,15 +268,52 @@ the language's manifest (`Cargo.toml`, `go.mod`, `package.json`,
 file name without its extension. `{race}` becomes ` -race` when the writer
 says the finding is a Go data race (the race detector needs cgo and a C
 compiler) and is empty otherwise; a race test whose command has no `{race}`
-is reported inconclusive rather than not reproduced. JavaScript and TypeScript use Jest instead
-of Vitest when `package.json` names Jest but not Vitest.
+is reported inconclusive rather than not reproduced. JavaScript and
+TypeScript use Jest instead of Vitest when `package.json` names Jest but not
+Vitest.
+
+Under `bwrap`, JavaScript and TypeScript tests use the npm packages installed
+in your repository, so install them before the review. The packages of your own
+workspace come from the checkout, so tests run the reviewed code and not your
+working tree. This works with npm, pnpm, Yarn and Bun, but not with Yarn's
+Plug'n'Play or Rush. Things to know:
+
+- With `unshare` and `none`, tests find no installed packages: nothing there
+  would stop a test, or a `pnpm install`, from changing the ones in your
+  repository. Install `bwrap`, or set a command and `network: true` as in the
+  next point.
+- If you set your own command for one of these languages and `network: true`,
+  it has to install the packages itself in every sandbox, as in
+  `npm ci && npx vitest run {file}`. Set both also if it makes a
+  `node_modules` in another way: it can't replace the installed packages.
+- Only packages inside the repository count. A git worktree needs its own
+  install: a `node_modules` that is a link, or one in a directory above, is
+  not used. Nor is one with a file that is in git.
+- A workspace package whose entry point is a build output outside git, such as
+  `dist/index.js`, can't be imported from a checkout, because it isn't built
+  there.
+- Each installed package is read-only, at its place in the checkout. More than
+  2500 of them, not counting those in pnpm's or Bun's store, are too many. The
+  report notes this as `packages_unavailable`.
+- pnpm can install a copy of a workspace package (`injectWorkspacePackages`).
+  Tests then use that copy. The report notes this as `injected_packages`.
+  Yarn 1 and Bun copy `file:` dependencies in the same way, without a note.
+- pnpm's `virtualStoreDir` has to be in `node_modules`. With its
+  `enableGlobalVirtualStore`, add `~/.local/share/pnpm/store` to
+  `readablePaths`; an installed package that imports one of your workspace then
+  still gets the one in your working tree, or none.
+- The compile check of a fix also runs `tsc` then, under `bwrap`. In a project
+  where `tsc` fails in a checkout without the fix too, for example because it
+  needs generated files that are not in git, or because a package has no
+  `tsconfig.json` of its own, that check rejects every fix. Set another
+  command for it in `execution.fix.buildCommands`.
 
 Build caches (`CARGO_TARGET_DIR`, `GOCACHE`, npm, `XDG_CACHE_HOME`) last for
 the run and are deleted afterwards. The two checkouts share them, except
 `CARGO_TARGET_DIR`: Cargo can mistake one checkout's build for the other's, so
 each side builds in its own directory. With no
 network, dependencies must already be in the local caches (`cargo fetch`,
-`go mod download`, `npm ci` beforehand), or set `network: true` in your own
+`go mod download` beforehand), or set `network: true` in your own
 config.
 
 ## Cost

@@ -5,6 +5,7 @@
 
 use std::time::{Duration, Instant};
 
+use autoreview_core::execution::packages::Packages;
 use autoreview_core::execution::probe::{self, ProbeOutcome};
 use autoreview_core::execution::repro::{self, ReproStatus};
 use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
@@ -149,6 +150,12 @@ fn prepare(
     })()
     .map_err(|err| record_gap(coverage, STAGE, "checkout_failed", format!("{err:#}")))
     .ok()?;
+    let mut packages = Packages::default();
+    let mut link = |checkout: &tempfile::TempDir| packages.link(repo, checkout.path(), sandbox, &config);
+    if let Err(err) = dirs[..2].iter().try_for_each(&mut link) {
+        record_gap(coverage, STAGE, "packages_unavailable", format!("{err:#}"));
+    }
+    note_copied_packages(&packages, coverage);
     let env = ExecutionEnv {
         base: dirs[0].path().to_path_buf(),
         head: dirs[1].path().to_path_buf(),
@@ -156,8 +163,20 @@ fn prepare(
         sandbox,
         config,
         copies: Default::default(),
+        packages,
     };
     Some(Prepared { env, source: source.to_string(), targets, probe, _dirs: dirs })
+}
+
+/// Records which packages of the workspace tests can't get as reviewed.
+fn note_copied_packages(packages: &Packages, coverage: &mut Vec<AnalysisCoverageIssue>) {
+    if let Some(copy) = packages.copied.first() {
+        let detail = format!(
+            "Tests use {} as pnpm copied it when it installed, not as it is in the reviewed commit.",
+            copy.display()
+        );
+        record_gap(coverage, STAGE, "injected_packages", detail);
+    }
 }
 
 /// Tests each repro target in turn. Returns how many targets were left

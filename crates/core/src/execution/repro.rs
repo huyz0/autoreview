@@ -465,7 +465,9 @@ impl Session<'_> {
             // No rewrite of the test can install the program, so a retry
             // would only spend model calls.
             TestOutcome::MissingTool => {
-                let line = head.output.lines().find(|line| line.contains("not found")).unwrap_or("").trim();
+                // What a shell says, and npx without and with a network.
+                let marks = ["not found", "only-if-cached", "npx canceled"];
+                let line = head.output.lines().find(|line| marks.iter().any(|mark| line.contains(mark))).unwrap_or("").trim();
                 result.reason = format!("the test command's program is not installed: {line}");
                 return Ok(Step::Done(result));
             }
