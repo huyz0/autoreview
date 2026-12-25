@@ -118,6 +118,9 @@ impl Links<'_> {
                 }
             } else if kind.is_file() && from.ends_with(".bin") {
                 self.script(&path, &to)?;
+            } else if kind.is_file() && text == ".yarn-state.yml" {
+                // Without it, `yarn run` of Yarn 2 and later fails.
+                std::fs::copy(&path, &to)?;
             } else if kind.is_dir() && (text == ".bin" || text.starts_with('@') && !is_mounted_whole(&path)?) {
                 self.entries(&path, &to, &at.join(&name))?;
             } else if kind.is_dir() && (!text.starts_with('.') || STORES.contains(&&*text)) {
@@ -256,6 +259,7 @@ mod tests {
         write(modules.join("vitest/vitest.mjs"), "vitest");
         write(modules.join("@types/node/index.d.ts"), "types");
         write(modules.join(".cache/x"), "");
+        write(modules.join(".yarn-state.yml"), "state");
         for (target, at) in [
             ("../../packages/a", "node_modules/@w/a"),
             ("../vitest/vitest.mjs", "node_modules/.bin/vitest"),
@@ -298,6 +302,7 @@ mod tests {
                 ("packages/b/node_modules/a/index.js", "reviewed"),
                 ("node_modules/vitest/vitest.mjs", "vitest"),
                 ("node_modules/.bin/vitest", "vitest"),
+                ("node_modules/.yarn-state.yml", "state"),
                 ("node_modules/@types/node/index.d.ts", "types"),
                 ("packages/b/node_modules/left-pad/index.js", "left-pad"),
                 ("node_modules/.pnpm/left-pad@1/node_modules/left-pad/index.js", "left-pad"),

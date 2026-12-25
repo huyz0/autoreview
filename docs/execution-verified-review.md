@@ -282,8 +282,8 @@ Plug'n'Play or Rush. Things to know:
   next point.
 - If you set your own command for one of these languages and `network: true`,
   it has to install the packages itself in every sandbox, as in
-  `npm ci && npx vitest run {file}`. Set both also if it installs them from
-  files in the repository: it can't replace the installed ones.
+  `npm ci && npx vitest run {file}`. Set both also if it makes a
+  `node_modules` in another way: it can't replace the installed packages.
 - Only packages inside the repository count. A git worktree needs its own
   install: a `node_modules` that is a link, or one in a directory above, is
   not used.
