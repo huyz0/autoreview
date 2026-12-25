@@ -36,14 +36,31 @@ fn works(command: &mut Command) -> bool {
         .is_ok_and(|status| status.success())
 }
 
+/// `name` as autoreview's own PATH finds it. A `Command` looks its program up
+/// in the PATH that a test gets, and from the test's directory: the reviewed
+/// change could put its own `bwrap` there, which would then run outside.
+#[cfg(unix)]
+fn program(name: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let is_program = |path: &PathBuf| path.metadata().is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0);
+    let mut found = std::env::split_paths(&path).filter(|dir| dir.is_absolute()).map(|dir| dir.join(name));
+    found.find(is_program).unwrap_or_else(|| Path::new("/bin").join(name))
+}
+
+#[cfg(not(unix))]
+fn program(name: &str) -> PathBuf {
+    name.into()
+}
+
 /// The strongest sandbox that actually starts on this machine. A binary on
 /// PATH is not enough: user namespaces are often disabled in containers.
 pub fn detect() -> SandboxKind {
-    if works(Command::new("bwrap").args([
+    if works(Command::new(program("bwrap")).args([
         "--ro-bind", "/", "/", "--dev", "/dev", "--unshare-net", "--", "true",
     ])) {
         SandboxKind::Bubblewrap
-    } else if works(Command::new("unshare").args(["-rn", "true"])) {
+    } else if works(Command::new(program("unshare")).args(["-rn", "true"])) {
         SandboxKind::Unshare
     } else {
         SandboxKind::None
@@ -95,8 +112,6 @@ pub const TOOLCHAIN_HOME_DIRS: &[&str] = &[
     ".local/lib",
     ".pyenv",
     ".local/share/uv/python",
-    ".local/share/mise/installs",
-    ".asdf/installs",
     "miniconda3/bin",
     "miniconda3/lib",
     "anaconda3/bin",
@@ -171,7 +186,7 @@ fn hide_home(bwrap: &mut Command, home: &Path) {
 /// A bubblewrap `Command` without rights that shows the whole file system
 /// read-only.
 fn read_only_system() -> Command {
-    let mut bwrap = Command::new("bwrap");
+    let mut bwrap = Command::new(program("bwrap"));
     bwrap.args(["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]);
     // Kernel settings of the whole machine, which root can change without
     // any capability.
@@ -227,12 +242,12 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
             bwrap
         }
         SandboxKind::Unshare if !spec.network => {
-            let mut unshare = Command::new("unshare");
-            unshare.args(["-rn", "sh", "-c", shell]);
+            let mut unshare = Command::new(program("unshare"));
+            unshare.arg("-rn").arg(program("sh")).args(["-c", shell]);
             unshare
         }
         SandboxKind::Unshare | SandboxKind::None => {
-            let mut sh = Command::new("sh");
+            let mut sh = Command::new(program("sh"));
             sh.args(["-c", shell]);
             sh
         }
@@ -264,7 +279,7 @@ mod tests {
         };
         let command = command("cargo test x", &spec);
         let args: Vec<_> = command.get_args().map(|arg| arg.to_string_lossy().into_owned()).collect();
-        assert_eq!(command.get_program(), "bwrap");
+        assert_eq!(command.get_program(), program("bwrap"));
         assert!(args.windows(3).any(|w| w == ["--bind", "/tmp/copy", "/tmp/scratch/head"]));
         assert!(args.windows(2).any(|w| w == ["--cap-drop", "ALL"]));
         assert!(args.contains(&"--unshare-net".to_string()));
@@ -309,6 +324,6 @@ mod tests {
             env: &[],
             readable: &[],
         };
-        assert_eq!(command("true", &spec).get_program(), "sh");
+        assert_eq!(command("true", &spec).get_program(), program("sh"));
     }
 }

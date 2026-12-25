@@ -153,7 +153,7 @@ pub fn classify(language: TestLanguage, exit_code: Option<i32>, output: &str) ->
         TestLanguage::Go => has(&["[build failed]", "[setup failed]", "build failed", "cannot find package"]),
         TestLanguage::Python => {
             matches!(exit_code, Some(2..=5))
-                || has(&["ERROR collecting", "ImportError", "ModuleNotFoundError", "SyntaxError"])
+                || has(&["ERROR collecting", "ImportError", "ModuleNotFoundError", "PackageNotFoundError", "SyntaxError"])
         }
         TestLanguage::JavaScript | TestLanguage::TypeScript => has(&[
             "Failed to load",
@@ -257,6 +257,8 @@ mod tests {
         assert_eq!(classify(TestLanguage::JavaScript, Some(1), "npm error code ENOTCACHED"), TestOutcome::MissingTool);
         assert_eq!(classify(TestLanguage::Python, Some(1), "/usr/bin/python: No module named pytest"), TestOutcome::MissingTool);
         let missing = "E   ModuleNotFoundError: No module named pytest_mock";
+        assert_eq!(classify(TestLanguage::Python, Some(1), missing), TestOutcome::BuildError);
+        let missing = "E   importlib.metadata.PackageNotFoundError: No package metadata was found for demo";
         assert_eq!(classify(TestLanguage::Python, Some(1), missing), TestOutcome::BuildError);
         // An assertion message that happens to say "not found" is still a failure.
         assert_eq!(
