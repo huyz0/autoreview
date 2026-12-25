@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from xml.etree import ElementTree as XML
@@ -57,6 +58,9 @@ def classpaths(repo, work, maven):
     env = {key: os.environ[key] for key in ("PATH", "JAVA_HOME", "LANG") if key in os.environ}
     env.update(HOME=str(home), GRADLE_USER_HOME=str(work / "gradle-home"),
                REPLAY_MAVEN_URI=maven.as_uri())
+    modules = os.environ.get("REPLAY_GRADLE_MODULES")
+    if modules and os.path.isdir(modules):
+        env["GRADLE_RO_DEP_CACHE"] = modules
     result = subprocess.run(
         [os.environ["REPLAY_GRADLE"], "--no-daemon", "--max-workers=2", "--console=plain",
          "-I", Path(__file__).with_name("redicloud.init.gradle"),
@@ -66,6 +70,10 @@ def classpaths(repo, work, maven):
     for stream, contents in (("stdout", result.stdout), ("stderr", result.stderr)):
         (work / f"gradle.{stream}").write_text(contents, encoding="utf-8")
     result.check_returncode()
+    if modules and not os.path.isdir(modules):
+        # Gradle's documentation asks to leave these files out of a shared copy.
+        shutil.copytree(work / "gradle-home/caches/modules-2", Path(modules, "modules-2"),
+                        ignore=shutil.ignore_patterns("*.lock", "gc.properties"))
     return result.stdout.splitlines()
 
 
