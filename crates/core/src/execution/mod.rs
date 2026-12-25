@@ -14,6 +14,7 @@ pub mod python;
 pub mod repro;
 pub mod runner;
 pub mod sandbox;
+pub mod venv;
 pub mod workspace;
 
 use std::path::{Path, PathBuf};
@@ -150,7 +151,11 @@ impl ExecutionEnv {
         ];
         let mut readable = self.readable();
         let mut variables = environment::Variables::new();
+        let mut shell = test.shell.clone();
         if let Some(python) = self.python.as_ref().filter(|_| test.language == TestLanguage::Python) {
+            let environment = self.python_environment(python, checkout, test);
+            shell = environment.shell(&shell);
+            readable.extend(self.also_readable(&environment));
             readable.push(python.directory()?);
             variables = python.variables(checkout, std::env::var_os("PYTHONPATH"))?;
         }
@@ -169,9 +174,57 @@ impl ExecutionEnv {
             env: &env,
             readable: &readable,
         };
-        let process = sandbox::command(&test.shell, &spec);
+        let process = sandbox::command(&shell, &spec);
         let redact = |output: &str| environment::redact(output, &env, &self.config.pass_env);
         run_test(process, test.language, Duration::from_secs(self.config.run_timeout_sec), redact)
+    }
+
+    /// The environment for `test`, a Python test in `checkout`. A command of
+    /// the user's own gets what it always got: it can name a Python itself,
+    /// or install packages.
+    fn python_environment(&self, python: &python::Python, checkout: &Path, test: &TestCommand) -> venv::Environment {
+        let commands = [&self.config.commands, &self.config.fix.build_commands, &self.config.fix.test_commands];
+        if commands.iter().any(|commands| commands.contains_key("python")) {
+            return Default::default();
+        }
+        let project = test.cwd.strip_prefix(checkout).unwrap_or(Path::new(""));
+        let path = std::env::var_os("PATH").filter(|_| self.sandbox == SandboxKind::Bubblewrap);
+        python.environment(&test.dirs, path.as_deref(), |environment| {
+            self.has_pytest(&self.head, project, environment)
+                && (self.base == self.head || self.has_pytest(&self.base, project, environment))
+        })
+    }
+
+    /// Whether tests of `project` in `checkout` find pytest in `environment`.
+    /// The Python can depend on the directory, by a `.python-version` there.
+    /// This runs in the sandbox, and nothing of the checkout.
+    fn has_pytest(&self, checkout: &Path, project: &Path, environment: &venv::Environment) -> bool {
+        let env = self.env(checkout, environment::Variables::new());
+        let mut readable = self.readable();
+        readable.extend(self.also_readable(environment));
+        readable.push(checkout.to_path_buf());
+        let dirs = project.ancestors().map(|dir| checkout.join(dir));
+        let spec = sandbox::SandboxSpec {
+            kind: self.sandbox,
+            cwd: &dirs.into_iter().find(|dir| dir.is_dir()).unwrap_or_else(|| checkout.to_path_buf()),
+            writable: &[],
+            installed: &[],
+            network: false,
+            env: &env,
+            readable: &readable,
+        };
+        // Without the current directory, which can have a `pytest.py`.
+        let find = "python -c 'import sys; sys.path = [path for path in sys.path if path]; import pytest'";
+        let process = sandbox::command(&environment.shell(find), &spec);
+        let timeout = Duration::from_secs(self.config.run_timeout_sec.min(60));
+        run_test(process, TestLanguage::Python, timeout, str::to_string).is_ok_and(|run| run.exit_code == Some(0))
+    }
+
+    /// What the sandbox has to show for `environment`, except what is in
+    /// `execution.readablePaths`: bwrap can't always show a part again.
+    fn also_readable(&self, environment: &venv::Environment) -> Vec<PathBuf> {
+        let readable = self.readable();
+        environment.shown.iter().filter(|path| !readable.iter().any(|dir| path.starts_with(dir))).cloned().collect()
     }
 
     /// Where Cargo records what it built in `checkout`.
