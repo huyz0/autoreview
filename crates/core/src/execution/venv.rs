@@ -1,6 +1,6 @@
-//! The Python environment that tests use: the one on the `PATH`, which the
-//! sandbox has to show if it is in a directory that it hides, or else the
-//! virtual environment in the repository.
+//! The Python environments that tests can use: the one on the `PATH`, which
+//! the sandbox has to show if it is in a directory that it hides, and the
+//! virtual environments in the repository.
 
 use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
@@ -30,9 +30,25 @@ pub struct Environment {
 /// The environment that the first `python` of `path` belongs to, if all its
 /// directories are the user's `own`.
 pub fn environment_on_path(path: &OsStr, own: impl Fn(&Path) -> bool) -> Option<Environment> {
-    let mut programs = std::env::split_paths(path).filter(|dir| dir.is_absolute()).map(|dir| dir.join("python"));
-    let shown = needed_by(&programs.find(|program| program.is_file())?, own)?;
+    let shown = needed_by(&first_python(path)?, own)?;
     Some(Environment { shown, activate: None })
+}
+
+/// Whether the first `python` of `path` belongs to an environment that the
+/// user activated for a project: a virtual one, or one of conda that is not
+/// its `base`, which can be active in every shell.
+pub fn is_active(path: &OsStr) -> bool {
+    let python = first_python(path);
+    let root = python.as_deref().and_then(Path::parent).and_then(Path::parent);
+    root.is_some_and(|root| {
+        let is_conda = root.join("conda-meta").is_dir() && !root.join("condabin").is_dir();
+        root.join("pyvenv.cfg").is_file() || is_conda
+    })
+}
+
+fn first_python(path: &OsStr) -> Option<PathBuf> {
+    let mut programs = std::env::split_paths(path).filter(|dir| dir.is_absolute()).map(|dir| dir.join("python"));
+    programs.find(|program| program.is_file())
 }
 
 /// The virtual environment in `dir`, if there is one that is no link, and all

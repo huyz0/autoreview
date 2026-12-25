@@ -350,23 +350,30 @@ Plug'n'Play or Rush. Things to know:
   `tsconfig.json` of its own, that check is skipped. To have one, set another
   command in `execution.fix.buildCommands`.
 
-Python tests use the Python on your `PATH` if it has pytest. If it has not, they
-use the virtual environment `.venv` or `venv` in your repository: the nearest one
-with pytest, from the directory of the test upwards. To compile, and to run all
-tests of a project, that is from the project's directory upwards, and then from
-that of the changed file. The base and the head use the same. The environment
-needs the project's dependencies too. An editable install (`pip install -e .`,
-`uv sync`) points at your working tree; tests import the same package from the
-checkout instead, so they run the reviewed code. If that can't be set up, the
-report notes `python_imports_unchanged`. Things to know:
+Python tests use the first of these that has pytest:
 
-- Activate the project's environment if it is somewhere else, or if another
-  Python on your `PATH` has pytest but not the project's dependencies.
-- Under `bwrap`, tests see little of your home directory. If they find no Python
-  with pytest on the `PATH` because of that, its environment is shown before a
-  `.venv` is looked for: read-only, with what you added to its `bin/activate`,
-  and with the Python that it was made from. A link that leads out of the
-  environment is not followed.
+1. The environment that you activated: a virtual environment, or one of conda
+   other than `base`.
+2. The virtual environment `.venv` or `venv` in your repository: the nearest one,
+   from the directory of the test upwards. To compile, and to run all tests of a
+   project, that is from the project's directory upwards, and then from that of
+   the changed file.
+3. Any other Python on your `PATH`, such as the system's.
+
+The base and the head use the same. It needs the project's dependencies too. An
+editable install (`pip install -e .`, `uv sync`) points at your working tree;
+tests import the same package from the checkout instead, so they run the
+reviewed code. If that can't be set up, the report notes
+`python_imports_unchanged`. Things to know:
+
+- Activate the project's environment if it is somewhere else, or if there is a
+  `.venv` that lacks the project's dependencies.
+- What is activated is known from the first `python` on your `PATH`. The shims of
+  pyenv and asdf count as any other Python.
+- Under `bwrap`, tests see little of your home directory. The environment that
+  they use is shown: read-only, with what you added to its `bin/activate`, and
+  with the Python that it was made from. A link that leads out of the environment
+  is not followed.
 - These aren't shown, so add them to `readablePaths` if tests need them: the `src`
   directory of an environment, where `pip install -e git+https://…` puts
   packages (with your token, if the address had one); a Python that is installed
