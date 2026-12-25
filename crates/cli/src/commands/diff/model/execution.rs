@@ -13,7 +13,7 @@ use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
 use autoreview_core::Usage;
 use autoreview_schema::{AnalysisCoverageIssue, Finding, SandboxMode};
 
-use super::super::super::revision::{checkout_to_run, git_path_value, merge_base};
+use super::super::super::revision::{checkout_snapshot, git_path_value, merge_base_snapshot};
 use super::super::super::execution_settings::load_execution;
 use super::{build_backend, cheap_model_for, record_gap, ModelCosts, ModelRun};
 
@@ -147,7 +147,7 @@ fn prepare(
         return None;
     }
     let dirs = (|| -> anyhow::Result<_> {
-        Ok([checkout_to_run(repo, &merge_base(repo, base, head)?)?, checkout_to_run(repo, head)?, tempfile::tempdir()?])
+        Ok([merge_base_snapshot(repo, base, head)?, checkout_snapshot(repo, head)?, tempfile::tempdir()?])
     })()
     .map_err(|err| record_gap(coverage, STAGE, "checkout_failed", format!("{err:#}")))
     .ok()?;

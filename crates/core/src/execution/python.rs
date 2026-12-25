@@ -57,7 +57,7 @@ impl Python {
 }
 
 /// The worktrees of the repository, `repo` among them.
-pub fn worktrees(repo: &Path) -> Vec<PathBuf> {
+fn worktrees(repo: &Path) -> Vec<PathBuf> {
     let list = git(repo, &["worktree", "list", "--porcelain"]).unwrap_or_default();
     let paths = list.split(|byte| *byte == b'\n').filter_map(|line| line.strip_prefix(b"worktree "));
     paths.map(path_from).filter(|path| path.is_dir()).collect()
@@ -215,6 +215,18 @@ mod tests {
         write(repo.join("src/demo.egg-info/PKG-INFO"), "Metadata-Version: 2.1\nName: demo\nVersion: 1.5\n");
         write(repo.join("clones/dep/dep.py"), "value = 'clone'");
         write(repo.join("vendor/sub/sub.py"), "value = 'submodule'");
+        // Below a directory that is on the path, beside a module of its name.
+        write(repo.join("lib/package/__init__.py"), "value = 'package'");
+        write(repo.join("lib/same/other.py"), "");
+        for dir in [&repo, &checkout] {
+            write(dir.join("lib/same.py"), &format!("value = '{}'", dir.file_name().unwrap().to_str().unwrap()));
+        }
+        for submodule in ["lib/package", "lib/same"] {
+            std::fs::create_dir_all(checkout.join(submodule)).unwrap();
+            run_git(&repo.join(submodule), &["init", "-q"]);
+            run_git(&repo.join(submodule), &["add", "."]);
+            run_git(&repo.join(submodule), &["commit", "-qm", "x"]);
+        }
         write(repo.join("untracked/new.py"), "value = 'new'");
         write(repo.join("other/lib/other.py"), "value = 'repository'");
         run_git(&repo.join("other"), &["init", "-q"]);
@@ -226,20 +238,20 @@ mod tests {
         run_git(&repo.join("vendor/sub"), &["commit", "-qm", "x"]);
         symlink("../outside/committed", repo.join("committed")).unwrap();
         write(root.join("outside/committed/far.py"), "value = 'far'");
-        run_git(&repo, &["-c", "advice.addEmbeddedRepo=false", "add", "vendor", "src", "gone", "committed"]);
+        run_git(&repo, &["-c", "advice.addEmbeddedRepo=false", "add", "vendor", "src", "lib", "gone", "committed"]);
         run_git(&repo, &["commit", "-qm", "x"]);
         std::fs::create_dir_all(checkout.join("vendor/sub")).unwrap();
         symlink("../nowhere", checkout.join("committed")).unwrap();
         let link = root.join("link");
         symlink(&repo, &link).unwrap();
         for (number, named) in [&repo, &link].into_iter().enumerate() {
-            let lines = ["src", "clones/dep", "vendor/sub", "untracked", "other/lib", "links", "committed", "gone"].map(|dir| named.join(dir));
+            let lines = ["src", "clones/dep", "vendor/sub", "lib", "untracked", "other/lib", "links", "committed", "gone"].map(|dir| named.join(dir));
             let lines = lines.each_ref().map(PathBuf::as_path);
             let Some(made) = environment(&root.join(format!("env{number}")), &lines) else { return };
-            let code = "import demo, dep, sub, other, linked, far, new, importlib.metadata as m; \
-                print(demo.value, dep.value, sub.value, other.value, linked.value, far.value, new.value, m.version('demo'), \
+            let code = "import demo, dep, sub, package, same, other, linked, far, new, importlib.metadata as m; \
+                print(demo.value, dep.value, sub.value, package.value, same.value, other.value, linked.value, far.value, new.value, m.version('demo'), \
                 list(m.distributions(path=['/nowhere'])))";
-            assert_eq!(output(named, &checkout, &made, code), "checkout clone submodule repository link far new 1.5 []");
+            assert_eq!(output(named, &checkout, &made, code), "checkout clone submodule package checkout repository link far new 1.5 []");
             assert!(output(named, &checkout, &made, "import gone").contains("No module named 'gone'"));
         }
     }

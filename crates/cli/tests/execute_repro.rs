@@ -184,23 +184,14 @@ fn a_javascript_test_uses_the_installed_packages() {
 
 /// The same for Python, without a sandbox, which would hide `/tmp` and so the
 /// environment here. The active environment has pytest and an
-/// editable install, which points at the working tree. The submodule is as
-/// it was committed.
+/// editable install, which points at the working tree.
 #[cfg(unix)]
 #[test]
 fn a_python_test_uses_the_environment_but_not_the_working_tree() {
-    let base = "from limits import SHIFT\n\ndef clamp(v, hi):\n    if v > hi:\n        return hi\n    return v - SHIFT\n";
+    let base = "def clamp(v, hi):\n    if v > hi:\n        return hi\n    return v\n";
     let repo = init_repo(&[("pyproject.toml", ""), (".gitignore", ".venv\n"), ("src/demo/__init__.py", ""), ("src/demo/clamp.py", base)]);
-    let submodule = repo.path().join("src/limits");
-    std::fs::create_dir(&submodule).unwrap();
-    std::fs::write(submodule.join("__init__.py"), "SHIFT = 0\n").unwrap();
-    for args in [&["init", "-q"][..], &["add", "."], &["-c", "user.name=a", "-c", "user.email=a@b", "commit", "-qm", "x"]] {
-        assert!(std::process::Command::new("git").args(args).current_dir(&submodule).status().unwrap().success());
-    }
-    repo.commit(&[("README", "")], "submodule");
     repo.commit(&[("src/demo/clamp.py", &base.replace("v > hi", "v >= hi").replace("return hi", "return hi - 1"))], "clamp");
     std::fs::write(repo.path().join("src/demo/clamp.py"), base).unwrap();
-    std::fs::write(submodule.join("__init__.py"), "SHIFT = 7\n").unwrap();
     let environment = repo.path().join(".venv");
     let made = std::process::Command::new("python3").args(["-m", "venv", "--without-pip"]).arg(&environment).status();
     if !made.is_ok_and(|status| status.success()) {

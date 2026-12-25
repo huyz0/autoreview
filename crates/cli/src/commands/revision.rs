@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use autoreview_core::execution::python::worktrees;
 use autoreview_core::execution::workspace::elsewhere;
 
 pub(crate) fn repository_root(cwd: &Path) -> Option<PathBuf> {
@@ -299,46 +298,6 @@ pub(super) fn checkout_snapshot(repo_root: &Path, head: &str) -> anyhow::Result<
     Ok(snapshot)
 }
 
-/// `checkout_snapshot` for running code of `repo`: also with the submodules
-/// that the user has, each at the commit that `commit` names.
-pub(super) fn checkout_to_run(repo: &Path, commit: &str) -> anyhow::Result<tempfile::TempDir> {
-    let snapshot = checkout_snapshot(repo, commit)?;
-    // `git worktree add` leaves submodules out, but another worktree can
-    // have them.
-    let mut sources = vec![repo.to_path_buf()];
-    sources.extend(worktrees(repo));
-    add_submodules(&sources, snapshot.path())?;
-    Ok(snapshot)
-}
-
-/// Fills the empty directories that `checkout` has for submodules, from
-/// those of `sources`. One that none of them has stays empty, as after `git
-/// clone`.
-fn add_submodules(sources: &[PathBuf], checkout: &Path) -> anyhow::Result<()> {
-    let listed = elsewhere(Command::new("git")).args(["ls-tree", "-r", "-z", "HEAD"]).current_dir(checkout).output()?;
-    anyhow::ensure!(listed.status.success(), "git ls-tree failed: {}", String::from_utf8_lossy(&listed.stderr).trim());
-    for entry in listed.stdout.split(|byte| *byte == 0) {
-        let Some(entry) = entry.strip_prefix(b"160000 commit ") else { continue };
-        let Some((commit, path)) = std::str::from_utf8(entry).ok().and_then(|entry| entry.split_once('\t')) else { continue };
-        for submodule in sources.iter().map(|source| source.join(path)) {
-            let Some(snapshot) = submodule_at(&submodule, commit) else { continue };
-            add_submodules(&[submodule], snapshot.path())?;
-            let place = checkout.join(path);
-            std::fs::remove_dir(&place)?;
-            std::fs::rename(snapshot.keep(), place)?;
-            break;
-        }
-    }
-    Ok(())
-}
-
-/// A checkout of `commit` of the submodule in `dir`, if it is there.
-fn submodule_at(dir: &Path, commit: &str) -> Option<tempfile::TempDir> {
-    // In an empty directory, git would find the repository around it.
-    let is_submodule = dir.join(".git").exists();
-    is_submodule.then(|| checkout_snapshot(dir, commit).ok()).flatten()
-}
-
 pub(super) fn git_path_value(repo_root: &Path, args: &[&str]) -> anyhow::Result<String> {
     Ok(String::from_utf8(git_bytes(repo_root, args)?)?
         .trim_end_matches(['\r', '\n'])
@@ -357,47 +316,4 @@ pub(super) fn git_bytes(repo_root: &Path, args: &[&str]) -> anyhow::Result<Vec<u
         String::from_utf8_lossy(&output.stderr).trim()
     );
     Ok(output.stdout)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn commit(dir: &Path, file: &str, text: &str) -> String {
-        std::fs::create_dir_all(dir).unwrap();
-        std::fs::write(dir.join(file), text).unwrap();
-        let author = ["-c", "user.name=a", "-c", "user.email=a@b", "-c", "advice.addEmbeddedRepo=false"];
-        for args in [&["init", "-q"][..], &["add", "."], &["commit", "-qm", "x"]] {
-            git_bytes(dir, &[&author[..], args].concat()).unwrap();
-        }
-        git_path_value(dir, &["rev-parse", "HEAD"]).unwrap()
-    }
-
-    #[test]
-    fn code_runs_with_the_submodules_of_its_commit() {
-        let scratch = tempfile::tempdir().unwrap();
-        let (repo, linked) = (scratch.path().join("repo"), scratch.path().join("linked"));
-        let submodule = repo.join("libs/a b");
-        commit(&submodule.join("inner"), "inner.txt", "inner");
-        commit(&submodule, "a.txt", "one");
-        let first = commit(&repo, "own.txt", "own");
-        commit(&submodule, "a.txt", "two");
-        let second = commit(&repo, "own.txt", "changed");
-        std::fs::write(submodule.join("a.txt"), "not committed").unwrap();
-        git_bytes(&repo, &["worktree", "add", "-q", linked.to_str().unwrap()]).unwrap();
-        for reviewed in [&repo, &linked] {
-            for (head, text) in [(&first, "one"), (&second, "two")] {
-                let checkout = checkout_to_run(reviewed, head).unwrap();
-                let read = |file: &str| std::fs::read_to_string(checkout.path().join("libs/a b").join(file)).unwrap();
-                assert_eq!((read("a.txt").as_str(), read("inner/inner.txt").as_str()), (text, "inner"));
-                assert_eq!(git_path_value(checkout.path(), &["status", "--porcelain"]).unwrap(), "");
-            }
-        }
-        // One that the user doesn't have stays empty.
-        std::fs::remove_dir_all(&submodule).unwrap();
-        std::fs::create_dir(&submodule).unwrap();
-        let checkout = checkout_to_run(&repo, &second).unwrap();
-        assert_eq!(std::fs::read_dir(checkout.path().join("libs/a b")).unwrap().count(), 0);
-        assert!(checkout.path().join("own.txt").exists());
-    }
 }

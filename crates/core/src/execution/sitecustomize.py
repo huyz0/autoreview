@@ -40,7 +40,7 @@ def _in_checkout(path):
             while not os.path.lexists(nearest):
                 nearest = os.path.dirname(nearest)
             if os.path.isdir(nearest) and not os.listdir(nearest):
-                break  # A submodule that the user has no copy of.
+                break  # A submodule, which a checkout has no files of.
             # setuptools makes some builds of links to the sources.
             if os.path.exists(moved) or "__editable__" in rest:
                 return moved
@@ -49,6 +49,16 @@ def _in_checkout(path):
                 return moved
             break
     return path
+
+
+def _lacks_submodules(directory):
+    """Whether a directory of the checkout has an empty one, which git makes
+    for a submodule only, or a link to a file or directory of one."""
+    try:
+        paths = [os.path.join(directory, name) for name in os.listdir(directory)]
+        return any(not os.path.exists(path) or os.path.isdir(path) and not os.listdir(path) for path in paths)
+    except OSError:
+        return False
 
 
 def _is_tracked(path):
@@ -134,8 +144,11 @@ class _Metadata:
 def _use_checkout():
     # PYTHONPATH, and an editable install that is a path in a `.pth` file.
     paths = [_in_checkout(path) for path in sys.path]
-    left = [old for old, new in zip(sys.path, paths) if old != new]
-    sys.path[:] = _with_hidden(paths)
+    changed = [(old, new) for old, new in zip(sys.path, paths) if old != new]
+    # Last, so that all the checkout has comes from there.
+    also = [old for old, new in changed if _lacks_submodules(new)]
+    left = [old for old, new in changed if old not in also]
+    sys.path[:] = _with_hidden(paths) + also
     tables = []
     for name, module in list(sys.modules.items()):
         # setuptools, for a package that is not in `src`.
