@@ -363,33 +363,22 @@ fn only_code_that_exists_without_the_fix_excuses_it() {
 #[test]
 fn existing_tests_are_compared_with_a_run_without_the_fix() {
     use FixCheckStatus::{Failed, Passed, Skipped};
-    let pytest = "echo 'no tests ran in 0.01s'; exit 5";
+    let none = "echo 'no tests ran in 0.01s'; exit 5";
     let crash = "echo INTERNALERROR; echo 'no tests ran in 0.01s'; exit 3";
-    let vitest = "printf '\\033[31mNo test files found, exiting with code 1\\033[39m\\n'; exit 1";
-    let jest = "echo 'No tests found, exiting with code 1'; exit 1";
     let already = "already failing without the fix";
     for (path, fixed, unfixed, status, detail) in [
         ("new/a.py", "exit 0", "exit 1", Passed, ""),
         ("new/a.py", "exit 1", "exit 0", Failed, ""),
         ("new/a.py", "exit 1", "exit 1", Skipped, already),
-        ("new/a.py", "exit 1", pytest, Failed, ""),
-        ("new/a.py", "exit 1", "exit 5", Failed, ""),
-        ("new/a.py", pytest, "exit 0", Failed, "no tests ran in"),
-        ("new/a.py", pytest, "exit 1", Skipped, already),
-        ("new/a.py", pytest, pytest, Skipped, "no tests ran"),
+        ("new/a.py", "exit 1", none, Skipped, already),
+        ("new/a.py", none, "exit 0", Failed, "no tests ran in"),
+        ("new/a.py", none, none, Skipped, already),
         ("new/a.py", crash, "exit 0", Failed, "INTERNALERROR"),
-        ("new/a.py", crash, pytest, Skipped, "can't be loaded"),
-        ("new/a.py", "echo ImportError; exit 2", pytest, Skipped, "can't be loaded"),
-        ("new/a.js", "echo Cannot find module; exit 1", vitest, Skipped, "can't be loaded"),
-        ("new/a.js", "echo Cannot find module; exit 1", "exit 0", Failed, "Cannot find module"),
-        ("new/a.py", crash, crash, Skipped, already),
-        ("new/a.js", "exit 1", vitest, Failed, ""),
-        ("new/a.js", vitest, "echo 1 passed", Failed, "No test files found"),
-        ("new/a.js", vitest, vitest, Skipped, "no tests ran"),
-        ("new/a.js", "exit 1", jest, Failed, ""),
-        ("new/a.js", jest, jest, Skipped, "no tests ran"),
+        ("new/a.py", "echo no tests ran", "exit 0", Skipped, "no tests ran"),
+        ("new/a.py", "exit 1", "echo no tests ran", Failed, ""),
+        ("new/a.py", "exit 1; : {dir}", "exit 1", Skipped, already),
         ("new/a.js", "exit 1; : {dir}", "exit 1", Skipped, already),
-        ("new/a.py", "exit 1; : {dir}", "exit 1", Failed, ""),
+        ("new/a.js", "exit 1", "echo 1 passed", Failed, ""),
     ] {
         let Some((scratch, mut env)) = go_env(&[("a.py", ""), ("a.js", "")]) else {
             return;

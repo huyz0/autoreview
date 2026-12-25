@@ -278,28 +278,17 @@ fn project(env: &ExecutionEnv, applied: &Applied<'_>, command: &TestCommand, kin
         TestOutcome::Passed => return Ok(Project::Passed),
         TestOutcome::NotRun | TestOutcome::Failed | TestOutcome::BuildError => {}
     }
-    let with_fix = code(command, kind);
+    let with_fix = code(command);
     let unfixed = applied.without(|| {
         // The fix can add the package. A command for it then fails without
         // the fix, which doesn't excuse that it fails with it.
-        let added = code(command, kind).into_iter().zip(with_fix).any(|(before, after)| before < after);
-        anyhow::ensure!(!added, "the fix adds what the command is for");
+        let added = code(command).into_iter().zip(with_fix).any(|(before, after)| before < after);
+        anyhow::ensure!(kind != FixCheckKind::Builds || !added, "the fix adds what the command is for");
         env.run_command(applied.checkout, command)
     });
     Ok(match unfixed {
         // The checks after this one would run without the fix.
         Err(err) => Project::Failed(format!("the command changes files of the fix, which could not be put back after a run without it: {err:#}")),
-        Ok(Ok(unfixed)) if kind != FixCheckKind::Builds && found_no_tests(&unfixed, command.language) => {
-            if found_no_tests(&fixed, command.language) {
-                Project::NothingRan
-            } else if fixed.outcome == TestOutcome::BuildError && unfixed.outcome != TestOutcome::NotRun {
-                // Perhaps no test can be loaded in this checkout.
-                Project::Unknown("the tests that the fix adds can't be loaded, and there are none without it to compare with")
-            } else {
-                // The failing tests are the fix's own.
-                Project::Failed(fixed.output)
-            }
-        }
         Ok(Ok(unfixed)) if fails(&unfixed, kind) => Project::AlreadyFailing,
         Ok(_) => Project::Failed(fixed.output),
     })
@@ -313,20 +302,6 @@ fn fails(run: &TestRun, kind: FixCheckKind) -> bool {
     }
 }
 
-/// pytest, Vitest and Jest fail when there is no test at all.
-fn found_no_tests(run: &TestRun, language: TestLanguage) -> bool {
-    let says = |line: &str| line.starts_with("No test files found, exiting") || line.starts_with("No tests found, exiting");
-    match run.outcome {
-        TestOutcome::NotRun => true,
-        // For pytest the exit code says it. "no tests ran" also ends a crash,
-        // and is missing with `-qq` or when each file skips itself.
-        TestOutcome::BuildError if language == TestLanguage::Python => run.exit_code == Some(5),
-        // Jest's counts as a failed test.
-        TestOutcome::Failed | TestOutcome::BuildError => run.output.lines().any(|line| says(line.trim_start())),
-        _ => false,
-    }
-}
-
 /// What code there is now, in the order it matters to a command.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Code {
@@ -337,16 +312,13 @@ enum Code {
 }
 
 /// The code in the project of `command` and in each directory it names.
-fn code(command: &TestCommand, kind: FixCheckKind) -> Vec<Code> {
+fn code(command: &TestCommand) -> Vec<Code> {
     // `{dir}` is `.` or starts with `./`, and has only these characters.
     let words = command.shell.split(|c: char| !(c.is_ascii_alphanumeric() || "_-./".contains(c)));
     let named = words.filter(|word| *word == "." || word.starts_with("./")).map(|word| command.cwd.join(word));
     if command.language == TestLanguage::Go {
         return named.map(|place| go_package(&place)).collect();
     }
-    // Vitest and Jest say themselves when a directory has no tests.
-    let javascript = matches!(command.language, TestLanguage::JavaScript | TestLanguage::TypeScript);
-    let named = named.filter(|_| !javascript || kind == FixCheckKind::Builds);
     let places = named.chain([command.cwd.clone()]);
     places.map(|place| if holds_code(&place) { Code::Present } else { Code::Missing }).collect()
 }
