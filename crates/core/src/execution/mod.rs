@@ -187,9 +187,9 @@ impl ExecutionEnv {
         if commands.iter().any(|commands| commands.contains_key("python")) {
             return Default::default();
         }
-        let project = test.cwd.strip_prefix(checkout).unwrap_or(&test.dir);
+        let project = test.cwd.strip_prefix(checkout).unwrap_or(Path::new(""));
         let path = std::env::var_os("PATH").filter(|_| self.sandbox == SandboxKind::Bubblewrap);
-        python.environment(&test.dir, path.as_deref(), |environment| {
+        python.environment(&test.dirs, path.as_deref(), |environment| {
             self.has_pytest(&self.head, project, environment)
                 && (self.base == self.head || self.has_pytest(&self.base, project, environment))
         })

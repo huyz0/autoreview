@@ -324,8 +324,8 @@ Plug'n'Play or Rush. Things to know:
 Python tests use the Python on your `PATH` if it has pytest. If it has not, they
 use the virtual environment `.venv` or `venv` in your repository: the nearest one
 with pytest, from the directory of the test upwards. To compile, and to run all
-tests of a project, that is from the project's directory upwards. The base and the
-head use the same. The environment needs the project's dependencies too. An editable install
+tests of a project, that is from the project's directory upwards, and then from
+that of the changed file. The base and the head use the same. The environment needs the project's dependencies too. An editable install
 (`pip install -e .`, `uv sync`) points at your working tree; tests import the
 same package from the checkout instead, so they run the reviewed code. If that
 can't be set up, the report notes `python_imports_unchanged`. Things to know:
