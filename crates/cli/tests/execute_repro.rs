@@ -291,7 +291,7 @@ fn a_project_that_cannot_run_tests_costs_no_model_call() {
     let repo = init_repo(&[("Cargo.toml", manifest), ("clamp.rs", before)]);
     repo.commit(&[("clamp.rs", after)], "clamp at the limit");
     let (stdout, report) = review_repo(&repo, "deep", "repro,probe", &["--execute-untrusted"]);
-    assert!(stdout.contains("? inconclusive: Clamp returns hi-1 at the limit — the project doesn't build: error: failed to get `missing`"), "{stdout}");
+    assert!(stdout.contains("? inconclusive: Clamp returns hi-1 at the limit — the project doesn't build: error: "), "{stdout}");
     assert!(stdout.contains("? no probes: the project doesn't build: error: "), "{stdout}");
     assert!(!stdout.contains("repro: ") && !stdout.contains("probe: "), "{stdout}");
     let findings = report["findings"].as_array().unwrap();

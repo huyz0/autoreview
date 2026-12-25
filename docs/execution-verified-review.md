@@ -63,7 +63,7 @@ These aren't checked:
    then run once on a scratch checkout of the merge base. A test that also
    fails there trips on something else (usually its setup), so it goes back
    to the model too. A base run that times out is tried once more, for Rust
-   and Go after a build with `setupTimeoutSec`; a second timeout is
+   and Go after a build with the limit named above; a second timeout is
    inconclusive.
 4. The judge model (the `cheap` model) decides whether the failure shows the
    finding's bug or something else, and whether the test runs the code at

@@ -235,5 +235,7 @@ fn a_rust_project_has_to_build() {
     assert!(problem.starts_with("the project doesn't build: error"), "{problem}");
     manifest("[dependencies]\nsibling = { path = \"../sibling\" }\n");
     let problem = Setups::new(&env).problem(&env, "src/lib.rs").unwrap();
-    assert!(problem.starts_with("the project doesn't build: error") && problem.contains("package `demo v0.1.0 (.)`"), "{problem}");
+    // Cargo's words differ by version. Some name the directory.
+    assert!(problem.starts_with("the project doesn't build: error: "), "{problem}");
+    assert!(!problem.contains(&env.head.display().to_string()), "{problem}");
 }
