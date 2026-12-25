@@ -39,7 +39,7 @@ pub enum Side {
 pub struct ExecutionEnv {
     pub base: PathBuf,
     pub head: PathBuf,
-    /// Build caches for the run. Shared by both checkouts, except Cargo's
+    /// Build caches for the run. Shared by all checkouts, except Cargo's
     /// target directory (see `cargo_target`).
     pub cache: PathBuf,
     pub sandbox: SandboxKind,
@@ -63,16 +63,13 @@ impl ExecutionEnv {
         }
     }
 
-    /// Cargo's target directory for `checkout`. The two sides must not
+    /// Cargo's target directory for `checkout`. Two checkouts must not
     /// share one: Cargo gives a package the same artifact hash in both
     /// checkouts and tells a stale build only by file times, so the side
     /// built second could run the first side's code.
-    fn cargo_target(&self, checkout: &Path) -> &'static str {
-        if checkout == self.base && self.base != self.head {
-            "cargo-target-base"
-        } else {
-            "cargo-target-head"
-        }
+    fn cargo_target(&self, checkout: &Path) -> PathBuf {
+        let name = checkout.file_name().unwrap_or_default();
+        self.cache.join(format!("cargo-target-{}", name.to_string_lossy()))
     }
 
     /// The variables a test in `checkout` gets. Build tools write caches
@@ -81,7 +78,7 @@ impl ExecutionEnv {
     fn env(&self, checkout: &Path, more: environment::Variables) -> environment::Variables {
         let cache = |name: &str| self.cache.join(name).into_os_string();
         let mut own: environment::Variables = vec![
-            ("CARGO_TARGET_DIR".into(), cache(self.cargo_target(checkout))),
+            ("CARGO_TARGET_DIR".into(), self.cargo_target(checkout).into_os_string()),
             ("CARGO_INCREMENTAL".into(), "0".into()),
             ("GOCACHE".into(), cache("go-build")),
             ("GOTOOLCHAIN".into(), "local".into()),
@@ -179,7 +176,7 @@ impl ExecutionEnv {
 
     /// Where Cargo records what it built in `checkout`.
     fn build_state(&self, checkout: &Path) -> PathBuf {
-        self.cache.join(self.cargo_target(checkout))
+        self.cargo_target(checkout)
     }
 }
 

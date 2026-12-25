@@ -94,7 +94,9 @@ pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
     if let Some(note) = missing_submodules(&missing) {
         println!("  [note] {note}");
     }
-    let (mut env, mut dirs) = environment(context.repo, checkout, sandbox, config)?;
+    let cache = tempfile::tempdir()?;
+    let mut env = environment(context.repo, checkout.path(), cache.path(), sandbox, config);
+    let mut dirs = vec![checkout, cache];
     dirs.extend(add_without_submodules(&mut env, context.repo, &head)?);
     Ok(Scratch {
         env,
@@ -104,42 +106,36 @@ pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
     })
 }
 
-/// Runs code in `checkout`. The directories have to stay as long.
-fn environment(
-    repo: &Path,
-    checkout: tempfile::TempDir,
-    sandbox: SandboxKind,
-    config: ExecutionConfig,
-) -> anyhow::Result<(ExecutionEnv, Vec<tempfile::TempDir>)> {
-    let cache = tempfile::tempdir()?;
-    let packages = installed_packages(repo, checkout.path(), sandbox, &config);
-    let python = Python::new(repo, &[checkout.path()])
+/// Runs code of `repo` in `checkout`.
+fn environment(repo: &Path, checkout: &Path, cache: &Path, sandbox: SandboxKind, config: ExecutionConfig) -> ExecutionEnv {
+    let packages = installed_packages(repo, checkout, sandbox, &config);
+    let python = Python::new(repo, &[checkout])
         .map_err(|err| eprintln!("  [warn] Python tests may import from your working tree: {err}"))
         .ok();
-    let env = ExecutionEnv {
-        base: checkout.path().to_path_buf(),
-        head: checkout.path().to_path_buf(),
-        cache: cache.path().to_path_buf(),
+    ExecutionEnv {
+        base: checkout.to_path_buf(),
+        head: checkout.to_path_buf(),
+        cache: cache.to_path_buf(),
         sandbox,
         config,
         copies: Default::default(),
         without_submodules: None,
         packages,
         python,
-    };
-    Ok((env, vec![checkout, cache]))
+    }
 }
 
 /// Sets `without_submodules` of `env` if there are any, for checking fixes.
-/// `head` is the commit of its head checkout. The directories that this
-/// returns have to stay as long as `env`.
-pub(super) fn add_without_submodules(env: &mut ExecutionEnv, repo: &Path, head: &str) -> anyhow::Result<Vec<tempfile::TempDir>> {
+/// `head` is the commit of its head checkout. The directory that this
+/// returns has to stay as long as `env`.
+pub(super) fn add_without_submodules(env: &mut ExecutionEnv, repo: &Path, head: &str) -> anyhow::Result<Option<tempfile::TempDir>> {
     if !submodules(&env.head)?.iter().any(|submodule| submodule.present) {
-        return Ok(Vec::new());
+        return Ok(None);
     }
-    let (without, dirs) = environment(repo, checkout_snapshot(repo, head)?, env.sandbox, env.config.clone())?;
+    let checkout = checkout_snapshot(repo, head)?;
+    let without = environment(repo, checkout.path(), &env.cache, env.sandbox, env.config.clone());
     env.without_submodules = Some(Box::new(without));
-    Ok(dirs)
+    Ok(Some(checkout))
 }
 
 /// Links the npm packages of `repo`. Only JavaScript tests need them, so a

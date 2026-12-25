@@ -230,12 +230,21 @@ fn build(env: &ExecutionEnv, patch_file: &Path, paths: &[String]) -> FixCheck {
         let detail = "no compile check for these files; set execution.fix.buildCommands";
         return check(FixCheckKind::Builds, FixCheckStatus::Skipped, None, detail);
     }
-    projects(env, patch_file, &commands, FixCheckKind::Builds)
+    let built = projects(env, patch_file, &commands, FixCheckKind::Builds);
+    if env.without_submodules.is_some() {
+        // The next checks there can need what a command of the project writes.
+        let checkout = env.checkout(Side::Head);
+        let mut commands = project_commands(checkout, paths, ProjectCommand::Build, own);
+        commands.retain(|command| own.contains_key(command.language.key()));
+        for command in commands {
+            let _ = env.run_command(checkout, &command);
+        }
+    }
+    built
 }
 
-/// Where each check runs first. With submodules, a command for the whole
-/// project would also run their tests, which can need what isn't installed.
-/// So they are only there for what doesn't work without them.
+/// Where the commands for whole projects run first. With submodules they
+/// would also run the tests of those, which can need what isn't installed.
 fn first(env: &ExecutionEnv) -> &ExecutionEnv {
     env.without_submodules.as_deref().unwrap_or(env)
 }
@@ -270,8 +279,6 @@ fn projects(env: &ExecutionEnv, patch_file: &Path, commands: &[TestCommand], kin
     check(kind, status, (!passed.is_empty()).then(|| passed.join("; ")), details.join("; "))
 }
 
-const NOT_INSTALLED: &str = "the command's program is not installed";
-
 /// What the command of one project showed.
 enum Project {
     Passed,
@@ -282,11 +289,11 @@ enum Project {
     Unknown(&'static str),
 }
 
-/// If it already fails without the fix, it may need the submodules. Cargo's
-/// error about a missing file there reads as one about a missing program.
+/// If that shows nothing, it may need the submodules. Cargo's error about a
+/// missing file there reads as one about a missing program.
 fn project(env: &ExecutionEnv, patch_file: &Path, command: &TestCommand, kind: FixCheckKind) -> anyhow::Result<Project> {
     let result = project_in(first(env), patch_file, command, kind)?;
-    if env.without_submodules.is_none() || !matches!(result, Project::AlreadyFailing | Project::Unknown(NOT_INSTALLED)) {
+    if env.without_submodules.is_none() || !matches!(result, Project::AlreadyFailing | Project::Unknown(_)) {
         return Ok(result);
     }
     let project = command.cwd.strip_prefix(first(env).checkout(Side::Head))?;
@@ -302,7 +309,7 @@ fn project_in(env: &ExecutionEnv, patch_file: &Path, command: &TestCommand, kind
         // A build has no tests whose number could matter.
         _ if kind == FixCheckKind::Builds && fixed.exit_code == Some(0) => return Ok(Project::Passed),
         TestOutcome::TimedOut => return Ok(Project::Unknown("timed out; raise execution.runTimeoutSec")),
-        TestOutcome::MissingTool => return Ok(Project::Unknown(NOT_INSTALLED)),
+        TestOutcome::MissingTool => return Ok(Project::Unknown("the command's program is not installed")),
         TestOutcome::NotRun if kind != FixCheckKind::Builds => return Ok(Project::NothingRan),
         TestOutcome::Passed => return Ok(Project::Passed),
         TestOutcome::NotRun | TestOutcome::Failed | TestOutcome::BuildError => {}
@@ -387,24 +394,16 @@ fn entries(place: &Path) -> Vec<PathBuf> {
     entries.flatten().map(|entry| entry.path()).collect()
 }
 
-/// Check 4. The reproduced test must now pass on every run. If it never does
-/// without submodules, it may need them. One that fails only now and then
-/// doesn't, and more runs could hide that.
-fn repro_test(env: &ExecutionEnv, finding: &Finding) -> FixCheck {
-    let alone = env.without_submodules.is_none();
-    let (result, is_settled) = repro_runs(first(env), finding, alone);
-    if alone || is_settled {
-        return result;
-    }
-    repro_runs(env, finding, true).0
-}
-
-/// Also returns whether the test passed at least once and no run was without
-/// a result. `stop` is for not going on after a first run that fails.
-fn repro_runs(env: &ExecutionEnv, finding: &Finding, stop: bool) -> (FixCheck, bool) {
-    let checkout = env.checkout(Side::Head);
-    let ended = |status, command, detail: &str| (check(FixCheckKind::ReproTest, status, command, detail), false);
-    let skipped = |detail: &str| ended(FixCheckStatus::Skipped, None, detail);
+/// Check 4. The reproduced test must now pass on every run.
+fn repro_test(env: &ExecutionEnv, checkout: &Path, finding: &Finding) -> FixCheck {
+    let skipped = |detail: &str| {
+        check(
+            FixCheckKind::ReproTest,
+            FixCheckStatus::Skipped,
+            None,
+            detail,
+        )
+    };
     let Some(reproduction) = Reproduction::of(finding) else {
         return skipped("the finding has no reproduced test");
     };
@@ -419,7 +418,7 @@ fn repro_runs(env: &ExecutionEnv, finding: &Finding, stop: bool) -> (FixCheck, b
         Err(err) => return skipped(&format!("could not place the test: {err:#}")),
     };
     let runs = env.config.flake_runs.max(1);
-    let (mut command, mut failure) = (None, None);
+    let mut command = None;
     for _ in 0..runs {
         let result = env
             .command(Side::Head, &test.file, &test.name, test.race)
@@ -436,19 +435,45 @@ fn repro_runs(env: &ExecutionEnv, finding: &Finding, stop: bool) -> (FixCheck, b
         match run.outcome {
             TestOutcome::Passed => command = Some(text),
             TestOutcome::Failed | TestOutcome::BuildError => {
-                failure = failure.or(Some(check(FixCheckKind::ReproTest, FixCheckStatus::Failed, Some(text), output_tail(&run.output))));
+                return check(
+                    FixCheckKind::ReproTest,
+                    FixCheckStatus::Failed,
+                    Some(text),
+                    output_tail(&run.output),
+                );
             }
-            TestOutcome::NotRun => return ended(FixCheckStatus::Skipped, Some(text), "the test filter matched no test"),
-            TestOutcome::MissingTool => return ended(FixCheckStatus::Skipped, Some(text), "the test command's program is not installed"),
-            TestOutcome::TimedOut => return ended(FixCheckStatus::Skipped, Some(text), "timed out"),
-        }
-        if failure.is_some() && (stop || command.is_some()) {
-            break;
+            TestOutcome::NotRun => {
+                return check(
+                    FixCheckKind::ReproTest,
+                    FixCheckStatus::Skipped,
+                    Some(text),
+                    "the test filter matched no test",
+                );
+            }
+            TestOutcome::MissingTool => {
+                return check(
+                    FixCheckKind::ReproTest,
+                    FixCheckStatus::Skipped,
+                    Some(text),
+                    "the test command's program is not installed",
+                );
+            }
+            TestOutcome::TimedOut => {
+                return check(
+                    FixCheckKind::ReproTest,
+                    FixCheckStatus::Skipped,
+                    Some(text),
+                    "timed out",
+                );
+            }
         }
     }
-    let passed = command.is_some();
-    let detail = format!("{} passed {runs} time(s)", test.name);
-    (failure.unwrap_or_else(|| check(FixCheckKind::ReproTest, FixCheckStatus::Passed, command, detail)), passed)
+    check(
+        FixCheckKind::ReproTest,
+        FixCheckStatus::Passed,
+        command,
+        format!("{} passed {runs} time(s)", test.name),
+    )
 }
 
 /// Check 5. Each touched package's tests must pass with the fix, unless
@@ -524,7 +549,7 @@ pub fn check_fix(
         return finish(checks);
     }
 
-    let repro = repro_test(env, finding);
+    let repro = repro_test(env, env.checkout(Side::Head), finding);
     let stop = repro.status == FixCheckStatus::Failed;
     checks.push(repro);
     if stop {
