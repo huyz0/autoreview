@@ -51,16 +51,30 @@ def prepare_maven(maven):
         write_pom(destination / f"{name}.pom", artifact, dependencies)
 
 
-def classpaths(repo, work, maven):
+def gradle_environment(work, maven):
     # The upstream build gets an isolated Gradle home and no runner credentials.
-    home = work / "home"
-    home.mkdir()
-    env = {key: os.environ[key] for key in ("PATH", "JAVA_HOME", "LANG") if key in os.environ}
-    env.update(HOME=str(home), GRADLE_USER_HOME=str(work / "gradle-home"),
-               REPLAY_MAVEN_URI=maven.as_uri())
+    env = {"HOME": str(work / "home"), "GRADLE_USER_HOME": str(work / "gradle-home"),
+           "REPLAY_MAVEN_URI": maven.as_uri()}
+    for key in ("PATH", "JAVA_HOME", "LANG"):
+        if key in os.environ:
+            env[key] = os.environ[key]
     modules = os.environ.get("REPLAY_GRADLE_MODULES")
     if modules and os.path.isdir(modules):
         env["GRADLE_RO_DEP_CACHE"] = modules
+    return env
+
+
+def keep_modules(gradle_home):
+    modules = os.environ.get("REPLAY_GRADLE_MODULES")
+    if modules and not os.path.isdir(modules):
+        # Gradle's documentation asks to leave these files out of a shared copy.
+        shutil.copytree(gradle_home / "caches/modules-2", Path(modules, "modules-2"),
+                        ignore=shutil.ignore_patterns("*.lock", "gc.properties"))
+
+
+def classpaths(repo, work, maven):
+    (work / "home").mkdir()
+    env = gradle_environment(work, maven)
     result = subprocess.run(
         [os.environ["REPLAY_GRADLE"], "--no-daemon", "--max-workers=2", "--console=plain",
          "-I", Path(__file__).with_name("redicloud.init.gradle"),
@@ -70,10 +84,7 @@ def classpaths(repo, work, maven):
     for stream, contents in (("stdout", result.stdout), ("stderr", result.stderr)):
         (work / f"gradle.{stream}").write_text(contents, encoding="utf-8")
     result.check_returncode()
-    if modules and not os.path.isdir(modules):
-        # Gradle's documentation asks to leave these files out of a shared copy.
-        shutil.copytree(work / "gradle-home/caches/modules-2", Path(modules, "modules-2"),
-                        ignore=shutil.ignore_patterns("*.lock", "gc.properties"))
+    keep_modules(work / "gradle-home")
     return result.stdout.splitlines()
 
 
