@@ -119,6 +119,8 @@ pub(super) fn fix_findings(
     );
     let checkout = env.checkout(Side::Head);
     let head = git_path_value(checkout, &["rev-parse", "HEAD"])?;
+    // Tests that ran without bwrap can have left files.
+    reset(env, &head)?;
     let base = merge_base(repo, &review.facts.base_ref, &review.facts.head_ref)?;
     let originals = findings.to_vec();
     let gone = |index: usize| {
@@ -145,35 +147,39 @@ pub(super) fn fix_findings(
     };
     let mut left = max;
     let mut accepted: Vec<usize> = Vec::new();
-    for index in model {
-        if Instant::now() >= deadline {
-            break;
-        }
-        if reviewer_patch_holds(env, &head, &mut findings[index], &mut gone(index))? {
-            accepted.push(index);
-            continue;
-        }
-        if fixed_by_another(env, &head, findings, index, &accepted, &mut gone(index))? {
-            continue;
-        }
-        // Only the fixer costs money. What is above goes on without it.
-        if left == 0 || costs.at_limit_with(review.options.max_usd, usage) {
-            continue;
-        }
-        left -= 1;
-        let result = fix_finding(env, &findings[index], &diff, &options, &mut gone(index));
-        usage.add(&result.usage);
-        match (result.verification, result.patch) {
-            (Some(verification), Some(patch)) => {
-                record(&mut findings[index], &verification, Some(patch));
-                if verification.label != FixLabel::Rejected {
-                    accepted.push(index);
-                }
+    let (proven, others): (Vec<usize>, Vec<usize>) = model.into_iter().partition(|&index| repro::is_reproduced(&findings[index]));
+    for group in [proven, others] {
+        // The patches that are there come first, as one can fix more than its
+        // own finding. Only the fixer costs money.
+        let mut open = Vec::new();
+        for index in group {
+            if Instant::now() >= deadline {
+                break;
             }
-            _ => println!(
-                "    · no fix: {} — {}",
-                findings[index].title, result.reason
-            ),
+            let holds = reviewer_patch_holds(env, &head, &mut findings[index], &mut gone(index))?;
+            if holds { &mut accepted } else { &mut open }.push(index);
+        }
+        for index in open {
+            if Instant::now() >= deadline {
+                break;
+            }
+            if fixed_by_another(env, &head, findings, index, &accepted, &mut gone(index))? {
+                continue;
+            }
+            if left == 0 || costs.at_limit_with(review.options.max_usd, usage) {
+                continue;
+            }
+            left -= 1;
+            let result = fix_finding(env, &findings[index], &diff, &options, &mut gone(index));
+            usage.add(&result.usage);
+            let (Some(verification), Some(patch)) = (result.verification, result.patch) else {
+                println!("    · no fix: {} — {}", findings[index].title, result.reason);
+                continue;
+            };
+            record(&mut findings[index], &verification, Some(patch));
+            if verification.label != FixLabel::Rejected {
+                accepted.push(index);
+            }
         }
     }
     Ok(())

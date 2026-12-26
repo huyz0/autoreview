@@ -49,6 +49,9 @@ prompt = sys.stdin.read()
 if "Write the smallest automated test" in prompt:
     test = 'package demo\n\nimport "testing"\n\nfunc TestAutoreviewReproClamp(t *testing.T) {\n\tif got := Clamp(5, 5); got != 5 {\n\t\tt.Fatalf("Clamp(5, 5) = %d, want 5", got)\n\t}\n}\n'
     body = {"skip": False, "reason": "Clamp at the limit", "file": "clamp_autoreview_test.go", "mode": "create", "name": "TestAutoreviewReproClamp", "code": test}
+    if "litter" in prompt:
+        write = 'os.WriteFile("gen.go", []byte("package demo\\n\\nconst unused = 2\\n"), 0o644)'
+        body["code"] = test.replace('import "testing"', 'import (\n\t"os"\n\t"testing"\n)').replace(") {\n", ") {\n\t" + write + "\n", 1)
     if "clamp.js" in prompt:
         test = 'import { clamp } from "@w/clamp";\nif (clamp(5, 5) !== 5) throw new Error(`clamp(5, 5) = ${clamp(5, 5)}, want 5`);\n'
         body |= {"file": "clamp_autoreview.test.js", "name": "clamp-at-the-limit", "code": test}
@@ -364,22 +367,34 @@ fn one_fix_serves_a_finding_and_a_probe_of_the_same_bug() {
     if !have("go") || !have("python3") {
         return;
     }
-    // In the last two, the probe comes first. Its fix replaces a wrong patch.
-    for notes in ["fixer: good", "reviewer: good, fixer: bad", "reviewer: wrong, minor, fixer: good", "reviewer: good, minor, fixer: good"] {
+    // In the last two, the probe comes first. Its fix replaces a wrong patch,
+    // or it gets the good one without asking the fixer.
+    for notes in ["fixer: good", "reviewer: good, fixer: bad", "reviewer: wrong, minor, fixer: good", "reviewer: good, minor, fixer: bad"] {
         let config = "execution:\n  fix:\n    maxFixes: 1\n";
         let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", BASE), (".autoreview/config.yaml", config)]);
         repo.commit(&[("clamp.go", &format!("{HEAD}\n// {notes}\n"))], "clamp at the limit");
         let (stdout, report) = review_repo(&repo, "deep", "repro,probe,fix", &["--execute-untrusted"]);
         assert!(stdout.contains("then 2 other finding(s), writing up to 1..."), "{stdout}");
-        // In the last, the finding's own patch works, though the fixer was asked before.
-        let own = notes == "reviewer: good, minor, fixer: good";
-        assert_eq!(stdout.matches("= the fix for ").count(), usize::from(!own), "{notes}: {stdout}");
+        assert_eq!(stdout.matches("= the fix for ").count(), 1, "{notes}: {stdout}");
         assert_eq!(stdout.matches("✓ fix verified").count(), 2, "{stdout}");
         let findings = report["findings"].as_array().unwrap();
         let fixed: Vec<_> = findings.iter().filter(|finding| finding["meta"]["fixVerification"]["label"] == "verified").collect();
         assert_eq!(fixed.len(), 2, "{report}");
-        assert_eq!(fixed[0]["suggestion"] == fixed[1]["suggestion"], !own, "{notes}");
+        assert_eq!(fixed[0]["suggestion"], fixed[1]["suggestion"], "{notes}");
     }
+}
+
+/// Without bwrap, tests write into the checkout that fixes are checked in.
+#[cfg(unix)]
+#[test]
+fn what_a_test_left_behind_does_not_turn_down_a_patch() {
+    if !have("go") || !have("python3") {
+        return;
+    }
+    let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", BASE)]);
+    repo.commit(&[("clamp.go", &format!("{HEAD}\n// reviewer: good, litter\n"))], "clamp at the limit");
+    let (stdout, _) = review_repo(&repo, "deep", "repro,fix", &["--execute-untrusted", "--execute-sandbox", "none"]);
+    assert!(stdout.contains("✓ fix verified: Clamp returns hi-1 at the limit"), "{stdout}");
 }
 
 /// The label is always that of the patch the finding carries.

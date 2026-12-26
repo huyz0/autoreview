@@ -232,13 +232,15 @@ autoreview diff --base origin/main --execute repro,fix
   the finding's file is not run, and the fixer writes another. A fixer patch
   that no check failed becomes the finding's suggestion. If the fixer has
   none, the reviewer's stays, with what its own checks showed.
-- A test for a finding and a probe often show the same bug. If the fix for
-  one also comes out `verified` for the other, both get it, and the fixer
-  isn't asked again. A finding whose own patch works keeps that.
+- A test for a finding and a probe often show the same bug. So before the
+  fixer is asked about a bug that a test showed, the fixes accepted so far
+  are tried on it, those by the reviewer first. If one comes out `verified`,
+  both findings get it. A finding whose own patch works keeps that.
 - At most `execution.fix.maxFixes` (default 3) tool patches are checked, and
   the fixer is asked about at most as many findings. It also stops at
   `--max-usd`. Checking the reviewer's patches and trying a fix on another
-  finding cost no model call, so only the stage's time limit ends them.
+  finding cost no model call, so only the stage's time limit, which grows
+  with `maxFixes`, ends them.
 
 Every checked finding gets `meta.fixVerification` in report.json (label,
 checks and rounds), a "fix …" line in the terminal and a **Checked fix**

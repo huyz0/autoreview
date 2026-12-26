@@ -161,13 +161,13 @@ fn ground_findings(review: &ReviewRun<'_>, findings: &mut Vec<AgentFinding>) -> 
 /// cited line is in the file. A snippet found in the file moves the
 /// finding to the nearest occurrence of the snippet's first line.
 fn anchor(root: &std::path::Path, finding: &mut AgentFinding) -> bool {
-    if finding.location.side == autoreview_schema::Side::Old {
-        return true;
-    }
     // Others compare the path with those that git prints.
     let path = &finding.location.path;
     if !path.starts_with('/') {
         finding.location.path = path.split('/').filter(|part| !matches!(*part, "" | ".")).collect::<Vec<_>>().join("/");
+    }
+    if finding.location.side == autoreview_schema::Side::Old {
+        return true;
     }
     let Some(text) = read_checkout_file(root, &finding.location.path) else {
         return false;
@@ -450,12 +450,12 @@ fn normalize_specialist_finding(
         }
     }
     finding.confidence = finding.confidence.clamp(0.0, 1.0);
-    let patch = finding
-        .suggested_patch
-        .take()
-        .filter(|patch| !patch.trim().is_empty());
+    let usable = |patch: String| (!patch.trim().is_empty()).then(|| if patch.ends_with('\n') { patch } else { patch + "\n" });
+    let patch = finding.suggested_patch.take().and_then(usable);
     if let Some(suggestion) = &mut finding.suggestion {
         suggestion.safety = PatchSafety::NeedsReview;
+        // Git can't read one whose last line doesn't end.
+        suggestion.patch = suggestion.patch.take().and_then(usable);
         if suggestion.patch.is_none() {
             suggestion.patch = patch;
         }
@@ -562,9 +562,12 @@ mod specialist_tests {
         assert!(!anchor(dir.path(), &mut located("a.rs", 1, None, "three")));
         assert!(!anchor(dir.path(), &mut located("a.rs", 9, None, "")));
         assert!(anchor(dir.path(), &mut located("a.rs", 2, None, "")));
-        let mut dotted = located("././/a.rs", 2, None, "");
-        assert!(anchor(dir.path(), &mut dotted));
-        assert_eq!(dotted.location.path, "a.rs");
+        for side in [autoreview_schema::Side::New, autoreview_schema::Side::Old] {
+            let mut dotted = located("././/a.rs", 2, None, "");
+            dotted.location.side = side;
+            assert!(anchor(dir.path(), &mut dotted));
+            assert_eq!(dotted.location.path, "a.rs");
+        }
     }
 
     #[test]
@@ -585,7 +588,7 @@ mod specialist_tests {
         assert!(finding.meta.unwrap().is_empty());
         assert_eq!(finding.confidence, 1.0);
         let suggestion = finding.suggestion.unwrap();
-        assert_eq!(suggestion.patch.as_deref(), Some("test patch"));
+        assert_eq!(suggestion.patch.as_deref(), Some("test patch\n"));
         assert_eq!(suggestion.safety, PatchSafety::NeedsReview);
     }
 }
