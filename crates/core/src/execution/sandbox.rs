@@ -3,8 +3,8 @@
 //! bubblewrap is installed, with the filesystem read-only except for the
 //! scratch checkouts and caches.
 
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::ffi::{OsStr, OsString};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,6 +159,54 @@ fn hide_home(bwrap: &mut Command, home: &Path) {
     }
 }
 
+/// What to show below `home`, as source and place, so that the first Node on
+/// `path` works with its npm: it can be unpacked anywhere. `shown` is
+/// visible already.
+///
+/// A link in the reviewed change, or a directory with other programs, must
+/// not make more visible. So the source is always the real place of a
+/// complete Node, also where the `path` names a link to it.
+fn node_dirs(path: &OsStr, home: &Path, mut shown: Vec<PathBuf>) -> Vec<(PathBuf, PathBuf)> {
+    let on_path = std::env::split_paths(path).find(|dir| dir.is_absolute() && dir.join("node").is_file());
+    let Some((on_path, programs)) = on_path.and_then(|dir| Some((dir.clone(), real_node(&dir, home)?))) else {
+        return Vec::new();
+    };
+    let packages = packages_beside(&programs);
+    let mut mounts = Vec::new();
+    for place in [programs.clone(), on_path] {
+        let places = [packages_beside(&place), place];
+        // A mount would cover what is shown there, or fail inside of it.
+        let is_free = |dir: &PathBuf| {
+            dir.starts_with(home)
+                && dir.components().all(|part| part != Component::ParentDir)
+                && !shown.iter().any(|other| dir.starts_with(other) || other.starts_with(dir))
+        };
+        if places.iter().all(is_free) {
+            mounts.extend([packages.clone(), programs.clone()].into_iter().zip(places.clone()));
+            shown.extend(places);
+        }
+    }
+    mounts
+}
+
+fn packages_beside(programs: &Path) -> PathBuf {
+    programs.with_file_name("lib").join("node_modules")
+}
+
+/// The directory of the program that `node` in `dir` leads to, if that is a
+/// Node with npm in a directory of its own below `home`. If its `lib` holds
+/// more than packages, as in a Conda environment, the programs beside it can
+/// need libraries that are not shown.
+fn real_node(dir: &Path, home: &Path) -> Option<PathBuf> {
+    let programs = dir.join("node").canonicalize().ok()?.parent()?.to_path_buf();
+    let packages = packages_beside(&programs);
+    let is_own = programs.ends_with("bin") && programs.starts_with(home) && programs.parent() != Some(home);
+    let has_npm = packages.join("npm/package.json").is_file() && packages.canonicalize().ok()? == packages;
+    let has_only_packages = packages.parent()?.read_dir().ok()?.count() == 1;
+    // Nothing is hidden if the home directory is `/`.
+    (home.parent().is_some() && is_own && has_npm && has_only_packages).then_some(programs)
+}
+
 /// A bubblewrap `Command` without rights that shows the whole file system
 /// read-only.
 fn read_only_system() -> Command {
@@ -197,6 +245,12 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
             hide_services(&mut bwrap, spec.env);
             if let Some(home) = dirs::home_dir() {
                 hide_home(&mut bwrap, &home);
+                let mut shown: Vec<_> = TOOLCHAIN_HOME_DIRS.iter().map(|dir| home.join(dir)).collect();
+                shown.extend(spec.readable.iter().chain(spec.writable.iter().map(|dir| &dir.at)).cloned());
+                let path = spec.env.iter().find(|(name, _)| name == "PATH");
+                for (dir, place) in path.map(|(_, path)| node_dirs(path, &home, shown)).unwrap_or_default() {
+                    bwrap.arg("--ro-bind-try").arg(dir).arg(place);
+                }
             }
             for dir in spec.readable.iter().map(|path| without_var_run(path)) {
                 bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
@@ -267,6 +321,83 @@ mod tests {
             assert!(hidden < writable, "writable dirs are bound after the home directory is hidden");
             assert!(!args.iter().any(|arg| arg.ends_with("/.cargo") || arg.ends_with(".ssh")));
         }
+    }
+
+    /// A home directory with a Node and its npm in each of `nodes`.
+    fn home_with(nodes: &[&str]) -> (tempfile::TempDir, PathBuf) {
+        let scratch = tempfile::tempdir().unwrap();
+        let home = scratch.path().canonicalize().unwrap();
+        for dir in nodes.iter().map(|dir| home.join(dir)) {
+            std::fs::create_dir_all(dir.join("bin")).unwrap();
+            std::fs::create_dir_all(dir.join("lib/node_modules/npm")).unwrap();
+            std::fs::write(dir.join("bin/node"), "").unwrap();
+            std::fs::write(dir.join("lib/node_modules/npm/package.json"), "{}").unwrap();
+        }
+        (scratch, home)
+    }
+
+    /// `node_dirs` for a `PATH` of directories below `home`, as "source > place".
+    fn shown_node(home: &Path, path: &str, readable: &[&str]) -> Vec<String> {
+        let path = std::env::join_paths(path.split(':').map(|dir| home.join(dir))).unwrap();
+        let shown = TOOLCHAIN_HOME_DIRS.iter().chain(readable).map(|dir| home.join(dir)).collect();
+        let short = |dir: &Path| dir.strip_prefix(home).unwrap().to_string_lossy().into_owned();
+        node_dirs(&path, home, shown).iter().map(|(dir, at)| format!("{} > {}", short(dir), short(at))).collect()
+    }
+
+    #[test]
+    fn node_is_shown_wherever_it_is_unpacked() {
+        let (_scratch, home) = home_with(&[".local/node", "tools/v24", ".nvm/v24", "conda", ""]);
+        assert_eq!(
+            shown_node(&home, "none:.local/node/bin:tools/v24/bin", &[]),
+            [
+                ".local/node/lib/node_modules > .local/node/lib/node_modules",
+                ".local/node/bin > .local/node/bin"
+            ]
+        );
+        // Shown anyway, or something inside it is.
+        assert!(shown_node(&home, ".nvm/v24/bin", &[]).is_empty());
+        assert!(shown_node(&home, "tools/v24/bin", &["tools"]).is_empty());
+        assert!(shown_node(&home, "tools/v24/bin", &["tools/v24/bin/mine"]).is_empty());
+        // The user's own programs, and a Conda environment.
+        assert!(shown_node(&home, "bin", &[]).is_empty());
+        std::fs::write(home.join("conda/lib/libnode.so.137"), "").unwrap();
+        assert!(shown_node(&home, "conda/bin", &[]).is_empty());
+        assert!(shown_node(&home, "none", &[]).is_empty());
+        assert!(node_dirs(OsStr::new("bin:."), &home, Vec::new()).is_empty());
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_link_to_node_shows_only_node() {
+        use std::os::unix::fs::symlink;
+        let (_scratch, home) = home_with(&["tools/v24", "repo"]);
+        let real = [
+            "tools/v24/lib/node_modules > tools/v24/lib/node_modules",
+            "tools/v24/bin > tools/v24/bin",
+        ];
+        // Beside other programs, whose directory is visible or not.
+        for (dir, more) in [
+            (".local/bin", vec![]),
+            ("bin", vec!["tools/v24/lib/node_modules > lib/node_modules", "tools/v24/bin > bin"]),
+        ] {
+            std::fs::create_dir_all(home.join(dir)).unwrap();
+            symlink(home.join("tools/v24/bin/node"), home.join(dir).join("node")).unwrap();
+            assert_eq!(shown_node(&home, dir, &[]), [real.to_vec(), more].concat(), "{dir}");
+        }
+        symlink("v24", home.join("tools/current")).unwrap();
+        let current = [
+            "tools/v24/lib/node_modules > tools/current/lib/node_modules",
+            "tools/v24/bin > tools/current/bin",
+        ];
+        assert_eq!(shown_node(&home, "tools/current/bin", &[]), [real, current].concat());
+        // A place inside of what is shown by then would stop bwrap.
+        std::fs::create_dir_all(home.join("tools/v24/bin/more")).unwrap();
+        symlink("../node", home.join("tools/v24/bin/more/node")).unwrap();
+        assert_eq!(shown_node(&home, "tools/v24/bin/more", &[]), real);
+        // Packages that lead elsewhere, as a reviewed change can hold.
+        std::fs::rename(home.join("repo/lib/node_modules"), home.join("private")).unwrap();
+        symlink("../../private", home.join("repo/lib/node_modules")).unwrap();
+        assert!(shown_node(&home, "repo/bin", &[]).is_empty());
     }
 
     #[test]
