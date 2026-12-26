@@ -635,27 +635,53 @@ fn a_models_patch_that_reaches_the_tests_proves_nothing() {
     assert_eq!(check_fix(&env, &finding(true), "@@ nonsense", 1, &mut gone).unwrap().label, FixLabel::Rejected);
 }
 
+/// The numbers of a random diff, changed at random, come back as git wrote
+/// them. Nothing else changes.
 #[test]
 fn a_models_line_numbers_are_put_right() {
     let dir = tempfile::tempdir().unwrap();
     git(dir.path(), &["init", "-q"]);
-    std::fs::create_dir(dir.path().join("pkg")).unwrap();
-    std::fs::write(dir.path().join(".gitattributes"), "crlf.go text eol=crlf\n").unwrap();
-    for (path, old) in [("pkg/my clamp.go", "a\nb\nc\nd\ne\nf\n"), ("pkg/crlf.go", "a\r\nb\r\nc\r\nd\r\ne\r\nf\r\n"), ("last.go", "a\nb\nc\nd\ne\nf")] {
-        let file = dir.path().join(path);
-        std::fs::write(&file, old).unwrap();
-        git(dir.path(), &["add", "."]);
-        git(dir.path(), &["-c", "user.name=a", "-c", "user.email=a", "commit", "-q", "-m", "a"]);
-        let (tab, end) = (if path.contains(' ') { "\t" } else { "" }, if old.ends_with('\n') { "" } else { "\\ No newline at end of file\n" });
-        let hunk = |at: &str, before: &str| format!("--- a/{path}{tab}\n+++ b/{path}{tab}\n@@ {at} @@\n{before} d\n-e\n+x\n f\n{end}");
-        let wrong = hunk("-905,3 +907,3", "");
-        let right = exact_patch(dir.path(), path, &wrong).unwrap().unwrap();
-        assert!(right.starts_with(&format!("diff --git a/{path} b/{path}\nindex ")), "{right}");
-        assert!(right.replace("@@ a\n", "@@\n").ends_with(&hunk("-2,5 +2,5", " b\n c\n")), "{right}");
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), old);
-        assert_eq!(exact_patch(dir.path(), path, &wrong.replace("-e", "-z")).unwrap(), None);
-        assert_eq!(exact_patch(dir.path(), path, "@@ nonsense").unwrap(), None);
+    std::fs::write(dir.path().join(".gitattributes"), "crlf.go text eol=crlf\nlf.go text eol=lf\n").unwrap();
+    let mut state = 3u32;
+    let mut random = |below: u32| {
+        state = state.wrapping_mul(1_103_515_245).wrapping_add(12345);
+        i64::from((state >> 16) % below)
+    };
+    for round in 0..60 {
+        let (name, end) = [("my clamp.go", "\n"), ("crlf.go", "\r\n"), ("lf.go", "\n"), ("last.go", "\n")][round % 4];
+        let old: Vec<String> = (0..=random(40)).map(|line| format!("line {line}")).collect();
+        let mut new = old.clone();
+        for change in 0..=random(4) {
+            let at = random(new.len() as u32) as usize;
+            match random(3) {
+                0 => new.insert(at, format!("new {change}")),
+                1 if new.len() > 1 => drop(new.remove(at)),
+                _ => new[at] = format!("other {change}"),
+            }
+        }
+        let last = if name == "last.go" { "" } else { end };
+        for (side, lines) in [("a", &old), ("b", &new)] {
+            std::fs::create_dir_all(dir.path().join(side)).unwrap();
+            std::fs::write(dir.path().join(side).join(name), lines.join(end) + last).unwrap();
+        }
+        std::fs::copy(dir.path().join("a").join(name), dir.path().join(name)).unwrap();
+        let sides = [format!("a/{name}"), format!("b/{name}")];
+        let args = ["diff", "--no-index", "--src-prefix=", "--dst-prefix=", &sides[0], &sides[1]];
+        let right = String::from_utf8(Command::new("git").current_dir(dir.path()).args(args).output().unwrap().stdout).unwrap();
+        let mut wrong = String::new();
+        for line in right.split_inclusive('\n') {
+            match hunk_header(line) {
+                Some((old, new, rest)) => wrong += &format!("@@ -{},{} +{},{} @@{rest}", random(900), old.1, (new.0 + random(9) - 4).max(1), new.1),
+                None => wrong += line,
+            }
+        }
+        let long = |patch: &str| -> String {
+            let line = |line: &str| hunk_header(line).map_or(line.to_string(), |(old, new, rest)| format!("{old:?} {new:?}{rest}"));
+            patch.split_inclusive('\n').map(line).collect()
+        };
+        assert_eq!(long(&with_exact_lines(dir.path(), &wrong).unwrap().unwrap_or_default()), long(&right), "from: {wrong}");
     }
+    assert_eq!(with_exact_lines(dir.path(), "@@ nonsense").unwrap(), None);
 }
 
 #[test]
@@ -685,6 +711,7 @@ fn tests_only_prove_edits_of_the_findings_file() {
             (own.clone() + &create(&named("pytest.py")), false),
             (edit(&named("limit.py")), false),
             (own.clone() + &mode(path), false),
+            (own.clone() + &own, false),
             (remove(path), false),
             (create(path), false),
             (remove(path) + &link(path), false),

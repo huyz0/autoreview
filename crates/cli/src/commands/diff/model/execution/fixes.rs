@@ -11,7 +11,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use autoreview_core::execution::fix::{check_fix, exact_patch, outside_scope};
+use autoreview_core::execution::fix::{check_fix, outside_scope, with_exact_lines};
 use autoreview_core::execution::fixer::{fix_finding, reset, FixerOptions};
 use autoreview_core::execution::repro;
 use autoreview_core::execution::{ExecutionEnv, Side};
@@ -85,7 +85,7 @@ fn reviewer_patch_holds(
         return Ok(false);
     }
     // SARIF shows the lines that the patch names.
-    if let (Some(exact), Some(suggestion)) = (exact_patch(checkout, &finding.location.path, &patch)?, &mut finding.suggestion) {
+    if let (Some(exact), Some(suggestion)) = (with_exact_lines(checkout, &patch)?, &mut finding.suggestion) {
         suggestion.patch = Some(exact);
     }
     let Some(verification) = check_own_patch(env, head, finding, gone)? else {
@@ -161,7 +161,10 @@ pub(super) fn fix_findings(
             if Instant::now() >= deadline {
                 break;
             }
-            let holds = reviewer_patch_holds(env, &head, &mut findings[index], &mut gone(index))?;
+            let holds = reviewer_patch_holds(env, &head, &mut findings[index], &mut gone(index)).or_else(|err| {
+                println!("    ? fix not checked: {} — {err:#}", findings[index].title);
+                reset(env, &head).map(|()| false)
+            })?;
             if holds { &mut accepted } else { &mut open }.push(index);
         }
         for index in open {

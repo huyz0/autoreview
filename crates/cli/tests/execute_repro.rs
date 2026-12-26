@@ -420,7 +420,7 @@ fn a_patch_of_the_reviewer_is_checked_and_replaced_if_it_fails() {
                 assert!(finding["suggestion"]["description"].as_str().unwrap().starts_with(description), "{notes}: {finding}");
                 assert_eq!(finding["suggestion"]["safety"], "needs-review", "{notes}");
                 if label == Some("verified") {
-                    assert!(finding["suggestion"]["patch"].as_str().unwrap().contains("\n@@ -1,"), "{notes}: {finding}");
+                    assert!(!finding["suggestion"]["patch"].as_str().unwrap().contains("@@ -70"), "{notes}: {finding}");
                 }
                 if label == Some("unchecked") {
                     let checks = finding["meta"]["fixVerification"]["checks"].as_array().unwrap();

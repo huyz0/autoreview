@@ -123,6 +123,9 @@ pub fn outside_scope(checkout: &Path, finding_path: &str, patch: &str) -> anyhow
     if let Some(other) = paths.iter().find(|path| *path != finding_path) {
         return Ok(Some(format!("it changes {other}, not only {finding_path}")));
     }
+    if paths.len() > 1 {
+        return Ok(Some(format!("it names {finding_path} more than once")));
+    }
     // Names files that are created, deleted, renamed or get another mode.
     let summary = git(checkout, &["apply", "--summary", &patch_file.to_string_lossy()])?;
     if !summary.status.success() || !summary.stdout.is_empty() {
@@ -131,23 +134,59 @@ pub fn outside_scope(checkout: &Path, finding_path: &str, patch: &str) -> anyhow
     Ok(None)
 }
 
-/// `patch`, which only edits `path`, as git writes it, so with the right line
-/// numbers. Git finds the place by the lines around it, but others go by the
-/// numbers, and a model often gets those wrong. `None` if it doesn't apply.
-/// The checkout must be clean, and is so again afterwards.
-pub fn exact_patch(checkout: &Path, path: &str, patch: &str) -> anyhow::Result<Option<String>> {
+/// `patch`, which only edits one file, with the right line numbers. Git finds
+/// the place by the lines around it, but others go by the numbers, and a model
+/// often gets those wrong. `None` if it doesn't apply.
+pub fn with_exact_lines(checkout: &Path, patch: &str) -> anyhow::Result<Option<String>> {
     let scratch = tempfile::tempdir()?;
     let patch_file = scratch.path().join("suggestion.patch");
     std::fs::write(&patch_file, patch)?;
-    if !git(checkout, &["apply", &patch_file.to_string_lossy()])?.status.success() {
+    let checked = elsewhere(Command::new("git"))
+        .current_dir(checkout)
+        .env("LC_ALL", "C")
+        .args(["-c", "core.autocrlf=false", "apply", "--check", "--verbose"])
+        .arg(&patch_file)
+        .output()?;
+    if !checked.status.success() {
         return Ok(None);
     }
-    let literal = format!(":(literal){path}");
-    let form = ["-U3", "--no-color", "--no-ext-diff", "--no-textconv", "--text", "--src-prefix=a/", "--dst-prefix=b/"];
-    let diff = git(checkout, &[&["-c", "core.quotePath=false", "diff"], &form[..], &["--", &literal]].concat())?;
-    let back = git(checkout, &["checkout", "-q", "--", &literal])?;
-    anyhow::ensure!(back.status.success(), "git checkout failed: {}", String::from_utf8_lossy(&back.stderr).trim());
-    Ok(String::from_utf8(diff.stdout).ok().filter(|exact| diff.status.success() && !exact.is_empty()))
+    // "Hunk #2 succeeded at 14 (offset -3 lines)." for each that isn't where
+    // its new line number says.
+    let said = String::from_utf8_lossy(&checked.stderr);
+    let moved: std::collections::BTreeMap<usize, i64> = said
+        .lines()
+        .filter_map(|line| line.strip_prefix("Hunk #")?.split_once(" succeeded at "))
+        .filter_map(|(hunk, place)| Some((hunk.parse().ok()?, place.split(' ').next()?.parse().ok()?)))
+        .collect();
+    let (mut exact, mut hunks, mut added) = (String::new(), 0, 0);
+    for line in patch.split_inclusive('\n') {
+        let Some((old, new, rest)) = hunk_header(line) else {
+            exact.push_str(line);
+            continue;
+        };
+        hunks += 1;
+        let start = moved.get(&hunks).copied().unwrap_or(new.0.max(1));
+        // An empty side names the line before it.
+        let before = |start: i64, count: i64| if count == 0 { start - 1 } else { start };
+        exact.push_str(&format!("@@ -{},{} +{},{} @@{rest}", before(start - added, old.1), old.1, before(start, new.1), new.1));
+        added += new.1 - old.1;
+    }
+    Ok(Some(exact))
+}
+
+/// The start and the count.
+type Lines = (i64, i64);
+
+/// The lines of each side in `@@ -3,4 +3 @@ rest`, and the rest.
+/// A count that is left out is 1.
+fn hunk_header(line: &str) -> Option<(Lines, Lines, &str)> {
+    let (sides, rest) = line.strip_prefix("@@ -")?.split_once(" @@")?;
+    let (old, new) = sides.split_once(" +")?;
+    let side = |range: &str| {
+        let (start, count) = range.split_once(',').unwrap_or((range, "1"));
+        Some((start.parse().ok()?, count.parse().ok()?))
+    };
+    Some((side(old)?, side(new)?, rest))
 }
 
 /// Whether `path` is a test's, by its name. A model never changes those.
