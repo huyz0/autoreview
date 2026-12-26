@@ -54,6 +54,8 @@ fn a_patch_that_is_unclear_or_does_more_is_not_used() {
         (edit.clone() + "diff --git a/b.go b/b.go\ndiff --git a/a.go b/a.go\n", "does more than edit a.go"),
         (format!("diff --git a/b.go b/a.go\nrename from b.go\nrename to a.go\n{edit}"), "rename from b.go"),
         (edit.replace(" func", "func"), "can't be read: func A"),
+        (edit.clone() + "\\ No newline at end of file\n", "has no line ending"),
+        (edit.trim_end().into(), "has no line ending"),
         ("@@ -1 +1 @@\n-a\n+b\n".into(), "can't be read"),
         ("Use `>` here.".into(), "can't be read"),
         (names.into(), "can't be read"),

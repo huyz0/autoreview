@@ -11,7 +11,8 @@ use autoreview_core::analyzers::ast_grep::run_ast_grep_scoped;
 use autoreview_core::{run_golangci_lint, ResolvedRulePack};
 use autoreview_langsupport::Language;
 use autoreview_schema::{
-    AgentFinding, AnalysisCoverageIssue, ArtifactChecksConfig, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+    AgentFinding, AnalysisCoverageIssue, ArtifactChecksConfig, Finding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+    FIX_META_KEY,
 };
 
 pub(super) struct ReviewInput<'a> {
@@ -48,8 +49,8 @@ pub(super) struct CredentialRedaction {
     gitleaks: Option<gitleaks::Review>,
 }
 
-/// A finding on these lines with something to redact.
-fn excerpt(path: &str, first: u32, last: u32) -> AgentFinding {
+/// A finding on this line with something to redact.
+fn excerpt(path: &str, line: u32) -> AgentFinding {
     AgentFinding {
         source: FindingSource { kind: FindingSourceKind::Agent, tool: String::new(), rule_id: None, aspect: None, backend: None },
         category: String::new(),
@@ -59,7 +60,7 @@ fn excerpt(path: &str, first: u32, last: u32) -> AgentFinding {
         message: String::new(),
         location: Location {
             path: path.into(),
-            range: LocationRange { start_line: first, end_line: Some(last), ..Default::default() },
+            range: LocationRange { start_line: line, ..Default::default() },
             snippet: String::new(),
             side: Side::New,
         },
@@ -79,11 +80,37 @@ impl CredentialRedaction {
         }
     }
 
-    /// Whether credential data stands in lines `first` to `last` of `path`.
-    pub fn covers_credential(&self, path: &str, first: u32, last: u32) -> bool {
-        let mut excerpt = [excerpt(path, first, last)];
-        self.redact_excerpts(&mut excerpt);
-        excerpt[0].suggested_patch.is_none()
+    /// Takes the patch out of each finding whose patch shows a line with
+    /// credential data. It also holds the lines around the change, and a
+    /// model's line numbers can be wrong, so this goes by the text.
+    pub fn withhold_patches<'a>(&self, source_root: &Path, findings: impl Iterator<Item = &'a mut Finding>) {
+        let mut secrets: HashMap<String, HashSet<String>> = HashMap::new();
+        for finding in findings {
+            let Some(suggestion) = &mut finding.suggestion else { continue };
+            let Some(patch) = suggestion.patch.as_deref() else { continue };
+            let named = patch.lines().filter_map(|line| line.strip_prefix("+++ b/")?.split('\t').next());
+            let shows = [finding.location.path.as_str()].into_iter().chain(named).any(|path| {
+                let secret = secrets.entry(path.to_string()).or_insert_with(|| self.credential_lines(source_root, path));
+                !secret.is_empty() && patch.lines().any(|line| line.get(1..).is_some_and(|text| secret.contains(text.trim())))
+            });
+            if shows {
+                println!("  [note] the patch for '{}' is left out, as it shows a credential", finding.title);
+                suggestion.patch = None;
+                if let Some(meta) = &mut finding.meta {
+                    meta.remove(FIX_META_KEY);
+                }
+            }
+        }
+    }
+
+    /// The lines of `path` with credential data. Short ones, such as a closing
+    /// bracket, are left out: they say nothing and stand everywhere.
+    fn credential_lines(&self, source_root: &Path, path: &str) -> HashSet<String> {
+        let text = std::fs::read_to_string(source_root.join(path)).unwrap_or_default();
+        let mut excerpts: Vec<AgentFinding> = (1..).zip(text.lines()).map(|(number, _)| excerpt(path, number)).collect();
+        self.redact_excerpts(&mut excerpts);
+        let secret = text.lines().zip(excerpts).filter(|(line, excerpt)| excerpt.suggested_patch.is_none() && line.trim().len() >= 8);
+        secret.map(|(line, _)| line.trim().to_string()).collect()
     }
 }
 
@@ -1213,7 +1240,42 @@ fn deleted_in_snapshot(root: &Path, path: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{artifact_findings, deleted_in_snapshot, ArtifactChecksConfig, ReviewInput};
+    use super::{artifact_findings, deleted_in_snapshot, ArtifactChecksConfig, CredentialRedaction, Finding, ReviewInput};
+
+    #[test]
+    fn a_patch_that_shows_a_credential_is_left_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let secret = format!("client = anthropic.Anthropic(api_key=\"sk-ant-api03-{}\")", "Ab3dEf6hIj9kLm2n".repeat(5) + "xYz12_-AA");
+        std::fs::write(dir.path().join("a.py"), format!("import anthropic\n\n{secret}\n\ndef f():\n    return 1\n")).unwrap();
+        std::fs::write(dir.path().join("b.py"), "def g():\n    return 1\n").unwrap();
+        let framework = super::review_with_cross_file_smells(dir.path(), &["a.py".into(), "b.py".into()], &ArtifactChecksConfig::default());
+        let redaction = CredentialRedaction { framework, gitleaks: None };
+        let finding = |path: &str, patch: &str| -> Finding {
+            serde_json::from_value(serde_json::json!({
+                "id": "f1", "fingerprints": {"primary": "p"}, "source": {"kind": "agent", "tool": "claude-code"},
+                "category": "correctness", "severity": "low", "confidence": 1.0, "title": "t", "message": "m",
+                "location": {"path": path, "range": {"startLine": 6}, "snippet": "", "side": "new"},
+                "suggestion": {"description": "d", "patch": patch, "safety": "needs-review"},
+                "meta": {"fixVerification": {"label": "verified", "checks": []}, "reproduction": 1}
+            }))
+            .unwrap()
+        };
+        let edit = "@@ -5,2 +5,2 @@\n def f():\n-    return 1\n+    return 2\n";
+        for (path, patch, kept) in [
+            ("a.py", format!("--- a/a.py\n+++ b/a.py\n{edit}"), true),
+            ("a.py", format!("@@ -80,3 +80,3 @@\n {secret}\n \n{edit}"), false),
+            ("a.py", format!("@@ -3 +3 @@\n-{secret}\n+client = anthropic.Anthropic()\n"), false),
+            ("b.py", format!("--- a/b.py\n+++ b/b.py\n@@ -1 +1 @@\n-def g():\n+def h():\n--- a/a.py\n+++ b/a.py\n@@ -3 +3 @@\n-{secret}\n+x\n"), false),
+        ] {
+            let mut findings = [finding(path, &patch)];
+            redaction.withhold_patches(dir.path(), findings.iter_mut());
+            let [finding] = findings;
+            assert_eq!(finding.suggestion.unwrap().patch.is_some(), kept, "{patch}");
+            let meta = finding.meta.unwrap();
+            assert_eq!(meta.contains_key("fixVerification"), kept);
+            assert!(meta.contains_key("reproduction"));
+        }
+    }
 
     #[test]
     fn routes_semgrep_authoring_checks_by_their_category() {

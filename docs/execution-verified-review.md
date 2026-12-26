@@ -246,7 +246,7 @@ autoreview diff --base origin/main --execute repro,fix
   `--max-usd`. Checking the reviewer's patches and trying a fix on another
   finding cost no model call and don't count.
 - A patch also shows the lines around the change. If there is a credential in
-  them, the fix is left out.
+  them, the patch is left out of the report.
 
 Every checked finding gets `meta.fixVerification` in report.json (label,
 checks and rounds), a "fix …" line in the terminal and a **Checked fix**

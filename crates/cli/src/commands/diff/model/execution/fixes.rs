@@ -19,7 +19,7 @@ use autoreview_core::execution::{ExecutionEnv, Side};
 use autoreview_core::Usage;
 use autoreview_schema::{
     Finding, FindingSourceKind, FixCheck, FixLabel, FixVerification, PatchSafety, Severity,
-    Suggestion, FIX_META_KEY,
+    Suggestion,
 };
 
 use super::super::super::super::fix_check::finding_gone;
@@ -198,41 +198,6 @@ pub(super) fn fix_findings(
     Ok(())
 }
 
-/// Takes back each fix written here whose patch would show a credential, as it
-/// also holds lines around the change. What the reviewer wrote was checked
-/// for that before.
-pub(super) fn withhold_credentials(before: &[Finding], findings: &mut [Finding], covers: impl Fn(&str, u32, u32) -> bool) {
-    let patch = |finding: &Finding| finding.suggestion.as_ref().and_then(|suggestion| suggestion.patch.clone());
-    for (finding, before) in findings.iter_mut().zip(before) {
-        let Some(written) = patch(finding).filter(|written| Some(written) != patch(before).as_ref()) else {
-            continue;
-        };
-        if shown_lines(&written).iter().any(|(path, first, last)| covers(path, *first, *last)) {
-            println!("    ? fix left out, as it would show a credential: {}", finding.title);
-            finding.suggestion = before.suggestion.clone();
-            if let Some(meta) = &mut finding.meta {
-                meta.remove(FIX_META_KEY);
-            }
-        }
-    }
-}
-
-/// The file and the first and last old line of each hunk in a patch that
-/// autoreview wrote.
-fn shown_lines(patch: &str) -> Vec<(&str, u32, u32)> {
-    let (mut path, mut shown) = ("", Vec::new());
-    for line in patch.lines() {
-        if let Some(name) = line.strip_prefix("diff --git a/") {
-            // The same name twice, with " b/" between.
-            path = &name[..name.len().saturating_sub(3) / 2];
-        } else if let Some((start, count)) = line.strip_prefix("@@ -").and_then(|rest| rest.split(' ').next()?.split_once(',')) {
-            let (start, count): (u32, u32) = (start.parse().unwrap_or(0), count.parse().unwrap_or(u32::MAX));
-            shown.push((path, start, start.saturating_add(count.saturating_sub(1))));
-        }
-    }
-    shown
-}
-
 /// Whether the fix of an `accepted` finding in the same file also makes the
 /// test pass that showed this one. A test for a finding and a probe often show
 /// the same bug. That fix then becomes this finding's too, in place of a
@@ -299,32 +264,6 @@ fn record(finding: &mut Finding, verification: &FixVerification, patch: Option<S
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_fix_next_to_a_credential_is_taken_back() {
-        let finding = |patch: Option<&str>, meta: serde_json::Value| -> Finding {
-            serde_json::from_value(serde_json::json!({
-                "id": "f1", "fingerprints": {"primary": "p"}, "source": {"kind": "agent", "tool": "claude-code"},
-                "category": "correctness", "severity": "low", "confidence": 1.0, "title": "t", "message": "m",
-                "location": {"path": "a b.py", "range": {"startLine": 6}, "snippet": "", "side": "new"},
-                "suggestion": patch.map(|patch| serde_json::json!({"description": "d", "patch": patch, "safety": "needs-review"})),
-                "meta": meta
-            }))
-            .unwrap()
-        };
-        let file = |changed: &str| format!("one\ntwo\nKEY\nfour\nfive\n{changed}\nseven\neight\nnine\nten\n");
-        let patch = autoreview_core::text_edits::unified_diff("a b.py", &file("six"), &file("SIX")).unwrap();
-        assert_eq!(shown_lines(&patch), [("a b.py", 3, 9)]);
-        let fixed = finding(Some(&patch), serde_json::json!({"fixVerification": {"label": "verified", "checks": []}, "reproduction": 1}));
-        for (own, key, kept) in [(None, 3, false), (Some("own"), 9, false), (None, 2, true), (None, 10, true), (Some(patch.as_str()), 3, true)] {
-            let before = finding(own, serde_json::json!({}));
-            let mut after = [fixed.clone()];
-            withhold_credentials(std::slice::from_ref(&before), &mut after, |path, first, last| path == "a b.py" && (first..=last).contains(&key));
-            assert_eq!(after[0].suggestion, if kept { fixed.suggestion.clone() } else { before.suggestion }, "{key}");
-            assert_eq!(FixVerification::of(&after[0]).is_some(), kept);
-            assert!(after[0].meta.as_ref().unwrap().contains_key("reproduction"));
-        }
-    }
 
     #[test]
     fn a_verified_tool_patch_is_marked_safe_and_a_rejected_model_patch_is_not_offered() {

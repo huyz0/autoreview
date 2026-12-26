@@ -219,9 +219,11 @@ pub(super) fn review(
             .into_iter()
             .filter(|finding| run.matches_subcategory(finding.meta.as_ref())),
     );
-    let (findings, suppressed) =
+    let (findings, mut suppressed) =
         judges::verify_findings(&model, findings, &mut costs, &mut coverage);
-    let findings = execution::run_execution(&model, findings, redaction, &mut costs, &mut coverage);
+    let mut findings = execution::run_execution(&model, findings, &mut costs, &mut coverage);
+    let all = findings.iter_mut().chain(suppressed.iter_mut().map(|suppressed| &mut suppressed.finding));
+    redaction.withhold_patches(model.review.source_root, all);
     let criteria = judges::verify_spec(&model, &mut costs, &mut coverage);
     let invariant_verdicts = invariants::verify(&model, &mut costs, &mut coverage);
     ModelReview {

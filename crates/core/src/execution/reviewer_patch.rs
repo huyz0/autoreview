@@ -72,7 +72,6 @@ fn hunks(path: &str, patch: &str) -> Result<Vec<Hunk>, String> {
     // Models often end a patch with empty lines. Between other lines, one
     // stands for an empty line of the file.
     let mut blank: Vec<&str> = Vec::new();
-    let mut last_mark = "";
     let lines: Vec<&str> = patch.split_inclusive('\n').collect();
     let mut rest = lines.as_slice();
     while let [line, after @ ..] = rest {
@@ -102,17 +101,12 @@ fn hunks(path: &str, patch: &str) -> Result<Vec<Hunk>, String> {
                 hunk.new.push(line.into());
             }
             let (mark, text) = line.split_at_checked(1).unwrap_or(("", line));
-            if !matches!(mark, " " | "-" | "+" | "\\") {
-                return Err(format!("it can't be read: {}", line.trim()));
+            if mark == "\\" || !line.ends_with('\n') {
+                // Either wrong or about a file that can't be fixed yet.
+                return Err(format!("it says that a line of {path} has no line ending"));
             }
-            if mark == "\\" {
-                // The line before has no line ending.
-                let old = hunk.old.last_mut().filter(|_| last_mark != "+");
-                let new = hunk.new.last_mut().filter(|_| last_mark != "-");
-                for line in old.into_iter().chain(new) {
-                    line.truncate(line.trim_end_matches(['\r', '\n']).len());
-                }
-                continue;
+            if !matches!(mark, " " | "-" | "+") {
+                return Err(format!("it can't be read: {}", line.trim()));
             }
             if mark != "+" {
                 hunk.old.push(text.into());
@@ -120,7 +114,6 @@ fn hunks(path: &str, patch: &str) -> Result<Vec<Hunk>, String> {
             if mark != "-" {
                 hunk.new.push(text.into());
             }
-            last_mark = mark;
         } else if !empty && !line.starts_with("index ") {
             return Err(format!("it can't be read, or does more than edit {path}: {}", line.trim()));
         }
