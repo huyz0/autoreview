@@ -234,7 +234,7 @@ pub(super) fn checkout_snapshot(repo_root: &Path, head: &str) -> anyhow::Result<
 }
 
 /// Files stay as they were committed, also when a check puts them back later.
-const AS_COMMITTED: &str = "[core]\n\tautocrlf = false\n\tlongpaths = true\n";
+const AS_COMMITTED: &str = "[core]\n\tautocrlf = false\n\teol = lf\n\tlongpaths = true\n";
 
 /// `git` answers questions about the repository that `head` is in, and
 /// `config` is for all that git does in the checkout, now and later.

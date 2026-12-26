@@ -154,7 +154,7 @@ fn review_repo(repo: &autoreview_test_support::TestRepo, tier: &str, mode: &str,
     let config_home = tempfile::tempdir().unwrap();
     // Usual on Windows. The checkouts keep the line endings of the commit.
     std::fs::create_dir(config_home.path().join("git")).unwrap();
-    std::fs::write(config_home.path().join("git/config"), "[core]\n\tautocrlf = true\n").unwrap();
+    std::fs::write(config_home.path().join("git/config"), "[core]\n\tautocrlf = true\n\teol = crlf\n").unwrap();
     // Activated, if there is one.
     let environment = repo.path().join("env");
     let path = format!("{}:{}/bin:{}", bin.path().display(), environment.display(), std::env::var("PATH").unwrap_or_default());

@@ -9,30 +9,18 @@ pub struct DedupeResult {
     pub suppressed: Vec<SuppressedFinding>,
 }
 
-/// Whether a model's finding has a fix that is shown to work, by a test that
-/// showed the bug.
-fn is_fixed(finding: &Finding) -> bool {
-    let verified = FixVerification::of(finding).is_some_and(|fix| fix.label == FixLabel::Verified);
-    verified && is_reproduced(finding) && finding.source.kind == FindingSourceKind::Agent
-}
-
-/// Which of two duplicates is kept, first, and which is dropped. A proven fix
-/// says more than the confidence of a model that no test agreed with.
+/// Which of two duplicates is kept, first, and which is dropped. Between
+/// models, a proven fix and then a test that showed the bug say more than
+/// their confidence.
 fn choose(existing: Finding, finding: Finding) -> (Finding, Finding) {
-    let unproven = |finding: &Finding| finding.source.kind == FindingSourceKind::Agent && !is_reproduced(finding);
-    let wins = if unproven(&existing) && is_fixed(&finding) {
-        true
-    } else if unproven(&finding) && is_fixed(&existing) {
-        false
-    } else {
-        finding.confidence > existing.confidence
+    let by_models = [&existing, &finding].iter().all(|finding| finding.source.kind == FindingSourceKind::Agent);
+    let proof = |finding: &Finding| {
+        let fixed = FixVerification::of(finding).is_some_and(|fix| fix.label == FixLabel::Verified);
+        by_models.then(|| (is_reproduced(finding) && fixed, is_reproduced(finding)))
     };
-    let (mut kept, dropped) = if wins {
-        (finding, existing)
-    } else {
-        (existing, finding)
-    };
-    if is_fixed(&kept) && rank(&dropped.severity) < rank(&kept.severity) {
+    let order = proof(&finding).cmp(&proof(&existing)).then(finding.confidence.total_cmp(&existing.confidence));
+    let (mut kept, dropped) = if order.is_gt() { (finding, existing) } else { (existing, finding) };
+    if by_models && is_reproduced(&kept) && rank(&dropped.severity) < rank(&kept.severity) {
         kept.severity = dropped.severity;
     }
     (kept, dropped)
@@ -244,9 +232,10 @@ mod tests {
     }
 
     #[test]
-    fn a_duplicate_with_a_proven_fix_is_kept_with_the_worse_severity() {
-        let with = |confidence, kind, test: &str, label: &str| {
-            let mut finding = make_finding("fp1", confidence, kind);
+    fn between_models_proof_comes_before_confidence() {
+        let with = |confidence, test: &str, label: &str, severity| {
+            let mut finding = make_finding("fp1", confidence, FindingSourceKind::Agent);
+            finding.severity = severity;
             finding.meta = serde_json::from_value(serde_json::json!({
                 "reproduction": {"status": test, "reason": "", "attempts": 1},
                 "fixVerification": {"label": label, "checks": [], "rounds": 1}
@@ -254,33 +243,33 @@ mod tests {
             .unwrap();
             finding
         };
-        let agent = FindingSourceKind::Agent;
-        let fixed = with(0.9, agent, "reproduced", "verified");
-        for (other, kept) in [
-            (with(0.95, agent, "not_reproduced", "builds"), 0.9),
-            (make_finding("fp1", 0.95, agent), 0.9),
-            (make_finding("fp1", 0.5, agent), 0.9),
-            // Another bug, maybe: the fix was tried on this test too.
-            (with(0.95, agent, "reproduced", "builds"), 0.95),
-            (with(0.8, agent, "reproduced", "builds"), 0.9),
-            (make_finding("fp1", 1.0, FindingSourceKind::Analyzer), 1.0),
+        let fixed = with(0.9, "reproduced", "verified", Severity::Low);
+        let shown = with(0.95, "reproduced", "builds", Severity::Low);
+        let builds = with(0.97, "not_reproduced", "verified", Severity::High);
+        let plain = make_finding("fp1", 0.96, FindingSourceKind::Agent);
+        let tool = make_finding("fp1", 1.0, FindingSourceKind::Analyzer);
+        // Best first. A test keeps the worst severity.
+        for (order, severity) in [
+            (vec![&fixed, &shown, &builds], Severity::High),
+            (vec![&fixed, &shown], Severity::Low),
+            (vec![&fixed, &plain], Severity::High),
+            (vec![&shown, &builds, &plain], Severity::High),
+            (vec![&builds, &plain], Severity::High),
+            (vec![&tool, &fixed], Severity::High),
         ] {
-            for worse in [Severity::Blocker, Severity::Low] {
-                let other = Finding { severity: worse, ..other.clone() };
-                for findings in [vec![fixed.clone(), other.clone()], vec![other.clone(), fixed.clone()]] {
-                    for result in [dedupe_exact(findings.clone()), dedupe_fuzzy(findings, 3, 0.55)] {
-                        let finding = &result.findings[0];
-                        assert_eq!((result.findings.len(), finding.confidence), (1, kept));
-                        let raised = kept == 0.9 && worse == Severity::Blocker;
-                        let own = if kept == 0.9 { Severity::High } else { worse };
-                        assert_eq!(finding.severity, if raised { Severity::Blocker } else { own });
-                        assert_eq!(finding.meta, if kept == 0.9 { &fixed } else { &other }.meta);
-                    }
+            let mut findings: Vec<Finding> = order.iter().map(|&finding| finding.clone()).collect();
+            for turn in 0..findings.len() * 2 {
+                findings.rotate_left(1);
+                if turn == findings.len() {
+                    findings.reverse();
+                }
+                for result in [dedupe_exact(findings.clone()), dedupe_fuzzy(findings.clone(), 3, 0.55)] {
+                    let finding = &result.findings[0];
+                    assert_eq!((result.findings.len(), finding.confidence), (1, order[0].confidence));
+                    assert_eq!((finding.severity, &finding.meta), (severity, &order[0].meta));
                 }
             }
         }
-        let unproven = with(0.6, agent, "reproduced", "builds");
-        assert_eq!(dedupe_exact(vec![unproven, make_finding("fp1", 0.7, agent)]).findings[0].confidence, 0.7);
     }
 
     #[test]

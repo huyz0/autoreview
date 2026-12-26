@@ -240,9 +240,10 @@ autoreview diff --base origin/main --execute repro,fix
   in the same file are tried on it, those by the reviewer first. If one comes
   out `verified`, both findings get it. A bug without a `verified` fix
   at the end is tried once more with all of them. A finding whose own patch
-  is `verified` keeps that. If the report drops one of two as a duplicate, it
-  keeps the one with a `verified` fix, unless a test showed the other bug too.
-  A kept finding with such a fix gets the worse severity of the two.
+  is `verified` keeps that. Of duplicates by models, the
+  report keeps the one with a `verified` fix, else one that a test
+  reproduced, else the most confident. One with a test takes over the
+  severity of the one it replaces, if that is worse.
 - At most `execution.fix.maxFixes` (default 3) tool patches are checked, and
   the fixer is asked about at most as many findings. It also stops at
   `--max-usd`. Checking the reviewer's patches and trying a fix on another
