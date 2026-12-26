@@ -1,6 +1,7 @@
 //! The diff text handed to model stages: inlined with new-file line
 //! numbers when it is small enough, otherwise a list of changed files.
 
+use std::borrow::Cow;
 use std::path::Path;
 use std::process::Command;
 
@@ -32,7 +33,13 @@ pub(super) fn review_diff_for_paths(
     let output = Command::new("git")
         .args([
             "--literal-pathspecs",
+            "-c",
+            "core.quotePath=false",
             "diff",
+            "--no-color",
+            "--find-renames",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
             "--no-ext-diff",
             "--no-textconv",
             &format!("{base_ref}...{head_ref}"),
@@ -113,17 +120,9 @@ pub(super) fn diff_about(
         return number_diff_lines(&whole);
     }
     let path = path.trim_start_matches("./");
-    // With both names git shows a renamed file as changed, not as new.
-    let names: Vec<_> = files
-        .iter()
-        .filter(|file| file.path == path)
-        .flat_map(|file| [Some(file.path.as_str()), file.old_path.as_deref()])
-        .flatten()
-        .collect();
-    let part = if names.is_empty() { None } else { review_diff_for_paths(repo_root, base_ref, head_ref, &names).ok() };
-    let part = part.unwrap_or_default();
-    let mut shown = cut_around(&number_diff_lines(&part), line);
-    let mut others: Vec<_> = split_by_file(&whole).into_iter().filter(|other| *other != part).collect();
+    let (about, mut others): (Vec<_>, Vec<_>) = split_by_file(&whole).into_iter().partition(|part| is_about(part, path));
+    // Leaves room for other files.
+    let mut shown = cut_around(&number_diff_lines(&about.concat()), line, MAX_INLINE_DIFF_CHARS / 4 * 3);
     others.sort_by_key(|other| other.len());
     for other in others {
         let other = number_diff_lines(other);
@@ -148,21 +147,34 @@ fn split_by_file(diff: &str) -> Vec<&str> {
     starts.windows(2).map(|range| &diff[range[0]..range[1]]).collect()
 }
 
+/// Whether a file's part of a diff is about `path`, by its header. A name
+/// that git writes in quotes is not recognised.
+fn is_about(part: &str, path: &str) -> bool {
+    let whole = format!("diff --git a/{path} b/{path}");
+    let deleted = format!("--- a/{path}");
+    let names = ["+++ b/", "rename to ", "copy to "];
+    // Git ends a name that has spaces with a tab.
+    let header: Vec<_> =
+        part.lines().take_while(|line| !line.starts_with("@@ ")).map(|line| line.trim_end_matches('\t')).collect();
+    header.contains(&whole.as_str())
+        || header.contains(&deleted.as_str()) && header.contains(&"+++ /dev/null")
+        || header.iter().any(|line| names.iter().any(|name| line.strip_prefix(name) == Some(path)))
+}
+
 /// The lines of one file's numbered diff that are nearest to `line` of the
-/// new file, as many as may be shown, under the file's header.
-fn cut_around(diff: &str, line: u32) -> String {
-    if diff.len() <= MAX_INLINE_DIFF_CHARS {
+/// new file, about `limit` bytes of them, under the file's header.
+fn cut_around(diff: &str, line: u32, limit: usize) -> String {
+    if diff.len() <= limit {
         return diff.to_string();
     }
-    let lines: Vec<&str> = diff.split_inclusive('\n').collect();
+    let lines: Vec<_> = diff.split_inclusive('\n').map(shorten).collect();
     let first = lines.iter().position(|text| text.starts_with("@@ ")).unwrap_or(0);
-    let number = |text: &str| text.get(..6).and_then(|number| number.trim().parse::<u32>().ok());
     let nearest = (first..lines.len())
-        .filter_map(|at| Some((number(lines[at])?.abs_diff(line), at)))
+        .filter_map(|at| Some((new_line_number(&lines[at])?.abs_diff(line), at)))
         .min()
         .map_or(first, |(_, at)| at);
     let (mut from, mut to) = (nearest, nearest);
-    let mut room = MAX_INLINE_DIFF_CHARS;
+    let mut room = limit;
     // One line before and one after in turn, until neither fits.
     loop {
         let before = (from > first).then(|| from - 1).filter(|at| lines[*at].len() <= room);
@@ -181,6 +193,22 @@ fn cut_around(diff: &str, line: u32) -> String {
     }
     let gap = |cut: bool| if cut { "(lines left out)\n" } else { "" };
     format!("{}{}{}{}", lines[..first].concat(), gap(from > first), lines[from..to].concat(), gap(to < lines.len()))
+}
+
+/// The number that `number_diff_lines` put before a line of the new file.
+fn new_line_number(text: &str) -> Option<u32> {
+    let text = text.trim_start();
+    text[..text.find(' ')?].parse().ok()
+}
+
+/// A line without the end of a very long one, such as minified code.
+fn shorten(line: &str) -> Cow<'_, str> {
+    const LONGEST: usize = 2_000;
+    if line.len() <= LONGEST {
+        return line.into();
+    }
+    let end = (0..=LONGEST).rev().find(|at| line.is_char_boundary(*at)).unwrap_or(0);
+    format!("{} (rest of the line left out)\n", &line[..end]).into()
 }
 
 fn file_list(files: &[autoreview_core::FileChange]) -> String {
@@ -207,11 +235,14 @@ mod about_tests {
     fn about<const N: usize>(lines: usize, places: [(&str, u32); N]) -> [String; N] {
         let repo = tempfile::tempdir().unwrap();
         let git = |args: &[&str]| {
-            let identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
-            assert!(Command::new("git").args(identity).args(args).current_dir(repo.path()).status().unwrap().success());
+            assert!(Command::new("git").args(args).current_dir(repo.path()).status().unwrap().success());
         };
         let write = |name: &str, text: String| std::fs::write(repo.path().join(name), text).unwrap();
         git(&["init", "-q"]);
+        for setting in ["user.name=t", "user.email=t@example.invalid", "color.ui=always", "diff.renames=false", "diff.noprefix=true"] {
+            let (key, value) = setting.split_once('=').unwrap();
+            git(&["config", key, value]);
+        }
         write("old.txt", "same\n".repeat(20));
         git(&["add", "-A"]);
         git(&["commit", "-qm", "base"]);
@@ -256,8 +287,29 @@ mod about_tests {
             assert!(text.contains(&format!("{line:>6} + line {line} of the big file\n")), "{line}: {text}");
             assert!(text.contains("+++ b/big.txt"), "{text}");
             assert_eq!(text.matches("(lines left out)").count(), cuts, "{line}");
-            assert!((super::MAX_INLINE_DIFF_CHARS - 1_000..super::MAX_INLINE_DIFF_CHARS + 1_000).contains(&text.len()));
+            assert!(text.contains("+ the test") && text.contains("+ added"), "small files still fit: {text}");
+            assert!((super::MAX_INLINE_DIFF_CHARS / 2..super::MAX_INLINE_DIFF_CHARS).contains(&text.len()));
         }
+    }
+
+    #[test]
+    fn a_part_is_found_by_the_name_of_its_file() {
+        let named = |header: &str| super::is_about(&format!("{header}\n@@ -1 +1 @@\n+++ b/other\n"), "a b.txt");
+        assert!(named("diff --git a/x b/a b.txt\nrename from x\nrename to a b.txt"));
+        assert!(named("diff --git a/a b.txt b/a b.txt\nold mode 100644\nnew mode 100755"));
+        assert!(named("diff --git a/a b.txt b/a b.txt\n--- a/a b.txt\t\n+++ /dev/null"));
+        assert!(!named("diff --git a/a b.txt/c b/a b.txt/c\n--- /dev/null\n+++ b/a b.txt/c\t"));
+        assert!(!named("diff --git a/a b.txt b/x\nrename from a b.txt\nrename to x\n--- a/a b.txt\t\n+++ b/x"));
+        assert!(!super::is_about("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n+++ b/a b.txt\n", "a b.txt"));
+    }
+
+    #[test]
+    fn a_very_long_line_is_shown_in_part() {
+        let long = "ż".repeat(20_000);
+        let diff = format!("+++ b/a.js\n@@ -0,0 +1,3 @@\n     1 + first\n1234567 + {long}\n1234568 + last\n");
+        let cut = super::cut_around(&diff, 1_234_567, 10_000);
+        assert!(cut.contains("1234567 + żżż") && cut.contains("(rest of the line left out)\n1234568 + last"), "{cut}");
+        assert!(cut.len() < 3_000);
     }
 }
 
