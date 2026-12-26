@@ -396,17 +396,18 @@ reviewed code. If that can't be set up, the report notes
   would import the copy.
 - A command of your own that sets `PYTHONPATH` has to keep what is in it, as in
   `PYTHONPATH="src:$PYTHONPATH" pytest {file}`.
-- Your working tree stays on the import path, after everything else, for what no
-  commit has: a clone, a generated module or a new package. A submodule that the
-  checkout lacks, as described at the top, comes from there too. They come from
-  there as you have them. What git doesn't have inside a package that is in the
-  checkout is not found, also not in a submodule, such as a compiled module. A
-  test that needs it is reported as not built. A version file that git ignores,
-  such as the `_version.py` of setuptools-scm and hatch-vcs, is copied from your
-  working tree: a `.py` file with the word `version` in its name, not in a
-  directory that is ignored itself. Django doesn't start if an app without
-  `__init__.py` has a module that no commit has, since the app is then in two
-  places.
+- Your working tree stays on the import path, after everything else, for what
+  no commit has: a clone, a generated module or a new package. A submodule that
+  the checkout lacks, as described at the top, comes from there too. They come
+  from there as you have them. What git doesn't have inside a package that is
+  in the checkout is not found, also not in a submodule, such as a compiled
+  module. A test that needs it is reported as not built. Django doesn't start if
+  an app without `__init__.py` has a module that no commit has, since the app is
+  then in two places.
+- The version file that setuptools-scm, hatch-vcs and others write is copied from
+  your working tree, if it is named `_version.py`, `version.py` or
+  `__version__.py`, and the `.gitignore` of the base and of the head covers it.
+  Not in a submodule.
 - An editable install that setuptools made with `editable_mode=strict`, or that
   meson-python or py-build-cmake made, still leads to your working tree. So does
   a link that git doesn't have, such as one in the environment
