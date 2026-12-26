@@ -2,10 +2,12 @@
 //! numbers when it is small enough, otherwise a list of changed files.
 
 use std::borrow::Cow;
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
 const MAX_INLINE_DIFF_CHARS: usize = 20_000;
+const LEFT_OUT: &str = "(lines left out)\n";
 
 /// The diff text handed to specialists: inline if small enough, otherwise
 /// just the changed-file list (the specialist can still Read/Grep the repo
@@ -107,8 +109,7 @@ fn number_diff_lines(diff: &str) -> String {
 
 /// The diff for a model that has no tools and is asked about `line` of
 /// `path`: all of it if it is small enough. Otherwise that file's part, cut
-/// around the line if need be, and as many other files as fit. Tests come
-/// first, as they say best what the change is meant to do, then small ones.
+/// around the line if need be, and as much of the other files as fits.
 pub(super) fn diff_about(
     repo_root: &Path,
     base_ref: &str,
@@ -131,17 +132,55 @@ pub(super) fn diff_about(
 
 fn part_about(whole: &str, path: &str, line: u32) -> String {
     let path = path.trim_start_matches("./");
-    let (about, mut others): (Vec<_>, Vec<_>) = split_by_file(whole).into_iter().partition(|part| is_about(part, path));
+    let (about, others): (Vec<_>, Vec<_>) = split_by_file(whole).into_iter().partition(|part| is_about(part, path));
     // Leaves room for other files.
-    let mut shown = cut_around(&number_diff_lines(&about.concat()), line, MAX_INLINE_DIFF_CHARS / 4 * 3);
-    others.sort_by_key(|other| (!is_test(other), other.len()));
-    for other in others {
-        let numbered = number_diff_lines(other);
-        let room = MAX_INLINE_DIFF_CHARS.saturating_sub(shown.len());
-        if numbered.len() <= room {
-            shown.push_str(&numbered);
-        } else if is_test(other) && room > MAX_INLINE_DIFF_CHARS / 10 {
-            shown.push_str(&cut_around(&numbered, 0, room));
+    let shown = cut_around(&number_diff_lines(&about.concat()), line, MAX_INLINE_DIFF_CHARS / 4 * 3);
+    let room = MAX_INLINE_DIFF_CHARS.saturating_sub(shown.len());
+    shown + &most_telling(&others, room)
+}
+
+/// As much of `files` as fits in `room`. Changed tests come first, as they
+/// say best what the change is meant to do, and of them the hunks that take
+/// lines away: those hold what used to be expected. Then come whole files,
+/// small ones first.
+fn most_telling(files: &[&str], mut room: usize) -> String {
+    let files: Vec<Vec<String>> = files
+        .iter()
+        .map(|file| {
+            let numbered = number_diff_lines(file);
+            if is_test(file) { split_before(&numbered, "@@ ").into_iter().map(str::to_string).collect() } else { vec![numbered] }
+        })
+        .collect();
+    // A test's first piece is its header, which comes with any other piece.
+    let is_header = |file: &[String], at: usize| at == 0 && file.len() > 1;
+    let mut pieces = Vec::new();
+    for (index, file) in files.iter().enumerate() {
+        for (at, piece) in file.iter().enumerate().filter(|(at, _)| !is_header(file, *at)) {
+            let order = match file.len() {
+                1 => 2,
+                _ if piece.lines().any(|line| line.starts_with("       - ")) => 0,
+                _ => 1,
+            };
+            pieces.push((order, piece.len(), index, at));
+        }
+    }
+    pieces.sort_unstable();
+    let mut chosen: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); files.len()];
+    for (_, len, index, at) in pieces {
+        let header = if chosen[index].is_empty() && at > 0 { files[index][0].len() } else { 0 };
+        if len + header <= room {
+            room -= len + header;
+            chosen[index].insert(at);
+        }
+    }
+    let mut shown = String::new();
+    for (file, chosen) in files.iter().zip(&chosen).filter(|(_, chosen)| !chosen.is_empty()) {
+        for (at, piece) in file.iter().enumerate() {
+            if chosen.contains(&at) || is_header(file, at) {
+                shown.push_str(piece);
+            } else if at == 1 || chosen.contains(&(at - 1)) {
+                shown.push_str(LEFT_OUT);
+            }
         }
     }
     shown
@@ -150,11 +189,16 @@ fn part_about(whole: &str, path: &str, line: u32) -> String {
 /// The parts of a diff that are about one file each. No line of a file's
 /// contents starts like a header, as each has a mark in front.
 fn split_by_file(diff: &str) -> Vec<&str> {
+    split_before(diff, "diff --git ")
+}
+
+/// `text` in pieces that start with each line that starts with `mark`.
+fn split_before<'a>(text: &'a str, mark: &str) -> Vec<&'a str> {
     let starts: Vec<_> = std::iter::once(0)
-        .chain(diff.match_indices("\ndiff --git ").map(|(at, _)| at + 1))
-        .chain([diff.len()])
+        .chain(text.match_indices(&format!("\n{mark}")).map(|(at, _)| at + 1))
+        .chain([text.len()])
         .collect();
-    starts.windows(2).map(|range| &diff[range[0]..range[1]]).collect()
+    starts.windows(2).map(|range| &text[range[0]..range[1]]).collect()
 }
 
 /// The lines of a file's part of a diff before its first hunk. Git ends a
@@ -211,7 +255,7 @@ fn cut_around(diff: &str, line: u32, limit: usize) -> String {
             break;
         }
     }
-    let gap = |cut: bool| if cut { "(lines left out)\n" } else { "" };
+    let gap = |cut: bool| if cut { LEFT_OUT } else { "" };
     format!("{}{}{}{}", lines[..first].concat(), gap(from > first), lines[from..to].concat(), gap(to < lines.len()))
 }
 
@@ -314,28 +358,40 @@ mod about_tests {
         }
     }
 
+    /// A file's part of a diff with these hunks.
+    fn part(path: &str, hunks: &[String]) -> String {
+        let hunks: String = hunks.iter().map(|hunk| format!("@@ -1,9 +1,9 @@\n{hunk}")).collect();
+        format!("diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n{hunks}")
+    }
+
     #[test]
-    fn tests_come_before_smaller_files_and_are_cut_if_need_be() {
-        let part = |path: &str, text: &str, lines: usize| {
-            format!("diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -0,0 +1,{lines} @@\n{}", format!("+{text}\n").repeat(lines))
-        };
+    fn of_other_files_the_changed_tests_come_first() {
         let whole = [
-            part("src/a.py", "asked", 100),
-            part("docs/a.md", "document", 400),
-            part("src/small.py", "small", 5),
-            part("tests/test_a.py", "short test", 500),
-            part("tests/test_b.py", "long test", 5_000),
+            part("src/a.py", &["+asked\n".repeat(100)]),
+            part("docs/a.md", &["+document\n".repeat(600)]),
+            part("src/small.py", &["+small\n".into()]),
+            part("tests/test_a.py", &["+a new test\n".repeat(300), "-old result\n+new result\n".into(), "+more\n".repeat(5_000)]),
+            part("tests/test_b.py", &["+another\n".repeat(400)]),
         ]
         .concat();
         let shown = super::part_about(&whole, "src/a.py", 3);
-        let at = |text: &str| shown.find(text).unwrap_or_else(|| panic!("{text}: {shown}"));
-        assert!(at("+ asked") < at("+ short test") && at("+ short test") < at("+ long test"));
-        assert!(at("+++ b/tests/test_b.py") < at("(lines left out)"));
-        assert!(!shown.contains("+ document"), "no room: {shown}");
-        assert!(shown.len() < super::MAX_INLINE_DIFF_CHARS + 500, "{}", shown.len());
-        // A large file that doesn't fit does not keep a smaller one out.
-        let shown = super::part_about(&whole.replace("tests/test_b.py", "src/b.py"), "src/a.py", 3);
-        assert!(shown.contains("+ small") && !shown.contains("+ long test"), "{shown}");
+        let count = |text: &str| shown.matches(text).count();
+        assert_eq!(count("+ asked"), 100);
+        assert_eq!((count(" - old result"), count("+ a new test"), count("+ another")), (1, 300, 400), "{shown}");
+        assert_eq!((count("+ more"), count("(lines left out)"), count("+++ b/tests/test_a.py")), (0, 1, 1), "{shown}");
+        assert_eq!((count("+ document"), count("docs/a.md"), count("+ small")), (0, 0, 1), "{shown}");
+        assert!(shown.len() < super::MAX_INLINE_DIFF_CHARS + 100, "{}", shown.len());
+    }
+
+    #[test]
+    fn hunks_that_take_expected_results_away_come_before_new_tests() {
+        let hunk = |lines: usize| format!("-old {lines}\n{}", "+new\n".repeat(lines));
+        let test = part("a_test.go", &["+added\n".repeat(20), hunk(40), "+added\n".repeat(20), "+added\n".repeat(20)]);
+        let shown = super::most_telling(&[&test, "diff --git a/x b/x\nBinary files differ\n"], 900);
+        assert!(shown.contains(" - old 40") && !shown.contains("+ added"), "{shown}");
+        assert_eq!(shown.matches("(lines left out)").count(), 2, "{shown}");
+        assert!(shown.ends_with("Binary files differ\n"), "{shown}");
+        assert_eq!(super::most_telling(&[&test], 100), "");
     }
 
     #[test]
