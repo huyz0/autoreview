@@ -219,7 +219,7 @@ struct Verdict {
 
 pub(super) fn language_guide(language: TestLanguage) -> &'static str {
     match language {
-        TestLanguage::Rust => "Rust: to reach private items, use mode \"append\" on the source file that defines them and add `#[cfg(test)] mod autoreview_repro { use super::*; #[test] fn autoreview_repro_<what>() { ... } }`. For public API, create a new file directly in the crate's `tests/` directory. If its Cargo.toml has `autotests = false`, Cargo builds no new file there: append the test to a file that already has tests and belongs to a target that Cargo.toml lists. `name` is the test function name, which must start with `autoreview_repro_`. Use only dependencies the crate already has.",
+        TestLanguage::Rust => "Rust: to reach private items, use mode \"append\" on the source file that defines them and add `#[cfg(test)] mod autoreview_repro { use super::*; #[test] fn autoreview_repro_<what>() { ... } }`. For public API, create a new file directly in the crate's `tests/` directory. If its Cargo.toml has `autotests = false`, Cargo builds no new file there: append the test to a file that already has tests and belongs to a target that Cargo.toml lists, but not to one that the change adds. `name` is the test function name, which must start with `autoreview_repro_`. Use only dependencies the crate already has.",
         TestLanguage::Go => "Go: create a new `<topic>_autoreview_test.go` file in the same directory and package as the code under test, so unexported identifiers are reachable. `name` is the test function, starting with `TestAutoreviewRepro`. For a data race, add \"race\": true to the JSON so the test runs under the race detector, and make the racing accesses happen in the test.",
         TestLanguage::Python => "Python: create a new `test_autoreview_repro_<topic>.py` file in the project's test directory (or next to the module when there is none), importing the module the way the existing tests do. `name` is the pytest function name, starting with `test_autoreview_repro_`.",
         TestLanguage::JavaScript | TestLanguage::TypeScript => "JavaScript/TypeScript: create a new `<topic>.autoreview.test.<ext>` file next to the module, using the test framework the project already uses. The test title must be one word with no spaces, starting with `autoreview_repro_`; `name` is that title.",
@@ -330,11 +330,11 @@ fn try_on_base(env: &ExecutionEnv, test: &ReproTest) -> anyhow::Result<Option<Te
     env.run_command(checkout, &command).map(Some)
 }
 
-/// Why no test ran, for the writer.
-fn no_test_matched(language: TestLanguage) -> &'static str {
+/// What the writer can do when no test ran.
+fn no_test_advice(language: TestLanguage) -> &'static str {
     match language {
-        TestLanguage::Rust => "No test matched the name. Either `name` is not exactly that of the test, or Cargo doesn't build the file: a new one in a directory below `tests/`, or with `autotests = false` in Cargo.toml, belongs to no target. Then append the test to a file that already has tests.",
-        _ => "No test matched the name; check `name` matches the test exactly.",
+        TestLanguage::Rust => " Check that `name` is exactly that of the test, and that nothing leaves it out, such as `#[ignore]` or a feature that is off. If so, Cargo probably doesn't build the file: it belongs to no target (`autotests = false`, or a file in a directory below `tests/` that no target includes). Then append the test to a file of a target that is built, and not to one that the change adds.",
+        _ => " Check `name` matches the test exactly.",
     }
 }
 
@@ -473,7 +473,7 @@ impl Session<'_> {
         let mut result = Reproduction::inconclusive(String::new(), attempt);
         result.head = Some(side_result(&head));
         result.test = Some(test);
-        let (retry, what) = match head.outcome {
+        let (retry, what, advice) = match head.outcome {
             TestOutcome::Failed | TestOutcome::Passed => {
                 result.status = ReproStatus::NotReproduced;
                 result.reason = format!("the test passed on the changed code ({})", draft.reason);
@@ -489,14 +489,14 @@ impl Session<'_> {
                 result.reason = missing_tool(&head);
                 return Ok(Step::Done(result));
             }
-            TestOutcome::NotRun => (RetryReason::NoTestMatched, no_test_matched(language)),
-            TestOutcome::BuildError => (RetryReason::BuildError, "The test did not build or load."),
+            TestOutcome::NotRun => (RetryReason::NoTestMatched, "No test matched the name", no_test_advice(language)),
+            TestOutcome::BuildError => (RetryReason::BuildError, "The test did not build or load", ""),
         };
         if last {
             result.reason = format!("{what} after {attempt} attempt(s)");
             return Ok(Step::Done(result));
         }
-        Ok(Step::Retry(retry, format!("{what} Output:\n```\n{}\n```", excerpt(&head))))
+        Ok(Step::Retry(retry, format!("{what}.{advice} Output:\n```\n{}\n```", excerpt(&head))))
     }
 
     /// A first failure on head: check it is stable, see what base does,

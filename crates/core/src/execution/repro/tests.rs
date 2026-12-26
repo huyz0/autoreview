@@ -237,9 +237,15 @@ fn a_rust_test_that_cargo_does_not_build_is_asked_for_elsewhere() {
     let backend = Scripted::new(&[format!("```json\n{json}\n```"), r#"```json
 {"skip": true, "reason": "done"}
 ```"#.into()]);
-    reproduce(&backend, &env, &finding("src/lib.rs", Severity::High, 0.7), "diff", &options());
+    let finding = finding("src/lib.rs", Severity::High, 0.7);
+    reproduce(&backend, &env, &finding, "diff", &options());
     let prompts = backend.prompts.lock().unwrap();
     assert!(prompts[1].contains("belongs to no target"), "{}", prompts[1]);
+    // That is for the model and not for the report.
+    let answer = format!("```json\n{json}\n```");
+    let run = reproduce(&Scripted::new(&vec![answer; 9]), &env, &finding, "diff", &options());
+    let reason = run.reproduction.reason;
+    assert!(reason.starts_with("No test matched the name after "), "{reason}");
 }
 
 #[test]

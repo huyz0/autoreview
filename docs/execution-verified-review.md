@@ -55,7 +55,8 @@ These aren't checked:
 
 1. The writer model (the `standard` model) reads the code and returns a
    test file, a test name and whether to create a new file or append to an
-   existing one (Rust `#[cfg(test)]` modules).
+   existing one (Rust `#[cfg(test)]` modules, or tests of a crate with
+   `autotests = false`).
 2. autoreview places the test in a scratch checkout of the head commit and
    runs it with the language's test command. A build error or a name that
    matched no test goes back to the model, up to `repairRounds` times.
