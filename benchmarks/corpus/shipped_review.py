@@ -10,20 +10,23 @@ both.
             after the other, and writes one JSON line for each direction. It
             goes on where it stopped. Delete a line to do it again.
   template  writes the findings that nobody has judged yet as YAML, without
-            what the tests said about them. A person fills in `verdict`: `bug`
-            (the bug that the fix removes), `other` (another real defect),
-            `wrong` (a false alarm), or null (can't tell).
+            what the tests said about them, but with the direction, which one
+            has to know. A person replaces `unread`: `bug` (the bug that the
+            fix removes), `other` (another real defect), `wrong` (a false
+            alarm) or null (can't tell).
   score     prints the results, with the verdicts of --labels
 
-The model sees the project and its two commits. bwrap hides --workdir, --out
-and this repository from it, where the fixes and their tests are. It needs
-`claude` signed in. The files of a review (report, output, all that the model
+The model sees the project and its two commits. bwrap hides /tmp, --workdir, the
+directory of --out and this repository from it, where the fixes, their tests and
+other checkouts are. It needs `claude` signed in. A review in which the model could
+not be reached, for example because of a usage limit, does not count: `review`
+ends with exit code 3, and does it again the next time. The files of a review (report, output, all that the model
 answered) are kept in --out's directory under `files`.
 """
 
 import argparse
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 import hashlib
 import json
 import os
@@ -40,24 +43,34 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).parent))
 from assisted import HERE, append_record  # noqa: E402
-from execution import execution_gaps  # noqa: E402
 from shipped_tests import FAILURES, INSTALL, Sandbox, clone, files_of, message, read, sides  # noqa: E402
-from stand_in import review, two_commits, write_programs  # noqa: E402
+from stand_in import Interrupted, review, two_commits, write_programs  # noqa: E402
 
 DIRECTIONS = ("bug", "control")
-VERDICTS = ("bug", "other", "wrong", None)
+VERDICTS = ("bug", "other", "wrong", "unread", None)
 # autoreview can't run their tests, see "Fixes that shipped a test" in the README.
 CANT_RUN = {"pytest-dev/pytest"}
+# Failures of the service or the network, which say nothing about a case.
+SERVICE = re.compile(r"hit your .*limit|limit reached|usage limit|rate.?limit|credit|overloaded|API Error: (429|5\d\d)|authenticat|log ?in\b"
+                     r"|signed in|API key|connect|network|socket|ECONN|ENOTFOUND|ETIMEDOUT|fetch failed", re.I)
+# What a finding of a probe adds to the risk that the model named before the test ran.
+PROBE_RESULT = " A probe test that asserts the intended behavior fails on this change."
 PROBE = re.compile(r"^    (?:✓|·|\?) (caught|passed|dismissed|inconclusive): (.*)$", re.M)
 
 # Starts the model's program where the answers can't be seen, and keeps what it says.
 RECORDER = f"#!{sys.executable} -I" + r'''
 import os, subprocess, sys, time
 real, hidden, project, calls = SETTINGS
+if "--version" in sys.argv:
+    sys.exit(subprocess.run([real, "--version"]).returncode)
+# A new version in the middle of the run could remove this one.
+os.environ["DISABLE_AUTOUPDATER"] = "1"
 command = ["bwrap", "--die-with-parent", "--dev-bind", "/", "/"]
 for path in hidden:
     command += ["--tmpfs", path]
-command += ["--bind", project, project, "--chdir", os.getcwd(), real, *sys.argv[1:]]
+for path in (project, os.getcwd()):
+    command += ["--bind", path, path]
+command += ["--chdir", os.getcwd(), real, *sys.argv[1:]]
 with open(f"{calls}/{time.time_ns()}-{os.getpid()}.jsonl", "wb") as log:
     model = subprocess.Popen(command, stdout=subprocess.PIPE)
     for line in model.stdout:
@@ -69,8 +82,8 @@ sys.exit(model.wait())
 '''
 
 
-class Unreachable(Exception):
-    """The model gave no answer for a reason that isn't in the case, such as a usage limit."""
+class Abandoned(Exception):
+    """The review has no result, for a reason that isn't in the case, such as a usage limit."""
 
 
 def load_cases(args):
@@ -81,26 +94,41 @@ def load_cases(args):
     return cases[: args.limit]
 
 
-def answers(calls):
-    """The last event of each call of the model that ended."""
-    found = []
-    for path in sorted(calls.glob("*.jsonl")):
-        events = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.startswith('{"') and line.endswith("}")]
-        found += [event for event in events if event.get("type") == "result"][-1:]
-    return found
+def events(path):
+    """The events that one call of the model wrote. A line can be cut off."""
+    for line in path.read_text(encoding="utf-8", errors="replace").split("\n"):
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict):
+            yield event
+
+
+def calls_of(files):
+    """(cost of all calls, [what went wrong] of those that failed, how many there were)."""
+    logs = sorted((files / "calls").glob("*.jsonl"))
+    usd, failed = 0.0, []
+    for path in logs:
+        last = [event for event in events(path) if event.get("type") == "result"][-1:]
+        if not last:
+            failed.append("no answer")
+            continue
+        usd += last[0].get("total_cost_usd") or 0.0
+        if last[0].get("is_error") or last[0].get("subtype") != "success":
+            failed.append(f"{last[0].get('subtype')}: {last[0].get('errors') or last[0].get('result')}"[:500])
+    return usd, failed, len(logs)
 
 
 def hidden_dirs(args):
-    """Where the fixes, their tests and earlier results are."""
-    return [str(args.workdir.resolve()), str(args.out.resolve().parent), str(HERE.resolve().parents[1])]
+    """Where the fixes, their tests, earlier results and checkouts of other cases are."""
+    paths = {Path(path).resolve() for path in (tempfile.gettempdir(), "/tmp", args.workdir, args.out.resolve().parent, HERE.resolve().parents[1], *args.hide)}
+    # One in another is hidden with it, and is not there any more to mount at.
+    return sorted(str(path) for path in paths if not any(path != other and path.is_relative_to(other) for other in paths))
 
 
 def files_dir(args, case, direction):
     return args.out.resolve().parent / "files" / f"{case['repo'].replace('/', '__')}-{case['commit'][:10]}-{direction}"
-
-
-def cost(calls):
-    return sum(call.get("total_cost_usd") or 0.0 for call in calls)
 
 
 def spent(rows):
@@ -112,7 +140,7 @@ def kept(finding):
     tested = (finding.get("meta") or {}).get("reproduction") or {}
     return {
         "id": finding["id"], "kind": finding["source"]["kind"], "aspect": finding["source"].get("aspect"),
-        "severity": finding["severity"], "confidence": finding["confidence"], "title": finding.get("title"), "message": finding["message"],
+        "severity": finding["severity"], "confidence": finding["confidence"], "title": finding.get("title"), "message": finding["message"].split(PROBE_RESULT)[0],
         "path": finding["location"]["path"], "line": finding["location"]["range"]["startLine"],
         "status": tested.get("status"), "reason": tested.get("reason"),
         "head": (tested.get("head") or {}).get("outcome"), "base": (tested.get("base") or {}).get("outcome"),
@@ -120,8 +148,9 @@ def kept(finding):
     }
 
 
-def review_direction(args, case, direction, lock):
-    """One review as a record. Raises Unreachable, with what it cost, if the model can't be reached."""
+def review_direction(run, case, direction, lock):
+    """One review as a record. Raises Abandoned if the model can't be reached."""
+    args = run.args
     started = time.monotonic()
     result = {key: case[key] for key in ("repo", "language", "split", "commit")}
     result.update(direction=direction, usd=0.0)
@@ -142,22 +171,28 @@ def review_direction(args, case, direction, lock):
         # They can name programs to start and a place to push to.
         if os.path.lexists(project / ".autoreview"):
             return {**result, "error": "brings its own settings for autoreview"}
+        if run.interrupted:
+            raise Interrupted("interrupted while installing")
         settings = (args.claude, hidden_dirs(args), str(project), str(files / "calls"))
         write_programs(project.parent / "bin", RECORDER.replace("SETTINGS", repr(settings)))
-        report, output = review(args, project, commits, caches, ["--tier", "deep", "--execute", "repro,probe"], timeout=7200)
+        # autoreview's own limits add up to three hours, if every test takes all of its time.
+        report, output = review(args, project, commits, caches, ["--tier", "deep", "--execute", "repro,probe"], timeout=4 * 3600)
     (files / "output.txt").write_text(output, encoding="utf-8")
     (files / "report.json").write_text(json.dumps(report), encoding="utf-8")
-    calls = answers(files / "calls")
-    # An error with the subtype of a success is one of the service: a limit, the sign-in, the network.
-    broken = [call for call in calls if call.get("is_error") and call.get("subtype") == "success"]
-    result.update(usd=cost(calls), calls=len(calls), broken=len(broken), seconds=round(time.monotonic() - started))
-    # What stops the model stops it for good. One failure among answers is part of the result.
-    if not calls or calls[-1] in broken:
-        raise Unreachable(str(calls[-1].get("result")) if calls else output[-1500:], result)
+    usd, failed, calls = calls_of(files)
+    result.update(usd=usd, calls=calls, failed_calls=failed, seconds=round(time.monotonic() - started))
+    service = [reason for reason in failed if SERVICE.search(reason)]
+    if service or (calls and len(failed) == calls and set(failed) == {"no answer"}):
+        raise Abandoned(service[0] if service else "the model's program gave no answer at all: " + output[-1000:])
     if not report:
         return {**result, "error": output[-1500:]}
+    gaps = [gap for gap in report.get("analysisCoverage", []) if gap["analyzer"] in ("execution", "verify", "specialists") or gap["analyzer"].startswith("agent:")]
+    # Without its answer there is no review, which must not look like one that found nothing.
+    for gap in gaps:
+        if gap["reason"] in ("specialist_failed", "backend_unavailable"):
+            return {**result, "error": f"{gap['analyzer']}: {gap.get('detail')}"}
     return {**result, "findings": [kept(finding) for finding in report["findings"]], "probes": PROBE.findall(output.partition("\n  probe: ")[2]),
-            "gaps": execution_gaps(report)}
+            "gaps": gaps}
 
 
 class Run:
@@ -166,7 +201,7 @@ class Run:
     def __init__(self, args):
         self.args, self.lock = args, threading.Lock()
         # Why no more cases are started, and whether those that run have to end too.
-        self.stopped, self.broken = None, False
+        self.stopped, self.broken, self.interrupted = None, False, False
         self.rows = read(args.out)
         self.repositories = {}
 
@@ -174,8 +209,8 @@ class Run:
         with self.lock:
             append_record(self.args.out, row)
             self.rows.append(row)
-            state = row.get("abandoned") or row.get("error") or ", ".join(
-                f"{count} {status}" for status, count in Counter(finding["status"] or "untested" for finding in row["findings"]).items())
+            counts = Counter(finding["status"] or "untested" for finding in row.get("findings", []) if finding["kind"] == "agent")
+            state = row.get("abandoned") or row.get("error") or ", ".join(f"{count} {status}" for status, count in counts.items())
             print(f"{row['repo']} {row['commit'][:10]} {row['direction']}: {(state or 'no findings')[:200]} "
                   f"(${row['usd']:.2f}, ${spent(self.rows):.2f} so far)", flush=True)
 
@@ -197,17 +232,26 @@ class Run:
             if self.broken:
                 return
             try:
-                self.add(review_direction(self.args, case, direction, lock))
-            except Unreachable as error:
-                why, row = error.args
-                self.stopped, self.broken = f"the model can't be reached: {why}", True
-                self.add({**row, "abandoned": why})
+                self.add(self.settled(review_direction(self, case, direction, lock)))
+            except (Abandoned, Interrupted) as error:
+                self.stopped, self.broken = str(error), True
+                self.add(self.row(case, direction, "abandoned", error))
             except FAILURES as error:
-                self.add({**{key: case[key] for key in ("repo", "language", "split", "commit")}, "direction": direction,
-                          "usd": cost(answers(files_dir(self.args, case, direction) / "calls")), "error": message(error)[-1500:]})
+                self.add(self.settled(self.row(case, direction, "error", error)))
             except Exception as error:
                 self.stopped, self.broken = f"unexpected: {error}", True
                 raise
+
+    def row(self, case, direction, kind, error):
+        return {**{key: case[key] for key in ("repo", "language", "split", "commit")}, "direction": direction,
+                "usd": calls_of(files_dir(self.args, case, direction))[0], kind: message(error)[-1500:]}
+
+    def settled(self, row):
+        """`row`, but abandoned if Ctrl-C ended its programs, which the main thread may
+        hear a moment later."""
+        if "error" in row:
+            time.sleep(1)
+        return {**row, "abandoned": "interrupted"} if self.interrupted else row
 
 
 def review_all(args):
@@ -216,13 +260,24 @@ def review_all(args):
     args.workdir.mkdir(parents=True, exist_ok=True)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     if any(needed.is_relative_to(path) for path in map(Path, hidden_dirs(args)) for needed in (Path.home() / ".claude", Path(args.claude))):
-        raise SystemExit("--workdir and --out's directory are hidden from the model's program, so they can't hold it or ~/.claude")
+        raise SystemExit("--workdir and --out's directory are hidden from the model's program, as is /tmp, so they can't hold it or ~/.claude")
     run = Run(args)
     with ThreadPoolExecutor(args.jobs) as pool:
-        # Reads the results, so that an unexpected error shows.
-        list(pool.map(run.pair, load_cases(args)))
+        pairs = [pool.submit(run.pair, case) for case in load_cases(args)]
+        try:
+            # Without a time limit, Ctrl-C can go unnoticed until a review ends.
+            while wait(pairs, timeout=0.3).not_done:
+                pass
+        except KeyboardInterrupt:
+            run.stopped, run.broken, run.interrupted = "interrupted", True, True
+            print("stopping the reviews that run", flush=True)
+    for pair in pairs:
+        # Raises what went wrong unexpectedly.
+        pair.result()
     if run.stopped:
         print(f"stopped: {run.stopped}")
+    if run.broken:
+        raise SystemExit(3)
 
 
 def key_of(row, finding):
@@ -239,7 +294,8 @@ def verdicts(args):
     for entry in (yaml.safe_load(args.labels.read_text(encoding="utf-8")) or []) if args.labels else []:
         if entry["verdict"] not in VERDICTS:
             raise SystemExit(f"{entry['finding']}: {entry['verdict']} is not one of {VERDICTS}")
-        found[entry["finding"]] = entry["verdict"]
+        if entry["verdict"] != "unread":
+            found[entry["finding"]] = entry["verdict"]
     return found
 
 
@@ -247,7 +303,7 @@ def template(args):
     known = verdicts(args)
     bugs = {case["commit"]: case["bug"] for case in yaml.safe_load(args.cases.read_text(encoding="utf-8"))["cases"]}
     entries = [{"finding": key_of(row, finding), "fixed_bug": bugs[row["commit"]], "place": f"{finding['path']}:{finding['line']}",
-                "title": finding["title"], "message": finding["message"], "verdict": None}
+                "title": finding["title"], "message": finding["message"], "verdict": "unread"}
                for row in reviewed(args) for finding in row.get("findings", []) if finding["kind"] == "agent" and key_of(row, finding) not in known]
     # Those of a case are apart, in an order that tells nothing.
     entries.sort(key=lambda entry: hashlib.sha256(entry["finding"].encode()).hexdigest())
@@ -260,13 +316,14 @@ def facts(pair, known):
     for direction, row in pair.items():
         findings = [{**finding, "verdict": known.get(key_of(row, finding), "unread")} for finding in row.get("findings", []) if finding["kind"] == "agent"]
         confirmed = [finding for finding in findings if finding["status"] == "reproduced"]
-        failed = [finding for finding in findings if finding["status"] != "reproduced" and (finding["head"], finding["base"]) == ("failed", "passed")]
+        refused = any(finding["status"] == "not_reproduced" and finding["head"] == "failed" for finding in findings)
         found.update({
             f"{direction} finding": bool(findings),
             f"{direction} confirmed": bool(confirmed),
             f"{direction} confirmed without a run on the base": any(finding["base"] is None for finding in confirmed),
-            f"{direction} refused by the judge": bool(failed) or any(kind == "dismissed" and "— judge:" in text for kind, text in row.get("probes", [])),
+            f"{direction} refused by the judge": refused or any(kind == "dismissed" and "— judge:" in text for kind, text in row.get("probes", [])),
             f"{direction} error": "error" in row,
+            f"{direction} failed call": bool(row.get("failed_calls")),
             f"{direction} gap": bool(row.get("gaps")),
             f"{direction} unread": any(finding["verdict"] == "unread" for finding in findings),
             **{f"{direction} found {verdict}": any(finding["verdict"] == verdict for finding in findings) for verdict in ("bug", "wrong")},
@@ -282,6 +339,13 @@ def interval(cases, name):
     for repo, found in cases:
         groups.setdefault(repo, []).append(found[name])
     groups, draw, rates = list(groups.values()), random.Random(1), []
+    # Draws can't show how rare the other answer is if there is none. This is the
+    # rate that would give this result in 1 of 20 tries, with a repository as one try.
+    edge = 0.05 ** (1 / len(groups))
+    if not any(map(any, groups)):
+        return 0.0, 1 - edge
+    if all(map(all, groups)):
+        return edge, 1.0
     for _ in range(2000):
         drawn = [value for group in draw.choices(groups, k=len(groups)) for value in group]
         rates.append(sum(drawn) / len(drawn))
@@ -316,8 +380,9 @@ def score(args):
             ("something wrong is found, confirmed or not", "bug found wrong", "control found wrong"),
             ("something is found", "bug finding", "control finding"),
             ("confirmed without a run on the base", "bug confirmed without a run on the base", "control confirmed without a run on the base"),
-            ("a test failed only on the head, the judge refused", "bug refused by the judge", "control refused by the judge"),
-            ("a gap in the tests", "bug gap", "control gap"),
+            ("a test failed on the change, but the judge refused it", "bug refused by the judge", "control refused by the judge"),
+            ("a gap in what was checked", "bug gap", "control gap"),
+            ("a call of the model failed", "bug failed call", "control failed call"),
             ("the review failed", "bug error", "control error")):
         print(f"{title}:\n  bug      {rate(cases, bug)}" + (f"\n  control  {rate(cases, control)}" if control else ""))
     table = Counter((found["bug confirmed"], found["control confirmed"]) for _, found in cases)
@@ -326,8 +391,7 @@ def score(args):
     unread = sum(found["bug unread"] or found["control unread"] for _, found in cases)
     if unread:
         print(f"NOT DONE: {unread} cases have findings that nobody has read, so the rows about the bug and about wrong findings are too low")
-    print(f"${spent(read(args.out)):.2f} reported, {sum(row.get('seconds', 0) for row in rows) / 60:.0f} minutes of reviews, "
-          f"{sum(row.get('broken', 0) for row in rows)} calls of the model failed")
+    print(f"${spent(read(args.out)):.2f} reported, {sum(row.get('seconds', 0) for row in rows) / 60:.0f} minutes of reviews")
 
 
 def main():
@@ -337,6 +401,7 @@ def main():
     parser.add_argument("--cases", type=Path, default=HERE / "shipped-tests.yaml")
     parser.add_argument("--labels", type=Path, help="YAML that `template` wrote, with the verdicts filled in")
     parser.add_argument("--workdir", type=Path, help="clones and caches, can be that of shipped_tests.py")
+    parser.add_argument("--hide", type=Path, action="append", default=[], help="another directory that the model must not see, such as a second clone")
     parser.add_argument("--autoreview", default="autoreview")
     parser.add_argument("--claude", default="claude")
     parser.add_argument("--path", default=os.environ["PATH"], help="the PATH that autoreview gets")

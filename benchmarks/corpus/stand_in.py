@@ -125,6 +125,10 @@ def write_programs(directory, claude):
     (directory / "golangci-lint").chmod(0o755)
 
 
+class Interrupted(Exception):
+    """autoreview was killed, so there is no result."""
+
+
 def review(args, project, commits, caches, options, timeout=1800):
     """The report (None if there is none) and the output of autoreview, which runs
     without the variables of this shell.
@@ -141,6 +145,8 @@ def review(args, project, commits, caches, options, timeout=1800):
     done = subprocess.run(command + options, cwd=project, env=env, text=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, timeout=timeout)
     shutil.rmtree(config_home)
+    if done.returncode < 0:
+        raise Interrupted(f"autoreview was ended by signal {-done.returncode}")
     match = REPORT_LINE.search(done.stdout)
     return json.loads(Path(match[1]).read_text(encoding="utf-8")) if match else None, done.stdout
 

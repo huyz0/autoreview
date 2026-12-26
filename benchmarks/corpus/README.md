@@ -260,14 +260,16 @@ model, and `score` prints both next to each other:
 
 ```sh
 # The machine needs bwrap, Go, uv and a signed-in `claude`. Goes on where it stopped.
-python3 benchmarks/corpus/shipped_review.py review --workdir /tmp/shipped --out ~/shipped-review/reviews.jsonl --max-usd 10
+python3 benchmarks/corpus/shipped_review.py review --workdir ~/shipped-review/work --out ~/shipped-review/out/reviews.jsonl --max-usd 10
 # Findings to judge by hand, without what the tests said about them.
-python3 benchmarks/corpus/shipped_review.py template --out ~/shipped-review/reviews.jsonl > labels.yaml
-python3 benchmarks/corpus/shipped_review.py score --out ~/shipped-review/reviews.jsonl --labels labels.yaml
+python3 benchmarks/corpus/shipped_review.py template --out ~/shipped-review/out/reviews.jsonl > labels.yaml
+python3 benchmarks/corpus/shipped_review.py score --out ~/shipped-review/out/reviews.jsonl --labels labels.yaml
 ```
 
-The shipped test is in neither commit, and bwrap hides the clones, the results
-and this repository from the model. `~/.claude` stays in view, so the user's own
+The shipped test is in neither commit, and bwrap hides `/tmp`, the clones, the
+results and this repository from the model (`--hide` for a second clone). The
+rest of the home directory can be read by a model that reads code of strangers,
+though it has no tool that sends anything. `~/.claude` stays in view, so the user's own
 instructions for Claude apply as in any review. The control is not an ordinary
 change: it shows whether the model can tell the direction. For false alarms on
 ordinary changes there is `execution_prs.py`. No model has reviewed these cases
