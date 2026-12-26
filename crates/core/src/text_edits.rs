@@ -42,7 +42,7 @@ pub fn apply_edits(content: &str, edits: &[TextEdit]) -> Option<String> {
 const CONTEXT: usize = 3;
 /// With more added and removed lines than this, the part that differs is
 /// replaced as one block (the search would take too much memory).
-const MAX_CHANGES: usize = 2_000;
+const MAX_CHANGES: usize = 4_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Op {
@@ -80,37 +80,41 @@ fn line_ops(a: &[&str], b: &[&str]) -> Vec<Op> {
 fn shortest_ops(x: &[&str], y: &[&str]) -> Option<Vec<Op>> {
     let limit = (x.len() + y.len()).min(MAX_CHANGES);
     let origin = limit + 1;
-    // Whether the last change that leads to `diagonal` inserts a line, and how
-    // many lines of `x` were used up before it.
-    let last_change = |reached: &[usize], diagonal: usize, changes: usize| {
-        let (deleted, inserted) = (reached[diagonal - 1], reached[diagonal + 1]);
-        let inserts = diagonal == origin - changes || (diagonal != origin + changes && deleted < inserted);
-        (inserts, if inserts { inserted } else { deleted })
+    // `window` is what was reached before the last change, from one diagonal
+    // below those that it can lead to, up to one above. Whether that change
+    // inserts a line, and how many lines of `x` were used up before it.
+    let last_change = |window: &[u32], at: usize| {
+        let (deleted, inserted) = (window[at - 1], window[at + 1]);
+        let inserts = at == 1 || (at + 2 != window.len() && deleted < inserted);
+        (inserts, if inserts { inserted } else { deleted } as usize)
     };
-    let mut reached = vec![0; 2 * limit + 3];
-    let mut earlier = Vec::new();
+    let mut reached = vec![0u32; 2 * limit + 3];
+    let mut windows: Vec<Vec<u32>> = Vec::new();
     'search: loop {
-        let changes = earlier.len();
+        let changes = windows.len();
         if changes > limit {
             return None;
         }
-        earlier.push(reached.clone());
-        for diagonal in (origin - changes..=origin + changes).step_by(2) {
-            let (inserts, before) = last_change(&reached, diagonal, changes);
+        let lowest = origin - changes - 1;
+        let window = reached[lowest..=origin + changes + 1].to_vec();
+        for at in (1..window.len() - 1).step_by(2) {
+            let (inserts, before) = last_change(&window, at);
             let mut row = before + usize::from(!inserts);
-            let mut column = row + origin - diagonal;
+            let mut column = row + origin - (lowest + at);
             while row < x.len() && column < y.len() && x[row] == y[column] {
                 (row, column) = (row + 1, column + 1);
             }
-            reached[diagonal] = row;
+            reached[lowest + at] = row as u32;
             if row >= x.len() && column >= y.len() {
+                windows.push(window);
                 break 'search;
             }
         }
+        windows.push(window);
     }
     let (mut ops, mut row, mut diagonal) = (Vec::new(), x.len(), x.len() + origin - y.len());
-    for (changes, reached) in earlier.iter().enumerate().skip(1).rev() {
-        let (inserts, before) = last_change(reached, diagonal, changes);
+    for (changes, window) in windows.iter().enumerate().skip(1).rev() {
+        let (inserts, before) = last_change(window, diagonal + changes + 1 - origin);
         let (op, equal) = if inserts { (Op::Insert, row - before) } else { (Op::Delete, row - before - 1) };
         ops.extend(std::iter::repeat_n(Op::Equal, equal));
         ops.push(op);

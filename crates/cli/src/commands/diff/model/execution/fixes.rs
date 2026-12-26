@@ -226,7 +226,7 @@ fn fixed_by_another(
             println!("    = the fix for \"{}\" fixes this too:", findings[other].title);
             record(&mut fixed, &verification, None);
             if let Some(suggestion) = &mut fixed.suggestion {
-                suggestion.description += &format!(" (It also fixes \"{}\". Apply it once.)", findings[other].title);
+                suggestion.description += &format!(" (It also fixes \"{}\".)", findings[other].title);
             }
             findings[index] = fixed;
             return Ok(true);
