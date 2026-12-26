@@ -8,10 +8,12 @@ use crate::execution::ExecutionEnv;
 
 struct Scripted {
     responses: Mutex<Vec<String>>,
+    prompts: Mutex<Vec<String>>,
 }
 
 impl AgentBackend for Scripted {
-    fn invoke(&self, _req: &InvokeRequest) -> anyhow::Result<InvokeResult> {
+    fn invoke(&self, req: &InvokeRequest) -> anyhow::Result<InvokeResult> {
+        self.prompts.lock().unwrap().push(req.prompt.clone());
         let mut responses = self.responses.lock().unwrap();
         anyhow::ensure!(!responses.is_empty(), "no more scripted responses");
         Ok(InvokeResult { final_text: responses.remove(0), usage: Usage::default(), wall_ms: 1 })
@@ -19,7 +21,7 @@ impl AgentBackend for Scripted {
 }
 
 fn scripted(responses: &[String]) -> Scripted {
-    Scripted { responses: Mutex::new(responses.to_vec()) }
+    Scripted { responses: Mutex::new(responses.to_vec()), prompts: Mutex::default() }
 }
 
 const BASE: &str = "package demo\n\n// Clamp limits v to at most hi.\nfunc Clamp(v, hi int) int {\n\tif v > hi {\n\t\treturn hi\n\t}\n\treturn v\n}\n\nfunc Double(v int) int {\n\treturn v * 2\n}\n";
@@ -170,6 +172,77 @@ fn a_broken_probe_is_repaired_once() {
     ]);
     let run = run_probes(&backend, &env, "", "", &options());
     assert_eq!(run.results[0].outcome, ProbeOutcome::Caught, "{:?}", run.results);
+}
+
+fn appended(name: &str, code: &str) -> serde_json::Value {
+    let mut probe = probe(name, "clamp_probe_test.go", name, code, 5, "\tif v >= hi {");
+    probe["mode"] = "append".into();
+    probe
+}
+
+fn rewrite(skip: bool, code: &str) -> String {
+    format!("```json\n{}\n```", serde_json::json!({"skip": skip, "code": code}))
+}
+
+#[test]
+fn a_probe_appended_to_the_file_of_another_one_gets_its_own() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let limit = go_test("TestProbeLimit", "\tif got := Clamp(5, 5); got != 5 {\n\t\tt.Fatal(got)\n\t}");
+    let double = "func TestProbeDouble(t *testing.T) {\n\tif got := Double(2); got != 4 {\n\t\tt.Fatal(got)\n\t}\n}\n";
+    let whole = format!("package demo\n\nimport \"testing\"\n\n{double}");
+    let backend = scripted(&[
+        plan(vec![
+            probe("limit", "clamp_probe_test.go", "TestProbeLimit", &limit, 5, "\tif v >= hi {"),
+            appended("TestProbeDouble", double),
+            appended("TestProbeLimitAgain", ""),
+        ]),
+        judge(true),
+        rewrite(false, &whole),
+        judge(true),
+        rewrite(true, ""),
+    ]);
+    let run = run_probes(&backend, &env, "", "", &options());
+    let outcomes: Vec<_> = run.results.iter().map(|result| result.outcome).collect();
+    assert_eq!(outcomes, [ProbeOutcome::Caught, ProbeOutcome::Caught, ProbeOutcome::Inconclusive], "{:?}", run.results);
+    let prompts = backend.prompts.lock().unwrap();
+    assert!(prompts[2].contains(&limit) && prompts[2].contains(double), "{}", prompts[2]);
+    assert!(prompts[4].contains(&limit), "the file as its probe created it: {}", prompts[4]);
+    let reproduction: Reproduction =
+        serde_json::from_value(run.findings[1].meta.as_ref().unwrap()[META_KEY].clone()).unwrap();
+    let test = reproduction.test.unwrap();
+    assert_eq!((test.mode, test.code), (PlaceMode::Create, whole));
+    assert_eq!(reproduction.base.unwrap().outcome, TestOutcome::Passed);
+    assert!(!env.head.join("clamp_probe_test.go").exists());
+}
+
+#[test]
+fn a_probe_appended_to_a_missing_file_is_inconclusive_if_the_model_gives_up() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let backend = scripted(&[plan(vec![appended("TestProbeLost", "")]), rewrite(true, "")]);
+    let run = run_probes(&backend, &env, "", "", &options());
+    assert_eq!(run.results[0].outcome, ProbeOutcome::Inconclusive, "{:?}", run.results);
+    assert!(run.results[0].reason.contains("which the test appends to"), "{:?}", run.results);
+}
+
+#[test]
+fn a_probe_appended_to_a_file_that_the_change_deletes_is_not_rewritten() {
+    let Some((_scratch, env)) = go_env() else { return };
+    std::fs::write(env.base.join("clamp_probe_test.go"), go_test("TestExisting", "")).unwrap();
+    let backend = scripted(&[plan(vec![appended("TestProbeLost", "")])]);
+    let run = run_probes(&backend, &env, "", "", &options());
+    assert_eq!(run.results[0].outcome, ProbeOutcome::Inconclusive, "{:?}", run.results);
+    assert_eq!(backend.prompts.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_probe_appended_to_a_file_of_the_repository_stays_as_it_is() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let existing = go_test("TestExisting", "");
+    std::fs::write(env.head.join("clamp_probe_test.go"), &existing).unwrap();
+    let below = "func TestProbeBelow(t *testing.T) {\n\tif got := Clamp(1, 5); got != 1 {\n\t\tt.Fatal(got)\n\t}\n}\n";
+    let run = run_probes(&scripted(&[plan(vec![appended("TestProbeBelow", below)])]), &env, "", "", &options());
+    assert_eq!(run.results[0].outcome, ProbeOutcome::Passed, "{:?}", run.results);
+    assert_eq!(std::fs::read_to_string(env.head.join("clamp_probe_test.go")).unwrap(), existing);
 }
 
 #[test]
