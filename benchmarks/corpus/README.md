@@ -235,7 +235,7 @@ left out, and why. A run of the tests may take three minutes.
 `shipped-tests.yaml` holds the cases that were then read
 one by one, with one sentence about the bug, and those dropped: no clear bug,
 several fixes in one commit, prose that gives the answer away, or a test that
-is not stable or needs one version of Python.
+is not stable or needs one version of Python or Node.
 
 Developers explain a fix in comments next to it, which the review of the
 reverse change would show as deleted lines. So both sides leave out the
@@ -246,16 +246,24 @@ In Rust, tests are often in the source file itself. A fix that changes one of
 those is left out, as the reviewer would see it. A file below `src/` only counts
 as a test if its module, or one that it is in, is declared under `#[cfg(test)]`.
 
+TypeScript and JavaScript projects are installed with their own package manager,
+and only tests of Vitest and Jest are run. For pnpm and Yarn that needs Corepack.
+There is no step that builds the project, but its own install scripts can do so.
+The checkouts of autoreview only have what is in git, so a case whose test needs
+built files can pass `validate` and is then dropped by hand. Snapshots, tests of
+types and demos that a fix changes are the same on both sides, like its tests. A
+`/* … */` comment is left out if the fix changes all of its lines.
+
 These projects are code of strangers. Installing and testing them needs
 `bwrap`, and runs with a small part of the system in view, without this
 shell's environment and with separate caches for each project.
 
-| First run (2026-12-26) | Go | Python |
-| --- | ---: | ---: |
-| Commits looked at | 1,930 | 2,970 |
-| Small fixes with a test | 65 | 51 |
-| Test shows the bug, 3 of 3 runs | 22 of 43 tried | 24 of 48 tried |
-| Kept after reading | 12 | 18 |
+| First run (2026-12-26) | Go | Python | Rust | TypeScript |
+| --- | ---: | ---: | ---: | ---: |
+| Commits looked at | 1,930 | 2,970 | 20,635 | 3,437 |
+| Small fixes with a test | 65 | 51 | 253 | 258 |
+| Test shows the bug, 3 of 3 runs | 22 of 43 tried | 24 of 48 tried | 17 of 62 tried | 24 of 77 tried |
+| Kept after reading | 12 | 18 | 13 | 12 |
 
 A case is reviewed in both directions: the change that brings the bug in, and
 the fix itself as the control. A reviewer that confirms as much on the
@@ -263,7 +271,7 @@ control as on the bug tells nothing. `shipped_review.py` does this with a real
 model, and `score` prints both next to each other:
 
 ```sh
-# The machine needs bwrap, the toolchains of the cases (Go, uv, Rust) and a signed-in `claude`. Goes on where it stopped.
+# The machine needs bwrap, the toolchains of the cases (Go, uv, Rust, Node) and a signed-in `claude`. Goes on where it stopped.
 python3 benchmarks/corpus/shipped_review.py review --workdir ~/shipped-review/work --out ~/shipped-review/out/reviews.jsonl --max-usd 10
 # Findings to judge by hand, without what the tests said about them.
 python3 benchmarks/corpus/shipped_review.py template --out ~/shipped-review/out/reviews.jsonl > labels.yaml
@@ -318,10 +326,16 @@ controls say nothing about false alarms on everyday changes.
 fail on the head and pass on the base, so any other result is a fault or a
 limit of autoreview, which no model could make up for in this project. It takes
 `shipped-tests.yaml` or the output of `validate` as `--cases`. Run it
-after changes to how tests are run. A Rust test is added to the project as
+after changes to how tests are run. A Rust or TypeScript test is added to the project as
 autoreview asks a model to, under a name of its own, and first runs in the
 sandbox of `validate`. If it doesn't show the bug there, the result says nothing
 about autoreview.
+
+Of all cases whose test shows the bug, before any was dropped, autoreview runs
+the test of all 22 in Go, 21 of 24 in Python, all 15 in Rust and 18 of 23 in
+TypeScript that have a single test to run (2026-12-26, Node 22). It can't run
+pytest's own tests (3), tests that need files that a build of the project writes
+(3), and abitype, which needs Node 24 (2).
 
 Result (2026-12-26, with #388, on a machine whose system Python has pytest):
 all 22 Go cases and 21 of the 24 Python cases work, one of them (anyio
