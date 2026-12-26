@@ -274,8 +274,39 @@ rest of the home directory can be read by a model that reads code of strangers,
 though it has no tool that sends anything. `~/.claude` stays in view, so the user's own
 instructions for Claude apply as in any review. The control is not an ordinary
 change: it shows whether the model can tell the direction. For false alarms on
-ordinary changes there is `execution_prs.py`. No model has reviewed these cases
-yet.
+ordinary changes there is `execution_prs.py`.
+
+First run (2026-12-26, 28 cases of 14 repositories without pytest's own, Claude
+Sonnet 5.5 and Haiku 5.5, $7.22 of reported usage, 21 min with `--jobs 3`),
+intervals drawn by repository:
+
+| Reviews | Bug | Control |
+| --- | ---: | ---: |
+| The bug is found, confirmed or not | 27 of 28 (88% to 100%) | |
+| The bug is confirmed by a test | 25 of 28 (79% to 100%) | |
+| Anything is confirmed by a test | 25 of 28 (79% to 100%) | 1 of 28 (0% to 12%) |
+| Anything is found | 27 of 28 (88% to 100%) | 3 of 28 (0% to 21%) |
+| Something wrong is confirmed | 0 of 28 (up to 19%) | 0 of 28 (up to 19%) |
+
+Claude read all 51 findings against the fixes. The one confirmed on a control
+is real: the fix of attrs ce89f5d1 broke `pickle` and `copy` of
+`FrozenInstanceError`. The other two on controls are true but
+minor. One, in dateutil, only concerns Python 2.7, and its test passed on
+Python 3.
+
+- `repro` alone confirms the bug in 21 cases. Four more are confirmed only by a
+  probe (attrs ce89f5d1, pycparser c0dfbe8c, urllib3 fdbc9b70, dateutil d23ff760).
+- Not confirmed: pycparser 0d79e165 was not found, ai-gateway 3d0a76c8 was
+  found with a severity too low to be tested and only as a risk, and the test for
+  protoactor-go ed0f9099 passed, as it depends on timing.
+- In two cases the judge of a probe refused the real bug, because it took what
+  the change does for what it is meant to do. `repro` confirmed both.
+- Three probes never ran, because they asked to append to a test file that
+  doesn't exist.
+
+These rates are an upper limit for everyday changes. A change that undoes a fix
+often removes a visible safeguard, the changes are small, and the model may know
+some of the projects' later history.
 
 `stand_in.py` needs no model and no credentials. A program in the place of
 `claude` reports the bug and "writes" the shipped test. That test is known to
