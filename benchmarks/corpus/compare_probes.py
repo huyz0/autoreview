@@ -2,9 +2,9 @@
 """Compare probes of two versions of autoreview on the bug fixes of shipped-tests.yaml.
 
 A model answers differently each time, so every version needs a few runs of
-`shipped_review.py review --probes-only`, each with an --out of its own:
+`shipped_review.py review --probes-only`, each with --out in a directory of its own:
 
-  compare_probes.py --before old/1.jsonl old/2.jsonl --after new/1.jsonl new/2.jsonl
+  compare_probes.py --before old-1/reviews.jsonl old-2/reviews.jsonl --after new-1/reviews.jsonl new-2/reviews.jsonl
 
 It counts how often a probe of a case ends as a finding. On the bug that is
 nearly always the bug itself, but not proven here; what is caught on a control
