@@ -431,6 +431,7 @@ fn a_patch_of_the_reviewer_is_checked_and_replaced_if_it_fails() {
                 assert_eq!(finding["meta"]["fixVerification"]["label"].as_str(), label, "{notes}: {stdout}");
                 assert!(finding["suggestion"]["description"].as_str().unwrap().starts_with(description), "{notes}: {finding}");
                 assert_eq!(finding["suggestion"]["safety"], "needs-review", "{notes}");
+                assert_eq!(stdout.contains("(`autoreview apply "), label == Some("verified"), "{notes}: {stdout}");
                 if label != Some("unchecked") {
                     // The reviewer's line numbers are wrong.
                     assert!(!finding["suggestion"]["patch"].as_str().unwrap().contains("@@ -702,"), "{notes}: {finding}");

@@ -651,6 +651,7 @@ fn tests_only_prove_edits_of_the_findings_file() {
     // Once below a directory, and once beside the project's settings.
     for path in ["src/clamp.py", "clamp.py", "src/app/[id]/a b.js"] {
         std::fs::write(dir.path().join(path), "a\n").unwrap();
+        git(dir.path(), &["add", "."]);
         let named = |name: &str| Path::new(path).with_file_name(name).to_str().unwrap().to_string();
         // Git ends a name with a space in it with a tab.
         let own = edit(path).replace("b.js\n", "b.js\t\n");
@@ -684,6 +685,7 @@ fn tests_only_prove_edits_of_the_findings_file() {
     #[cfg(unix)]
     {
         std::os::unix::fs::symlink("clamp.py", dir.path().join("link.py")).unwrap();
+        git(dir.path(), &["add", "."]);
         assert!(outside_scope(dir.path(), "link.py", &edit("link.py")).unwrap().is_some());
     }
 }

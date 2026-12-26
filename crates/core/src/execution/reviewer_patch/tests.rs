@@ -9,7 +9,36 @@ fn rebuilt(path: &str, content: &str, patch: &str) -> Result<String, String> {
     let file = dir.path().join(path);
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(file, content).unwrap();
+    commit(dir.path());
     rebuild(dir.path(), path, patch)
+}
+
+fn commit(dir: &Path) {
+    for args in [["init", "-q"], ["add", "."]] {
+        assert!(Command::new("git").current_dir(dir).args(args).status().unwrap().success());
+    }
+}
+
+/// The patch shows lines of the file, so it must be one of the project's.
+#[cfg(unix)]
+#[test]
+fn only_committed_files_are_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("project");
+    for name in ["secret.go", "project/a.go", "project/deep/b.go"] {
+        std::fs::create_dir_all(dir.path().join(name).parent().unwrap()).unwrap();
+        std::fs::write(dir.path().join(name), "a\nb\n").unwrap();
+    }
+    std::os::unix::fs::symlink(dir.path(), project.join("link")).unwrap();
+    std::os::unix::fs::symlink("a.go", project.join("same.go")).unwrap();
+    commit(&project);
+    std::fs::write(project.join("new.go"), "a\nb\n").unwrap();
+    let absolute = dir.path().join("secret.go").to_str().unwrap().to_string();
+    for path in ["../secret.go", "link/secret.go", "link/../a.go", "same.go", "new.go", "deep/../a.go", "none.go", &absolute] {
+        let patch = format!("--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-a\n+c\n");
+        assert_eq!(rebuild(&project, path, &patch), Err(format!("{path} is not a committed file")));
+    }
+    assert!(rebuild(&project, "deep/b.go", "--- a/deep/b.go\n+++ b/deep/b.go\n@@ -1 +1 @@\n-a\n+c\n").is_ok());
 }
 
 /// What a model gets wrong about the form doesn't matter if it is clear which

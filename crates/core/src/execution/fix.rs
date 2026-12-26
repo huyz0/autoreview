@@ -136,8 +136,15 @@ pub(super) fn unproven_file(checkout: &Path, path: &str) -> Option<String> {
     if !is_source_path(path) || is_test_file(path) {
         return Some(format!("{path} is not program code that tests check"));
     }
-    let regular = std::fs::symlink_metadata(checkout.join(path)).is_ok_and(|file| file.is_file());
-    (!regular).then(|| format!("{path} is not a regular file"))
+    (!is_committed_file(checkout, path)).then(|| format!("{path} is not a committed file"))
+}
+
+/// Whether `path`, which a model can have written, is a file of the project.
+/// Git knows no absolute path, and none that goes through a symbolic link.
+pub(super) fn is_committed_file(checkout: &Path, path: &str) -> bool {
+    Path::new(path).components().all(|part| matches!(part, std::path::Component::Normal(_)))
+        && std::fs::symlink_metadata(checkout.join(path)).is_ok_and(|file| file.is_file())
+        && git(checkout, &["ls-files", "--error-unmatch", "--", &format!(":(literal){path}")]).is_ok_and(|listed| listed.status.success())
 }
 
 /// Whether `path` is a test's, by its name. A model never changes those.

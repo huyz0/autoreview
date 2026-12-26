@@ -241,7 +241,7 @@ fn edit(file: &str, old: &str) -> Edit {
 fn the_fixer_may_not_touch_tests_or_other_directories() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(dir.path().join("pkg")).unwrap();
-    for name in ["limits.go", "a.go", "b.go"] {
+    for name in ["clamp.go", "limits.go", "a.go", "b.go"] {
         std::fs::write(dir.path().join("pkg").join(name), "").unwrap();
     }
     run_git(dir.path(), &["init", "-q"]);
