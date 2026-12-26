@@ -35,6 +35,9 @@ pub(super) fn review_diff_for_paths(
             "--literal-pathspecs",
             "-c",
             "core.quotePath=false",
+            // Or a blank line would look like the end of a hunk.
+            "-c",
+            "diff.suppressBlankEmpty=false",
             "diff",
             "--no-color",
             "--find-renames",
@@ -239,15 +242,17 @@ mod about_tests {
         };
         let write = |name: &str, text: String| std::fs::write(repo.path().join(name), text).unwrap();
         git(&["init", "-q"]);
-        for setting in ["user.name=t", "user.email=t@example.invalid", "color.ui=always", "diff.renames=false", "diff.noprefix=true"] {
+        for setting in ["user.name=t", "user.email=t@example.invalid", "color.ui=always", "diff.renames=false", "diff.noprefix=true", "diff.suppressBlankEmpty=true"] {
             let (key, value) = setting.split_once('=').unwrap();
             git(&["config", key, value]);
         }
-        write("old.txt", "same\n".repeat(20));
+        write("old.txt", "same\n".repeat(19) + "\n");
+        write("usunięty.txt", "gone\n".repeat(3_000));
         git(&["add", "-A"]);
         git(&["commit", "-qm", "base"]);
         git(&["mv", "old.txt", "new.txt"]);
-        write("new.txt", "same\n".repeat(20) + "added\n");
+        write("new.txt", "same\n".repeat(19) + "\nadded\n");
+        git(&["rm", "-q", "usunięty.txt"]);
         write("big.txt", (1..=lines).map(|line| format!("line {line} of the big file\n")).collect());
         write("test.txt", "the test\n".into());
         git(&["add", "-A"]);
@@ -265,7 +270,7 @@ mod about_tests {
     #[test]
     fn a_small_diff_is_shown_whole() {
         let [new, other] = about(2, [("new.txt", 21), ("other.txt", 1)]);
-        assert!(new.contains("+ added") && new.contains("+ line 2 of the big file") && !new.contains("Only a part"), "{new}");
+        assert!(new.contains("    21 + added") && new.contains("+ line 2 of the big file") && !new.contains("Only a part"), "{new}");
         assert_eq!(new, other);
     }
 
@@ -282,7 +287,7 @@ mod about_tests {
     #[test]
     fn a_file_that_is_too_large_itself_is_cut_around_the_line() {
         let [start, middle, end, beyond] =
-            about(5_000, [("big.txt", 1), ("big.txt", 2_500), ("big.txt", 5_000), ("big.txt", 9_000)]);
+            about(5_000, [("big.txt", 1), ("big.txt", 2_500), ("./big.txt", 5_000), ("big.txt", 9_000)]);
         for (text, line, cuts) in [(&start, 1, 1), (&middle, 2_500, 2), (&end, 5_000, 1), (&beyond, 5_000, 1)] {
             assert!(text.contains(&format!("{line:>6} + line {line} of the big file\n")), "{line}: {text}");
             assert!(text.contains("+++ b/big.txt"), "{text}");
@@ -290,6 +295,12 @@ mod about_tests {
             assert!(text.contains("+ the test") && text.contains("+ added"), "small files still fit: {text}");
             assert!((super::MAX_INLINE_DIFF_CHARS / 2..super::MAX_INLINE_DIFF_CHARS).contains(&text.len()));
         }
+    }
+
+    #[test]
+    fn a_deleted_file_is_shown_from_its_start() {
+        let [text] = about(5_000, [("usunięty.txt", 7)]);
+        assert!(text.starts_with("diff --git a/usunięty.txt b/usunięty.txt\n") && text.contains(" - gone\n"), "{text}");
     }
 
     #[test]
