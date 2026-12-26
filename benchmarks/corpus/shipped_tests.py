@@ -1,0 +1,523 @@
+#!/usr/bin/env python3
+"""Collect bug fixes that shipped a test, and prove that the test shows the bug.
+
+A case is a small fix commit F with parent P. `good` is P with F's source
+files, `bad` is P, both without the comment lines that F changes, as these
+often explain the bug. Reviewing the change from good to bad (a bug comes in) and
+the one from bad to good (the bug goes) shows whether a review can tell them
+apart. F's test shows the bug without a label by hand: it fails on bad and
+passes on good. The tests in both trees are P's, so the reviewer never sees it.
+
+  mine      writes the candidates of --repos to --out, one JSON line each
+  validate  installs the dependencies of each candidate, runs its tests three
+            times on both trees and writes the result to --out
+  funnel    prints how many commits each step left, by reason
+
+Every commit that is looked at gets a line, with a `reason` if it was left
+out, so the funnel is complete. Both steps go on where they stopped.
+
+What this can't tell is whether the commit is a bug fix and nothing else. So a
+person reads each valid case before it is used.
+
+The tests are code of strangers. They run under bubblewrap, without network
+and without this shell's environment, and see little but the toolchains.
+Installing has a network. Each repository has its own caches.
+"""
+
+import argparse
+from collections import Counter
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ElementTree
+
+import yaml
+
+HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "mining"))
+from assisted import append_record, git  # noqa: E402
+from fixes import SOURCE, TEST, VENDORED  # noqa: E402
+
+# Only the subject counts: bodies close issues, and name fixes of the past.
+FIX = re.compile(r"\b(fix(e[sd])?|bugfix|hotfix|bug)\b", re.I)
+OTHER_WORK = re.compile(
+    r"^(revert|merge|bump|release|docs?|chore|ci|build|tests?|style|refactor|feat)\b"
+    r"|\b(typos?|lint(er|ing)?|flaky|changelog|docs?|documentation|comments?|ci|tests?|build|typing|warnings?)\b", re.I)
+# One installation has to serve both trees.
+MANIFEST = re.compile(
+    r"(^|/)(go\.(mod|sum|work)|pyproject\.toml|setup\.(py|cfg)|requirements[^/]*\.txt|uv\.lock|poetry\.lock|pdm\.lock"
+    r"|tox\.ini|conftest\.py)$")
+# A comment that names the issue or the bug tells the reviewer the answer.
+TELLTALE = re.compile(r"(#|//|/\*).*(\b(bug|fix(e[sd])?|issue|regression)\b|#\d+)", re.I)
+LANGUAGES = {"Go": ".go", "Python": ".py"}
+# A whole line, and none that means something to the compiler.
+COMMENT = re.compile(r"\s*(//(?!go:|\s*\+build|line |export )|#(?!!|.*coding[:=]))")
+RUNS = 3
+
+
+def run(command, cwd, env=None, given=None, timeout=None):
+    """The output of a program that has to succeed, as bytes like `given`."""
+    done = subprocess.run(command, cwd=cwd, env=env, input=given, check=True, capture_output=True, timeout=timeout)
+    return done.stdout
+
+
+# Of git, or files and output of a project that are not as expected. They end
+# one case. Others, such as a full disk, end the run.
+FAILURES = (subprocess.SubprocessError, ValueError, TypeError, AttributeError, LookupError, RecursionError,
+            ElementTree.ParseError)
+
+
+def message(error):
+    text = getattr(error, "stderr", None) or str(error)
+    return text.decode(errors="replace") if isinstance(text, bytes) else text
+
+
+def left_out(record, reason, detail=""):
+    return {**record, "reason": reason, **({"detail": detail[-1500:]} if detail else {})}
+
+
+def changed_files(repo, parent, commit):
+    """[(status, path, changed lines)], a rename as a deletion and an addition."""
+    status = git(repo, "diff", "--no-renames", "--name-status", parent, commit).splitlines()
+    lines = {}
+    for row in git(repo, "diff", "--no-renames", "--numstat", parent, commit).splitlines():
+        added, deleted, path = row.split("\t", 2)
+        lines[path] = 0 if added == "-" else int(added) + int(deleted)
+    return [(kind, path, lines.get(path, 0)) for kind, path in (row.split("\t", 1) for row in status)]
+
+
+def candidate(repo, record, parent, args):
+    """`record` with its files, or with the reason why it can't be a case."""
+    commit, subject = record["commit"], record["subject"]
+    if not FIX.search(subject) or OTHER_WORK.search(subject):
+        return left_out(record, "the subject is not about a bug fix")
+    files = changed_files(repo, parent, commit)
+    if any(MANIFEST.search(path) for _, path, _ in files):
+        return left_out(record, "changes a manifest")
+    suffix = LANGUAGES[record["language"]]
+    tests = [(kind, path) for kind, path, _ in files if TEST.search(path)]
+    source = [(kind, path, lines) for kind, path, lines in files
+              if SOURCE.search(path) and not TEST.search(path) and not VENDORED.search(path)]
+    if not any(kind != "D" and is_test_file(path, suffix) for kind, path in tests):
+        return left_out(record, "ships no test")
+    if not source or any(not path.endswith(suffix) for _, path, _ in source):
+        return left_out(record, "changes no source file, or one of another language")
+    if any(kind != "M" for kind, _, _ in source):
+        return left_out(record, "adds or deletes a source file")
+    if len(source) > args.max_files or sum(lines for _, _, lines in source) > args.max_lines:
+        return left_out(record, "is too large")
+    paths = [path for _, path, _ in source]
+    diff = git(repo, "diff", "--unified=0", parent, commit, "--", *paths)
+    if any(TELLTALE.search(line) for line in diff.split("\n") if re.match(r"[-+](?![-+])", line)):
+        return left_out(record, "a changed comment tells about the bug")
+    return {**record, "source": paths, "tests": tests}
+
+
+def is_test_file(path, suffix):
+    name = Path(path).name
+    return name.endswith("_test.go") if suffix == ".go" else bool(re.match(r"(test_.*|.*_test)\.py$", name))
+
+
+def clone(workdir, slug, depth, commit=None):
+    """The clone, with `commit` and its parent also if they are older than its history."""
+    repo = workdir / "clones" / slug.replace("/", "__")
+    if not repo.exists():
+        # An answer for a clone that broke off would be taken for the history.
+        part = repo.with_suffix(".part")
+        shutil.rmtree(part, ignore_errors=True)
+        part.parent.mkdir(parents=True, exist_ok=True)
+        run(["git", "clone", "--quiet", "--no-checkout", "--single-branch", f"--depth={depth}", f"https://github.com/{slug}.git",
+             str(part.resolve())], "/", env={**os.environ, "GIT_LFS_SKIP_SMUDGE": "1"}, timeout=600)
+        part.rename(repo)
+    # The oldest commit of a shallow clone is listed without its parent.
+    if commit and not re.search(rf"^{commit} ", git(repo, "rev-list", "--all", "--parents"), re.M):
+        run(["git", "fetch", "--quiet", "--depth=2", "origin", f"{commit}:refs/corpus/{commit}"], repo, timeout=600)
+    return repo
+
+
+def commits(repo, since):
+    """[(commit, date, parent, subject)] of the default branch, but for those whose parent isn't in the clone."""
+    there = set(git(repo, "rev-list", "--all").splitlines())
+    # A subject can be empty, and git() strips the output: hence the dot at the
+    # end. It can also hold what splitlines() splits at.
+    log = git(repo, "log", "--first-parent", f"--since={since}", "--format=%H%x09%cs%x09%P%x09%s.")
+    rows = (row.split("\t", 3) for row in log.split("\n") if row)
+    return [(commit, date, parents.split(" ")[0], subject[:-1]) for commit, date, parents, subject in rows if parents.split(" ")[0] in there]
+
+
+def mine(args):
+    done = {row["repo"] for row in read(args.out)}
+    entries = [entry for path in args.repos for entry in yaml.safe_load(path.read_text(encoding="utf-8"))["repositories"]
+               if entry["language"] in args.languages and entry["repo"] not in done]
+    for entry in entries[: args.limit]:
+        base = {"repo": entry["repo"], "language": entry["language"], "split": entry["split"]}
+        try:
+            repo = clone(args.workdir, entry["repo"], args.depth)
+            history = commits(repo, args.since)
+        except FAILURES as error:
+            append_record(args.out, left_out(base, "can't be cloned or read", message(error)))
+            continue
+        rows, kept = [], 0
+        for commit, date, parent, subject in history:
+            record = {**base, "commit": commit, "date": date, "subject": subject}
+            try:
+                record = candidate(repo, record, parent, args)
+            except FAILURES as error:
+                record = left_out(record, "can't be read", message(error))
+            if "reason" not in record:
+                kept += 1
+            rows.append(record)
+            if kept == args.per_repo:
+                break
+        # All at once, so that a repository is either done or not.
+        for record in rows or [left_out(base, "has no commits")]:
+            append_record(args.out, record)
+        print(f"{entry['repo']}: {kept} of {len(rows)} commits", flush=True)
+        if not kept:
+            shutil.rmtree(repo)
+
+
+def tree(repo, start, overlay, paths):
+    """The tree `start` with `paths` as they are in the commit `overlay`."""
+    entries = run(["git", "ls-tree", "-r", overlay, "--", *paths], repo).decode()
+    found = {line.split("\t", 1)[1] for line in entries.splitlines()}
+    return with_entries(repo, start, entries, [path for path in paths if path not in found])
+
+
+def show(repo, commit, path):
+    return run(["git", "show", f"{commit}:{path}"], repo).decode("utf-8")
+
+
+def split_lines(text):
+    """The lines as git counts them. splitlines() also splits at a form feed."""
+    return re.findall(r"[^\n]*\n|[^\n]+", text)
+
+
+def without_changed_comments(repo, parent, commit, side, path):
+    """The text of `path` in `side`, one of the two commits."""
+    changed = set()
+    hunks = git(repo, "diff", "--no-ext-diff", "--unified=0", parent, commit, "--", path)
+    for hunk in re.findall(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", hunks, re.M):
+        first, count = hunk[2:] if side == commit else hunk[:2]
+        changed.update(range(int(first), int(first) + int(count or 1)))
+    lines = enumerate(split_lines(show(repo, side, path)), 1)
+    return "".join(line for number, line in lines if number not in changed or not COMMENT.match(line))
+
+
+def sides(repo, record, start):
+    """The trees `good` and `bad` with the other files of the tree `start`."""
+    parent, commit = git(repo, "rev-parse", f"{record['commit']}^1"), record["commit"]
+    found = []
+    for side in (commit, parent):
+        entries = ""
+        for path in record["source"]:
+            text = without_changed_comments(repo, parent, commit, side, path)
+            blob = run(["git", "hash-object", "-w", "--stdin"], repo, given=text.encode("utf-8")).decode().strip()
+            mode = git(repo, "ls-tree", side, "--", path).split()[0]
+            entries += f"{mode} blob {blob}\t{path}\n"
+        found.append(with_entries(repo, start, entries))
+    return found
+
+
+def with_entries(repo, start, entries, gone=()):
+    """The tree `start` with these entries of `git ls-tree` and without `gone`."""
+    with tempfile.TemporaryDirectory() as scratch:
+        env = {**os.environ, "GIT_INDEX_FILE": f"{scratch}/index"}
+        run(["git", "read-tree", start], repo, env)
+        run(["git", "update-index", "--index-info"], repo, env, given=entries.encode("utf-8"))
+        if gone:
+            run(["git", "update-index", "--force-remove", "--", *gone], repo, env)
+        return run(["git", "write-tree"], repo, env).decode().strip()
+
+
+def checkout(repo, wanted, directory):
+    """Makes the tracked files of `directory` those of the tree `wanted`."""
+    directory.mkdir(parents=True, exist_ok=True)
+    env = {**os.environ, "GIT_INDEX_FILE": str(directory.parent / "index"), "GIT_LFS_SKIP_SMUDGE": "1"}
+    run(["git", "--git-dir", str(repo.resolve() / ".git"), "--work-tree", str(directory), "read-tree", "-u", "--reset", wanted],
+        directory, env)
+
+
+class Sandbox:
+    """Runs commands of a project, with only `directory` and `caches` to write."""
+
+    def __init__(self, directory, caches):
+        self.directory, self.caches = directory.resolve(), caches.resolve()
+        self.caches.mkdir(parents=True, exist_ok=True)
+
+    def run(self, command, network=False, timeout=180):
+        """(exit code or None after a timeout, output)."""
+        arguments = [*self.bwrap(network), "sh", "-c", command]
+        return run_for(arguments, timeout)
+
+    def bwrap(self, network):
+        """The program and arguments that a command follows."""
+        home = Path.home()
+        # Of the system only this, and no directory that may have files of the user.
+        system = [Path("/etc") / name for name in ("alternatives", "ca-certificates", "group", "hosts", "ld.so.cache", "localtime",
+                                                   "mime.types", "nsswitch.conf", "passwd", "resolv.conf", "services", "ssl")]
+        toolchains = [Path(sys.base_prefix)] + ([Path(go_root())] if shutil.which("go") else [])
+        if any(home.is_relative_to(path) for path in toolchains):
+            raise SystemExit(f"a toolchain has all of the home directory: {toolchains}")
+        shown = [(path, path) for path in toolchains if not path.is_relative_to("/usr")]
+        shown += [(path, path) for path in system if path.exists()]
+        uv = shutil.which("uv")
+        if uv:
+            shown.append((Path(uv).resolve(), Path("/tools/uv")))
+        path = ":".join(["/tools", *(f"{path}/bin" for path in toolchains), "/usr/local/bin", "/usr/bin", "/bin"])
+        env = {"PATH": path, "HOME": str(home), "LANG": "C.UTF-8", "CI": "true", "GOFLAGS": "-buildvcs=false",
+               "GOTOOLCHAIN": "local", "GOPATH": f"{self.caches}/go", "GOCACHE": f"{self.caches}/go-build",
+               "UV_CACHE_DIR": f"{self.caches}/uv", "UV_LINK_MODE": "copy", "PYTHONDONTWRITEBYTECODE": "1",
+               "UV_PYTHON_DOWNLOADS": "never",
+               # There is no .git to read it from.
+               "SETUPTOOLS_SCM_PRETEND_VERSION": "99.0.0", "PDM_BUILD_SCM_VERSION": "99.0.0"}
+        certificates = [name for name in ("SSL_CERT_FILE", "HTTPS_PROXY", "NO_PROXY", "UV_NATIVE_TLS") if name in os.environ]
+        if network:
+            env.update({name: os.environ[name] for name in certificates})
+            if "SSL_CERT_FILE" in env:
+                shown.append((Path(env["SSL_CERT_FILE"]),) * 2)
+        # Without --cap-drop, root could make what is read-only writable again.
+        arguments = ["bwrap", "--die-with-parent", "--unshare-pid", "--unshare-ipc", "--new-session", "--cap-drop", "ALL",
+                     "--ro-bind", "/usr", "/usr", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
+                     "--dir", "/run", "--dir", "/var/tmp", "--dir", str(home)]
+        for name in ("bin", "sbin", "lib", "lib64"):
+            link = Path("/") / name
+            if link.is_symlink():
+                arguments += ["--symlink", os.readlink(link), str(link)]
+            elif link.exists():
+                arguments += ["--ro-bind", str(link), str(link)]
+        # The kernel's settings, which root can change without any capability.
+        shown += [(path, path) for path in map(Path, ("/proc/sys", "/proc/sysrq-trigger", "/proc/irq", "/proc/bus", "/proc/fs"))
+                  if path.exists()]
+        for source, target in shown:
+            arguments += ["--ro-bind", str(source), str(target)]
+        for path in (self.caches, self.directory):
+            arguments += ["--bind", str(path), str(path)]
+        # Git outside of the sandbox starts programs that this names.
+        if (self.directory / ".git").exists():
+            arguments += ["--ro-bind", str(self.directory / ".git"), str(self.directory / ".git")]
+        arguments += ["--chdir", str(self.directory), "--clearenv"]
+        for name, value in env.items():
+            arguments += ["--setenv", name, value]
+        if not network:
+            arguments.append("--unshare-net")
+        return arguments
+
+
+def go_root():
+    return run(["go", "env", "GOROOT"], "/").decode().strip()
+
+
+def run_for(command, timeout):
+    try:
+        done = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                              errors="replace", timeout=timeout)
+    except subprocess.TimeoutExpired as expired:
+        return None, (expired.stdout or b"").decode(errors="replace")
+    return done.returncode, done.stdout
+
+
+def module_of(directory, path):
+    """The directory of the nearest go.mod above `path`, relative to `directory`."""
+    return next((parent for parent in Path(path).parents if (directory / parent / "go.mod").is_file()), None)
+
+
+def install_go(sandbox, tests):
+    modules = {module_of(sandbox.directory, path) for path in tests}
+    if None in modules:
+        return "a test is outside of all modules"
+    for module in sorted(modules):
+        code, output = sandbox.run(f"cd './{module}' && go mod download", network=True, timeout=600)
+        if code != 0:
+            return output or "timed out"
+    return None
+
+
+def run_go(sandbox, tests):
+    """({test: passed}, output, whether it ended in time). Only tests that ran,
+    so none of a package that doesn't build."""
+    results, text, ended = {}, "", True
+    for module, package in sorted({(module_of(sandbox.directory, path), Path(path).parent) for path in tests}):
+        relative = package.relative_to(module)
+        code, output = sandbox.run(f"cd './{module}' && go test -count=1 -json './{relative}'")
+        ended = ended and code is not None
+        for line in output.split("\n"):
+            try:
+                event = json.loads(line)
+            except ValueError:
+                event = None
+            if not isinstance(event, dict):
+                text += line + "\n"
+                continue
+            text += event.get("Output", "")
+            if event.get("Test") and event["Action"] in ("pass", "fail"):
+                results[f"{package}::{event['Test']}"] = event["Action"] == "pass"
+    return results, text, ended
+
+
+def install_python(sandbox, _tests):
+    """The project, with what its usual lists name for tests."""
+    names = {"test", "tests", "testing", "dev", "develop", "development"}
+    try:
+        import tomllib
+        manifest = tomllib.loads((sandbox.directory / "pyproject.toml").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        manifest = {}
+    extras = sorted(names & set(manifest.get("project", {}).get("optional-dependencies", {})))
+    groups = sorted(names & set(manifest.get("dependency-groups", {})))
+    lists = sorted(path.relative_to(sandbox.directory) for pattern in ("*requirements*.txt", "requirements/*.txt")
+                   for path in sandbox.directory.glob(pattern) if re.search(r"test|dev", path.name))
+    code, output = sandbox.run("uv venv --quiet --seed .venv", network=True, timeout=600)
+    if code != 0:
+        return output or "timed out"
+    pip = "uv pip install --quiet --python .venv/bin/python"
+    code, output = sandbox.run(f"{pip} pytest -e '.{'[' + ','.join(extras) + ']' if extras else ''}'", network=True, timeout=600)
+    if code != 0:
+        return output or "timed out"
+    # A list can hold what doesn't install here, such as tools for docs.
+    for more in [f"--group {group}" for group in groups] + [f"-r '{path}'" for path in lists]:
+        sandbox.run(f"{pip} {more}", network=True, timeout=600)
+    return None
+
+
+def run_python(sandbox, tests):
+    """As `run_go`. A test that can't be loaded isn't in there."""
+    report = sandbox.directory / "autoreview-junit.xml"
+    report.unlink(missing_ok=True)
+    files = " ".join(f"'{path}'" for path in tests)
+    code, output = sandbox.run(f".venv/bin/python -m pytest -q -p no:cacheprovider --junitxml={report.name} {files}")
+    results = {}
+    if report.is_file():
+        for case in ElementTree.parse(report).iter("testcase"):
+            if case.find("error") is None and case.find("skipped") is None:
+                name = f"{case.get('classname')}::{case.get('name')}"
+                results[name] = case.find("failure") is None
+        report.unlink()
+    return results, output, code is not None
+
+
+INSTALL = {"Go": install_go, "Python": install_python}
+RUN = {"Go": run_go, "Python": run_python}
+
+
+def check(record, args):
+    """`record` with the tests that show the bug, or with the reason why none does."""
+    commit = record["commit"]
+    repo = clone(args.workdir, record["repo"], args.depth, commit)
+    parent = git(repo, "rev-parse", f"{commit}^1")
+    language = record["language"]
+    tests = [path for _, path in record["tests"]]
+    runnable = [path for kind, path in record["tests"] if kind != "D" and is_test_file(path, LANGUAGES[language])]
+    if any(not re.fullmatch(r"[\w./+-]+", path) for path in tests + record["source"]):
+        return left_out(record, "has an odd path")
+    trees = {with_tests: sides(repo, record, tree(repo, parent, commit, tests) if with_tests else parent) for with_tests in (True, False)}
+    with tempfile.TemporaryDirectory(dir=args.workdir) as scratch:
+        directory = Path(scratch).resolve() / "project"
+        checkout(repo, parent, directory)
+        sandbox = Sandbox(directory, args.workdir / "caches" / record["repo"].replace("/", "__"))
+        problem = INSTALL[language](sandbox, runnable)
+        if problem:
+            return left_out(record, "can't be installed", problem)
+
+        in_time = []
+
+        def results(side, with_tests):
+            checkout(repo, trees[with_tests][side], directory)
+            there = [path for path in runnable if (directory / path).is_file()]
+            found, output, ended = RUN[language](sandbox, there) if there else ({}, "", True)
+            in_time.append(ended)
+            return found, output
+
+        good, bad = 0, 1
+        on_good, output = results(good, True)
+        if not all(in_time):
+            return left_out(record, "the tests take too long", output)
+        if not any(on_good.values()):
+            return left_out(record, "no shipped test passes with the fix", output)
+        on_bad, output = results(bad, True)
+        shows = {name for name, passed in on_good.items() if passed and on_bad.get(name) is False}
+        if not all(in_time):
+            return left_out(record, "the tests take too long", output)
+        if not shows and not on_good.keys() <= on_bad.keys():
+            return left_out(record, "the shipped tests don't build without the fix", output)
+        if not shows:
+            return left_out(record, "no shipped test fails without the fix", output)
+        old_bad, old_good = results(bad, False)[0], results(good, False)[0]
+        if not all(in_time):
+            return left_out(record, "the tests take too long", output)
+        # Also one that doesn't run any more.
+        broken = sorted(name for name, passed in old_bad.items() if passed and not old_good.get(name))
+        if broken:
+            return left_out(record, "the fix breaks an old test", "\n".join(broken))
+        for _ in range(RUNS - 1):
+            again_good, again_bad = results(good, True)[0], results(bad, True)[0]
+            shows = {name for name in shows if again_good.get(name) and again_bad.get(name) is False}
+        if not all(in_time):
+            return left_out(record, "the tests take too long", output)
+        if not shows:
+            return left_out(record, "the shipped tests don't do the same each time", output)
+    return {**record, "parent": parent, "shows": sorted(shows), "failure": output[-3000:]}
+
+
+def validate(args):
+    done = {(row["repo"], row["commit"]) for row in read(args.out)}
+    valid = Counter(row["repo"] for row in read(args.out) if "reason" not in row)
+    for record in read(args.candidates):
+        key = (record["repo"], record.get("commit"))
+        if "reason" in record or key in done or valid[record["repo"]] >= args.per_repo:
+            continue
+        try:
+            result = check(record, args)
+        except FAILURES as error:
+            result = left_out(record, "can't be checked", message(error))
+        append_record(args.out, result)
+        valid[record["repo"]] += "reason" not in result
+        print(f"{key[0]} {key[1][:10]} {record['subject'][:60]}: {result.get('reason') or result['shows'][:2]}", flush=True)
+
+
+def read(path):
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()] if path.exists() else []
+
+
+def funnel(args):
+    for path in (args.candidates, args.out):
+        rows = read(path)
+        for language in sorted({row["language"] for row in rows}):
+            mine_ = [row for row in rows if row["language"] == language]
+            left = [row for row in mine_ if "reason" not in row]
+            print(f"{path.name}, {language}: {len(left)} of {len(mine_)} from {len({row['repo'] for row in left})} repositories")
+            for reason, count in Counter(row["reason"] for row in mine_ if "reason" in row).most_common():
+                print(f"  {count:5d}  {reason}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("step", choices=("mine", "validate", "funnel"))
+    parser.add_argument("--workdir", type=Path, required=True)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--candidates", type=Path, help="what `mine` wrote (for validate and funnel)")
+    parser.add_argument("--repos", type=Path, action="append", default=[], help="a list such as ../mining/repos-500.yaml")
+    parser.add_argument("--languages", nargs="+", default=sorted(LANGUAGES), choices=sorted(LANGUAGES))
+    parser.add_argument("--limit", type=int, help="how many more repositories to mine")
+    parser.add_argument("--depth", type=int, default=400, help="commits of history to read per repository")
+    parser.add_argument("--since", default="2023-01-01", help="older commits often don't install any more")
+    parser.add_argument("--per-repo", type=int, default=3)
+    parser.add_argument("--max-files", type=int, default=5)
+    parser.add_argument("--max-lines", type=int, default=200)
+    args = parser.parse_args()
+    if args.step != "mine" and not args.candidates:
+        parser.error(f"{args.step} needs --candidates")
+    if args.step == "validate" and not shutil.which("bwrap"):
+        parser.error("validate needs bubblewrap (bwrap)")
+    args.workdir.mkdir(parents=True, exist_ok=True)
+    {"mine": mine, "validate": validate, "funnel": funnel}[args.step](args)
+
+
+if __name__ == "__main__":
+    main()

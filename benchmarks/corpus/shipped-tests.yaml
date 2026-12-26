@@ -1,0 +1,236 @@
+# Bug fixes that shipped a test, for measuring --execute. Written by
+# shipped_tests.py (mine, validate) and then read one by one: `bug` says what is
+# wrong in the parent of `commit`, in one sentence. `dropped` holds those that
+# could mislead a measurement, with the reason, so that the selection can be audited.
+# One reader (Claude, 2026-12-26). `shows` are the tests that fail without the
+# fix by an assertion or a crash and pass with it.
+cases:
+  - repo: ergo-services/ergo
+    commit: 224fdede92bec8322bc568f9aac54043fcfdcd4f
+    language: Go
+    split: validation
+    bug: "Drain spins forever when a compaction Walk detaches the node that it stands on."
+    shows: "node/tm::TestDrainReturnsWhileCompactionWalkDetachesHead"
+  - repo: ergo-services/ergo
+    commit: 98c0c2d3acc468b0d9fab4fe272781ecd75912db
+    language: Go
+    split: validation
+    bug: "The length prefix goes to a slice that MarshalEDF's reallocation has left behind, so it stays zero."
+    shows: "net/edf::TestMarshalerBufferReallocation"
+  - repo: anthdm/hollywood
+    commit: ea125b200edc87c0aeae48312eff62760a7d2112
+    language: Go
+    split: train
+    bug: "Pop and PopN test the length before they take the lock, so a second reader can pop from an empty buffer: it gets a zero value and true."
+    shows: "ringbuffer::TestPopThreadSafety"
+  - repo: anthdm/hollywood
+    commit: d1993846be1e9e579730d62f344870c20e22b436
+    language: Go
+    split: train
+    bug: "Spawning a second actor with an id that is taken starts it all the same."
+    shows: "actor::TestSpawnDuplicateId"
+  - repo: asynkron/protoactor-go
+    commit: ed0f909986fb26df7731500f7179b8c6b64a54e3
+    language: Go
+    split: validation
+    bug: "Shutdown closes the listener before its server, whose Close then reports net.ErrClosed."
+    shows: "cluster/clusterproviders/automanaged::TestMemberShutdownWhileAcceptIsReturning/successful_close"
+  - repo: asynkron/protoactor-go
+    commit: 31adce4b8dd764c425eb9613496f05c6b216d843
+    language: Go
+    split: validation
+    bug: "RequestWithCustomSender wraps an envelope in another one, and its headers are lost."
+    shows: "actor::TestRequestWithCustomSender_Delivery"
+  - repo: asynkron/protoactor-go
+    commit: d657cd0788adfdceeb1d08ccc4cd1ca4f89bafe3
+    language: Go
+    split: validation
+    bug: "StartMember returns no error when the health port is taken."
+    shows: "cluster/clusterproviders/automanaged::TestMemberStartReportsOccupiedHealthPort"
+  - repo: joakimcarlsson/ai
+    commit: f27f26f1f962e431855f039a1439e510c04c1bcc
+    language: Go
+    split: train
+    bug: "The list of required parameters of a tool is not sent to the API."
+    shows: "llm/anthropic::TestToolSchemaCarriesRequired"
+  - repo: joakimcarlsson/ai
+    commit: d736aa02a79f988b636cf9af146cd6b12d8e3ebd
+    language: Go
+    split: train
+    bug: "Cached input tokens are counted twice."
+    shows: "llm/xai::TestResponsesUsageClampsACachedFigureAboveTheTotal"
+  - repo: ferro-labs/ai-gateway
+    commit: 3d0a76c89b99f2a348b9515da1b5ed4e6903c190
+    language: Go
+    split: train
+    bug: "Close shuts the reader of stderr before the server has ended, which then dies of SIGPIPE."
+    shows: "mcp::TestStdioCloseLetsServerLogItsShutdown"
+  - repo: ferro-labs/ai-gateway
+    commit: 2cd281a9a9ee8a26513c0d4898797e7b6206fd77
+    language: Go
+    split: train
+    bug: "The cache key sorts the messages, so conversations in another order get the same answer."
+    shows: "internal/plugins/cache::TestCachePlugin_MessageOrderAffectsCacheKey"
+  - repo: baalimago/clai
+    commit: a1e9b5a332cd1cff6c87c70cf3faec5aac3ff351
+    language: Go
+    split: validation
+    bug: "A model such as or:anthropic/claude first builds the Anthropic client, so it fails without a key of Anthropic."
+    shows: "internal/text::TestSelectTextQuerier_OpenRouterPrefixBeatsEarlierProviderSubstring"
+  - repo: urllib3/urllib3
+    commit: fdbc9b7007b69458439df1d374839cd96308568a
+    language: Python
+    split: validation
+    bug: "After a read with a limit the decoder misses the end of a gzip member."
+    shows: "test.test_response.TestResponse::test_decode_gzip_multi_member_with_max_length[read1]"
+  - repo: urllib3/urllib3
+    commit: a164d79c8cf760f222daa2dc7f67d0e1ca7fb17c
+    language: Python
+    split: validation
+    bug: "A thread that gets a cached probe result never releases the lock."
+    shows: "test.test_http2_probe::test_waiter_releases_lock_when_probe_result_is_available"
+  - repo: jawah/charset_normalizer
+    commit: d5309e6b1e992c5d6cdbeb13b0049e7dbb932d13
+    language: Python
+    split: train
+    bug: "--normalize puts the encoding in front of the name of a file without an extension."
+    shows: "tests.test_cli.TestCommandLineInterface::test_single_file_normalize_without_extension"
+  - repo: jawah/charset_normalizer
+    commit: 45dc0e3c963ee1eee65e5b5c6e7a5e082755e76f
+    language: Python
+    split: train
+    bug: "The declared encoding stays UTF-8 when the output is written in another one."
+    shows: "tests.test_preemptive_detection::test_transcoded_utf8_xml_is_parseable[bytearray-latin_1]"
+  - repo: jawah/charset_normalizer
+    commit: 8e8f8c7e562ad96620665de1def27f769f563252
+    language: Python
+    split: train
+    bug: "The signature of GB18030 stays in the text of a large payload."
+    shows: "tests.test_large_payload::test_large_gb18030_signature_is_stripped[0]"
+  - repo: dateutil/dateutil
+    commit: d23ff760f8448b51579016d96f39590018445724
+    language: Python
+    split: train
+    bug: "yearday=366 gives December 30 in a leap year."
+    shows: "tests.test_relativedelta::test_yearday_is_ordinal_day[2000]"
+  - repo: dateutil/dateutil
+    commit: 68994217fbe253835989e7c1e3eeef5c653088d1
+    language: Python
+    split: train
+    bug: "__ne__ turns NotImplemented into False, so != says that values of different types don't differ."
+    shows: "tests.test_relativedelta.RelativeDeltaTest::testInequalityNoneType"
+  - repo: eliben/pycparser
+    commit: 0d79e1653efe325abcd00ec6ab8d4a486e5ad33c
+    language: Python
+    split: train
+    bug: "if, switch, while, do and a for without a declaration open no scope for their header and body, so a name declared there stays."
+    shows: "tests.test_c_parser.TestCParser_typenames::test_attributed_control_statement_scope"
+  - repo: eliben/pycparser
+    commit: c0dfbe8cbf865febdc0eb83f4142c0ec8501d3dd
+    language: Python
+    split: train
+    bug: "Stripping the quotes of a file name also strips an escaped one at its end."
+    shows: "tests.test_c_lexer.TestCLexerNoErrors::test_preprocessor_line_escaped_quotes"
+  - repo: pallets/click
+    commit: fc5c7f45da0a4443f60ba2d322fe4bf829977739
+    language: Python
+    split: train
+    bug: "The pager's temporary file is deleted while it is still open if the code that writes to it raises, and on Windows that error is lost."
+    shows: "tests.test_termui::test_tempfile_pager_closes_file_before_unlink"
+  - repo: agronholm/anyio
+    commit: f94ec6b176929a5b3e4e5cc85cc394e62ba5d700
+    language: Python
+    split: validation
+    bug: "An exception from the function leaves a reference cycle in the worker thread."
+    shows: "tests.test_to_thread::test_run_sync_worker_exception_cyclic_references[asyncio+eager]"
+  - repo: agronholm/anyio
+    commit: 5e317947a367ddfedb774b40f4a0069b64b309f7
+    language: Python
+    split: validation
+    bug: "A socket that is ready as its wait is cancelled sets the result of a cancelled future."
+    shows: "tests.test_sockets.TestUNIXListener::test_connect_in_the_iteration_that_cancels[abstract-asyncio+eager]"
+  - repo: pytest-dev/pytest
+    commit: b4a8bc6b823c78951f781a900ec0a533e154693b
+    language: Python
+    split: train
+    bug: "With console_output_style=times no subtest shows its own time: the first shows a wrong one, the later ones and the test itself show zero."
+    shows: "testing.test_terminal.TestTerminal::test_console_output_style_times_with_subtests"
+  - repo: pytest-dev/pytest
+    commit: f9554ee56d264da285f3951ebfdf6f1d59ba4077
+    language: Python
+    split: train
+    bug: "Option flags of one docstring stay on for the next if the run raises."
+    shows: "testing.test_doctest.TestDoctests::test_optionflags_do_not_leak_between_docstrings[disable-ellipsis-0.-False]"
+  - repo: boto/botocore
+    commit: 3c9efec65ff08d246702b0eceaae197157ef1a23
+    language: Python
+    split: train
+    bug: "generate_presigned_post adds to the caller's list of conditions."
+    shows: "tests.unit.test_signers.TestGeneratePresignedPost::test_generate_presigned_post_with_prefilled"
+  - repo: boto/botocore
+    commit: 34d8a3206e6c4a6db1c05deafe5487bb53bd3fb7
+    language: Python
+    split: train
+    bug: "The new expiry time is visible before the new credentials, so a reader can get the old ones."
+    shows: "tests.unit.test_credentials.TestRefreshableCredentials::test_concurrent_reader_gets_refreshed_frozen_credentials"
+  - repo: python-attrs/attrs
+    commit: 97f8d175656bc03c373a1c9038048a4d312c307c
+    language: Python
+    split: validation
+    bug: "A ForwardRef to ClassVar is not recognized as a class variable."
+    shows: "tests.test_annotations::test_is_class_var[annot4]"
+  - repo: python-attrs/attrs
+    commit: ce89f5d11feb0805da9ed10bb165238cc959f1bb
+    language: Python
+    split: validation
+    bug: "args of FrozenError is a class attribute, so the message is not passed on."
+    shows: "tests.test_functional.TestFunctional::test_frozen_instance[FrozenToo]"
+dropped:
+  - repo: Tochemey/goakt
+    commit: 87e85980b35bec9af4ef0c4376f31370b3a1d041
+    reason: "New checks of the settings, not a bug in the ones there."
+  - repo: anthdm/hollywood
+    commit: 9721d9cf9fc38248767870d826e8ec9e9662d892
+    reason: "The tests did not do the same each time in one of two rounds of three runs."
+  - repo: saivedant169/AegisFlow
+    commit: c9a3f7dea55261594d9a40823382ebc6f4544152
+    reason: "Several fixes and a new setting in one commit."
+  - repo: saivedant169/AegisFlow
+    commit: a0fb1704d99a3bb8ec7d42d7e2b8586b45a45918
+    reason: "A log entry that nobody wrote before: a wish, not visible as a bug in the change."
+  - repo: saivedant169/AegisFlow
+    commit: 7662484758434d9696ec18d410d2d5c2b56be4c0
+    reason: "Three fixes in one commit, and the tests show two of them."
+  - repo: tphakala/agy-mcp
+    commit: 6e9ac288835c64ab11a9eb059dcb33c1323920dd
+    reason: "A comment behind a changed line explains the bug."
+  - repo: tphakala/agy-mcp
+    commit: e4567476374c7fde7b5c795e132969dec24b8e4a
+    reason: "A comment in the code said that it was this way."
+  - repo: joakimcarlsson/ai
+    commit: 967e6e4de04050d32b3c5250137500f2a6dc3d1a
+    reason: "The documentation says that this is not supported."
+  - repo: ferro-labs/ai-gateway
+    commit: 86a47d4c56ee901c32fa5d826322f417dcc1a13e
+    reason: "New checks of the settings, not a bug in the ones there."
+  - repo: baalimago/clai
+    commit: a7724a531a41d797c5d35ef69a0a8212b9ef2fab
+    reason: "Needs to know how a remote service treats a missing field."
+  - repo: urllib3/urllib3
+    commit: 01cd60b539f808a65e9c5aa93db1c48292432176
+    reason: "Two fixes in one commit."
+  - repo: dateutil/dateutil
+    commit: 950abb6d1602a87d590a6ce2d139517b96c7603b
+    reason: "A lenient reading of vendors' properties: a feature."
+  - repo: eliben/pycparser
+    commit: aa32af5fb29f0a1df7266be1203afc6c283c1c3a
+    reason: "Only a tree that was built by hand fails, which can't be seen in the change."
+  - repo: agronholm/anyio
+    commit: ba743cfc2eba8b5597bf58f6e7bc1fede69e19f4
+    reason: "Two fixes in one commit."
+  - repo: pytest-dev/pytest
+    commit: 50234b4e670064c42a4c29cb6258115a2079ba4c
+    reason: "Only fails with Python 3.10.0."
+  - repo: python-attrs/attrs
+    commit: af9c510912ce604a94896cc35c27368d5baf6ae6
+    reason: "A changed docstring explains the bug."
