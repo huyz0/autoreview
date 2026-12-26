@@ -52,15 +52,18 @@ fn is_version_file(path: &Path) -> bool {
     name.strip_suffix(".py").is_some_and(|name| name.trim_matches('_') == "version")
 }
 
-/// Whether `checkout` has the directory of the file at `path` but not the
-/// file. Not through a link, which a commit can have lead anywhere, and not
-/// in a submodule, whose directory is empty if the checkout doesn't have it.
+/// Whether the file at `path` is what the package in `checkout` lacks. Its
+/// directory has other modules there: one without is a submodule that is
+/// missing, or a package that is generated as a whole, and tests take all of
+/// that from the working tree. Not through a link, which a commit can have
+/// lead anywhere, and not in a submodule.
 fn lacks(checkout: &Path, path: &Path) -> bool {
     let Some(dir) = path.parent().filter(|dir| is_directory_in(checkout, dir)) else { return false };
-    let is_empty = checkout.join(dir).read_dir().map_or(true, |mut entries| entries.next().is_none());
+    let mut entries = checkout.join(dir).read_dir().into_iter().flatten().flatten();
+    let has_modules = entries.any(|entry| Path::new(&entry.file_name()).extension().is_some_and(|extension| extension == "py"));
     let mut outer = dir.ancestors().filter(|outer| !outer.as_os_str().is_empty());
-    let in_submodule = is_empty || outer.any(|outer| checkout.join(outer).join(".git").symlink_metadata().is_ok());
-    !in_submodule && checkout.join(path).symlink_metadata().is_err()
+    let in_submodule = outer.any(|outer| checkout.join(outer).join(".git").symlink_metadata().is_ok());
+    has_modules && !in_submodule && checkout.join(path).symlink_metadata().is_err()
 }
 
 #[cfg(all(test, unix))]
@@ -85,20 +88,22 @@ mod tests {
         let scratch = tempfile::tempdir().unwrap();
         let root = scratch.path();
         let ignore = (".gitignore", "*[vV]ersion*\nsecrets.py\ngen/\n");
-        let files = [ignore, ("src/a/__init__.py", ""), ("gen.txt", ""), ("src/b/x", "")];
+        let files = [ignore, ("setup.py", ""), ("src/a/__init__.py", ""), ("generated/README", ""), ("src/b/x.py", "")];
         let repo = repository(root.join("repo"), &files);
         let base = repository(root.join("base"), &files);
-        let head = repository(root.join("head"), &[&files[..3], &[("new/x", "")]].concat());
+        let head = repository(root.join("head"), &[&files[..4], &[("new/x.py", "")]].concat());
         // Links of a commit, to a directory and to a file.
-        std::os::unix::fs::symlink(&repo, head.join("src/b")).unwrap();
+        let outside = repository(root.join("outside"), &[("x.py", "")]);
+        std::fs::remove_dir_all(outside.join(".git")).unwrap();
+        std::os::unix::fs::symlink(&outside, head.join("src/b")).unwrap();
         std::os::unix::fs::symlink("nowhere", head.join("src/a/version.py")).unwrap();
         // One submodule that the checkout has, and one that it doesn't.
-        repository(head.join("there"), &[ignore]);
+        repository(head.join("there"), &[ignore, ("x.py", ""), ("pkg/x.py", "")]);
         finish(elsewhere(Command::new("git")).args(["add", "there"]).current_dir(&head)).unwrap();
         std::fs::create_dir(head.join("missing")).unwrap();
         // Written by a test of the commit, which git ignores.
         std::fs::create_dir(head.join("gen")).unwrap();
-        std::fs::write(head.join("gen/x"), "").unwrap();
+        std::fs::write(head.join("gen/x.py"), "").unwrap();
         for path in [
             "src/a/_version.py",
             "src/a/version.py",
@@ -109,7 +114,9 @@ mod tests {
             "src/b/_version.py",
             "gen/_version.py",
             "new/__version__.py",
+            "generated/_version.py",
             "there/_version.py",
+            "there/pkg/_version.py",
             "missing/_version.py",
             "Version.PY",
         ] {
@@ -130,22 +137,24 @@ mod tests {
             ("src/a/0002_add_version.py", false, false),
             ("src/a/version_pb2.py", false, false),
             ("gen/_version.py", false, false),
+            ("generated/_version.py", false, false),
             ("there/_version.py", false, false),
+            ("there/pkg/_version.py", false, false),
             ("missing/_version.py", false, false),
             ("src/b/version.py", false, false),
         ] {
             assert_eq!((has(&base, path), has(&head, path)), (in_base, in_head), "{path}");
         }
-        assert!(!repo.join("_version.py").exists() && !head.join("src/a/nowhere").exists());
+        assert!(!outside.join("_version.py").exists() && !head.join("src/a/nowhere").exists());
     }
 
     /// The file would then show up as a change in one of the checkouts.
     #[test]
     fn a_file_that_one_checkout_does_not_ignore_is_in_none() {
         let scratch = tempfile::tempdir().unwrap();
-        let repo = repository(scratch.path().join("repo"), &[(".gitignore", "_version.py")]);
-        let head = repository(scratch.path().join("head"), &[(".gitignore", "")]);
-        let base = repository(scratch.path().join("base"), &[(".gitignore", "_version.py")]);
+        let repo = repository(scratch.path().join("repo"), &[(".gitignore", "_version.py"), ("x.py", "")]);
+        let head = repository(scratch.path().join("head"), &[(".gitignore", ""), ("x.py", "")]);
+        let base = repository(scratch.path().join("base"), &[(".gitignore", "_version.py"), ("x.py", "")]);
         std::fs::write(repo.join("_version.py"), "").unwrap();
         copy_into(&[&base, &head], &repo).unwrap();
         assert!(!base.join("_version.py").exists() && !head.join("_version.py").exists());
