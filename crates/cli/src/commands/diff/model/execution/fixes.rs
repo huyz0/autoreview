@@ -4,9 +4,9 @@
 //! caught first, the patch that the reviewer suggested is checked, and the
 //! model fixer writes one if there is none or a check failed. Each result
 //! is stored on the finding as `meta.fixVerification`. If the finding
-//! carries a patch, it is always the result of that one. A fixer patch that no check failed becomes the
-//! finding's suggestion, and a tool patch that came out `verified` is marked
-//! safe to apply.
+//! carries a patch, it is always the result of that one. A fixer patch that
+//! no check failed becomes the finding's suggestion, and a tool patch that
+//! came out `verified` is marked safe to apply.
 
 use std::path::Path;
 use std::time::Instant;

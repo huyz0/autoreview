@@ -277,8 +277,9 @@ mod tests {
         assert!(summary(Skipped, Passed).ends_with("but no test showed the bug"));
         assert!(summary(Skipped, Skipped).starts_with("unchecked: nothing failed"));
         assert!(summary(Failed, Skipped).starts_with("rejected"));
-        let not_run = FixVerification::not_run("it changes a.toml");
-        assert_eq!((not_run.label, not_run.summary().as_str()), (FixLabel::Unchecked, "unchecked: it changes a.toml"));
+        let not_run = FixCheck { detail: "it changes a.toml".into(), ..check(Applies, Skipped) };
+        let not_run = FixVerification { label: FixLabel::Unchecked, checks: vec![not_run], rounds: 1 };
+        assert_eq!(not_run.summary(), "unchecked: it changes a.toml");
     }
 
     #[test]
