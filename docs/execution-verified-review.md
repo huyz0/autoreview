@@ -406,8 +406,8 @@ reviewed code. If that can't be set up, the report notes
   then in two places.
 - The version file that setuptools-scm, hatch-vcs and others write is copied from
   your working tree if it is named `_version.py`, `version.py` or
-  `__version__.py`, git has other modules in its directory, and the `.gitignore`
-  of the base and of the head covers it. Not in a submodule.
+  `__version__.py`, git has an `__init__.py` beside it, and the `.gitignore` of
+  the base and of the head covers it. Not in a submodule.
 - An editable install that setuptools made with `editable_mode=strict`, or that
   meson-python or py-build-cmake made, still leads to your working tree. So does
   a link that git doesn't have, such as one in the environment

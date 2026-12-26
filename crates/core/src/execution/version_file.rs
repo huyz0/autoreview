@@ -52,18 +52,19 @@ fn is_version_file(path: &Path) -> bool {
     name.strip_suffix(".py").is_some_and(|name| name.trim_matches('_') == "version")
 }
 
-/// Whether the file at `path` is what the package in `checkout` lacks. Its
-/// directory has other modules there: one without is a submodule that is
-/// missing, or a package that is generated as a whole, and tests take all of
-/// that from the working tree. Not through a link, which a commit can have
-/// lead anywhere, and not in a submodule.
+/// Whether the file at `path` is what a package in `checkout` lacks. With
+/// its `__init__.py` there, all of the package comes from the checkout. What
+/// else is in the checkout can come from the working tree, and a copy of one
+/// file could hide the rest: a package that is generated as a whole, one
+/// without `__init__.py`, or a submodule that is missing. Nothing is copied
+/// through a link, which a commit can have lead anywhere, or into a submodule.
 fn lacks(checkout: &Path, path: &Path) -> bool {
     let Some(dir) = path.parent().filter(|dir| is_directory_in(checkout, dir)) else { return false };
-    let mut entries = checkout.join(dir).read_dir().into_iter().flatten().flatten();
-    let has_modules = entries.any(|entry| Path::new(&entry.file_name()).extension().is_some_and(|extension| extension == "py"));
     let mut outer = dir.ancestors().filter(|outer| !outer.as_os_str().is_empty());
     let in_submodule = outer.any(|outer| checkout.join(outer).join(".git").symlink_metadata().is_ok());
-    has_modules && !in_submodule && checkout.join(path).symlink_metadata().is_err()
+    // `version.py` would come before a directory `version`.
+    let is_free = |path: &Path| checkout.join(path).symlink_metadata().is_err();
+    checkout.join(dir).join("__init__.py").is_file() && !in_submodule && is_free(path) && is_free(&path.with_extension(""))
 }
 
 #[cfg(all(test, unix))]
@@ -88,22 +89,22 @@ mod tests {
         let scratch = tempfile::tempdir().unwrap();
         let root = scratch.path();
         let ignore = (".gitignore", "*[vV]ersion*\nsecrets.py\ngen/\n");
-        let files = [ignore, ("setup.py", ""), ("src/a/__init__.py", ""), ("generated/README", ""), ("src/b/x.py", "")];
+        let files = [ignore, ("src/a/__init__.py", ""), ("generated/README", ""), ("namespace/x.py", ""), ("src/b/__init__.py", "")];
         let repo = repository(root.join("repo"), &files);
         let base = repository(root.join("base"), &files);
-        let head = repository(root.join("head"), &[&files[..4], &[("new/x.py", "")]].concat());
+        let head = repository(root.join("head"), &[&files[..4], &[("new/__init__.py", ""), ("new/__version__/x.py", "")]].concat());
         // Links of a commit, to a directory and to a file.
-        let outside = repository(root.join("outside"), &[("x.py", "")]);
+        let outside = repository(root.join("outside"), &[("__init__.py", "")]);
         std::fs::remove_dir_all(outside.join(".git")).unwrap();
         std::os::unix::fs::symlink(&outside, head.join("src/b")).unwrap();
         std::os::unix::fs::symlink("nowhere", head.join("src/a/version.py")).unwrap();
         // One submodule that the checkout has, and one that it doesn't.
-        repository(head.join("there"), &[ignore, ("x.py", ""), ("pkg/x.py", "")]);
+        repository(head.join("there"), &[ignore, ("__init__.py", ""), ("pkg/__init__.py", "")]);
         finish(elsewhere(Command::new("git")).args(["add", "there"]).current_dir(&head)).unwrap();
         std::fs::create_dir(head.join("missing")).unwrap();
         // Written by a test of the commit, which git ignores.
         std::fs::create_dir(head.join("gen")).unwrap();
-        std::fs::write(head.join("gen/x.py"), "").unwrap();
+        std::fs::write(head.join("gen/__init__.py"), "").unwrap();
         for path in [
             "src/a/_version.py",
             "src/a/version.py",
@@ -114,11 +115,13 @@ mod tests {
             "src/b/_version.py",
             "gen/_version.py",
             "new/__version__.py",
+            "new/_version.py",
             "generated/_version.py",
+            "namespace/_version.py",
             "there/_version.py",
             "there/pkg/_version.py",
             "missing/_version.py",
-            "Version.PY",
+            "src/a/__Version__.PY",
         ] {
             std::fs::create_dir_all(repo.join(path).parent().unwrap()).unwrap();
             std::fs::write(repo.join(path), "made").unwrap();
@@ -128,16 +131,18 @@ mod tests {
         let has = |checkout: &Path, path: &str| std::fs::read_to_string(checkout.join(path)).is_ok_and(|text| text == "made");
         for (path, in_base, in_head) in [
             ("src/a/_version.py", true, true),
-            ("Version.PY", true, true),
+            ("src/a/__Version__.PY", true, true),
             ("src/a/version.py", true, false),
             ("src/b/_version.py", true, false),
-            ("new/__version__.py", false, true),
+            ("new/_version.py", false, true),
+            ("new/__version__.py", false, false),
             ("src/a/_version.json", false, false),
             ("src/a/secrets.py", false, false),
             ("src/a/0002_add_version.py", false, false),
             ("src/a/version_pb2.py", false, false),
             ("gen/_version.py", false, false),
             ("generated/_version.py", false, false),
+            ("namespace/_version.py", false, false),
             ("there/_version.py", false, false),
             ("there/pkg/_version.py", false, false),
             ("missing/_version.py", false, false),
@@ -152,9 +157,9 @@ mod tests {
     #[test]
     fn a_file_that_one_checkout_does_not_ignore_is_in_none() {
         let scratch = tempfile::tempdir().unwrap();
-        let repo = repository(scratch.path().join("repo"), &[(".gitignore", "_version.py"), ("x.py", "")]);
-        let head = repository(scratch.path().join("head"), &[(".gitignore", ""), ("x.py", "")]);
-        let base = repository(scratch.path().join("base"), &[(".gitignore", "_version.py"), ("x.py", "")]);
+        let repo = repository(scratch.path().join("repo"), &[(".gitignore", "_version.py"), ("__init__.py", "")]);
+        let head = repository(scratch.path().join("head"), &[(".gitignore", ""), ("__init__.py", "")]);
+        let base = repository(scratch.path().join("base"), &[(".gitignore", "_version.py"), ("__init__.py", "")]);
         std::fs::write(repo.join("_version.py"), "").unwrap();
         copy_into(&[&base, &head], &repo).unwrap();
         assert!(!base.join("_version.py").exists() && !head.join("_version.py").exists());
