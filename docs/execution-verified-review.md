@@ -119,9 +119,9 @@ above `high`, with the tags `probe-test` and `reproduced` and the test in
 so `--changed-lines` applies. Meta saw about 6% of such tests catch
 something; most probes pass, which costs a test run and nothing else.
 
-If the model's answer can't be read, some of its probes can't, or time runs out
-before all have run, the report's coverage says so (`probes_missing`). A probe
-without a location still runs; the writer is asked for the line only if the
+If the model gives no answer, or its answer or some of its probes can't be read,
+if time runs out before all have run, or if one that fails on the change can't be
+judged, the report's coverage says so (`probes_missing`). A probe without a location still runs; the writer is asked for the line only if the
 probe fails on the change and not on base.
 
 ## Keeping a test (`apply --keep-test`)

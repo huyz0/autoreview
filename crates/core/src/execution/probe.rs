@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 use std::time::Instant;
 
+use anyhow::Context as _;
 use serde::{Deserialize, Deserializer};
 
 use autoreview_schema::{AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side as LineSide};
@@ -228,6 +229,7 @@ struct Session<'a> {
     /// The test files that probes created so far, as they last ran, without
     /// those that `with_own_file` asked for. None is in the checkout now.
     created: HashMap<String, String>,
+    gaps: Vec<String>,
 }
 
 impl Session<'_> {
@@ -320,12 +322,15 @@ impl Session<'_> {
         Ok(Err("the test never built or ran".into()))
     }
 
-    fn run_all(&mut self, change: &Change<'_>, mut probes: Vec<Probe>, run: &mut ProbeRun) {
-        probes.truncate(self.options.max_probes);
+    fn is_late(&self) -> bool {
+        self.options.deadline.is_some_and(|deadline| Instant::now() >= deadline)
+    }
+
+    fn run_all(&mut self, change: &Change<'_>, probes: Vec<Probe>, run: &mut ProbeRun) {
         let count = probes.len();
         for (done, probe) in probes.into_iter().enumerate() {
-            if self.options.deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-                run.gaps.push(format!("Time ran out before {} of {count} probe tests ran.", count - done));
+            if self.is_late() {
+                self.gaps.push(format!("Time ran out before {} of {count} probe tests ran.", count - done));
                 return;
             }
             let title = probe.title.clone();
@@ -334,13 +339,37 @@ impl Session<'_> {
                     run.results.push(result);
                     run.findings.extend(finding);
                 }
-                Err(err) => run.results.push(ProbeResult {
-                    title,
-                    outcome: ProbeOutcome::Inconclusive,
-                    reason: format!("{err:#}"),
-                }),
+                Err(err) => {
+                    let reason = format!("{err:#}");
+                    if self.is_late() {
+                        self.gaps.push(format!("Time ran out during the probe test \"{title}\"."));
+                    }
+                    run.results.push(ProbeResult { title, outcome: ProbeOutcome::Inconclusive, reason });
+                }
             }
         }
+    }
+
+    /// Whether a probe that fails on the change shows a bug, and where.
+    fn judge(
+        &mut self,
+        change: &Change<'_>,
+        intent: &str,
+        probe: &Probe,
+        failure: &str,
+        base: Option<TestOutcome>,
+    ) -> anyhow::Result<(ProbeLocation, Judgement)> {
+        let at = match &probe.location {
+            Some(location) => location.clone(),
+            None => {
+                let text = self.ask_writer(location_prompt(change.diff, probe, failure), FOLLOW_UP_TURNS)?;
+                Self::json(&text).context("the model did not say which line of the change is responsible")?
+            }
+        };
+        let prompt = judge_prompt(change, &at, intent, probe, failure, base);
+        let text = self.ask(JUDGE, prompt, self.options.judge_model, 1, Vec::new())?;
+        let judgement = Self::json(&text).context("the judge's answer did not match the contract")?;
+        Ok((at, judgement))
     }
 
     fn check(&mut self, change: &Change<'_>, intent: &str, probe: Probe) -> anyhow::Result<(ProbeResult, Option<AgentFinding>)> {
@@ -369,20 +398,13 @@ impl Session<'_> {
             return Ok((result(ProbeOutcome::Dismissed, "also fails on the base commit".into()), None));
         }
         let failure = excerpt(&head);
-        let at = match &probe.location {
-            Some(location) => location.clone(),
-            None => {
-                let text = self.ask_writer(location_prompt(change.diff, &probe, &failure), FOLLOW_UP_TURNS)?;
-                let Some(location) = Self::json::<ProbeLocation>(&text) else {
-                    return Ok((result(ProbeOutcome::Inconclusive, "it fails, but the model did not say which line of the change is responsible".into()), None));
-                };
-                location
+        let (at, judgement) = match self.judge(change, intent, &probe, &failure, base.as_ref().map(|run| run.outcome)) {
+            Ok(judged) => judged,
+            Err(err) => {
+                let reason = format!("it fails on the change, but could not be judged: {err:#}");
+                self.gaps.push(format!("Probe test \"{title}\": {reason}"));
+                return Ok((result(ProbeOutcome::Inconclusive, reason), None));
             }
-        };
-        let prompt = judge_prompt(change, &at, intent, &probe, &failure, base.as_ref().map(|run| run.outcome));
-        let text = self.ask(JUDGE, prompt, self.options.judge_model, 1, Vec::new())?;
-        let Some(judgement) = Self::json::<Judgement>(&text) else {
-            return Ok((result(ProbeOutcome::Inconclusive, "the judge's answer did not match the contract".into()), None));
         };
         if !judgement.bug {
             return Ok((result(ProbeOutcome::Dismissed, format!("judge: {}", judgement.reason)), None));
@@ -467,7 +489,7 @@ pub fn run_probes(
     change: &Change<'_>,
     options: &ProbeOptions<'_>,
 ) -> ProbeRun {
-    let mut session = Session { backend, env, options, usage: Usage::default(), created: HashMap::new() };
+    let mut session = Session { backend, env, options, usage: Usage::default(), created: HashMap::new(), gaps: Vec::new() };
     let mut run = ProbeRun {
         intent: String::new(),
         findings: Vec::new(),
@@ -482,16 +504,18 @@ pub fn run_probes(
         .map_err(|err| format!("No probe tests were run, as the model did not write any: {err:#}"))
         .and_then(|text| read_plan(&text).map_err(|err| format!("No probe tests were run, as the model's answer could not be read: {err}")));
     match plan {
-        Ok((intent, probes, malformed)) => {
+        Ok((intent, mut probes, malformed)) => {
             run.intent = intent;
-            if let Some(err) = malformed.first() {
-                run.gaps.push(format!("{} probe test(s) of the model could not be read: {err}", malformed.len()));
+            // One more than were asked for is not missing.
+            probes.truncate(options.max_probes);
+            if let Some(err) = malformed.first().filter(|_| probes.len() < options.max_probes) {
+                session.gaps.push(format!("{} probe test(s) of the model could not be read: {err}", malformed.len()));
             }
             session.run_all(change, probes, &mut run);
         }
-        Err(gap) => run.gaps.push(gap),
+        Err(gap) => session.gaps.push(gap),
     }
-    run.usage = session.usage;
+    (run.usage, run.gaps) = (session.usage, session.gaps);
     run
 }
 
