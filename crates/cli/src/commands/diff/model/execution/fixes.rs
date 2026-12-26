@@ -8,6 +8,7 @@
 //! no check failed becomes the finding's suggestion, and a tool patch that
 //! came out `verified` is marked safe to apply.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::time::Instant;
 
@@ -154,20 +155,20 @@ pub(super) fn fix_findings(
         deadline: Some(deadline),
     };
     let mut left = max;
-    let mut accepted = Vec::new();
+    let mut accepted = Accepted::default();
     let mut missed = 0;
-    // With slow checks of many patches, the worst findings still get to the
-    // fixer in time.
-    let patches_until = Instant::now() + deadline.saturating_duration_since(Instant::now()) / 2;
+    // With many slow checks of fixes that are there already, the worst
+    // findings still get to the fixer in time.
+    let first_half = Instant::now() + deadline.saturating_duration_since(Instant::now()) / 2;
     let (proven, others): (Vec<usize>, Vec<usize>) = model.into_iter().partition(|&index| repro::is_reproduced(&findings[index]));
     for group in [proven.clone(), others] {
         // The patches that are there come first, as one can fix more than its
         // own finding. Only the fixer costs money.
         let mut open = Vec::new();
         for index in group {
-            let checked = Instant::now() < patches_until;
+            let checked = Instant::now() < first_half;
             if checked && reviewer_patch_holds(env, &head, &mut findings[index], &mut gone(index))? {
-                accepted.push(index);
+                accepted.fixes.push(index);
             } else {
                 open.push((index, checked));
             }
@@ -181,10 +182,10 @@ pub(super) fn fix_findings(
                 continue;
             }
             if !checked && reviewer_patch_holds(env, &head, &mut findings[index], &mut gone(index))? {
-                accepted.push(index);
+                accepted.fixes.push(index);
                 continue;
             }
-            if fixed_by_another(env, &head, findings, index, &accepted, &mut gone(index))? {
+            if fixed_by_another(env, &head, findings, index, &mut accepted, first_half, &mut gone(index))? {
                 continue;
             }
             if left == 0 || costs.at_limit_with(review.options.max_usd, usage) {
@@ -199,7 +200,7 @@ pub(super) fn fix_findings(
                 _ => println!("    · no fix: {} — {}", findings[index].title, result.reason),
             }
             if fixed {
-                accepted.push(index);
+                accepted.fixes.push(index);
             }
         }
     }
@@ -208,15 +209,20 @@ pub(super) fn fix_findings(
     }
     // A later fix can also be right for one that has none shown to work.
     for index in proven {
-        if Instant::now() >= deadline {
-            break;
-        }
         if FixVerification::of(&findings[index]).is_some_and(|fix| fix.label == FixLabel::Verified) {
             continue;
         }
-        fixed_by_another(env, &head, findings, index, &accepted, &mut gone(index))?;
+        fixed_by_another(env, &head, findings, index, &mut accepted, deadline, &mut gone(index))?;
     }
     Ok(())
+}
+
+/// The findings with a fix that can stay.
+#[derive(Default)]
+struct Accepted {
+    fixes: Vec<usize>,
+    /// Each finding with another whose fix was tried on it.
+    tried: HashSet<(usize, usize)>,
 }
 
 /// Whether the fix of an `accepted` finding in the same file also makes the
@@ -228,15 +234,22 @@ fn fixed_by_another(
     head: &str,
     findings: &mut [Finding],
     index: usize,
-    accepted: &[usize],
+    accepted: &mut Accepted,
+    until: Instant,
     gone: &mut dyn FnMut(&Path, &[String]) -> FixCheck,
 ) -> anyhow::Result<bool> {
     let finding = &findings[index];
     if !repro::is_reproduced(finding) {
         return Ok(false);
     }
-    let same_file = |&&other: &&usize| other != index && findings[other].location.path == finding.location.path;
-    for &other in accepted.iter().filter(same_file) {
+    for &other in &accepted.fixes {
+        if Instant::now() >= until {
+            break;
+        }
+        let same_file = findings[other].location.path == finding.location.path;
+        if other == index || !same_file || !accepted.tried.insert((index, other)) {
+            continue;
+        }
         let mut fixed = Finding { suggestion: findings[other].suggestion.clone(), ..finding.clone() };
         let verification = check_own_patch(env, head, &fixed, gone)?;
         if let Some(verification) = verification.filter(|verification| verification.label == FixLabel::Verified) {
