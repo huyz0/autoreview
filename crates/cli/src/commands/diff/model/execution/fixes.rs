@@ -87,7 +87,11 @@ fn reviewer_patch_holds(
             return Ok(false);
         }
     }
-    let Some(verification) = check_own_patch(env, head, finding, gone)? else {
+    let checked = check_own_patch(env, head, finding, gone).or_else(|err| {
+        println!("    ? fix not checked: {} — {err:#}", finding.title);
+        reset(env, head).map(|()| None)
+    })?;
+    let Some(verification) = checked else {
         return Ok(false);
     };
     record(finding, &verification, None);
@@ -151,24 +155,34 @@ pub(super) fn fix_findings(
     };
     let mut left = max;
     let mut accepted = Vec::new();
+    let mut missed = 0;
+    // With slow checks of many patches, the worst findings still get to the
+    // fixer in time.
+    let patches_until = Instant::now() + deadline.saturating_duration_since(Instant::now()) / 2;
     let (proven, others): (Vec<usize>, Vec<usize>) = model.into_iter().partition(|&index| repro::is_reproduced(&findings[index]));
     for group in [proven.clone(), others] {
         // The patches that are there come first, as one can fix more than its
         // own finding. Only the fixer costs money.
         let mut open = Vec::new();
         for index in group {
-            if Instant::now() >= deadline {
-                break;
+            let checked = Instant::now() < patches_until;
+            if checked && reviewer_patch_holds(env, &head, &mut findings[index], &mut gone(index))? {
+                accepted.push(index);
+            } else {
+                open.push((index, checked));
             }
-            let holds = reviewer_patch_holds(env, &head, &mut findings[index], &mut gone(index)).or_else(|err| {
-                println!("    ? fix not checked: {} — {err:#}", findings[index].title);
-                reset(env, &head).map(|()| false)
-            })?;
-            if holds { &mut accepted } else { &mut open }.push(index);
         }
-        for index in open {
+        for (index, checked) in open {
             if Instant::now() >= deadline {
-                break;
+                missed += 1;
+                if !checked && has_patch(&findings[index]) {
+                    FixVerification::not_run("not run: there was no time left").attach(&mut findings[index]);
+                }
+                continue;
+            }
+            if !checked && reviewer_patch_holds(env, &head, &mut findings[index], &mut gone(index))? {
+                accepted.push(index);
+                continue;
             }
             if fixed_by_another(env, &head, findings, index, &accepted, &mut gone(index))? {
                 continue;
@@ -188,6 +202,9 @@ pub(super) fn fix_findings(
                 accepted.push(index);
             }
         }
+    }
+    if missed > 0 {
+        println!("    ? no time left to fix {missed} finding(s)");
     }
     // A later fix can also be right for one that has none shown to work.
     for index in proven {

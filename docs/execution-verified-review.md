@@ -247,7 +247,8 @@ autoreview diff --base origin/main --execute repro,fix
 - At most `execution.fix.maxFixes` (default 3) tool patches are checked, and
   the fixer is asked about at most as many findings. It also stops at
   `--max-usd`. Checking the reviewer's patches and trying a fix on another
-  finding cost no model call and don't count.
+  finding cost no model call and don't count, but the last half of the time is
+  for the worst findings first, with a patch or without.
 
 Every checked finding gets `meta.fixVerification` in report.json (label,
 checks and rounds), a "fix …" line in the terminal and a **Checked fix**
