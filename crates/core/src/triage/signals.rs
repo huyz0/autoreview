@@ -81,13 +81,16 @@ pub(crate) fn is_test_path(path: &str) -> bool {
         || path.ends_with("Test.kt")
 }
 
-/// Whether `path` is a test that someone wrote, not data that tests read,
-/// such as snapshots. Also knows names that `is_test_path` doesn't.
+/// Whether `path` is source code of a test by its name or folder, not
+/// other data that tests read, such as snapshots. Knows all names that
+/// `is_test_path` does and some more.
 pub fn is_test_source(path: &str) -> bool {
-    let path = path.to_lowercase();
     let name = path.rsplit('/').next().unwrap_or_default();
-    let named_so = name.starts_with("test_") || name == "tests.rs" || name.ends_with("_test.rs") || path.contains("__tests__/");
-    is_source_path(&path) && (named_so || is_test_path(&path))
+    let named_so = name.starts_with("test_")
+        || matches!(name, "tests.rs" | "tests.py")
+        || name.ends_with("_test.rs")
+        || path.contains("__tests__/");
+    is_source_path(path) && (named_so || is_test_path(path))
 }
 
 fn extension_language(path: &str) -> Option<&'static str> {
@@ -363,7 +366,7 @@ mod extension_tests {
             assert!(is_test_path(&format!("worker.spec.{extension}")));
         }
         assert!(!is_test_path("worker.spec.rs"));
-        for test in ["tests/a.py", "pkg/test_a.py", "a_test.go", "src/probe/tests.rs", "web/__tests__/a.tsx", "src/test/java/a/ATest.java"] {
+        for test in ["tests/a.py", "pkg/test_a.py", "a_test.go", "src/probe/tests.rs", "src/a_test.rs", "app/tests.py", "web/__tests__/a.tsx", "src/androidTest/java/ATest.java", "core/ATest.kt"] {
             assert!(is_test_source(test), "{test}");
         }
         for other in ["tests/snapshots/all.json", "tests/uv.lock", "tests/data.txt", "src/a.py", "src/contest.rs"] {

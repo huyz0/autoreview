@@ -140,44 +140,46 @@ fn part_about(whole: &str, path: &str, line: u32) -> String {
 }
 
 /// As much of `files` as fits in `room`. Changed tests come first, as they
-/// say best what the change is meant to do, then the others, each time small
-/// ones first. Of tests that don't fit whole, some hunks are shown.
+/// say best what the change is meant to do, then the others.
 fn most_telling(files: &[&str], mut room: usize) -> String {
-    let (mut tests, mut others): (Vec<_>, Vec<_>) = files.iter().map(|file| number_diff_lines(file)).partition(|file| is_test(file));
-    let mut shown = String::new();
-    let mut show_whole = |files: &mut Vec<String>, room: &mut usize| {
-        files.sort_by_key(String::len);
-        files.retain(|file| {
-            let fits = file.len() <= *room;
-            if fits {
-                *room -= file.len();
-                shown.push_str(file);
-            }
-            !fits
-        });
-    };
-    show_whole(&mut tests, &mut room);
-    let hunks = some_hunks(&tests, &mut room);
-    show_whole(&mut others, &mut room);
-    shown + &hunks
+    let (tests, others): (Vec<_>, Vec<_>) = files.iter().map(|file| number_diff_lines(file)).partition(|file| is_test(file));
+    let (whole_tests, large_tests) = whole_files(tests, &mut room);
+    let hunks = some_hunks(&large_tests, &mut room);
+    whole_tests + &hunks + &whole_files(others, &mut room).0
 }
 
-/// The hunks of `files` that fit in `room`, small ones first. Those that
-/// take lines away go before all others, as they hold what used to be
-/// expected.
+/// The files that fit in `room` whole, small ones first, and the rest.
+fn whole_files(mut files: Vec<String>, room: &mut usize) -> (String, Vec<String>) {
+    files.sort_by_key(String::len);
+    let (mut shown, mut rest) = (String::new(), Vec::new());
+    for file in files {
+        if file.len() <= *room {
+            *room -= file.len();
+            shown.push_str(&file);
+        } else {
+            rest.push(file);
+        }
+    }
+    (shown, rest)
+}
+
+/// The hunks of `files` that take lines away and fit in `room`, small ones
+/// first. They hold what used to be expected; hunks that only add are left
+/// out for the sake of other files, which can say what is meant as well.
 fn some_hunks(files: &[String], room: &mut usize) -> String {
     let files: Vec<_> = files.iter().map(|file| split_before(file, "@@ ")).collect();
     let mut order = Vec::new();
     for (index, file) in files.iter().enumerate() {
         // The first piece is the file's header.
         for (at, hunk) in file.iter().enumerate().skip(1) {
-            let only_adds = !hunk.lines().any(|line| line.starts_with("       - "));
-            order.push((only_adds, hunk.len(), index, at));
+            if hunk.lines().any(|line| line.starts_with("       - ")) {
+                order.push((hunk.len(), index, at));
+            }
         }
     }
     order.sort_unstable();
     let mut chosen: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); files.len()];
-    for (_, len, index, at) in order {
+    for (len, index, at) in order {
         // Each hunk can leave a gap behind it, and the first one before it.
         let header = if chosen[index].is_empty() { files[index][0].len() + LEFT_OUT.len() } else { 0 };
         let cost = header + len + LEFT_OUT.len();
@@ -381,20 +383,37 @@ mod about_tests {
     #[test]
     fn of_other_files_the_changed_tests_come_first() {
         let whole = [
-            part("src/a.py", &["+asked\n".repeat(100)]),
-            part("docs/a.md", &["+document\n".repeat(600)]),
-            part("src/small.py", &["+small\n".into()]),
+            part("src/a.py", &["+asked\n".repeat(700)]),
+            part("CHANGELOG", &["+what changes\n".into()]),
+            part("docs/a.md", &["+document\n".repeat(400)]),
             part("tests/test_a.py", &["+a new test\n".repeat(300), "-old result\n+new result\n".into(), "+more\n".repeat(5_000)]),
-            part("tests/test_b.py", &["+another\n".repeat(400)]),
+            part("tests/test b.py\t", &["-another\n".repeat(150)]),
         ]
         .concat();
         let shown = super::part_about(&whole, "src/a.py", 3);
         let count = |text: &str| shown.matches(text).count();
-        assert_eq!(count("+ asked"), 100);
-        assert_eq!((count(" - old result"), count("+ a new test"), count("+ another")), (1, 300, 400), "{shown}");
-        assert_eq!((count("+ more"), count("(lines left out)"), count("+++ b/tests/test_a.py")), (0, 1, 1), "{shown}");
-        assert_eq!((count("+ document"), count("docs/a.md"), count("+ small")), (0, 0, 1), "{shown}");
+        assert_eq!((count("+ asked"), count(" - another")), (700, 150), "{shown}");
+        assert_eq!((count(" - old result"), count("+ a new test"), count("+ more")), (1, 0, 0), "{shown}");
+        assert_eq!((count("(lines left out)"), count("+++ b/tests/test_a.py")), (2, 1), "{shown}");
+        assert_eq!((count("+ what changes"), count("docs/a.md")), (1, 0), "{shown}");
         assert!(shown.len() <= super::MAX_INLINE_DIFF_CHARS, "{}", shown.len());
+        let at = |text: &str| shown.find(text);
+        assert!(at("+ asked") < at(" - another") && at(" - another") < at(" - old result") && at(" - old result") < at("CHANGELOG"));
+    }
+
+    #[test]
+    fn whole_tests_come_before_parts_of_large_ones_and_small_ones_first() {
+        let hunk = |lines: usize| format!("-old {lines}\n{}", "+new\n".repeat(lines));
+        let large = part("a_test.go", &["+added\n".repeat(20), hunk(40), "+added\n".repeat(60)]);
+        let [small, medium] = [30, 32].map(|lines| part(&format!("b{lines}_test.go"), &[hunk(lines)]));
+        let only = super::most_telling(&[&large], 1_000);
+        assert!(only.contains(" - old 40") && !only.contains("+ added"), "{only}");
+        assert_eq!(only.matches("(lines left out)").count(), 2, "{only}");
+        // Exactly as much room as the hunk with its header and marks takes.
+        assert_eq!(super::most_telling(&[&large], only.len()), only);
+        assert_eq!(super::most_telling(&[&large], only.len() - 1), "");
+        let both = super::most_telling(&[&large, &medium, &small], 600);
+        assert!(both.contains(" - old 30") && !both.contains(" - old 32") && !both.contains(" - old 40"), "{both}");
     }
 
     #[test]
