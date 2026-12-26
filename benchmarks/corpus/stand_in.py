@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from assisted import REPORT_LINE, append_record, git  # noqa: E402
 from execution import execution_gaps, write_config  # noqa: E402
 from shipped_tests import (  # noqa: E402
-    FAILURES, INSTALL, LANGUAGES, RUN, Sandbox, checkout, clone, files_of, message, read, rust_toolchain, show, sides, split_lines, tree, with_entries,
+    FAILURES, INSTALL, LANGUAGES, RUN, Sandbox, checkout, clone, files_of, message, read, run, rust_toolchain, show, sides, split_lines, tree, with_entries,
 )
 
 # What a Rust test is called when it is added. Its own name can be a part of
@@ -121,16 +121,18 @@ def rust_project(repo, record, target, project):
     return two_commits(repo, sides(repo, record, start), project)
 
 
-def shows_bug(project, commits, caches, answer, scratch):
+def shows_bug(repo, commits, caches, answer, scratch):
     """(whether the added test passes on the base and fails on the head, output),
     in our own sandbox."""
     directory = scratch / "check" / "project"
     results, text = [], ""
     for commit in commits:
-        checkout(project, commit, directory)
-        file = directory / answer["file"]
-        before = file.read_text(encoding="utf-8") if answer["mode"] == "append" else ""
-        file.write_text(before + "\n" + answer["code"], encoding="utf-8")
+        # Git places the test. A test that ran before can have left links to files of ours.
+        code = answer["code"]
+        if answer["mode"] == "append":
+            code = f"{show(repo, commit, answer['file'])}\n{code}"
+        blob = run(["git", "hash-object", "-w", "--stdin"], repo, given=code.encode("utf-8")).decode().strip()
+        checkout(repo, with_entries(repo, commit, f"100644 blob {blob}\t{answer['file']}\n"), directory)
         sandbox = Sandbox(directory, caches)
         problem = INSTALL["Rust"](sandbox, [answer["file"]])
         if problem:
@@ -138,10 +140,6 @@ def shows_bug(project, commits, caches, answer, scratch):
         found, output, _ = RUN["Rust"](sandbox, [answer["file"]], only=answer["name"])
         results.append(set(found.values()))
         text += output[-1500:]
-        if answer["mode"] == "append":
-            file.write_text(before, encoding="utf-8")
-        else:
-            file.unlink()
     shutil.rmtree(directory)
     return results == [{True}, {False}], text
 
@@ -195,11 +193,11 @@ def write_programs(directory, claude):
     (directory / "claude").chmod(0o755)
     (directory / "golangci-lint").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
     (directory / "golangci-lint").chmod(0o755)
-    if rust_toolchain():
-        # autoreview sets the variable only for tests, which it runs in its sandbox.
-        cargo = f"#!/bin/sh\n[ -n \"$CARGO_TARGET_DIR\" ] && exec '{rust_toolchain()[0]}/bin/cargo' \"$@\"\nexit 1\n"
-        (directory / "cargo").write_text(cargo, encoding="utf-8")
-        (directory / "cargo").chmod(0o755)
+    # autoreview sets the variable only for tests, which it runs in its sandbox.
+    toolchain = next(iter(rust_toolchain()), "/usr")
+    cargo = f"#!/bin/sh\n[ -n \"$CARGO_TARGET_DIR\" ] && exec '{toolchain}/bin/cargo' \"$@\"\nexit 1\n"
+    (directory / "cargo").write_text(cargo, encoding="utf-8")
+    (directory / "cargo").chmod(0o755)
 
 
 class Interrupted(Exception):
@@ -259,16 +257,16 @@ def ready(repo, record, found, scratch, caches):
     line = changed_line(project, *commits, record["source"])
     if not line:
         raise NotReady("no line to report", "")
-    # They can name programs to start and a place to push to.
-    if os.path.lexists(project / ".autoreview"):
-        raise NotReady("brings its own settings for autoreview", "")
     problem = INSTALL[record["language"]](Sandbox(project, caches), [target])
     if problem:
         raise NotReady("can't be installed", problem)
+    # They can name programs to start and a place to push to. Installing can write them too.
+    if os.path.lexists(project / ".autoreview"):
+        raise NotReady("brings its own settings for autoreview", "")
     test = {"file": target, "mode": "create", "name": name, "code": show(repo, record["commit"], target)}
     if rust:
         test = rust_answer(repo, record, target, name)
-        shown, output = shows_bug(project, commits, caches, test, scratch)
+        shown, output = shows_bug(repo, commits, caches, test, scratch)
         if not shown:
             raise NotReady("the added test doesn't show the bug", output)
     path, number, text = line

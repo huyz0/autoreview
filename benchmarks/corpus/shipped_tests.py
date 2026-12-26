@@ -181,10 +181,10 @@ def changes_inline_test(repo, parent, commit, path):
     """Whether a changed line of a Rust file is in an item for tests only, or in a test."""
     for side in (parent, commit):
         changed = changed_lines(repo, parent, commit, side, path)
-        end = None
+        indent = end = None
         for number, line in enumerate(split_lines(show(repo, side, path)), 1):
-            indent = re.match(r"\s*", line)[0].rstrip("\n")
             if end is None and (re.match(rf"\s*{CFG_TEST}", line) or TEST_ATTRIBUTE.match(line)):
+                indent = re.match(r"\s*", line)[0]
                 # As rustfmt writes it: to a line with the same indent that ends the item.
                 end = re.compile(rf"{indent}(\}}|[^\s#/].*(;|,|\}})\s*$)")
             elif end and re.match(rf"{indent}[^\s#/].*\{{\s*$", line):
@@ -391,8 +391,10 @@ def go_root():
 
 
 def rust_toolchain():
-    """Its directory in a list, or none. Not rustup, which a project can ask for another toolchain."""
-    return [Path(run(["rustc", "--print", "sysroot"], "/").decode().strip())] if shutil.which("rustc") else []
+    """Its directory in a list, or none if there is no Rust or it is the system's. Not
+    rustup, which a project can ask for another toolchain and which may have none."""
+    code, output = run_for(["rustc", "--print", "sysroot"], 60) if shutil.which("rustc") else (1, "")
+    return [Path(output.strip())] if code == 0 and output.strip() != "/usr" else []
 
 
 def run_for(command, timeout):
@@ -512,14 +514,14 @@ def run_rust(sandbox, tests, only=""):
 
 def libtest_results(output):
     """{(root file of the target, test): passed} from what `cargo test` prints."""
-    results, target = {}, None
+    results, target, listing = {}, None, False
     for line in output.split("\n"):
         started = re.match(r"\s+Running (?:unittests )?(\S+\.rs) \(", line)
-        if started:
+        if line == "failures:" or line.startswith("test result: "):
+            # In between is what the failed tests printed, which can look the same.
+            target, listing = None, line == "failures:"
+        elif started and not listing:
             target = started[1]
-        elif line == "failures:":
-            # What the failed tests printed follows, which can look the same.
-            target = None
         elif target:
             ran = re.fullmatch(r"test (\S+)(?: - should panic)? \.\.\. (ok|FAILED)", line)
             if ran:
