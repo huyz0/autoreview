@@ -69,7 +69,8 @@ elif "Is this failure a real bug in the change" in prompt:
 elif "Does this failure demonstrate" in prompt:
     body = {"demonstrates": True, "at_location": True, "reason": "Clamp(5, 5) returned 4"}
 elif "Fix it with the smallest correct code change" in prompt:
-    new = "if v > hi {\n\t\treturn hi" if "fixer: good" in prompt else "if v >= hi {\n\t\treturn hi - 2"
+    asked = "fixer: good for probes" not in prompt or "title: Clamp lowers" in prompt
+    new = "if v > hi {\n\t\treturn hi" if "fixer: good" in prompt and asked else "if v >= hi {\n\t\treturn hi - 2"
     body = {"skip": False, "reason": "keep hi", "edits": [{"file": "clamp.go", "old": "if v >= hi {\n\t\treturn hi - 1", "new": new}]}
 elif "skeptical verifier" in prompt:
     body = {"keep": True, "reason": "real"}
@@ -367,14 +368,21 @@ fn one_fix_serves_a_finding_and_a_probe_of_the_same_bug() {
     if !have("go") || !have("python3") {
         return;
     }
-    // In the last two, the probe comes first. Its fix replaces a wrong patch,
-    // or it gets the good one without asking the fixer.
-    for notes in ["fixer: good", "reviewer: good, fixer: bad", "reviewer: wrong, minor, fixer: good", "reviewer: good, minor, fixer: bad"] {
-        let config = "execution:\n  fix:\n    maxFixes: 1\n";
+    // With `minor`, the probe comes first. Its fix replaces a wrong patch, or it
+    // gets the good one without asking the fixer. In the last, the fixer fails
+    // for the first finding.
+    for (notes, max) in [
+        ("fixer: good", 1),
+        ("reviewer: good, fixer: bad", 1),
+        ("reviewer: wrong, minor, fixer: good", 1),
+        ("reviewer: good, minor, fixer: bad", 1),
+        ("fixer: good for probes", 2),
+    ] {
+        let config = &format!("execution:\n  fix:\n    maxFixes: {max}\n");
         let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", BASE), (".autoreview/config.yaml", config)]);
         repo.commit(&[("clamp.go", &format!("{HEAD}\n// {notes}\n"))], "clamp at the limit");
         let (stdout, report) = review_repo(&repo, "deep", "repro,probe,fix", &["--execute-untrusted"]);
-        assert!(stdout.contains("then 2 other finding(s), writing up to 1..."), "{stdout}");
+        assert!(stdout.contains(&format!("then 2 other finding(s), writing up to {max}...")), "{stdout}");
         assert_eq!(stdout.matches("= the fix for ").count(), 1, "{notes}: {stdout}");
         assert_eq!(stdout.matches("✓ fix verified").count(), 2, "{stdout}");
         let findings = report["findings"].as_array().unwrap();

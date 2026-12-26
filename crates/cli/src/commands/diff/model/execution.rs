@@ -17,6 +17,7 @@ use autoreview_schema::{AnalysisCoverageIssue, Finding, SandboxMode};
 
 use super::super::super::revision::{checkout_to_run, git_path_value, keep_common_submodules, merge_base, missing_submodules};
 use super::super::super::execution_settings::load_execution;
+use super::super::super::static_review::CredentialRedaction;
 use super::super::super::fix_check::add_without_submodules;
 use super::{build_backend, cheap_model_for, record_gap, ModelCosts, ModelRun};
 
@@ -44,6 +45,7 @@ struct Models {
 pub(super) fn run_execution(
     run: &ModelRun<'_>,
     mut findings: Vec<Finding>,
+    redaction: &CredentialRedaction,
     costs: &mut ModelCosts,
     coverage: &mut Vec<AnalysisCoverageIssue>,
 ) -> Vec<Finding> {
@@ -98,9 +100,11 @@ pub(super) fn run_execution(
         // The checks of a suggested patch, then the fixer. Without the fixer,
         // the checks still get the time for one finding.
         let fix_deadline = Instant::now() + Duration::from_secs(per_target * env.config.fix.max_fixes.max(1) as u64 * 3);
+        let before = findings.clone();
         if let Err(err) = fixes::fix_findings(run, &prepared, &models, fix_deadline, &mut findings, costs, &mut usage) {
             record_gap(coverage, STAGE, "fix_failed", format!("{err:#}"));
         }
+        fixes::withhold_credentials(&before, &mut findings, |path, first, last| redaction.covers_credential(path, first, last));
     }
     costs.record(STAGE.into(), &usage, started.elapsed().as_millis() as u64);
     findings

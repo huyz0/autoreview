@@ -53,6 +53,12 @@ impl CredentialRedaction {
             scan.redact_excerpts(findings);
         }
     }
+
+    /// Whether credential data stands in lines `first` to `last` of `path`.
+    pub fn covers_credential(&self, path: &str, first: u32, last: u32) -> bool {
+        self.framework.covers_credential(path, first, last)
+            || self.gitleaks.as_ref().is_some_and(|scan| scan.covers_credential(path, first, last))
+    }
 }
 
 pub(super) fn collect(

@@ -237,12 +237,16 @@ autoreview diff --base origin/main --execute repro,fix
   none, the reviewer's stays, with what its own checks showed.
 - A test for a finding and a probe often show the same bug. So before the
   fixer is asked about a bug that a test showed, the fixes accepted so far
-  in the same file are tried on it, those by the reviewer first. If one comes out `verified`,
-  both findings get it. A finding whose own patch works keeps that.
+  in the same file are tried on it, those by the reviewer first. If one comes
+  out `verified`, both findings get it. What still has no fix at the end is
+  tried once more with all of them. A finding whose own patch works keeps
+  that.
 - At most `execution.fix.maxFixes` (default 3) tool patches are checked, and
   the fixer is asked about at most as many findings. It also stops at
   `--max-usd`. Checking the reviewer's patches and trying a fix on another
   finding cost no model call and don't count.
+- A patch also shows the lines around the change. If there is a credential in
+  them, the fix is left out.
 
 Every checked finding gets `meta.fixVerification` in report.json (label,
 checks and rounds), a "fix …" line in the terminal and a **Checked fix**
