@@ -60,7 +60,8 @@ elif "You are testing a code change before it lands" in prompt:
     body = {"intent": "clamp at the limit", "probes": [{
         "title": "Clamp lowers values equal to hi", "risk": "Clamp(5, 5) should stay 5.",
         "file": "limit_probe_test.go", "mode": "create", "name": "TestProbeClampLimit", "code": test,
-        "location": {"path": "clamp.go", "line": 5, "snippet": "\t\treturn hi - 1"}}]}
+        "location": {"path": "clamp.go", "line": 5, "snippet": "\t\treturn hi - 1"}},
+        {"title": "a probe without a test"}]}
 elif "Is this failure a real bug in the change" in prompt:
     body = {"bug": True, "severity": "high", "reason": "values equal to hi must be kept"}
 elif "Does this failure demonstrate" in prompt:
@@ -274,6 +275,8 @@ fn a_failing_probe_on_a_deep_review_is_reported_as_a_finding() {
     assert_eq!(finding["meta"]["reproduction"]["base"]["outcome"], "passed");
     assert!(finding["tags"].as_array().unwrap().contains(&Value::from("probe-test")));
     assert!(!repo.path().join("limit_probe_test.go").exists());
+    let gaps = report["analysisCoverage"].as_array().unwrap();
+    assert!(gaps.iter().any(|gap| gap["reason"] == "probes_missing"), "{gaps:?}");
 }
 
 #[cfg(unix)]

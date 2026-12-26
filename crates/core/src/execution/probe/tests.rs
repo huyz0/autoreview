@@ -112,7 +112,10 @@ fn a_probe_that_fails_only_on_head_becomes_a_finding() {
 fn a_probe_that_also_fails_on_base_is_dismissed_without_asking_the_judge() {
     let Some((_scratch, env)) = go_env() else { return };
     let always = go_test("TestProbeDouble", "\tif got := Double(2); got != 5 {\n\t\tt.Fatalf(\"Double(2) = %d\", got)\n\t}");
-    let backend = scripted(&[plan(vec![probe("Double is wrong", "double_probe_test.go", "TestProbeDouble", &always, 12, "\treturn v * 3")])]);
+    let mut wrong = probe("Double is wrong", "double_probe_test.go", "TestProbeDouble", &always, 12, "");
+    // Nor where it is.
+    wrong["location"] = serde_json::Value::Null;
+    let backend = scripted(&[plan(vec![wrong])]);
     let run = run_on_change(&backend, &env, "", "");
     assert_eq!(run.results[0].outcome, ProbeOutcome::Dismissed, "{:?}", run.results);
     assert!(run.findings.is_empty());
@@ -148,6 +151,7 @@ fn a_probe_whose_base_run_times_out_is_inconclusive_without_asking_the_judge() {
     let run = run_on_change(&backend, &env, "", "");
     assert_eq!(run.results[0].outcome, ProbeOutcome::Inconclusive, "{:?}", run.results);
     assert!(run.results[0].reason.contains("timed out on the commit before"), "{:?}", run.results);
+    assert!(matches!(run.gaps.as_slice(), [gap] if gap.contains(&run.results[0].reason)), "{:?}", run.gaps);
     assert!(run.findings.is_empty());
 }
 
@@ -270,8 +274,73 @@ fn no_plan_means_no_probes() {
         packages: Default::default(),
         python: None,
     };
-    let run = run_on_change(&scripted(&["no json here".to_string()]), &env, "", "");
-    assert!(run.results.is_empty() && run.findings.is_empty());
+    for (answers, gap) in [
+        (vec!["no json here".to_string()], "it has no JSON block"),
+        (vec!["```json\n{\"intent\": \"\"}\n```".to_string()], "missing field `probes`"),
+        (vec![], "no more scripted responses"),
+    ] {
+        let run = run_on_change(&scripted(&answers), &env, "", "");
+        assert!(run.results.is_empty() && run.findings.is_empty());
+        assert!(matches!(run.gaps.as_slice(), [only] if only.contains(gap)), "{:?}", run.gaps);
+    }
+    let run = run_on_change(&scripted(&[plan(vec![])]), &env, "", "");
+    assert!(run.results.is_empty() && run.gaps.is_empty(), "no risk is an answer: {:?}", run.gaps);
+    let late = ProbeOptions { deadline: Some(Instant::now()), ..options() };
+    let change = Change { diff: "", diff_about: &|_, _| String::new(), intent: None };
+    let run = run_probes(&scripted(&[plan(vec![appended("TestA", ""), appended("TestB", "")])]), &env, &change, &late);
+    assert_eq!(run.gaps, ["Time ran out before 2 of 2 probe tests ran."]);
+}
+
+#[test]
+fn a_probe_without_a_location_is_asked_for_it_only_if_it_fails() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let without = |name: &str, body: &str, location: serde_json::Value| {
+        let mut probe = probe(name, &format!("{}_test.go", name.to_lowercase()), name, &go_test(name, body), 5, "");
+        probe["location"] = location;
+        probe
+    };
+    let limit = "\tif got := Clamp(5, 5); got != 5 {\n\t\tt.Fatal(got)\n\t}";
+    let mut nameless = without("TestNameless", limit, serde_json::Value::Null);
+    nameless.as_object_mut().unwrap().remove("name");
+    let mut bare = without("TestBare", limit, serde_json::Value::Null);
+    bare.as_object_mut().unwrap().remove("location");
+    let found = serde_json::json!({"path": "clamp.go", "line": 5, "snippet": "\tif v >= hi {"});
+    let backend = scripted(&[
+        plan(vec![
+            nameless,
+            without("TestBelow", "\tif Clamp(1, 5) != 1 {\n\t\tt.Fatal()\n\t}", serde_json::Value::Null),
+            bare,
+            without("TestPart", limit, serde_json::json!({"path": "clamp.go"})),
+        ]),
+        format!("```json\n{found}\n```"),
+        judge(true),
+        "I can't tell.".to_string(),
+    ]);
+    let run = run_on_change(&backend, &env, "the diff", "");
+    let outcomes: Vec<_> = run.results.iter().map(|result| result.outcome).collect();
+    assert_eq!(outcomes, [ProbeOutcome::Passed, ProbeOutcome::Caught, ProbeOutcome::Inconclusive], "{:?}", run.results);
+    let [unread, unjudged] = run.gaps.as_slice() else { panic!("{:?}", run.gaps) };
+    assert!(unread.starts_with("1 probe test(s)") && unread.contains("`name`"), "{unread}");
+    assert!(unjudged.contains("\"TestPart\"") && unjudged.contains("which line of the change"), "{unjudged}");
+    let [finding] = run.findings.as_slice() else { panic!("{:?}", run.results) };
+    assert_eq!((finding.location.path.as_str(), finding.location.range.start_line), ("clamp.go", 5));
+    let prompts = backend.prompts.lock().unwrap();
+    assert!(prompts[1].contains("the diff") && prompts[1].contains("`TestBare`"), "{}", prompts[1]);
+    assert!(prompts[2].contains("the diff around clamp.go:5"), "{}", prompts[2]);
+}
+
+#[test]
+fn a_malformed_probe_beyond_the_limit_is_not_missing() {
+    let backend = scripted(&[]);
+    let Some((_scratch, env)) = go_env() else { return };
+    let below = go_test("TestBelow", "\tif Clamp(1, 5) != 1 {\n\t\tt.Fatal()\n\t}");
+    let answer = plan(vec![probe("Below", "below_test.go", "TestBelow", &below, 5, ""), serde_json::json!({"title": "cut off"})]);
+    let change = Change { diff: "", diff_about: &|_, _| String::new(), intent: None };
+    for (max_probes, gaps) in [(1, 0), (2, 1)] {
+        backend.responses.lock().unwrap().push(answer.clone());
+        let run = run_probes(&backend, &env, &change, &ProbeOptions { max_probes, ..options() });
+        assert_eq!((run.results.len(), run.gaps.len()), (1, gaps), "{:?}", run.gaps);
+    }
 }
 
 #[test]
