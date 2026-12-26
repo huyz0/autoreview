@@ -12,9 +12,9 @@ both.
             and its verdicts.
   template  writes the findings that nobody has judged yet as YAML, without
             what the tests said about them, but with the direction, which one
-            has to know. Whoever reads them replaces `unread`: `bug` (the bug that the
-            fix removes), `other` (another real defect), `wrong` (a false
-            alarm) or null (can't tell).
+            has to know. Whoever reads them replaces `unread`: `bug` (the bug
+            that the fix removes), `other` (another real defect), `wrong` (a
+            false alarm) or null (can't tell).
   score     prints the results, with the verdicts of --labels
 
 The model sees the project and its two commits. bwrap hides /tmp, --workdir, the
