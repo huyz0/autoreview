@@ -69,7 +69,7 @@ elif "Is this failure a real bug in the change" in prompt:
 elif "Does this failure demonstrate" in prompt:
     body = {"demonstrates": True, "at_location": True, "reason": "Clamp(5, 5) returned 4"}
 elif "Fix it with the smallest correct code change" in prompt:
-    asked = "fixer: good for probes" not in prompt or "title: Clamp lowers" in prompt
+    asked = "fixer: good for probes" not in prompt or "title: Clamp lowers values equal" in prompt
     new = "if v > hi {\n\t\treturn hi" if "fixer: good" in prompt and asked else "if v >= hi {\n\t\treturn hi - 2"
     body = {"skip": False, "reason": "keep hi", "edits": [{"file": "clamp.go", "old": "if v >= hi {\n\t\treturn hi - 1", "new": new}]}
     if "fixer: two files" in prompt and "title: Clamp lowers" not in prompt:
@@ -91,6 +91,8 @@ elif "# Correctness review" in system:
         body["findings"][0]["suggestion"] = {"description": "keep hi", "patch": patch}
         if "minor" in prompt:
             body["findings"][0]["severity"] = "medium"
+        if "sure of it" in prompt:
+            body["findings"][0] |= {"title": "Clamp lowers values that equal hi", "confidence": 0.95}
         # As if autoreview had said so.
         body["findings"][0]["meta"] = {"fixVerification": {"label": "verified", "checks": []}}
     if "clamp.js" in prompt:
@@ -359,6 +361,14 @@ fn a_bug_that_a_probe_caught_gets_a_fix() {
     let Some((stdout, finding)) = review_and_fix("probe,fix", "fixer: good", "autoreview-execution") else { return };
     assert!(stdout.contains("✓ fix verified: Clamp lowers values equal to hi"), "{stdout}");
     assert_eq!(finding["meta"]["fixVerification"]["label"], "verified");
+    assert!(finding["suggestion"]["patch"].as_str().unwrap().contains("+\tif v > hi {"), "{finding}");
+    // The reviewer's finding of the same bug, without a test and with a wrong
+    // patch, is the one that the report keeps.
+    let (stdout, finding) = review_and_fix("probe,fix", "reviewer: wrong, sure of it, fixer: good for probes", "claude-code").unwrap();
+    assert!(stdout.contains("suppressed 1 duplicate"), "{stdout}");
+    assert_eq!(finding["title"], "Clamp lowers values that equal hi");
+    assert_eq!(finding["meta"]["fixVerification"]["label"], "verified");
+    assert_eq!(finding["meta"]["reproduction"]["status"], "reproduced");
     assert!(finding["suggestion"]["patch"].as_str().unwrap().contains("+\tif v > hi {"), "{finding}");
 }
 

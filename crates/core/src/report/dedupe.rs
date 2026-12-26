@@ -1,10 +1,30 @@
 use std::collections::HashMap;
 
-use autoreview_schema::{Finding, SuppressedFinding, SuppressedReason};
+use autoreview_schema::{Finding, FindingSourceKind, FixLabel, FixVerification, SuppressedFinding, SuppressedReason};
+
+use crate::execution::repro::{attach, is_reproduced, ReproStatus, Reproduction};
 
 pub struct DedupeResult {
     pub findings: Vec<Finding>,
     pub suppressed: Vec<SuppressedFinding>,
+}
+
+/// Hands the fix of a `dropped` duplicate over to the finding that is `kept`,
+/// with the test that showed the bug and that the fix makes pass. Not if the
+/// kept one has a test of its own: the fix was tried on that already.
+fn take_over_fix(kept: &mut Finding, dropped: &Finding) {
+    let by_models = [&*kept, dropped].iter().all(|finding| finding.source.kind == FindingSourceKind::Agent);
+    if !by_models || is_reproduced(kept) || kept.location.path != dropped.location.path {
+        return;
+    }
+    let (Some(test), Some(fix)) = (Reproduction::of(dropped), FixVerification::of(dropped)) else {
+        return;
+    };
+    if test.status == ReproStatus::Reproduced && fix.label == FixLabel::Verified {
+        attach(kept, &test);
+        fix.attach(kept);
+        kept.suggestion = dropped.suggestion.clone();
+    }
 }
 
 /// Exact-fingerprint dedupe: when two findings share a primary fingerprint,
@@ -22,11 +42,12 @@ pub fn dedupe_exact(findings: Vec<Finding>) -> DedupeResult {
                 by_fingerprint.insert(key, finding);
             }
             Some(existing) => {
-                let (kept, dropped) = if existing.confidence >= finding.confidence {
+                let (mut kept, dropped) = if existing.confidence >= finding.confidence {
                     (existing, finding)
                 } else {
                     (finding, existing)
                 };
+                take_over_fix(&mut kept, &dropped);
                 suppressed.push(SuppressedFinding {
                     finding: dropped,
                     reason: SuppressedReason::Duplicate,
@@ -105,11 +126,13 @@ pub fn dedupe_fuzzy(
             if fuzzy_match(existing, &finding, line_window, title_threshold) {
                 if finding.confidence > existing.confidence {
                     let dropped = std::mem::replace(existing, finding);
+                    take_over_fix(existing, &dropped);
                     suppressed.push(SuppressedFinding {
                         finding: dropped,
                         reason: SuppressedReason::Duplicate,
                     });
                 } else {
+                    take_over_fix(existing, &finding);
                     suppressed.push(SuppressedFinding {
                         finding,
                         reason: SuppressedReason::Duplicate,
@@ -157,7 +180,7 @@ fn identified_by_same_analyzer(left: &Finding, right: &Finding) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use autoreview_schema::{FindingSource, FindingSourceKind, Location, LocationRange, Side};
+    use autoreview_schema::{FindingSource, Location, LocationRange, Side};
 
     fn make_finding(fingerprint: &str, confidence: f64, kind: FindingSourceKind) -> Finding {
         Finding {
@@ -220,6 +243,42 @@ mod tests {
             result.suppressed[0].finding.source.kind,
             FindingSourceKind::Agent
         );
+    }
+
+    /// Its title and severity stay.
+    #[test]
+    fn a_kept_finding_takes_over_the_verified_fix_of_its_duplicate() {
+        let with = |confidence, kind, test: &str, label: &str| {
+            let mut finding = make_finding("fp1", confidence, kind);
+            finding.meta = serde_json::from_value(serde_json::json!({
+                "reproduction": {"status": test, "reason": format!("{confidence}"), "attempts": 1},
+                "fixVerification": {"label": label, "checks": [], "rounds": 1}
+            })).unwrap();
+            finding.suggestion = serde_json::from_value(serde_json::json!({"description": format!("{confidence}"), "patch": "p", "safety": "needs-review"})).unwrap();
+            finding
+        };
+        let agent = FindingSourceKind::Agent;
+        for (kept, dropped, taken) in [
+            (with(0.95, agent, "not_reproduced", "unchecked"), with(0.9, agent, "reproduced", "verified"), true),
+            (make_finding("fp1", 0.95, agent), with(0.9, agent, "reproduced", "verified"), true),
+            (with(0.95, agent, "reproduced", "builds"), with(0.9, agent, "reproduced", "verified"), false),
+            (with(0.95, agent, "not_reproduced", "builds"), with(0.9, agent, "reproduced", "builds"), false),
+            (with(0.95, agent, "not_reproduced", "builds"), with(0.9, agent, "not_reproduced", "verified"), false),
+            (make_finding("fp1", 1.0, FindingSourceKind::Analyzer), with(0.9, agent, "reproduced", "verified"), false),
+        ] {
+            for findings in [vec![kept.clone(), dropped.clone()], vec![dropped.clone(), kept.clone()]] {
+                for result in [dedupe_exact(findings.clone()), dedupe_fuzzy(findings, 3, 0.55)] {
+                    let mut expected = kept.clone();
+                    if taken {
+                        expected.suggestion = dropped.suggestion.clone();
+                        expected.meta = dropped.meta.clone();
+                        expected.tags = Some(vec!["reproduced".into()]);
+                    }
+                    assert_eq!(serde_json::to_value(&result.findings).unwrap(), serde_json::json!([expected]));
+                    assert_eq!(result.suppressed[0].finding.confidence, dropped.confidence);
+                }
+            }
+        }
     }
 
     #[test]

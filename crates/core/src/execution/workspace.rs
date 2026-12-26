@@ -40,6 +40,11 @@ pub fn elsewhere(mut command: Command) -> Command {
         "GIT_INDEX_FILE",
         "GIT_OBJECT_DIRECTORY",
         "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        // Another meaning for the paths that git is given.
+        "GIT_LITERAL_PATHSPECS",
+        "GIT_GLOB_PATHSPECS",
+        "GIT_NOGLOB_PATHSPECS",
+        "GIT_ICASE_PATHSPECS",
     ] {
         command.env_remove(name);
     }
@@ -640,7 +645,9 @@ mod tests {
     #[test]
     fn git_works_elsewhere_than_in_the_repository_of_a_hook() {
         let git = elsewhere(Command::new("git"));
-        assert!(git.get_envs().any(|(name, value)| name == "GIT_DIR" && value.is_none()));
+        for left_out in ["GIT_DIR", "GIT_LITERAL_PATHSPECS"] {
+            assert!(git.get_envs().any(|(name, value)| name == left_out && value.is_none()), "{left_out}");
+        }
     }
 
     #[cfg(unix)]
