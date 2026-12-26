@@ -16,6 +16,7 @@ pub mod runner;
 pub mod sandbox;
 pub mod setup;
 pub mod venv;
+mod version_file;
 pub mod workspace;
 
 use std::path::{Path, PathBuf};

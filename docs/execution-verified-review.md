@@ -396,13 +396,15 @@ reviewed code. If that can't be set up, the report notes
   would import the copy.
 - A command of your own that sets `PYTHONPATH` has to keep what is in it, as in
   `PYTHONPATH="src:$PYTHONPATH" pytest {file}`.
-- Your working tree stays on the import path, after everything else, for what
-  no commit has: a clone, a generated module or a new package. A submodule that
-  the checkout lacks, as described at the top, comes from there too. They come
-  from there as you have them. What git doesn't have inside a package that is
-  in the checkout is not found, also not in a submodule, such as a
-  `_version.py` that the build writes or a compiled module. A test that needs
-  it is reported as not built. Django doesn't start if an app without
+- Your working tree stays on the import path, after everything else, for what no
+  commit has: a clone, a generated module or a new package. A submodule that the
+  checkout lacks, as described at the top, comes from there too. They come from
+  there as you have them. What git doesn't have inside a package that is in the
+  checkout is not found, also not in a submodule, such as a compiled module. A
+  test that needs it is reported as not built. A version file that git ignores,
+  such as the `_version.py` of setuptools-scm and hatch-vcs, is copied from your
+  working tree: a `.py` file with the word `version` in its name, not in a
+  directory that is ignored itself. Django doesn't start if an app without
   `__init__.py` has a module that no commit has, since the app is then in two
   places.
 - An editable install that setuptools made with `editable_mode=strict`, or that

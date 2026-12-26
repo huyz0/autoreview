@@ -9,6 +9,7 @@ use std::sync::{Mutex, PoisonError};
 
 use super::environment::Variables;
 use super::venv::{environment_at, environment_on_path, is_active, Environment};
+use super::version_file;
 use super::workspace::{all_submodules, elsewhere, path_from};
 
 /// Python runs a module of this name at its start.
@@ -32,13 +33,16 @@ pub struct Python {
 }
 
 impl Python {
-    /// For tests in `checkouts` of commits of `repo`.
+    /// For tests in `checkouts` of commits of `repo`, which get the version
+    /// files of its build.
     pub fn new(repo: &Path, checkouts: &[&Path]) -> std::io::Result<Self> {
         let dir = tempfile::tempdir()?;
         std::fs::write(dir.path().join("sitecustomize.py"), CUSTOMIZE)?;
         let named = std::path::absolute(repo)?;
         let repo = repo.canonicalize()?;
         let common = directory(&repo, "--git-common-dir")?;
+        // A test that needs one that is missing is reported as not built.
+        let _ = version_file::copy_into(checkouts, &repo);
         let mut tracked = BTreeSet::new();
         // What a checkout lacks comes from the working tree.
         let mut missing = BTreeSet::new();

@@ -186,14 +186,15 @@ fn a_javascript_test_uses_the_installed_packages() {
 }
 
 /// The same for Python, without a sandbox, which would hide `/tmp` and so the
-/// environment here. The active environment comes before
-/// `.venv`. It has pytest and an editable install, which points at the working
-/// tree. The submodule is as it was committed.
+/// environment here. The active environment comes before `.venv`. It has
+/// pytest and an editable install, which points at the working tree. The
+/// submodule is as it was committed. The package needs a file that its build
+/// wrote.
 #[cfg(unix)]
 #[test]
 fn a_python_test_uses_the_environment_but_not_the_working_tree() {
     let base = "from limits import SHIFT\n\ndef clamp(v, hi):\n    if v > hi:\n        return hi\n    return v - SHIFT\n";
-    let repo = init_repo(&[("pyproject.toml", ""), (".gitignore", ".venv\nenv\n"), ("src/demo/__init__.py", ""), ("src/demo/clamp.py", base)]);
+    let repo = init_repo(&[("pyproject.toml", ""), (".gitignore", ".venv\nenv\n_version.py\n"), ("src/demo/__init__.py", "from ._version import version\n"), ("src/demo/clamp.py", base)]);
     let submodule = repo.path().join("src/limits");
     std::fs::create_dir(&submodule).unwrap();
     std::fs::write(submodule.join("__init__.py"), "SHIFT = 0\n").unwrap();
@@ -204,6 +205,7 @@ fn a_python_test_uses_the_environment_but_not_the_working_tree() {
     repo.commit(&[("src/demo/clamp.py", &base.replace("v > hi", "v >= hi").replace("return hi", "return hi - 1"))], "clamp");
     std::fs::write(repo.path().join("src/demo/clamp.py"), base).unwrap();
     std::fs::write(submodule.join("__init__.py"), "SHIFT = 7\n").unwrap();
+    std::fs::write(repo.path().join("src/demo/_version.py"), "version = '1'\n").unwrap();
     // Nothing runs with the pytest of the one that isn't active.
     let mut packages = std::path::PathBuf::new();
     for (environment, pytest) in [(".venv", ""), ("env", FAKE_PYTEST)] {
