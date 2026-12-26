@@ -93,6 +93,7 @@ def find_rust(code, root, test):
     name = re.sub(r"(::case_\w+)+$", "", test).split("::")[-1]
     found = [path for path, text in code.items()
              if Path(path).is_relative_to(Path(root).parent) and len(re.findall(rf"\bfn {name}\b", text)) == 1]
+    found = [root] if root in found else found
     return (found[0], name) if len(found) == 1 else None
 
 
@@ -141,7 +142,8 @@ def shows_bug(repo, commits, caches, answer, scratch):
         results.append(set(found.values()))
         text += output[-1500:]
     shutil.rmtree(directory)
-    return results == [{True}, {False}], text
+    # Of a test with parameters, one case is enough.
+    return results[0] == {True} and False in results[1], text
 
 
 def changed_line(project, base, head, source):

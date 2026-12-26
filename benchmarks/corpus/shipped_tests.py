@@ -181,17 +181,23 @@ def changes_inline_test(repo, parent, commit, path):
     """Whether a changed line of a Rust file is in an item for tests only, or in a test."""
     for side in (parent, commit):
         changed = changed_lines(repo, parent, commit, side, path)
-        indent = end = None
+        indent = end = string = None
         for number, line in enumerate(split_lines(show(repo, side, path)), 1):
             if end is None and (re.match(rf"\s*{CFG_TEST}", line) or TEST_ATTRIBUTE.match(line)):
                 indent = re.match(r"\s*", line)[0]
                 # As rustfmt writes it: to a line with the same indent that ends the item.
                 end = re.compile(rf"{indent}(\}}|[^\s#/].*(;|,|\}})\s*$)")
             elif end and re.match(rf"{indent}[^\s#/].*\{{\s*$", line):
-                end = re.compile(rf"{indent}\}}")
+                # A module of tests is the last item of its file, as a rule.
+                end = re.compile("(?!)" if re.match(r"(pub\S* )?mod ", line) else rf"{indent}\}}")
             if end and number in changed:
                 return True
-            if end and end.match(line):
+            opened = re.search(r"\br(#+)\"(?!.*\"\1)", line)
+            if string:
+                string = None if string in line else string
+            elif opened:
+                string = f'"{opened[1]}'
+            elif end and end.match(line):
                 end = None
     return False
 
@@ -201,6 +207,11 @@ def is_test_file(path, suffix):
     if suffix == ".rs":
         return name.endswith(suffix) and not re.search(r"(^|/)(docs?|examples?|fixtures?|testdata|benchmarks?)/", path)
     return name.endswith("_test.go") if suffix == ".go" else bool(re.match(r"(test_.*|.*_test)\.py$", name))
+
+
+def test_files(record):
+    """The files of the fix that have tests to run, and not only data for them."""
+    return [path for kind, path in record["tests"] if kind != "D" and is_test_file(path, LANGUAGES[record["language"]])]
 
 
 def clone(workdir, slug, depth, commit=None):
@@ -540,7 +551,7 @@ def check(record, args):
     parent = git(repo, "rev-parse", f"{commit}^1")
     language = record["language"]
     tests = [path for _, path in record["tests"]]
-    runnable = [path for kind, path in record["tests"] if kind != "D" and is_test_file(path, LANGUAGES[language])]
+    runnable = test_files(record)
     if any(not re.fullmatch(r"[\w./+-]+", path) for path in tests + record["source"]):
         return left_out(record, "has an odd path")
     trees = {with_tests: sides(repo, record, tree(repo, parent, commit, tests) if with_tests else parent) for with_tests in (True, False)}
