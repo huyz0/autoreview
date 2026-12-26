@@ -250,10 +250,7 @@ fn record(finding: &mut Finding, verification: &FixVerification, patch: Option<S
     match (patch, &mut finding.suggestion) {
         (Some(patch), _) if usable => {
             finding.suggestion = Some(Suggestion {
-                description: format!(
-                    "Fix written by the model and checked by autoreview ({}).",
-                    verification.label.as_str()
-                ),
+                description: "Fix written by the model and checked by autoreview.".into(),
                 patch: Some(patch),
                 safety: PatchSafety::NeedsReview,
             });
