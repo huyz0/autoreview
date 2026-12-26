@@ -2,10 +2,12 @@
 //! numbers when it is small enough, otherwise a list of changed files.
 
 use std::borrow::Cow;
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::Command;
 
 const MAX_INLINE_DIFF_CHARS: usize = 20_000;
+const LEFT_OUT: &str = "(lines left out)\n";
 
 /// The diff text handed to specialists: inline if small enough, otherwise
 /// just the changed-file list (the specialist can still Read/Grep the repo
@@ -107,8 +109,7 @@ fn number_diff_lines(diff: &str) -> String {
 
 /// The diff for a model that has no tools and is asked about `line` of
 /// `path`: all of it if it is small enough. Otherwise that file's part, cut
-/// around the line if need be, and as many other files as fit, small ones
-/// first, as tests and documents can say what the change is meant to do.
+/// around the line if need be, and as much of the other files as fits.
 pub(super) fn diff_about(
     repo_root: &Path,
     base_ref: &str,
@@ -122,32 +123,110 @@ pub(super) fn diff_about(
     if whole.chars().count() <= MAX_INLINE_DIFF_CHARS {
         return number_diff_lines(&whole);
     }
-    let path = path.trim_start_matches("./");
-    let (about, mut others): (Vec<_>, Vec<_>) = split_by_file(&whole).into_iter().partition(|part| is_about(part, path));
-    // Leaves room for other files.
-    let mut shown = cut_around(&number_diff_lines(&about.concat()), line, MAX_INLINE_DIFF_CHARS / 4 * 3);
-    others.sort_by_key(|other| other.len());
-    for other in others {
-        let other = number_diff_lines(other);
-        if shown.len() + other.len() > MAX_INLINE_DIFF_CHARS {
-            break;
-        }
-        shown.push_str(&other);
-    }
+    let shown = part_about(&whole, path, line);
     format!(
         "{shown}\n(Only a part of the diff is shown, as it is too large. Tests or documents that are not shown may say more about what is meant to change. All changed files:\n{})",
         file_list(files)
     )
 }
 
+fn part_about(whole: &str, path: &str, line: u32) -> String {
+    let path = path.trim_start_matches("./");
+    let (about, others): (Vec<_>, Vec<_>) = split_by_file(whole).into_iter().partition(|part| is_about(part, path));
+    // Leaves room for other files.
+    let shown = cut_around(&number_diff_lines(&about.concat()), line, MAX_INLINE_DIFF_CHARS / 4 * 3);
+    let room = MAX_INLINE_DIFF_CHARS.saturating_sub(shown.len());
+    shown + &most_telling(&others, room)
+}
+
+/// As much of `files` as fits in `room`. Changed tests come first, as they
+/// say best what the change is meant to do, then the others.
+fn most_telling(files: &[&str], mut room: usize) -> String {
+    let (tests, others): (Vec<_>, Vec<_>) = files.iter().map(|file| number_diff_lines(file)).partition(|file| is_test(file));
+    let (whole_tests, large_tests) = whole_files(tests, &mut room);
+    let hunks = some_hunks(&large_tests, &mut room);
+    whole_tests + &hunks + &whole_files(others, &mut room).0
+}
+
+/// The files that fit in `room` whole, small ones first, and the rest.
+fn whole_files(mut files: Vec<String>, room: &mut usize) -> (String, Vec<String>) {
+    files.sort_by_key(String::len);
+    let (mut shown, mut rest) = (String::new(), Vec::new());
+    for file in files {
+        if file.len() <= *room {
+            *room -= file.len();
+            shown.push_str(&file);
+        } else {
+            rest.push(file);
+        }
+    }
+    (shown, rest)
+}
+
+/// The hunks of `files` that take lines away and fit in `room`, small ones
+/// first. They hold what used to be expected; hunks that only add are left
+/// out for the sake of other files, which can say what is meant as well.
+fn some_hunks(files: &[String], room: &mut usize) -> String {
+    let files: Vec<_> = files.iter().map(|file| split_before(file, "@@ ")).collect();
+    let mut order = Vec::new();
+    for (index, file) in files.iter().enumerate() {
+        // The first piece is the file's header.
+        for (at, hunk) in file.iter().enumerate().skip(1) {
+            if hunk.lines().any(|line| line.starts_with("       - ")) {
+                order.push((hunk.len(), index, at));
+            }
+        }
+    }
+    order.sort_unstable();
+    let mut chosen: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); files.len()];
+    for (len, index, at) in order {
+        // Each hunk can leave a gap behind it, and the first one before it.
+        let header = if chosen[index].is_empty() { files[index][0].len() + LEFT_OUT.len() } else { 0 };
+        let cost = header + len + LEFT_OUT.len();
+        if cost <= *room {
+            *room -= cost;
+            chosen[index].insert(at);
+        }
+    }
+    let mut shown = String::new();
+    for (file, chosen) in files.iter().zip(&chosen).filter(|(_, chosen)| !chosen.is_empty()) {
+        shown.push_str(file[0]);
+        for (at, hunk) in file.iter().enumerate().skip(1) {
+            if chosen.contains(&at) {
+                shown.push_str(hunk);
+            } else if at == 1 || chosen.contains(&(at - 1)) {
+                shown.push_str(LEFT_OUT);
+            }
+        }
+    }
+    shown
+}
+
 /// The parts of a diff that are about one file each. No line of a file's
 /// contents starts like a header, as each has a mark in front.
 fn split_by_file(diff: &str) -> Vec<&str> {
+    split_before(diff, "diff --git ")
+}
+
+/// `text` in pieces that start with each line that starts with `mark`.
+fn split_before<'a>(text: &'a str, mark: &str) -> Vec<&'a str> {
     let starts: Vec<_> = std::iter::once(0)
-        .chain(diff.match_indices("\ndiff --git ").map(|(at, _)| at + 1))
-        .chain([diff.len()])
+        .chain(text.match_indices(&format!("\n{mark}")).map(|(at, _)| at + 1))
+        .chain([text.len()])
         .collect();
-    starts.windows(2).map(|range| &diff[range[0]..range[1]]).collect()
+    starts.windows(2).map(|range| &text[range[0]..range[1]]).collect()
+}
+
+/// The lines of a file's part of a diff before its first hunk. Git ends a
+/// name that has spaces with a tab, which is left out.
+fn header(part: &str) -> impl Iterator<Item = &str> {
+    part.lines().take_while(|line| !line.starts_with("@@ ")).map(|line| line.trim_end_matches('\t'))
+}
+
+fn is_test(part: &str) -> bool {
+    header(part)
+        .filter_map(|line| line.strip_prefix("+++ b/").or_else(|| line.strip_prefix("--- a/")))
+        .any(autoreview_core::is_test_source)
 }
 
 /// Whether a file's part of a diff is about `path`, by its header. A name
@@ -156,9 +235,7 @@ fn is_about(part: &str, path: &str) -> bool {
     let whole = format!("diff --git a/{path} b/{path}");
     let deleted = format!("--- a/{path}");
     let names = ["+++ b/", "rename to ", "copy to "];
-    // Git ends a name that has spaces with a tab.
-    let header: Vec<_> =
-        part.lines().take_while(|line| !line.starts_with("@@ ")).map(|line| line.trim_end_matches('\t')).collect();
+    let header: Vec<_> = header(part).collect();
     header.contains(&whole.as_str())
         || header.contains(&deleted.as_str()) && header.contains(&"+++ /dev/null")
         || header.iter().any(|line| names.iter().any(|name| line.strip_prefix(name) == Some(path)))
@@ -194,7 +271,7 @@ fn cut_around(diff: &str, line: u32, limit: usize) -> String {
             break;
         }
     }
-    let gap = |cut: bool| if cut { "(lines left out)\n" } else { "" };
+    let gap = |cut: bool| if cut { LEFT_OUT } else { "" };
     format!("{}{}{}{}", lines[..first].concat(), gap(from > first), lines[from..to].concat(), gap(to < lines.len()))
 }
 
@@ -295,6 +372,77 @@ mod about_tests {
             assert!(text.contains("+ the test") && text.contains("+ added"), "small files still fit: {text}");
             assert!((super::MAX_INLINE_DIFF_CHARS / 2..super::MAX_INLINE_DIFF_CHARS).contains(&text.len()));
         }
+    }
+
+    /// A file's part of a diff with these hunks.
+    fn part(path: &str, hunks: &[String]) -> String {
+        let hunks: String = hunks.iter().map(|hunk| format!("@@ -1,9 +1,9 @@\n{hunk}")).collect();
+        format!("diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n{hunks}")
+    }
+
+    #[test]
+    fn of_other_files_the_changed_tests_come_first() {
+        let whole = [
+            part("src/a.py", &["+asked\n".repeat(700)]),
+            part("CHANGELOG", &["+what changes\n".into()]),
+            part("docs/a.md", &["+document\n".repeat(400)]),
+            part("tests/test_a.py", &["+a new test\n".repeat(300), "-old result\n+new result\n".into(), "+more\n".repeat(5_000)]),
+            part("tests/test b.py\t", &["-another\n".repeat(150)]),
+        ]
+        .concat();
+        let shown = super::part_about(&whole, "src/a.py", 3);
+        let count = |text: &str| shown.matches(text).count();
+        assert_eq!((count("+ asked"), count(" - another")), (700, 150), "{shown}");
+        assert_eq!((count(" - old result"), count("+ a new test"), count("+ more")), (1, 0, 0), "{shown}");
+        assert_eq!((count("(lines left out)"), count("+++ b/tests/test_a.py")), (2, 1), "{shown}");
+        assert_eq!((count("+ what changes"), count("docs/a.md")), (1, 0), "{shown}");
+        assert!(shown.len() <= super::MAX_INLINE_DIFF_CHARS, "{}", shown.len());
+        let at = |text: &str| shown.find(text);
+        assert!(at("+ asked") < at(" - another") && at(" - another") < at(" - old result") && at(" - old result") < at("CHANGELOG"));
+    }
+
+    #[test]
+    fn whole_tests_come_before_parts_of_large_ones_and_small_ones_first() {
+        let hunk = |lines: usize| format!("-old {lines}\n{}", "+new\n".repeat(lines));
+        let large = part("a_test.go", &["+added\n".repeat(20), hunk(40), "+added\n".repeat(60)]);
+        let [small, medium] = [30, 32].map(|lines| part(&format!("b{lines}_test.go"), &[hunk(lines)]));
+        let only = super::most_telling(&[&large], 1_000);
+        assert!(only.contains(" - old 40") && !only.contains("+ added"), "{only}");
+        assert_eq!(only.matches("(lines left out)").count(), 2, "{only}");
+        // Exactly as much room as the hunk with its header and marks takes.
+        assert_eq!(super::most_telling(&[&large], only.len()), only);
+        assert_eq!(super::most_telling(&[&large], only.len() - 1), "");
+        let both = super::most_telling(&[&large, &medium, &small], 600);
+        assert!(both.contains(" - old 30") && !both.contains(" - old 32") && !both.contains(" - old 40"), "{both}");
+    }
+
+    #[test]
+    fn many_small_hunks_stay_within_the_room() {
+        let test = part("a_test.go", &std::array::from_fn::<_, 200, _>(|at| format!("-\n+{}\n", "x".repeat(at % 2 * 30))));
+        let shown = super::most_telling(&[&test], 5_000);
+        assert!(shown.len() <= 5_000 && shown.len() > 4_800, "{}", shown.len());
+        assert!(shown.matches("(lines left out)").count() > 20, "{shown}");
+        // Data of tests is not a test.
+        let data = part("tests/all.json", &std::array::from_fn::<_, 200, _>(|_| "-1\n+2\n".into()));
+        let deleted = "diff --git a/tests/b.py b/tests/b.py\n--- a/tests/b.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n";
+        let shown = super::most_telling(&[&data, &test, deleted], 5_000);
+        assert!(shown.contains(" - gone") && shown.contains("a_test.go") && !shown.contains("all.json"), "{shown}");
+    }
+
+    #[test]
+    fn hunks_that_take_expected_results_away_come_before_new_tests() {
+        let hunk = |lines: usize| format!("-old {lines}\n{}", "+new\n".repeat(lines));
+        let test = part("a_test.go", &["+added\n".repeat(20), hunk(40), "+added\n".repeat(20), "+added\n".repeat(20)]);
+        let shown = super::most_telling(&[&test, "diff --git a/x b/x\nBinary files differ\n"], 900);
+        assert!(shown.contains(" - old 40") && !shown.contains("+ added"), "{shown}");
+        assert_eq!(shown.matches("(lines left out)").count(), 2, "{shown}");
+        assert!(shown.contains("Binary files differ\n"), "{shown}");
+        assert_eq!(super::most_telling(&[&test], 100), "");
+        // A test that fits whole goes before the small hunks of one that
+        // doesn't.
+        let whole = part("b_test.go", &[hunk(60)]);
+        let shown = super::most_telling(&[&test, &whole], 1_000);
+        assert!(shown.contains(" - old 60") && !shown.contains(" - old 40"), "{shown}");
     }
 
     #[test]

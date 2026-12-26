@@ -104,9 +104,12 @@ A probe becomes a finding only when all of these hold:
 3. The judge model agrees the failure is a bug in the change, not a
    deliberate change of behavior or a wrong expectation. It gets the commit
    messages and the diff. Of a large diff it gets the part around the
-   probe's line and the smallest other files. That the change removes the
-   code behind a behavior is not taken as a sign that the author meant to
-   end the behavior.
+   probe's line, then changed tests, then other files, small ones first and
+   as much as fits. Of a test that is too large it gets the hunks that
+   take lines away. That the change removes the code behind a behavior is
+   not taken as a sign that the author meant to end the behavior. A probe
+   that couldn't run on base and failed before it got to what it checks,
+   for example because there is no network, is no bug.
 
 Probe findings come from tool `autoreview-execution` (aspect `probe`),
 category `correctness`, confidence 0.9, severity from the judge but never

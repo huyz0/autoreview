@@ -170,7 +170,7 @@ fn judge_prompt(change: &Change<'_>, intent: &str, probe: &Probe, head: &str, ba
     let stated = change.intent.unwrap_or("(nothing, there is no commit message)");
     let base_line = match base {
         Some(outcome) => format!("On the base commit, before the change, the same test: {outcome:?}."),
-        None => "The test could not run on the base commit (it needs code the change added).".to_string(),
+        None => "The test could not run on the base commit (it needs code the change added), so nothing shows that it works at all. If the output shows that it failed before it got to the behavior it checks, for example because a network, a service or a file is missing or its own setup is wrong, answer no, even if the code looks wrong to you.".to_string(),
     };
     format!(
         "A test was written to check a code change, and it fails on the changed code. Decide whether it shows a bug in the change.\n\n\
