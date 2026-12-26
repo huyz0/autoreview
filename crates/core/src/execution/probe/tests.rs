@@ -74,7 +74,7 @@ fn go_env() -> Option<(tempfile::TempDir, ExecutionEnv)> {
 }
 
 fn run_on_change(backend: &Scripted, env: &ExecutionEnv, diff: &str, intent: &str) -> ProbeRun {
-    let change = Change { diff, diff_about: &|path| format!("the diff of {path}"), intent };
+    let change = Change { diff, diff_about: &|path, line| format!("the diff around {path}:{line}"), intent: Some(intent) };
     run_probes(backend, env, &change, &options())
 }
 
@@ -165,7 +165,7 @@ fn a_judge_no_dismisses_an_intended_change() {
     // The author's words, what the writer made of them, and the change as
     // someone without tools can read it.
     let prompts = backend.prompts.lock().unwrap();
-    for given in ["Triple instead of double", "Clamp values to hi", "the diff of clamp.go", "`TestProbeDoubleOld`"] {
+    for given in ["Triple instead of double", "Clamp values to hi", "the diff around clamp.go:12", "`TestProbeDoubleOld`"] {
         assert!(prompts[1].contains(given), "{given}: {}", prompts[1]);
     }
 }

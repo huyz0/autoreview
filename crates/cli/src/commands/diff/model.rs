@@ -105,10 +105,10 @@ impl ModelRun<'_> {
         )
     }
 
-    /// The change for a model that can't read files and asks about `path`.
-    fn diff_about(&self, path: &str) -> String {
+    /// The change for a model that can't read files and is asked about `line` of `path`.
+    fn diff_about(&self, path: &str, line: u32) -> String {
         let review = self.review;
-        diff_about(&review.options.repo_root, &review.facts.base_ref, &review.facts.head_ref, &review.facts.files, path)
+        diff_about(&review.options.repo_root, &review.facts.base_ref, &review.facts.head_ref, &review.facts.files, (path, line))
     }
 
     fn spring_diff(&self) -> String {
