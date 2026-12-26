@@ -247,8 +247,8 @@ autoreview diff --base origin/main --execute repro,fix
 - A test for a finding and a probe often show the same bug. So before the
   fixer is asked about a bug that a test showed, the fixes accepted so far
   in the same file are tried on it, those by the reviewer first. If one comes
-  out `verified`, both findings get it. A bug without a `verified` fix
-  at the end is tried once more with all of them. A finding whose own patch
+  out `verified`, both findings get it. If a bug has no `verified` fix
+  at the end, the others in the file are tried on it too. A finding whose own patch
   is `verified` keeps that. Of duplicates by models, the
   report keeps the one with a `verified` fix, else one that a test
   reproduced, else the most confident. One with a test takes over the
