@@ -201,7 +201,7 @@ cases:
     commit: 51c3c4e44fa78a8a09b413419372b97b2cc2a787
     language: Rust
     split: validation
-    bug: "split_at_position_complete for &str returns the empty rest and the whole input in the wrong order if no character matches."
+    bug: "If no character matches, split_at_position_complete for &str returns an empty rest that points to the start of the input and not to its end, so recognize returns an empty text."
     shows: "tests/issues.rs::issue_1808_complete_string_parser_returns_wrong_slice"
   - repo: jhpratt/deranged
     commit: b34cfe62c8f1bbcad0e79e168189bc950187808d
@@ -287,12 +287,6 @@ cases:
     split: train
     bug: "A key named __proto__ is copied like any other, which sets the prototype of the copy."
     shows: "test/index.test.ts::prototype pollution prevention"
-  - repo: streamich/memfs
-    commit: 5e5e5ca4726f615d2fa7a5dd9ae27341c6a38682
-    language: TypeScript/JavaScript
-    split: train
-    bug: "Reading behind the end of a file computes a negative length, and the stream fails with ERR_OUT_OF_RANGE."
-    shows: "src/__tests__/volume/ReadStream.test.ts::ReadStream should handle createReadStream with start parameter"
   - repo: better-auth/utils
     commit: 8fa3407a9a8d2a034d1721d648908ed2b485b0f0
     language: TypeScript/JavaScript
@@ -335,12 +329,6 @@ cases:
     split: train
     bug: "The rotation of an arc is given in degrees to a function that takes radians."
     shows: "src/tests/arctocurve.test.ts::Converting elliptical arc commands to curves should convert to correct arc"
-  - repo: open-circle/valibot
-    commit: cadada035c421878c3e88087b291ce642c91c06f
-    language: TypeScript/JavaScript
-    split: train
-    bug: "The pattern for fe80 addresses with a zone allows empty groups and a second ::, and refuses valid addresses."
-    shows: "library/src/actions/ip/ip.test.ts::ip should return dataset with issues for invalid IPv6 address"
   - repo: tinylibs/tinyspy
     commit: 5ce2bb7b43d503fa0ed0e8da7f0f389ec7be4387
     language: TypeScript/JavaScript
@@ -398,7 +386,7 @@ dropped:
     reason: "A changed docstring explains the bug."
   - repo: tokio-rs/tracing
     commit: c78ceb065299d1f20ca369e3b6d8ecb1f0b43768
-    reason: "With the bug, a test for it doesn't compile, so none can fail."
+    reason: "It only shows when code is compiled, so an ordinary test can't fail, only the project's own of the compiler's output."
   - repo: servo/rust-url
     commit: 6040dc1d7225f04556352d0ee6ec567d5af598b4
     reason: "Two fixes in one commit."
@@ -426,6 +414,9 @@ dropped:
   - repo: typescript-eslint/typescript-eslint
     commit: 8417ebcb66ae676e158d76701c9a370a3138e376
     reason: "About speed, and the test needs the built files of another package of the repository."
+  - repo: streamich/memfs
+    commit: 5e5e5ca4726f615d2fa7a5dd9ae27341c6a38682
+    reason: "The fix also turns a demo into what the test does, which the reviewer would see."
   - repo: graphql-hive/graphql-yoga
     commit: 3f0338cc67259925c0220485a4acc20ac1d09c8f
     reason: "About speed."
@@ -437,4 +428,7 @@ dropped:
     reason: "The test needs a file that the project's build writes."
   - repo: dotansimha/graphql-code-generator
     commit: 46d9d0953e35747cbbbf48e7a23682c36f00b44c
+    reason: "Two fixes in one commit."
+  - repo: open-circle/valibot
+    commit: cadada035c421878c3e88087b291ce642c91c06f
     reason: "Two fixes in one commit."

@@ -26,6 +26,7 @@ Installing has a network. Each repository has its own caches.
 
 import argparse
 from collections import Counter
+import functools
 import json
 import os
 from pathlib import Path
@@ -65,7 +66,10 @@ JS = "TypeScript/JavaScript"
 # A suffix, or several.
 LANGUAGES = {"Go": ".go", "Python": ".py", "Rust": ".rs", JS: JS_SUFFIXES}
 MANIFESTS = {"Go": MANIFEST, "Python": MANIFEST, "Rust": RUST_MANIFEST, JS: JS_MANIFEST}
-SNAPSHOT = re.compile(r"\.snap$")
+# In JavaScript, a line of a `/* … */` starts with a star.
+JS_TELLTALE = re.compile(r"[-+]\s*\*.*(\b(bug|fix(e[sd])?|issue|regression)\b|#\d+)", re.I)
+# Snapshots, tests of types, and demos: they show what the test shows, but none of them is run.
+JS_BESIDE = re.compile(r"\.snap$|\.(test|spec)-d\.[cm]?tsx?$|\.stories\.[^/]*$|(^|/)(demos?|playgrounds?|stories)/")
 # A whole line, and none that means something to the compiler.
 COMMENTS = {
     ".go": re.compile(r"\s*//(?!go:|\s*\+build|line |export )"),
@@ -120,7 +124,7 @@ def candidate(repo, record, parent, args):
     if any(MANIFESTS[record["language"]].search(path) for _, path, _ in files):
         return left_out(record, "changes a manifest")
     is_test = {path: is_rust_test(repo, parent if kind == "D" else commit, path) if suffix == path[-3:] == ".rs"
-               else bool(TEST.search(path) or suffix == JS_SUFFIXES and SNAPSHOT.search(path))
+               else bool(TEST.search(path) or suffix == JS_SUFFIXES and JS_BESIDE.search(path))
                for kind, path, _ in files}
     tests = [(kind, path) for kind, path, _ in files if is_test[path]]
     source = [(kind, path, lines) for kind, path, lines in files
@@ -139,7 +143,7 @@ def candidate(repo, record, parent, args):
     if any(has_inline_test(repo, parent, commit, path) for path in paths):
         return left_out(record, "changes a test in a source file")
     diff = git(repo, "diff", "--unified=0", parent, commit, "--", *paths)
-    if any(TELLTALE.search(line) for line in diff.split("\n") if re.match(r"[-+](?![-+])", line)):
+    if any(TELLTALE.search(line) or suffix == JS_SUFFIXES and JS_TELLTALE.match(line) for line in diff.split("\n") if re.match(r"[-+](?![-+])", line)):
         return left_out(record, "a changed comment tells about the bug")
     return {**record, "source": paths, "tests": tests}
 
@@ -385,7 +389,7 @@ class Sandbox:
         # Of the system only this, and no directory that may have files of the user.
         system = [Path("/etc") / name for name in ("alternatives", "ca-certificates", "group", "hosts", "ld.so.cache", "localtime",
                                                    "mime.types", "nsswitch.conf", "passwd", "resolv.conf", "services", "ssl")]
-        toolchains = [Path(sys.base_prefix)] + ([Path(go_root())] if shutil.which("go") else []) + rust_toolchain() + node_toolchain()
+        toolchains = [Path(sys.base_prefix)] + ([Path(go_root())] if shutil.which("go") else []) + rust_toolchain()
         if any(home.is_relative_to(path) for path in toolchains):
             raise SystemExit(f"a toolchain has all of the home directory: {toolchains}")
         shown = [(path, path) for path in toolchains if not path.is_relative_to("/usr")]
@@ -393,6 +397,8 @@ class Sandbox:
         uv = shutil.which("uv")
         if uv:
             shown.append((Path(uv).resolve(), Path("/tools/uv")))
+        node, node_links = node_tools()
+        shown += node
         path = ":".join(["/tools", *(f"{path}/bin" for path in toolchains), f"{self.caches}/bin", "/usr/local/bin", "/usr/bin", "/bin"])
         env = {"PATH": path, "HOME": str(home), "LANG": "C.UTF-8", "CI": "true", "GOFLAGS": "-buildvcs=false",
                "GOTOOLCHAIN": "local", "GOPATH": f"{self.caches}/go", "GOCACHE": f"{self.caches}/go-build",
@@ -424,6 +430,8 @@ class Sandbox:
                   if path.exists()]
         for source, target in shown:
             arguments += ["--ro-bind", str(source), str(target)]
+        for target, link in node_links:
+            arguments += ["--symlink", target, link]
         for path in (self.caches, self.directory):
             arguments += ["--bind", str(path), str(path)]
         # Git outside of the sandbox starts programs that this names.
@@ -448,11 +456,19 @@ def rust_toolchain():
     return [Path(output.strip())] if code == 0 and output.strip() != "/usr" else []
 
 
-def node_toolchain():
-    """The directory of Node and its package managers in a list, or none."""
+@functools.cache
+def node_tools():
+    """Node, npm and Corepack, as (source, target) to show and (target, link) to make. Not the
+    directory that they are in, which can be one like `~/.local` with files of the user."""
     code, output = run_for(["node", "-p", "process.execPath"], 60) if shutil.which("node") else (1, "")
-    root = Path(output.strip()).parent.parent
-    return [root] if code == 0 and root != Path("/usr") else []
+    node = Path(output.strip())
+    if code != 0 or node.is_relative_to("/usr/bin"):
+        return [], []
+    packages = node.parent.parent / "lib/node_modules"
+    programs = {"npm": "npm/bin/npm-cli.js", "npx": "npm/bin/npx-cli.js", "corepack": "corepack/dist/corepack.js"}
+    shown = [(packages / name, Path("/tools/node_modules") / name) for name in ("npm", "corepack") if (packages / name).is_dir()]
+    links = [(f"node_modules/{file}", f"/tools/{name}") for name, file in programs.items() if (packages / file).is_file()]
+    return [(node, Path("/tools/node")), *shown], links
 
 
 def run_for(command, timeout):
@@ -592,8 +608,8 @@ def install_js(sandbox, _tests):
     commands = {"pnpm-lock.yaml": "pnpm install --frozen-lockfile", "yarn.lock": "yarn install",
                 "package-lock.json": "npm ci --no-audit --no-fund", "npm-shrinkwrap.json": "npm ci --no-audit --no-fund"}
     command = next((command for lock, command in commands.items() if (sandbox.directory / lock).is_file()), "npm install --no-audit --no-fund")
-    # Install scripts of a project can start any of the package managers.
-    shims = f"mkdir -p '{sandbox.caches}/bin' && corepack enable --install-directory '{sandbox.caches}/bin'"
+    # Install scripts of a project can start any of the package managers. Node 25 and later come without Corepack.
+    shims = f"rm -rf '{sandbox.caches}/bin' && mkdir '{sandbox.caches}/bin' && if command -v corepack; then corepack enable --install-directory '{sandbox.caches}/bin'; fi"
     code, output = sandbox.run(f"{shims} && {command}", network=True, timeout=900)
     return None if code == 0 else output or "timed out"
 

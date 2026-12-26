@@ -247,10 +247,11 @@ those is left out, as the reviewer would see it. A file below `src/` only counts
 as a test if its module, or one that it is in, is declared under `#[cfg(test)]`.
 
 TypeScript and JavaScript projects are installed with their own package manager,
-and only tests of Vitest and Jest are run. They run without a build of the
-project, as in autoreview, whose checkouts only have what is in git. So a test
-that needs the built files of a package of the same repository is no valid case.
-A `/* … */` comment is left out if the fix changes all of its lines.
+and only tests of Vitest and Jest are run. For pnpm and Yarn that needs Corepack.
+They run without a build of the project, as in autoreview, whose checkouts only
+have what is in git. So a test that needs the built files of a package of the
+same repository is no valid case. Snapshots, tests of types and demos that a fix
+changes are the same on both sides, like its tests. A `/* … */` comment is left out if the fix changes all of its lines.
 
 These projects are code of strangers. Installing and testing them needs
 `bwrap`, and runs with a small part of the system in view, without this
@@ -259,9 +260,9 @@ shell's environment and with separate caches for each project.
 | First run (2026-12-26) | Go | Python | Rust | TypeScript |
 | --- | ---: | ---: | ---: | ---: |
 | Commits looked at | 1,930 | 2,970 | 20,635 | 3,437 |
-| Small fixes with a test | 65 | 51 | 250 | 258 |
-| Test shows the bug, 3 of 3 runs | 22 of 43 tried | 24 of 48 tried | 17 of 61 tried | 24 of 77 tried |
-| Kept after reading | 12 | 18 | 13 | 14 |
+| Small fixes with a test | 65 | 51 | 253 | 258 |
+| Test shows the bug, 3 of 3 runs | 22 of 43 tried | 24 of 48 tried | 17 of 62 tried | 24 of 77 tried |
+| Kept after reading | 12 | 18 | 13 | 12 |
 
 A case is reviewed in both directions: the change that brings the bug in, and
 the fix itself as the control. A reviewer that confirms as much on the
