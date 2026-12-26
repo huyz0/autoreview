@@ -119,6 +119,17 @@ def candidate(repo, record, parent, args):
     return {**record, "source": paths, "tests": tests}
 
 
+def files_of(repo, case):
+    """The record of a case of shipped-tests.yaml, as `validate` wrote it."""
+    parent = git(repo, "rev-parse", f"{case['commit']}^1")
+    subject = git(repo, "log", "-1", "--format=%s", case["commit"])
+    # The case has passed the limits, which may have been others.
+    record = candidate(repo, {**case, "subject": subject}, parent, argparse.Namespace(max_files=sys.maxsize, max_lines=sys.maxsize))
+    if "reason" in record:
+        raise ValueError(f"not a case any more: {record['reason']}")
+    return {**record, "parent": parent, "shows": [case["shows"]]}
+
+
 def is_test_file(path, suffix):
     name = Path(path).name
     return name.endswith("_test.go") if suffix == ".go" else bool(re.match(r"(test_.*|.*_test)\.py$", name))
@@ -373,7 +384,8 @@ def install_python(sandbox, _tests):
     groups = sorted(names & set(manifest.get("dependency-groups", {})))
     lists = sorted(path.relative_to(sandbox.directory) for pattern in ("*requirements*.txt", "requirements/*.txt")
                    for path in sandbox.directory.glob(pattern) if re.search(r"test|dev", path.name))
-    code, output = sandbox.run("uv venv --quiet --seed .venv", network=True, timeout=600)
+    # The Python that the sandbox shows. The project can ask for one that isn't there.
+    code, output = sandbox.run(f"uv venv --quiet --seed --python '{sys.base_prefix}/bin/python3' .venv", network=True, timeout=600)
     if code != 0:
         return output or "timed out"
     pip = "uv pip install --quiet --python .venv/bin/python"

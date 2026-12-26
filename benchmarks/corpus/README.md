@@ -255,12 +255,65 @@ shell's environment and with separate caches for each project.
 
 A case is reviewed in both directions: the change that brings the bug in, and
 the fix itself as the control. A reviewer that confirms as much on the
-control as on the bug tells nothing. No model has reviewed these cases yet.
+control as on the bug tells nothing. `shipped_review.py` does this with a real
+model, and `score` prints both next to each other:
+
+```sh
+# The machine needs bwrap, Go, uv and a signed-in `claude`. Goes on where it stopped.
+python3 benchmarks/corpus/shipped_review.py review --workdir ~/shipped-review/work --out ~/shipped-review/out/reviews.jsonl --max-usd 10
+# Findings to judge by hand, without what the tests said about them.
+python3 benchmarks/corpus/shipped_review.py template --out ~/shipped-review/out/reviews.jsonl > labels.yaml
+python3 benchmarks/corpus/shipped_review.py score --out ~/shipped-review/out/reviews.jsonl --labels labels.yaml
+# After more reviews: only the new findings, in a file of their own. `score` takes --labels more than once.
+python3 benchmarks/corpus/shipped_review.py template --out ~/shipped-review/out/reviews.jsonl --labels labels.yaml > labels-2.yaml
+```
+
+The shipped test is in neither commit, and bwrap hides `/tmp`, the clones, the
+results and this repository from the model (`--hide` for a second clone). The
+rest of the home directory can be read by a model that reads code of strangers,
+though it has no tool that sends anything. `~/.claude` stays in view, so the user's own
+instructions for Claude apply as in any review. The control is not an ordinary
+change: it shows whether the model can tell the direction. For false alarms on
+ordinary changes there is `execution_prs.py`.
+
+First run (2026-12-26, 28 cases of 14 repositories without pytest's own, Claude
+Sonnet 5.5 and Haiku 5.5, $7.22 of reported usage, 21 min with `--jobs 3`),
+intervals drawn by repository:
+
+| Reviews | Bug | Control |
+| --- | ---: | ---: |
+| The bug is found, confirmed or not | 27 of 28 (88% to 100%) | |
+| The bug is confirmed by a test | 25 of 28 (79% to 100%) | |
+| Anything is confirmed by a test | 25 of 28 (79% to 100%) | 1 of 28 (0% to 12%) |
+| Anything is found by the model | 27 of 28 (88% to 100%) | 3 of 28 (0% to 21%) |
+| Something wrong is confirmed | 0 of 28 (up to 19%) | 0 of 28 (up to 19%) |
+
+Claude read all 51 findings against the fixes; no person has checked these
+verdicts. Four of them are on three controls. Two say the same, and the tests
+confirm it: the fix of attrs ce89f5d1 broke `pickle` and `copy` of
+`FrozenInstanceError`, which is a real bug. The other two are true but minor. One,
+in dateutil, only concerns Python 2.7, and its test passed on Python 3.
+
+- `repro` alone confirms the bug in 21 cases. Four more are confirmed only by a
+  probe (attrs ce89f5d1, pycparser c0dfbe8c, urllib3 fdbc9b70, dateutil d23ff760).
+- Not confirmed: pycparser 0d79e165 was not found, ai-gateway 3d0a76c8 was
+  found with a severity too low to be tested and only as a risk, and the test for
+  protoactor-go ed0f9099 passed, as it depends on timing.
+- In two cases the judge of a probe refused the real bug, because it took what
+  the change does for what it is meant to do. `repro` confirmed both.
+- Three probes never ran, because they asked to append to a test file that
+  doesn't exist.
+
+The rates of found and confirmed bugs are probably higher than on everyday
+changes. A change that undoes a fix often removes a visible safeguard, the changes
+are small, and the model may know some of the projects' later history. The
+controls say nothing about false alarms on everyday changes.
 
 `stand_in.py` needs no model and no credentials. A program in the place of
 `claude` reports the bug and "writes" the shipped test. That test is known to
 fail on the head and pass on the base, so any other result is a fault or a
-limit of autoreview, which no model could make up for in this project. Run it
+limit of autoreview, which no model could make up for in this project. It takes
+`shipped-tests.yaml` or the output of `validate` as `--cases`. Run it
 after changes to how tests are run.
 
 Result (2026-12-26, with #388, on a machine whose system Python has pytest):
