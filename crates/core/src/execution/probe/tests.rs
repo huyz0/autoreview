@@ -151,6 +151,7 @@ fn a_probe_whose_base_run_times_out_is_inconclusive_without_asking_the_judge() {
     let run = run_on_change(&backend, &env, "", "");
     assert_eq!(run.results[0].outcome, ProbeOutcome::Inconclusive, "{:?}", run.results);
     assert!(run.results[0].reason.contains("timed out on the commit before"), "{:?}", run.results);
+    assert!(matches!(run.gaps.as_slice(), [gap] if gap.contains(&run.results[0].reason)), "{:?}", run.gaps);
     assert!(run.findings.is_empty());
 }
 

@@ -80,7 +80,8 @@ pub struct ProbeRun {
     pub intent: String,
     pub findings: Vec<AgentFinding>,
     pub results: Vec<ProbeResult>,
-    /// Why probes are missing from `results`, if any are.
+    /// What the change was not checked for, and why: probes that were lost, or
+    /// that ended in an error before it was clear whether they show a bug.
     pub gaps: Vec<String>,
     pub usage: Usage,
 }
@@ -322,14 +323,10 @@ impl Session<'_> {
         Ok(Err("the test never built or ran".into()))
     }
 
-    fn is_late(&self) -> bool {
-        self.options.deadline.is_some_and(|deadline| Instant::now() >= deadline)
-    }
-
     fn run_all(&mut self, change: &Change<'_>, probes: Vec<Probe>, run: &mut ProbeRun) {
         let count = probes.len();
         for (done, probe) in probes.into_iter().enumerate() {
-            if self.is_late() {
+            if self.options.deadline.is_some_and(|deadline| Instant::now() >= deadline) {
                 self.gaps.push(format!("Time ran out before {} of {count} probe tests ran.", count - done));
                 return;
             }
@@ -341,9 +338,7 @@ impl Session<'_> {
                 }
                 Err(err) => {
                     let reason = format!("{err:#}");
-                    if self.is_late() {
-                        self.gaps.push(format!("Time ran out during the probe test \"{title}\"."));
-                    }
+                    self.gaps.push(format!("The probe test \"{title}\" was not finished: {reason}"));
                     run.results.push(ProbeResult { title, outcome: ProbeOutcome::Inconclusive, reason });
                 }
             }
@@ -372,6 +367,8 @@ impl Session<'_> {
         Ok((at, judgement))
     }
 
+    /// An error means that it stays open whether the probe shows a bug. One
+    /// that can't be made to run is a result.
     fn check(&mut self, change: &Change<'_>, intent: &str, probe: Probe) -> anyhow::Result<(ProbeResult, Option<AgentFinding>)> {
         let title = probe.title.clone();
         let result = |outcome, reason: String| ProbeResult { title: title.clone(), outcome, reason };
@@ -392,20 +389,15 @@ impl Session<'_> {
         }
         let base = run_on_base(self.env, &test)?;
         if base.as_ref().is_some_and(|run| run.outcome == TestOutcome::TimedOut) {
-            return Ok((result(ProbeOutcome::Inconclusive, BASE_TIMED_OUT.into()), None));
+            anyhow::bail!("it fails on the change, but {BASE_TIMED_OUT}");
         }
         if base.as_ref().is_some_and(|run| run.outcome == TestOutcome::Failed) {
             return Ok((result(ProbeOutcome::Dismissed, "also fails on the base commit".into()), None));
         }
         let failure = excerpt(&head);
-        let (at, judgement) = match self.judge(change, intent, &probe, &failure, base.as_ref().map(|run| run.outcome)) {
-            Ok(judged) => judged,
-            Err(err) => {
-                let reason = format!("it fails on the change, but could not be judged: {err:#}");
-                self.gaps.push(format!("Probe test \"{title}\": {reason}"));
-                return Ok((result(ProbeOutcome::Inconclusive, reason), None));
-            }
-        };
+        let (at, judgement) = self
+            .judge(change, intent, &probe, &failure, base.as_ref().map(|run| run.outcome))
+            .context("it fails on the change, but could not be judged")?;
         if !judgement.bug {
             return Ok((result(ProbeOutcome::Dismissed, format!("judge: {}", judgement.reason)), None));
         }
