@@ -12,7 +12,7 @@ both.
             and its verdicts.
   template  writes the findings that nobody has judged yet as YAML, without
             what the tests said about them, but with the direction, which one
-            has to know. A person replaces `unread`: `bug` (the bug that the
+            has to know. Whoever reads them replaces `unread`: `bug` (the bug that the
             fix removes), `other` (another real defect), `wrong` (a false
             alarm) or null (can't tell).
   score     prints the results, with the verdicts of --labels
@@ -345,7 +345,7 @@ def key_of(row, finding):
 
 def reviewed(args):
     """The rows of reviews that ended, the abandoned ones left out."""
-    return [row for row in read(args.out) if "abandoned" not in row]
+    return [row for row in read(args.out) if "abandoned" not in row and args.only in row["repo"]]
 
 
 def verdicts(args):
@@ -456,7 +456,8 @@ def score(args):
     if unread:
         print(f"NOT DONE: {unread} cases have findings that nobody has read, so the rows about the bug and about wrong findings are too low")
     print_missing(args)
-    print(f"${spent(read(args.out)):.2f} reported, {sum(row.get('seconds', 0) for row in rows) / 60:.0f} minutes of reviews")
+    cost = spent([row for row in read(args.out) if args.only in row["repo"]])
+    print(f"${cost:.2f} reported, {sum(row.get('seconds', 0) for row in rows) / 60:.0f} minutes of reviews")
 
 
 def main():

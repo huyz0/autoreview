@@ -285,14 +285,14 @@ intervals drawn by repository:
 | The bug is found, confirmed or not | 27 of 28 (88% to 100%) | |
 | The bug is confirmed by a test | 25 of 28 (79% to 100%) | |
 | Anything is confirmed by a test | 25 of 28 (79% to 100%) | 1 of 28 (0% to 12%) |
-| Anything is found | 27 of 28 (88% to 100%) | 3 of 28 (0% to 21%) |
+| Anything is found by the model | 27 of 28 (88% to 100%) | 3 of 28 (0% to 21%) |
 | Something wrong is confirmed | 0 of 28 (up to 19%) | 0 of 28 (up to 19%) |
 
-Claude read all 51 findings against the fixes. The one confirmed on a control
-is real: the fix of attrs ce89f5d1 broke `pickle` and `copy` of
-`FrozenInstanceError`. The other two on controls are true but
-minor. One, in dateutil, only concerns Python 2.7, and its test passed on
-Python 3.
+Claude read all 51 findings against the fixes; no person has checked these
+verdicts. Four of them are on three controls. Two say the same, and the tests
+confirm it: the fix of attrs ce89f5d1 broke `pickle` and `copy` of
+`FrozenInstanceError`, which is a real bug. The other two are true but minor. One,
+in dateutil, only concerns Python 2.7, and its test passed on Python 3.
 
 - `repro` alone confirms the bug in 21 cases. Four more are confirmed only by a
   probe (attrs ce89f5d1, pycparser c0dfbe8c, urllib3 fdbc9b70, dateutil d23ff760).
@@ -304,9 +304,10 @@ Python 3.
 - Three probes never ran, because they asked to append to a test file that
   doesn't exist.
 
-These rates are an upper limit for everyday changes. A change that undoes a fix
-often removes a visible safeguard, the changes are small, and the model may know
-some of the projects' later history.
+The rates of found and confirmed bugs are probably higher than on everyday
+changes. A change that undoes a fix often removes a visible safeguard, the changes
+are small, and the model may know some of the projects' later history. The
+controls say nothing about false alarms on everyday changes.
 
 `stand_in.py` needs no model and no credentials. A program in the place of
 `claude` reports the bug and "writes" the shipped test. That test is known to
