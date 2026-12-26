@@ -8,7 +8,8 @@ both.
 
   review    reviews the cases in random order, both directions of a case one
             after the other, and writes one JSON line for each direction. It
-            goes on where it stopped. Delete a line to do it again.
+            goes on where it stopped. To do a direction again, delete its line
+            and its verdicts.
   template  writes the findings that nobody has judged yet as YAML, without
             what the tests said about them, but with the direction, which one
             has to know. A person replaces `unread`: `bug` (the bug that the
@@ -18,10 +19,12 @@ both.
 
 The model sees the project and its two commits. bwrap hides /tmp, --workdir, the
 directory of --out and this repository from it, where the fixes, their tests and
-other checkouts are. It needs `claude` signed in. A review in which the model could
-not be reached, for example because of a usage limit, does not count: `review`
-ends with exit code 3, and does it again the next time. So it does with a project
-that can't be installed, and ends after three of them in a row. The files of a review (report, output, all that the model
+other checkouts are. It needs `claude` signed in.
+
+A review in which the model could not be reached, for example because of a usage
+limit, does not count: `review` ends with exit code 3 and does it again the next
+time. The same goes for a project that can't be installed, though only three in a
+row end the run. The files of a review (report, output, all that the model
 answered) are kept in --out's directory under `files`.
 """
 
@@ -53,9 +56,6 @@ DIRECTIONS = ("bug", "control")
 VERDICTS = ("bug", "other", "wrong", "unread", None)
 # autoreview can't run their tests, see "Fixes that shipped a test" in the README.
 CANT_RUN = {"pytest-dev/pytest"}
-# Failures of a call that come from the case. All others that aren't of the program's own
-# limits (they have a subtype) are of the service or the network: limits, sign-in, outages.
-OF_THE_CASE = re.compile(r"^success: .*(prompt is too long|output token|usage policy|API Error: 4(00|13)\b)", re.I | re.S)
 # What a finding of a probe adds to the risk that the model named before the test ran.
 PROBE_RESULT = " A probe test that asserts the intended behavior fails on this change."
 PROBE = re.compile(r"^    (?:✓|·|\?) (caught|passed|dismissed|inconclusive): (.*)$", re.M)
@@ -96,13 +96,20 @@ class NotStarted(Exception):
 
 
 def load_cases(args):
-    """The cases of shipped-tests.yaml in random order, but last those that were
-    abandoned most often, so that none can keep the others from being reviewed."""
+    """The cases of shipped-tests.yaml in random order, but first those that are half
+    done, and last those that were abandoned so often that they may be the reason."""
     cases = yaml.safe_load(args.cases.read_text(encoding="utf-8"))["cases"]
     cases = [case for case in cases if case["repo"] not in CANT_RUN and args.only in case["repo"]]
     random.Random(args.seed).shuffle(cases)
-    abandoned = Counter(row["commit"] for row in read(args.out) if "abandoned" in row)
-    return sorted(cases[: args.limit], key=lambda case: abandoned[case["commit"]])
+    rows = read(args.out)
+    half = {row["commit"] for row in rows if "abandoned" not in row}
+    abandoned = Counter(row["commit"] for row in rows if "abandoned" in row)
+
+    def place(case):
+        times = abandoned[case["commit"]]
+        return (times if times >= 3 else 0, case["commit"] not in half)
+
+    return sorted(cases[: args.limit], key=place)
 
 
 def events(path):
@@ -168,7 +175,7 @@ def review_direction(run, case, direction, lock):
     files = files_dir(args, case, direction)
     shutil.rmtree(files, ignore_errors=True)
     (files / "calls").mkdir(parents=True)
-    with tempfile.TemporaryDirectory(dir=args.workdir) as scratch:
+    with tempfile.TemporaryDirectory(dir=args.workdir, ignore_cleanup_errors=True) as scratch:
         project = Path(scratch).resolve() / "project"
         with lock:
             repo = clone(args.workdir, case["repo"], args.depth, case["commit"])
@@ -188,13 +195,16 @@ def review_direction(run, case, direction, lock):
         write_programs(project.parent / "bin", RECORDER.replace("SETTINGS", repr(settings)))
         # autoreview's own limits add up to three hours, if every test takes all of its time.
         report, output = review(args, project, commits, caches, ["--tier", "deep", "--execute", "repro,probe"], timeout=4 * 3600)
-    (files / "output.txt").write_text(output, encoding="utf-8")
-    (files / "report.json").write_text(json.dumps(report), encoding="utf-8")
+        (files / "output.txt").write_text(output, encoding="utf-8")
+        (files / "report.json").write_text(json.dumps(report), encoding="utf-8")
     usd, failed, calls = calls_of(files)
     result.update(usd=usd, calls=calls, failed_calls=failed, seconds=round(time.monotonic() - started))
     if not calls:
         raise NotStarted(output[-1500:])
-    service = [reason for reason in failed if reason.startswith("success: ") and not OF_THE_CASE.search(reason)]
+    # The program's own limits have a subtype. All others are taken for the service or the
+    # network, whatever they say: a case that causes one itself is tried again, and in the
+    # end listed as not done, but an outage never passes for a result.
+    service = [reason for reason in failed if reason.startswith("success: ")]
     if service or (len(failed) == calls and set(failed) == {"no answer"}):
         raise Abandoned(service[0] if service else "the model's program gave no answer at all: " + output[-1000:])
     if not report:
@@ -203,7 +213,7 @@ def review_direction(run, case, direction, lock):
     # Without its answer there is no review, which must not look like one that found nothing.
     for gap in gaps:
         if gap["reason"] in ("specialist_failed", "backend_unavailable"):
-            return {**result, "error": f"{gap['analyzer']}: {gap.get('detail')}"}
+            return {**result, "error": f"{gap['analyzer']}: {gap.get('detail')} {failed}"}
     return {**result, "findings": [kept(finding) for finding in report["findings"]], "probes": PROBE.findall(output.partition("\n  probe: ")[2]),
             "gaps": gaps}
 
@@ -274,7 +284,7 @@ class Run:
 
 
 def end_children(pid):
-    subprocess.run(["pkill", "-INT", "-P", pid])
+    subprocess.run(["pkill", "-TERM", "-P", pid])
 
 
 def review_all(args):
