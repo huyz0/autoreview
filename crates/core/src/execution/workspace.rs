@@ -31,7 +31,8 @@ pub enum PlaceMode {
 /// whatever repository autoreview was started for: a git hook sets these,
 /// and `git reset` would then reset the user's own repository. The user's
 /// settings can also name programs by a path in the checkout (`.githooks`),
-/// which would be reviewed code, so git starts none of these.
+/// which would be reviewed code, so git starts none of these. Files stay as
+/// they were committed, whatever line endings the user's settings ask for.
 pub fn elsewhere(mut command: Command) -> Command {
     for name in [
         "GIT_DIR",
@@ -48,18 +49,18 @@ pub fn elsewhere(mut command: Command) -> Command {
     ] {
         command.env_remove(name);
     }
-    command.env("GIT_CONFIG_PARAMETERS", starting_no_program(std::env::var_os("GIT_CONFIG_PARAMETERS")));
+    command.env("GIT_CONFIG_PARAMETERS", checkout_settings(std::env::var_os("GIT_CONFIG_PARAMETERS")));
     command
 }
 
 /// `settings` as `git -c` hands them on, with more after them. git reads
 /// these last, so they win over all others.
-fn starting_no_program(settings: Option<OsString>) -> OsString {
+fn checkout_settings(settings: Option<OsString>) -> OsString {
     let mut settings = settings.unwrap_or_default();
     if !settings.is_empty() {
         settings.push(" ");
     }
-    settings.push("'core.hooksPath=/dev/null' 'core.fsmonitor=false'");
+    settings.push("'core.hooksPath=/dev/null' 'core.fsmonitor=false' 'core.autocrlf=false' 'core.eol=lf'");
     settings
 }
 
@@ -675,7 +676,7 @@ mod tests {
             add(elsewhere(Command::new("git")));
             // From `git -c`, which started a hook that started autoreview.
             let mut git = Command::new("git");
-            git.env("GIT_CONFIG_PARAMETERS", starting_no_program(Some(format!("'{key}'='{value}'").into())));
+            git.env("GIT_CONFIG_PARAMETERS", checkout_settings(Some(format!("'{key}'='{value}'").into())));
             add(git);
             assert!(!started.exists(), "{key}");
             add(Command::new("git"));

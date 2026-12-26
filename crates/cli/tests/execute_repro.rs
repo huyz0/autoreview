@@ -152,9 +152,6 @@ fn review_repo(repo: &autoreview_test_support::TestRepo, tier: &str, mode: &str,
     let bin = tempfile::tempdir().unwrap();
     fake_claude(bin.path());
     let config_home = tempfile::tempdir().unwrap();
-    // Usual on Windows. The checkouts keep the line endings of the commit.
-    std::fs::create_dir(config_home.path().join("git")).unwrap();
-    std::fs::write(config_home.path().join("git/config"), "[core]\n\tautocrlf = true\n\teol = crlf\n").unwrap();
     // Activated, if there is one.
     let environment = repo.path().join("env");
     let path = format!("{}:{}/bin:{}", bin.path().display(), environment.display(), std::env::var("PATH").unwrap_or_default());
@@ -165,6 +162,8 @@ fn review_repo(repo: &autoreview_test_support::TestRepo, tier: &str, mode: &str,
         .env("PATH", path)
         .env("VIRTUAL_ENV", environment)
         .env("XDG_CONFIG_HOME", config_home.path())
+        // The checkouts keep the line endings of the commit all the same.
+        .env("GIT_CONFIG_PARAMETERS", "'core.autocrlf=true' 'core.eol=crlf'")
         .args(["diff", "--base", "HEAD~1", "--tier", tier, "--aspects", "correctness"])
         .args(["--execute", mode])
         .args(extra)
