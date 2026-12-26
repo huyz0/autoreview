@@ -23,9 +23,9 @@ other checkouts are. It needs `claude` signed in.
 
 A review in which the model could not be reached, for example because of a usage
 limit, does not count: `review` ends with exit code 3 and does it again the next
-time. The same goes for a project that can't be installed, though only three in a
-row end the run. The files of a review (report, output, all that the model
-answered) are kept in --out's directory under `files`.
+time. (After Ctrl-C it is 130.) The same goes for a project that can't be
+installed, though only three in a row end the run. The files of a review (report,
+output, all that the model answered) are kept in --out's directory under `files`.
 """
 
 import argparse
@@ -58,6 +58,8 @@ VERDICTS = ("bug", "other", "wrong", "unread", None)
 CANT_RUN = {"pytest-dev/pytest"}
 # What a finding of a probe adds to the risk that the model named before the test ran.
 PROBE_RESULT = " A probe test that asserts the intended behavior fails on this change."
+# How a call can end without an answer by the program's own limits.
+LIMITS = {"error_max_turns", "error_max_budget_usd", "error_max_structured_output_retries"}
 PROBE = re.compile(r"^    (?:✓|·|\?) (caught|passed|dismissed|inconclusive): (.*)$", re.M)
 
 # Starts the model's program where the answers can't be seen, and keeps what it says.
@@ -83,7 +85,10 @@ with open(f"{calls}/{time.time_ns()}-{os.getpid()}.jsonl", "wb") as log:
         log.flush()
         sys.stdout.buffer.write(line)
         sys.stdout.buffer.flush()
-sys.exit(model.wait())
+    code = model.wait()
+    # Missing if autoreview killed the call, which it does when the time is up.
+    log.write(b'\n{"type": "exit", "code": %d}\n' % code)
+sys.exit(code if code >= 0 else 128 - code)
 '''
 
 
@@ -103,7 +108,7 @@ def load_cases(args):
     random.Random(args.seed).shuffle(cases)
     rows = read(args.out)
     half = {row["commit"] for row in rows if "abandoned" not in row}
-    abandoned = Counter(row["commit"] for row in rows if "abandoned" in row)
+    abandoned = Counter(row["commit"] for row in rows if "abandoned" in row and not row.get("interrupted"))
 
     def place(case):
         times = abandoned[case["commit"]]
@@ -124,18 +129,26 @@ def events(path):
 
 
 def calls_of(files):
-    """(cost of all calls, [what went wrong] of those that failed, how many there were)."""
+    """What the calls of the model cost, how many there were, and what went wrong in
+    those that failed: by a limit of the review, or outside of it. Whatever is not
+    known to be a limit is taken for the service, the sign-in or the network, so that
+    an outage never passes for a result."""
     logs = sorted((files / "calls").glob("*.jsonl"))
-    usd, failed = 0.0, []
+    found = {"usd": 0.0, "calls": len(logs), "limits": [], "outages": []}
     for path in logs:
-        last = [event for event in events(path) if event.get("type") == "result"][-1:]
-        if not last:
-            failed.append("no answer")
-            continue
-        usd += last[0].get("total_cost_usd") or 0.0
-        if last[0].get("is_error") or last[0].get("subtype") != "success":
-            failed.append(f"{last[0].get('subtype')}: {last[0].get('errors') or last[0].get('result')}"[:500])
-    return usd, failed, len(logs)
+        last = {event.get("type"): event for event in events(path)}
+        result = last.get("result", {})
+        found["usd"] += result.get("total_cost_usd") or 0.0
+        reason = f"{result.get('subtype')}: {result.get('errors') or result.get('result')}"[:500]
+        if "exit" not in last:
+            found["limits"].append("stopped when its time was up")
+        elif result.get("subtype") in LIMITS:
+            found["limits"].append(reason)
+        elif not result:
+            found["outages"].append(f"no answer, exit code {last['exit'].get('code')}")
+        elif result.get("is_error") or result.get("subtype") != "success":
+            found["outages"].append(reason)
+    return found
 
 
 def hidden_dirs(args):
@@ -178,6 +191,8 @@ def review_direction(run, case, direction, lock):
     with tempfile.TemporaryDirectory(dir=args.workdir, ignore_cleanup_errors=True) as scratch:
         project = Path(scratch).resolve() / "project"
         with lock:
+            if run.broken:
+                raise Interrupted("the run ended before this began")
             repo = clone(args.workdir, case["repo"], args.depth, case["commit"])
             record = files_of(repo, case)
             good, bad = sides(repo, record, record["parent"])
@@ -197,23 +212,19 @@ def review_direction(run, case, direction, lock):
         report, output = review(args, project, commits, caches, ["--tier", "deep", "--execute", "repro,probe"], timeout=4 * 3600)
         (files / "output.txt").write_text(output, encoding="utf-8")
         (files / "report.json").write_text(json.dumps(report), encoding="utf-8")
-    usd, failed, calls = calls_of(files)
-    result.update(usd=usd, calls=calls, failed_calls=failed, seconds=round(time.monotonic() - started))
-    if not calls:
+    result.update(calls_of(files), seconds=round(time.monotonic() - started))
+    if not result["calls"]:
         raise NotStarted(output[-1500:])
-    # The program's own limits have a subtype. All others are taken for the service or the
-    # network, whatever they say: a case that causes one itself is tried again, and in the
-    # end listed as not done, but an outage never passes for a result.
-    service = [reason for reason in failed if reason.startswith("success: ")]
-    if service or (len(failed) == calls and set(failed) == {"no answer"}):
-        raise Abandoned(service[0] if service else "the model's program gave no answer at all: " + output[-1000:])
+    # A case that causes one itself is tried again, and in the end listed as not done.
+    if result["outages"]:
+        raise Abandoned(result["outages"][0])
     if not report:
         return {**result, "error": output[-1500:]}
     gaps = [gap for gap in report.get("analysisCoverage", []) if gap["analyzer"] in ("execution", "verify", "specialists") or gap["analyzer"].startswith("agent:")]
     # Without its answer there is no review, which must not look like one that found nothing.
     for gap in gaps:
         if gap["reason"] in ("specialist_failed", "backend_unavailable"):
-            return {**result, "error": f"{gap['analyzer']}: {gap.get('detail')} {failed}"}
+            return {**result, "error": f"{gap['analyzer']}: {gap.get('detail')} {result['limits']}"}
     return {**result, "findings": [kept(finding) for finding in report["findings"]], "probes": PROBE.findall(output.partition("\n  probe: ")[2]),
             "gaps": gaps}
 
@@ -260,7 +271,7 @@ class Run:
             except (Abandoned, Interrupted) as error:
                 self.abandon(case, direction, error, stop=True)
             except (NotStarted, *FAILURES) as error:
-                if calls_of(files_dir(self.args, case, direction))[2]:
+                if calls_of(files_dir(self.args, case, direction))["calls"]:
                     # Such as a review that took too long: it would again, and cost the same.
                     self.add(self.unfinished(case, direction, "error", error))
                     continue
@@ -274,10 +285,11 @@ class Run:
 
     def unfinished(self, case, direction, kind, error):
         return {**{key: case[key] for key in ("repo", "language", "split", "commit")}, "direction": direction,
-                "usd": calls_of(files_dir(self.args, case, direction))[0], kind: message(error)[-1500:]}
+                "usd": calls_of(files_dir(self.args, case, direction))["usd"], kind: message(error)[-1500:]}
 
     def abandon(self, case, direction, error, stop):
         row = self.unfinished(case, direction, "abandoned", error)
+        row["interrupted"] = isinstance(error, Interrupted)
         if stop:
             self.stopped, self.broken = self.stopped or row["abandoned"], True
         self.add(row)
@@ -315,7 +327,7 @@ def review_all(args):
     if run.stopped:
         print(f"stopped: {run.stopped}")
     if run.broken:
-        raise SystemExit(3)
+        raise SystemExit(130 if run.interrupted else 3)
 
 
 def key_of(row, finding):
@@ -361,7 +373,7 @@ def facts(pair, known):
             f"{direction} confirmed without a run on the base": any(finding["base"] is None for finding in confirmed),
             f"{direction} refused by the judge": refused or any(kind == "dismissed" and "— judge:" in text for kind, text in row.get("probes", [])),
             f"{direction} error": "error" in row,
-            f"{direction} failed call": bool(row.get("failed_calls")),
+            f"{direction} limit": bool(row.get("limits")),
             f"{direction} gap": bool(row.get("gaps")),
             f"{direction} unread": any(finding["verdict"] == "unread" for finding in findings),
             **{f"{direction} found {verdict}": any(finding["verdict"] == verdict for finding in findings) for verdict in ("bug", "wrong")},
@@ -422,7 +434,7 @@ def score(args):
             ("confirmed without a run on the base", "bug confirmed without a run on the base", "control confirmed without a run on the base"),
             ("a test failed on the change, but the judge refused it", "bug refused by the judge", "control refused by the judge"),
             ("a gap in what was checked", "bug gap", "control gap"),
-            ("a call of the model failed", "bug failed call", "control failed call"),
+            ("a call of the model hit a limit of turns or time", "bug limit", "control limit"),
             ("the review failed", "bug error", "control error")):
         print(f"{title}:\n  bug      {rate(cases, bug)}" + (f"\n  control  {rate(cases, control)}" if control else ""))
     table = Counter((found["bug confirmed"], found["control confirmed"]) for _, found in cases)
