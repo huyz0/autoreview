@@ -36,12 +36,14 @@ pub fn environment_on_path(path: &OsStr, own: impl Fn(&Path) -> bool) -> Option<
 
 /// Whether the first `python` of `path` belongs to an environment that the
 /// user activated for a project: a virtual one, or one of conda that is not
-/// its `base`, which can be active in every shell.
+/// its `base`, which can be active in every shell. That one has `condabin`, as
+/// have others in which conda is installed.
 pub fn is_active(path: &OsStr) -> bool {
     let python = first_python(path);
     let root = python.as_deref().and_then(Path::parent).and_then(Path::parent);
     root.is_some_and(|root| {
-        let is_conda = root.join("conda-meta").is_dir() && !root.join("condabin").is_dir();
+        let is_named = root.parent().is_some_and(|parent| parent.ends_with("envs"));
+        let is_conda = root.join("conda-meta").is_dir() && (is_named || !root.join("condabin").is_dir());
         root.join("pyvenv.cfg").is_file() || is_conda
     })
 }

@@ -25,13 +25,14 @@ try {
 
 /// Stands in for pytest: runs one function of a test file.
 const FAKE_PYTEST: &str = r#"import runpy, sys
-file, name = sys.argv[-1].split("::")
-try:
-    runpy.run_path(file)[name]()
-    print("1 passed")
-except AssertionError as error:
-    print(f"AssertionError: {error}\n1 failed")
-    sys.exit(1)
+if __name__ == "__main__":
+    file, name = sys.argv[-1].split("::")
+    try:
+        runpy.run_path(file)[name]()
+        print("1 passed")
+    except AssertionError as error:
+        print(f"AssertionError: {error}\n1 failed")
+        sys.exit(1)
 "#;
 
 /// Answers each kind of prompt the review sends: one correctness finding
@@ -131,7 +132,7 @@ fn review_repo(repo: &autoreview_test_support::TestRepo, tier: &str, mode: &str,
     fake_claude(bin.path());
     let config_home = tempfile::tempdir().unwrap();
     // Activated, if there is one.
-    let environment = repo.path().join(".venv");
+    let environment = repo.path().join("env");
     let path = format!("{}:{}/bin:{}", bin.path().display(), environment.display(), std::env::var("PATH").unwrap_or_default());
     let report = repo.path().join("report.json");
     let output = Command::cargo_bin("autoreview")
@@ -185,14 +186,14 @@ fn a_javascript_test_uses_the_installed_packages() {
 }
 
 /// The same for Python, without a sandbox, which would hide `/tmp` and so the
-/// environment here. The active environment has pytest and an
-/// editable install, which points at the working tree. The submodule is as
-/// it was committed.
+/// environment here. The active environment comes before
+/// `.venv`. It has pytest and an editable install, which points at the working
+/// tree. The submodule is as it was committed.
 #[cfg(unix)]
 #[test]
 fn a_python_test_uses_the_environment_but_not_the_working_tree() {
     let base = "from limits import SHIFT\n\ndef clamp(v, hi):\n    if v > hi:\n        return hi\n    return v - SHIFT\n";
-    let repo = init_repo(&[("pyproject.toml", ""), (".gitignore", ".venv\n"), ("src/demo/__init__.py", ""), ("src/demo/clamp.py", base)]);
+    let repo = init_repo(&[("pyproject.toml", ""), (".gitignore", ".venv\nenv\n"), ("src/demo/__init__.py", ""), ("src/demo/clamp.py", base)]);
     let submodule = repo.path().join("src/limits");
     std::fs::create_dir(&submodule).unwrap();
     std::fs::write(submodule.join("__init__.py"), "SHIFT = 0\n").unwrap();
@@ -203,15 +204,19 @@ fn a_python_test_uses_the_environment_but_not_the_working_tree() {
     repo.commit(&[("src/demo/clamp.py", &base.replace("v > hi", "v >= hi").replace("return hi", "return hi - 1"))], "clamp");
     std::fs::write(repo.path().join("src/demo/clamp.py"), base).unwrap();
     std::fs::write(submodule.join("__init__.py"), "SHIFT = 7\n").unwrap();
-    let environment = repo.path().join(".venv");
-    let made = std::process::Command::new("python3").args(["-m", "venv", "--without-pip"]).arg(&environment).status();
-    if !made.is_ok_and(|status| status.success()) {
-        return;
+    // Nothing runs with the pytest of the one that isn't active.
+    let mut packages = std::path::PathBuf::new();
+    for (environment, pytest) in [(".venv", ""), ("env", FAKE_PYTEST)] {
+        let environment = repo.path().join(environment);
+        let made = std::process::Command::new("python3").args(["-m", "venv", "--without-pip"]).arg(&environment).status();
+        if !made.is_ok_and(|status| status.success()) {
+            return;
+        }
+        let find = "import site; print(site.getsitepackages()[0])";
+        let found = std::process::Command::new(environment.join("bin/python")).args(["-c", find]).output().unwrap();
+        packages = String::from_utf8(found.stdout).unwrap().trim().into();
+        std::fs::write(packages.join("pytest.py"), pytest).unwrap();
     }
-    let find = "import site; print(site.getsitepackages()[0])";
-    let found = std::process::Command::new(environment.join("bin/python")).args(["-c", find]).output().unwrap();
-    let packages = std::path::PathBuf::from(String::from_utf8(found.stdout).unwrap().trim());
-    std::fs::write(packages.join("pytest.py"), FAKE_PYTEST).unwrap();
     std::fs::write(packages.join("demo.pth"), repo.path().join("src").to_str().unwrap()).unwrap();
     let (stdout, report) = review_repo(&repo, "standard", "repro", &["--execute-sandbox", "none"]);
     let found = report["findings"].as_array().unwrap().iter().find(|finding| finding["meta"]["reproduction"].is_object());
