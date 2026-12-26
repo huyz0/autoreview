@@ -1,6 +1,7 @@
 //! The diff text handed to model stages: inlined with new-file line
 //! numbers when it is small enough, otherwise a list of changed files.
 
+use std::borrow::Cow;
 use std::path::Path;
 use std::process::Command;
 
@@ -32,7 +33,16 @@ pub(super) fn review_diff_for_paths(
     let output = Command::new("git")
         .args([
             "--literal-pathspecs",
+            "-c",
+            "core.quotePath=false",
+            // Or a blank line would look like the end of a hunk.
+            "-c",
+            "diff.suppressBlankEmpty=false",
             "diff",
+            "--no-color",
+            "--find-renames",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
             "--no-ext-diff",
             "--no-textconv",
             &format!("{base_ref}...{head_ref}"),
@@ -95,13 +105,223 @@ fn number_diff_lines(diff: &str) -> String {
     out
 }
 
-pub(super) fn changed_file_context(files: &[autoreview_core::FileChange]) -> String {
-    let file_list: String = files
+/// The diff for a model that has no tools and is asked about `line` of
+/// `path`: all of it if it is small enough. Otherwise that file's part, cut
+/// around the line if need be, and as many other files as fit, small ones
+/// first, as tests and documents can say what the change is meant to do.
+pub(super) fn diff_about(
+    repo_root: &Path,
+    base_ref: &str,
+    head_ref: &str,
+    files: &[autoreview_core::FileChange],
+    (path, line): (&str, u32),
+) -> String {
+    let Ok(whole) = review_diff(repo_root, base_ref, head_ref) else {
+        return format!("(The diff could not be read. Changed files:\n{})", file_list(files));
+    };
+    if whole.chars().count() <= MAX_INLINE_DIFF_CHARS {
+        return number_diff_lines(&whole);
+    }
+    let path = path.trim_start_matches("./");
+    let (about, mut others): (Vec<_>, Vec<_>) = split_by_file(&whole).into_iter().partition(|part| is_about(part, path));
+    // Leaves room for other files.
+    let mut shown = cut_around(&number_diff_lines(&about.concat()), line, MAX_INLINE_DIFF_CHARS / 4 * 3);
+    others.sort_by_key(|other| other.len());
+    for other in others {
+        let other = number_diff_lines(other);
+        if shown.len() + other.len() > MAX_INLINE_DIFF_CHARS {
+            break;
+        }
+        shown.push_str(&other);
+    }
+    format!(
+        "{shown}\n(Only a part of the diff is shown, as it is too large. Tests or documents that are not shown may say more about what is meant to change. All changed files:\n{})",
+        file_list(files)
+    )
+}
+
+/// The parts of a diff that are about one file each. No line of a file's
+/// contents starts like a header, as each has a mark in front.
+fn split_by_file(diff: &str) -> Vec<&str> {
+    let starts: Vec<_> = std::iter::once(0)
+        .chain(diff.match_indices("\ndiff --git ").map(|(at, _)| at + 1))
+        .chain([diff.len()])
+        .collect();
+    starts.windows(2).map(|range| &diff[range[0]..range[1]]).collect()
+}
+
+/// Whether a file's part of a diff is about `path`, by its header. A name
+/// that git writes in quotes is not recognised.
+fn is_about(part: &str, path: &str) -> bool {
+    let whole = format!("diff --git a/{path} b/{path}");
+    let deleted = format!("--- a/{path}");
+    let names = ["+++ b/", "rename to ", "copy to "];
+    // Git ends a name that has spaces with a tab.
+    let header: Vec<_> =
+        part.lines().take_while(|line| !line.starts_with("@@ ")).map(|line| line.trim_end_matches('\t')).collect();
+    header.contains(&whole.as_str())
+        || header.contains(&deleted.as_str()) && header.contains(&"+++ /dev/null")
+        || header.iter().any(|line| names.iter().any(|name| line.strip_prefix(name) == Some(path)))
+}
+
+/// The lines of one file's numbered diff that are nearest to `line` of the
+/// new file, about `limit` bytes of them, under the file's header.
+fn cut_around(diff: &str, line: u32, limit: usize) -> String {
+    if diff.len() <= limit {
+        return diff.to_string();
+    }
+    let lines: Vec<_> = diff.split_inclusive('\n').map(shorten).collect();
+    let first = lines.iter().position(|text| text.starts_with("@@ ")).unwrap_or(0);
+    let nearest = (first..lines.len())
+        .filter_map(|at| Some((new_line_number(&lines[at])?.abs_diff(line), at)))
+        .min()
+        .map_or(first, |(_, at)| at);
+    let (mut from, mut to) = (nearest, nearest);
+    let mut room = limit;
+    // One line before and one after in turn, until neither fits.
+    loop {
+        let before = (from > first).then(|| from - 1).filter(|at| lines[*at].len() <= room);
+        if let Some(at) = before {
+            from = at;
+            room -= lines[at].len();
+        }
+        let after = Some(to).filter(|at| *at < lines.len() && lines[*at].len() <= room);
+        if let Some(at) = after {
+            to = at + 1;
+            room -= lines[at].len();
+        }
+        if before.is_none() && after.is_none() {
+            break;
+        }
+    }
+    let gap = |cut: bool| if cut { "(lines left out)\n" } else { "" };
+    format!("{}{}{}{}", lines[..first].concat(), gap(from > first), lines[from..to].concat(), gap(to < lines.len()))
+}
+
+/// The number that `number_diff_lines` put before a line of the new file.
+fn new_line_number(text: &str) -> Option<u32> {
+    let text = text.trim_start();
+    text[..text.find(' ')?].parse().ok()
+}
+
+/// A line without the end of a very long one, such as minified code.
+fn shorten(line: &str) -> Cow<'_, str> {
+    const LONGEST: usize = 2_000;
+    if line.len() <= LONGEST {
+        return line.into();
+    }
+    let end = (0..=LONGEST).rev().find(|at| line.is_char_boundary(*at)).unwrap_or(0);
+    format!("{} (rest of the line left out)\n", &line[..end]).into()
+}
+
+fn file_list(files: &[autoreview_core::FileChange]) -> String {
+    files
         .iter()
         .map(|f| format!("- {} (+{} -{})", f.path, f.additions, f.deletions))
         .collect::<Vec<_>>()
-        .join("\n");
+        .join("\n")
+}
+
+pub(super) fn changed_file_context(files: &[autoreview_core::FileChange]) -> String {
+    let file_list = file_list(files);
     format!("The diff is too large to inline here. Changed files:\n{file_list}\n\nUse Read/Grep to inspect the files you need.")
+}
+
+#[cfg(test)]
+mod about_tests {
+    use std::process::Command;
+
+    use autoreview_core::FileChange;
+
+    /// The diffs about some lines, after a change that adds `lines` lines
+    /// to `big.txt`, one to a renamed file, and one to a test.
+    fn about<const N: usize>(lines: usize, places: [(&str, u32); N]) -> [String; N] {
+        let repo = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| {
+            assert!(Command::new("git").args(args).current_dir(repo.path()).status().unwrap().success());
+        };
+        let write = |name: &str, text: String| std::fs::write(repo.path().join(name), text).unwrap();
+        git(&["init", "-q"]);
+        for setting in ["user.name=t", "user.email=t@example.invalid", "color.ui=always", "diff.renames=false", "diff.noprefix=true", "diff.suppressBlankEmpty=true"] {
+            let (key, value) = setting.split_once('=').unwrap();
+            git(&["config", key, value]);
+        }
+        write("old.txt", "same\n".repeat(19) + "\n");
+        write("usunięty.txt", "gone\n".repeat(3_000));
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "base"]);
+        git(&["mv", "old.txt", "new.txt"]);
+        write("new.txt", "same\n".repeat(19) + "\nadded\n");
+        git(&["rm", "-q", "usunięty.txt"]);
+        write("big.txt", (1..=lines).map(|line| format!("line {line} of the big file\n")).collect());
+        write("test.txt", "the test\n".into());
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "head"]);
+        let change = |path: &str, old_path: Option<&str>| FileChange {
+            path: path.into(),
+            old_path: old_path.map(Into::into),
+            additions: 1,
+            deletions: 0,
+        };
+        let files = [change("big.txt", None), change("new.txt", Some("old.txt")), change("test.txt", None)];
+        places.map(|place| super::diff_about(repo.path(), "HEAD~1", "HEAD", &files, place))
+    }
+
+    #[test]
+    fn a_small_diff_is_shown_whole() {
+        let [new, other] = about(2, [("new.txt", 21), ("other.txt", 1)]);
+        assert!(new.contains("    21 + added") && new.contains("+ line 2 of the big file") && !new.contains("Only a part"), "{new}");
+        assert_eq!(new, other);
+    }
+
+    #[test]
+    fn of_a_large_diff_the_file_it_is_about_and_small_ones_are_shown() {
+        for text in about(5_000, [("new.txt", 21), ("./new.txt", 21), ("other.txt", 1)]) {
+            assert_eq!(text.matches("+ added").count(), 1, "{text}");
+            assert!(text.contains("rename from old.txt") && text.contains("+ the test"), "{text}");
+            assert!(!text.contains("of the big file") && text.contains("- big.txt"), "{text}");
+            assert!(!text.contains("Read/Grep"), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_file_that_is_too_large_itself_is_cut_around_the_line() {
+        let [start, middle, end, beyond] =
+            about(5_000, [("big.txt", 1), ("big.txt", 2_500), ("./big.txt", 5_000), ("big.txt", 9_000)]);
+        for (text, line, cuts) in [(&start, 1, 1), (&middle, 2_500, 2), (&end, 5_000, 1), (&beyond, 5_000, 1)] {
+            assert!(text.contains(&format!("{line:>6} + line {line} of the big file\n")), "{line}: {text}");
+            assert!(text.contains("+++ b/big.txt"), "{text}");
+            assert_eq!(text.matches("(lines left out)").count(), cuts, "{line}");
+            assert!(text.contains("+ the test") && text.contains("+ added"), "small files still fit: {text}");
+            assert!((super::MAX_INLINE_DIFF_CHARS / 2..super::MAX_INLINE_DIFF_CHARS).contains(&text.len()));
+        }
+    }
+
+    #[test]
+    fn a_deleted_file_is_shown_from_its_start() {
+        let [text] = about(5_000, [("usunięty.txt", 7)]);
+        assert!(text.starts_with("diff --git a/usunięty.txt b/usunięty.txt\n") && text.contains(" - gone\n"), "{text}");
+    }
+
+    #[test]
+    fn a_part_is_found_by_the_name_of_its_file() {
+        let named = |header: &str| super::is_about(&format!("{header}\n@@ -1 +1 @@\n+++ b/other\n"), "a b.txt");
+        assert!(named("diff --git a/x b/a b.txt\nrename from x\nrename to a b.txt"));
+        assert!(named("diff --git a/a b.txt b/a b.txt\nold mode 100644\nnew mode 100755"));
+        assert!(named("diff --git a/a b.txt b/a b.txt\n--- a/a b.txt\t\n+++ /dev/null"));
+        assert!(!named("diff --git a/a b.txt/c b/a b.txt/c\n--- /dev/null\n+++ b/a b.txt/c\t"));
+        assert!(!named("diff --git a/a b.txt b/x\nrename from a b.txt\nrename to x\n--- a/a b.txt\t\n+++ b/x"));
+        assert!(!super::is_about("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n+++ b/a b.txt\n", "a b.txt"));
+    }
+
+    #[test]
+    fn a_very_long_line_is_shown_in_part() {
+        let long = "ż".repeat(20_000);
+        let diff = format!("+++ b/a.js\n@@ -0,0 +1,3 @@\n     1 + first\n1234567 + {long}\n1234568 + last\n");
+        let cut = super::cut_around(&diff, 1_234_567, 10_000);
+        assert!(cut.contains("1234567 + żżż") && cut.contains("(rest of the line left out)\n1234568 + last"), "{cut}");
+        assert!(cut.len() < 3_000);
+    }
 }
 
 #[cfg(test)]

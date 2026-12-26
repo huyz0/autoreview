@@ -283,13 +283,12 @@ fn reproduce(
 
 /// What the author says the change is for: the commit messages between
 /// the merge base and head.
-fn stated_intent(run: &ModelRun<'_>) -> String {
+fn stated_intent(run: &ModelRun<'_>) -> Option<String> {
     let facts = run.review.facts;
     let range = format!("{}..{}", facts.base_ref, facts.head_ref);
     git_path_value(&run.review.options.repo_root, &["log", "--format=%B", "--max-count=20", &range])
         .ok()
         .filter(|messages| !messages.trim().is_empty())
-        .unwrap_or_else(|| "(no commit message; infer the intent from the change)".into())
 }
 
 /// Writes and runs probe tests for the change; returns the probes that
@@ -311,7 +310,9 @@ fn probe_change(
         deadline: Some(deadline),
         max_probes: prepared.env.config.max_targets,
     };
-    let result = probe::run_probes(backend.as_ref(), &prepared.env, &run.diff(), &stated_intent(run), &options);
+    let (diff, intent) = (run.diff(), stated_intent(run));
+    let change = probe::Change { diff: &diff, diff_about: &|path, line| run.diff_about(path, line), intent: intent.as_deref() };
+    let result = probe::run_probes(backend.as_ref(), &prepared.env, &change, &options);
     usage.add(&result.usage);
     for item in &result.results {
         let marker = match item.outcome {

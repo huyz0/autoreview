@@ -102,7 +102,11 @@ A probe becomes a finding only when all of these hold:
    because it needs code the change added, goes to the judge without that
    check. A probe that times out there twice is inconclusive.
 3. The judge model agrees the failure is a bug in the change, not a
-   deliberate change of behavior or a wrong expectation.
+   deliberate change of behavior or a wrong expectation. It gets the commit
+   messages and the diff. Of a large diff it gets the part around the
+   probe's line and the smallest other files. That the change removes the
+   code behind a behavior is not taken as a sign that the author meant to
+   end the behavior.
 
 Probe findings come from tool `autoreview-execution` (aspect `probe`),
 category `correctness`, confidence 0.9, severity from the judge but never

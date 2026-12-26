@@ -73,6 +73,11 @@ fn go_env() -> Option<(tempfile::TempDir, ExecutionEnv)> {
     Some((scratch, env))
 }
 
+fn run_on_change(backend: &Scripted, env: &ExecutionEnv, diff: &str, intent: &str) -> ProbeRun {
+    let change = Change { diff, diff_about: &|path, line| format!("the diff around {path}:{line}"), intent: Some(intent) };
+    run_probes(backend, env, &change, &options())
+}
+
 fn options() -> ProbeOptions<'static> {
     ProbeOptions { writer_model: "w", judge_model: "j", max_turns: 4, deadline: None, max_probes: 5 }
 }
@@ -89,7 +94,7 @@ fn a_probe_that_fails_only_on_head_becomes_a_finding() {
         ]),
         judge(true),
     ]);
-    let run = run_probes(&backend, &env, "+++ b/clamp.go\n", "Clamp values", &options());
+    let run = run_on_change(&backend, &env, "+++ b/clamp.go\n", "Clamp values");
     assert_eq!(run.results.len(), 2);
     assert_eq!(run.results[0].outcome, ProbeOutcome::Caught);
     assert_eq!(run.results[1].outcome, ProbeOutcome::Passed);
@@ -108,7 +113,7 @@ fn a_probe_that_also_fails_on_base_is_dismissed_without_asking_the_judge() {
     let Some((_scratch, env)) = go_env() else { return };
     let always = go_test("TestProbeDouble", "\tif got := Double(2); got != 5 {\n\t\tt.Fatalf(\"Double(2) = %d\", got)\n\t}");
     let backend = scripted(&[plan(vec![probe("Double is wrong", "double_probe_test.go", "TestProbeDouble", &always, 12, "\treturn v * 3")])]);
-    let run = run_probes(&backend, &env, "", "", &options());
+    let run = run_on_change(&backend, &env, "", "");
     assert_eq!(run.results[0].outcome, ProbeOutcome::Dismissed, "{:?}", run.results);
     assert!(run.findings.is_empty());
 }
@@ -140,7 +145,7 @@ fn a_probe_whose_base_run_times_out_is_inconclusive_without_asking_the_judge() {
     std::fs::write(env.base.join("slow"), "").unwrap();
     let test = go_test("TestProbeSlow", "\tt.Fatal()");
     let backend = scripted(&[plan(vec![probe("Slow", "slow_probe_test.go", "TestProbeSlow", &test, 5, "\tif v >= hi {")])]);
-    let run = run_probes(&backend, &env, "", "", &options());
+    let run = run_on_change(&backend, &env, "", "");
     assert_eq!(run.results[0].outcome, ProbeOutcome::Inconclusive, "{:?}", run.results);
     assert!(run.results[0].reason.contains("timed out on the commit before"), "{:?}", run.results);
     assert!(run.findings.is_empty());
@@ -154,9 +159,15 @@ fn a_judge_no_dismisses_an_intended_change() {
         plan(vec![probe("Double no longer doubles", "double_probe_test.go", "TestProbeDoubleOld", &changed, 12, "\treturn v * 3")]),
         judge(false),
     ]);
-    let run = run_probes(&backend, &env, "", "Triple instead of double", &options());
+    let run = run_on_change(&backend, &env, "", "Triple instead of double");
     assert_eq!(run.results[0].outcome, ProbeOutcome::Dismissed);
     assert!(run.findings.is_empty());
+    // The author's words, what the writer made of them, and the change as
+    // someone without tools can read it.
+    let prompts = backend.prompts.lock().unwrap();
+    for given in ["Triple instead of double", "Clamp values to hi", "the diff around clamp.go:12", "`TestProbeDoubleOld`"] {
+        assert!(prompts[1].contains(given), "{given}: {}", prompts[1]);
+    }
 }
 
 #[test]
@@ -170,7 +181,7 @@ fn a_broken_probe_is_repaired_once() {
         repair,
         judge(true),
     ]);
-    let run = run_probes(&backend, &env, "", "", &options());
+    let run = run_on_change(&backend, &env, "", "");
     assert_eq!(run.results[0].outcome, ProbeOutcome::Caught, "{:?}", run.results);
 }
 
@@ -201,7 +212,7 @@ fn a_probe_appended_to_the_file_of_another_one_gets_its_own() {
         judge(true),
         rewrite(true, ""),
     ]);
-    let run = run_probes(&backend, &env, "", "", &options());
+    let run = run_on_change(&backend, &env, "", "");
     let outcomes: Vec<_> = run.results.iter().map(|result| result.outcome).collect();
     assert_eq!(outcomes, [ProbeOutcome::Caught, ProbeOutcome::Caught, ProbeOutcome::Inconclusive], "{:?}", run.results);
     let prompts = backend.prompts.lock().unwrap();
@@ -219,7 +230,7 @@ fn a_probe_appended_to_the_file_of_another_one_gets_its_own() {
 fn a_probe_appended_to_a_missing_file_is_inconclusive_if_the_model_gives_up() {
     let Some((_scratch, env)) = go_env() else { return };
     let backend = scripted(&[plan(vec![appended("TestProbeLost", "")]), rewrite(true, "")]);
-    let run = run_probes(&backend, &env, "", "", &options());
+    let run = run_on_change(&backend, &env, "", "");
     assert_eq!(run.results[0].outcome, ProbeOutcome::Inconclusive, "{:?}", run.results);
     assert!(run.results[0].reason.contains("which the test appends to"), "{:?}", run.results);
 }
@@ -229,7 +240,7 @@ fn a_probe_appended_to_a_file_that_the_change_deletes_is_not_rewritten() {
     let Some((_scratch, env)) = go_env() else { return };
     std::fs::write(env.base.join("clamp_probe_test.go"), go_test("TestExisting", "")).unwrap();
     let backend = scripted(&[plan(vec![appended("TestProbeLost", "")])]);
-    let run = run_probes(&backend, &env, "", "", &options());
+    let run = run_on_change(&backend, &env, "", "");
     assert_eq!(run.results[0].outcome, ProbeOutcome::Inconclusive, "{:?}", run.results);
     assert_eq!(backend.prompts.lock().unwrap().len(), 1);
 }
@@ -240,7 +251,7 @@ fn a_probe_appended_to_a_file_of_the_repository_stays_as_it_is() {
     let existing = go_test("TestExisting", "");
     std::fs::write(env.head.join("clamp_probe_test.go"), &existing).unwrap();
     let below = "func TestProbeBelow(t *testing.T) {\n\tif got := Clamp(1, 5); got != 1 {\n\t\tt.Fatal(got)\n\t}\n}\n";
-    let run = run_probes(&scripted(&[plan(vec![appended("TestProbeBelow", below)])]), &env, "", "", &options());
+    let run = run_on_change(&scripted(&[plan(vec![appended("TestProbeBelow", below)])]), &env, "", "");
     assert_eq!(run.results[0].outcome, ProbeOutcome::Passed, "{:?}", run.results);
     assert_eq!(std::fs::read_to_string(env.head.join("clamp_probe_test.go")).unwrap(), existing);
 }
@@ -259,7 +270,7 @@ fn no_plan_means_no_probes() {
         packages: Default::default(),
         python: None,
     };
-    let run = run_probes(&scripted(&["no json here".to_string()]), &env, "", "", &options());
+    let run = run_on_change(&scripted(&["no json here".to_string()]), &env, "", "");
     assert!(run.results.is_empty() && run.findings.is_empty());
 }
 
