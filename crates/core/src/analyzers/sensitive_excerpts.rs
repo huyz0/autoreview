@@ -10,13 +10,6 @@ impl SensitiveExcerpts {
         self.0.entry(path.to_owned()).or_default().push(range);
     }
 
-    /// Whether credential data stands in lines `first` to `last` of `path`.
-    pub(super) fn covers(&self, path: &str, first: u32, last: u32) -> bool {
-        self.0.get(path).is_some_and(|ranges| {
-            ranges.iter().any(|range| range.start_line <= last && first <= range.end_line.unwrap_or(range.start_line))
-        })
-    }
-
     pub(super) fn redact(&self, findings: &mut [AgentFinding]) {
         self.redact_with_details(findings, false);
     }
@@ -33,8 +26,12 @@ impl SensitiveExcerpts {
             if omit_details && location.side == Side::Old {
                 return false;
             }
-            let start = location.range.start_line;
-            self.covers(&location.path, start, location.range.end_line.unwrap_or(start))
+            self.0.get(&location.path).is_some_and(|ranges| {
+                ranges.iter().any(|range| {
+                    range.start_line <= location.range.end_line.unwrap_or(location.range.start_line)
+                        && location.range.start_line <= range.end_line.unwrap_or(range.start_line)
+                })
+            })
         };
         for finding in findings {
             if overlaps(&finding.location)

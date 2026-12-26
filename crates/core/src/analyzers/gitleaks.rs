@@ -51,11 +51,6 @@ impl Review {
     pub fn redact_excerpts(&self, findings: &mut [AgentFinding]) {
         self.sensitive.redact_details(findings);
     }
-
-    /// Whether credential data stands in lines `first` to `last` of `path`.
-    pub fn covers_credential(&self, path: &str, first: u32, last: u32) -> bool {
-        self.sensitive.covers(path, first, last)
-    }
 }
 
 #[derive(Deserialize)]

@@ -10,7 +10,9 @@ use autoreview_core::analyzers::semgrep::LocalConfig as SemgrepConfig;
 use autoreview_core::analyzers::ast_grep::run_ast_grep_scoped;
 use autoreview_core::{run_golangci_lint, ResolvedRulePack};
 use autoreview_langsupport::Language;
-use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, ArtifactChecksConfig};
+use autoreview_schema::{
+    AgentFinding, AnalysisCoverageIssue, ArtifactChecksConfig, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+};
 
 pub(super) struct ReviewInput<'a> {
     pub repo_root: &'a Path,
@@ -46,6 +48,29 @@ pub(super) struct CredentialRedaction {
     gitleaks: Option<gitleaks::Review>,
 }
 
+/// A finding on these lines with something to redact.
+fn excerpt(path: &str, first: u32, last: u32) -> AgentFinding {
+    AgentFinding {
+        source: FindingSource { kind: FindingSourceKind::Agent, tool: String::new(), rule_id: None, aspect: None, backend: None },
+        category: String::new(),
+        severity: Severity::Info,
+        confidence: 0.0,
+        title: String::new(),
+        message: String::new(),
+        location: Location {
+            path: path.into(),
+            range: LocationRange { start_line: first, end_line: Some(last), ..Default::default() },
+            snippet: String::new(),
+            side: Side::New,
+        },
+        related_locations: None,
+        suggestion: None,
+        suggested_patch: Some(String::new()),
+        tags: None,
+        meta: None,
+    }
+}
+
 impl CredentialRedaction {
     pub fn redact_excerpts(&self, findings: &mut [AgentFinding]) {
         self.framework.redact_excerpts(findings);
@@ -56,8 +81,9 @@ impl CredentialRedaction {
 
     /// Whether credential data stands in lines `first` to `last` of `path`.
     pub fn covers_credential(&self, path: &str, first: u32, last: u32) -> bool {
-        self.framework.covers_credential(path, first, last)
-            || self.gitleaks.as_ref().is_some_and(|scan| scan.covers_credential(path, first, last))
+        let mut excerpt = [excerpt(path, first, last)];
+        self.redact_excerpts(&mut excerpt);
+        excerpt[0].suggested_patch.is_none()
     }
 }
 
