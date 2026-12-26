@@ -63,7 +63,7 @@ pub(crate) fn is_machine_written(path: &str) -> bool {
 
 /// Hand-written program source, as opposed to config, docs, lockfiles or
 /// generated code. Only these count toward "source changed without tests".
-fn is_source_path(path: &str) -> bool {
+pub(crate) fn is_source_path(path: &str) -> bool {
     !is_machine_written(path)
         && (extension_language(path).is_some() || language_for_path(Path::new(path)).is_some())
 }

@@ -144,6 +144,12 @@ impl FixVerification {
         }
     }
 
+    /// For a fix that no check ran on, and why.
+    pub fn not_run(why: impl Into<String>) -> Self {
+        let check = FixCheck { kind: FixCheckKind::Applies, status: FixCheckStatus::Skipped, command: None, detail: why.into() };
+        Self { label: FixLabel::Unchecked, checks: vec![check], rounds: 1 }
+    }
+
     /// The verification stored on `finding`, if any.
     pub fn of(finding: &Finding) -> Option<Self> {
         let value = finding.meta.as_ref()?.get(FIX_META_KEY)?;
@@ -160,21 +166,38 @@ impl FixVerification {
         }
     }
 
-    /// The first failed check, if any.
+    pub fn passed(&self, kind: FixCheckKind) -> bool {
+        self.checks
+            .iter()
+            .any(|check| check.kind == kind && check.status == FixCheckStatus::Passed)
+    }
+
     /// One sentence on what the checks showed, for reports.
     pub fn summary(&self) -> String {
         match (self.label, self.failure()) {
             (_, Some(check)) => format!("rejected: it failed the {} check", check.kind.label()),
             (FixLabel::Verified, _) => {
-                "verified: it applies, the finding is gone and the tests pass".into()
+                let tests = match (self.passed(FixCheckKind::ReproTest), self.passed(FixCheckKind::ExistingTests)) {
+                    (true, true) => "the test that showed the bug and the existing tests pass",
+                    (true, false) => "the test that showed the bug passes (the existing tests were skipped)",
+                    _ => "the existing tests pass, but no test showed the bug",
+                };
+                format!("verified: it applies, the finding is gone, {tests}")
+            }
+            (FixLabel::Builds, _) if self.passed(FixCheckKind::ReproTest) => {
+                "builds: it applies, the finding is gone and it compiles, but passing tests don't prove that it works, as it could decide their result".into()
             }
             (FixLabel::Builds, _) => {
                 "builds: it applies, the finding is gone and it compiles, but no test showed the bug is gone".into()
+            }
+            _ if !self.passed(FixCheckKind::Applies) => {
+                format!("unchecked: {}", self.checks.first().map_or("no check ran", |check| &check.detail))
             }
             _ => "unchecked: nothing failed, but the checks that ran do not show that it works".into(),
         }
     }
 
+    /// The first failed check, if any.
     pub fn failure(&self) -> Option<&FixCheck> {
         self.checks
             .iter()
@@ -242,6 +265,24 @@ mod tests {
             FixLabel::from_checks(&[check(Applies, Passed)]),
             FixLabel::Unchecked
         );
+    }
+
+    #[test]
+    fn the_summary_says_what_the_label_rests_on() {
+        use FixCheckKind::*;
+        use FixCheckStatus::*;
+        let summary = |repro, existing| {
+            let checks = [(Applies, Passed), (FindingGone, Passed), (ReproTest, repro), (ExistingTests, existing)];
+            FixVerification::from_checks(checks.map(|(kind, status)| check(kind, status)).into(), 1).summary()
+        };
+        assert!(summary(Passed, Passed).ends_with("showed the bug and the existing tests pass"));
+        assert!(summary(Passed, Skipped).ends_with("(the existing tests were skipped)"));
+        assert!(summary(Skipped, Passed).ends_with("but no test showed the bug"));
+        assert!(summary(Skipped, Skipped).starts_with("unchecked: nothing failed"));
+        assert!(summary(Failed, Skipped).starts_with("rejected"));
+        let not_run = FixCheck { detail: "it changes a.toml".into(), ..check(Applies, Skipped) };
+        let not_run = FixVerification { label: FixLabel::Unchecked, checks: vec![not_run], rounds: 1 };
+        assert_eq!(not_run.summary(), "unchecked: it changes a.toml");
     }
 
     #[test]

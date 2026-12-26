@@ -12,6 +12,7 @@ pub mod packages;
 pub mod probe;
 pub mod python;
 pub mod repro;
+pub mod reviewer_patch;
 pub mod runner;
 pub mod sandbox;
 pub mod setup;

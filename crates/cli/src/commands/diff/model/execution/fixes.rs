@@ -1,18 +1,21 @@
 //! `--execute fix`: checked fixes for the review's findings. Tool patches
 //! (clippy, golangci-lint, ast-grep `fix:`) go through the check ladder
-//! as they are; for findings with no patch, reproduced ones first, the
-//! model fixer writes one. Each result is stored on the finding as
-//! `meta.fixVerification`; a fixer patch that no check failed becomes the
-//! finding's suggestion, and a tool patch that came out `verified` is
-//! marked safe to apply.
+//! as they are. For correctness findings, reproduced ones and what probes
+//! caught first, the patch that the reviewer suggested is checked, and the
+//! model fixer writes one if there is none or a check failed. Each result
+//! is stored on the finding as `meta.fixVerification`. If the finding
+//! carries a patch, it is always the result of that one. A fixer patch that
+//! no check failed becomes the finding's suggestion, and a tool patch that
+//! came out `verified` is marked safe to apply.
 
 use std::path::Path;
 use std::time::Instant;
 
 use autoreview_core::execution::fix::check_fix;
 use autoreview_core::execution::fixer::{fix_finding, reset, FixerOptions};
-use autoreview_core::execution::repro::{self, ReproStatus, Reproduction};
-use autoreview_core::execution::Side;
+use autoreview_core::execution::repro;
+use autoreview_core::execution::reviewer_patch::rebuild;
+use autoreview_core::execution::{ExecutionEnv, Side};
 use autoreview_core::Usage;
 use autoreview_schema::{
     Finding, FindingSourceKind, FixCheck, FixLabel, FixVerification, PatchSafety, Severity,
@@ -31,31 +34,68 @@ const FIXER_TURNS: u32 = 16;
 fn marker(verification: &FixVerification) -> String {
     match verification.failure() {
         Some(check) => format!("✗ fix rejected at {}", check.kind.label()),
+        None if verification.label == FixLabel::Unchecked => "· fix unchecked".into(),
         None => format!("✓ fix {}", verification.label.as_str()),
     }
 }
 
-/// Tool patches to check, then findings for the fixer, each capped at
-/// `execution.fix.maxFixes`.
+fn has_patch(finding: &Finding) -> bool {
+    finding.suggestion.as_ref().is_some_and(|suggestion| suggestion.patch.is_some())
+}
+
+/// Tool patches to check, at most `max`, then all findings that the fixer
+/// may take, in the order it takes them.
 fn targets(findings: &[Finding], max: usize, min_severity: Severity) -> (Vec<usize>, Vec<usize>) {
-    let has_patch = |f: &Finding| f.suggestion.as_ref().is_some_and(|s| s.patch.is_some());
-    let mechanical = findings
-        .iter()
-        .enumerate()
-        .filter(|(_, f)| has_patch(f) && f.source.kind == FindingSourceKind::Analyzer)
-        .map(|(index, _)| index)
-        .take(max)
-        .collect();
-    let status = |f: &Finding| Reproduction::of(f).map(|r| r.status);
-    let mut model: Vec<usize> = repro::select_targets(findings, findings.len(), min_severity)
-        .into_iter()
-        .filter(|&index| !has_patch(&findings[index]))
-        // A test that passed on the changed code argues against the finding.
-        .filter(|&index| status(&findings[index]) != Some(ReproStatus::NotReproduced))
-        .collect();
-    model.sort_by_key(|&index| status(&findings[index]) != Some(ReproStatus::Reproduced));
-    model.truncate(max);
+    let from_tool = |f: &Finding| has_patch(f) && f.source.kind == FindingSourceKind::Analyzer;
+    let mechanical = (0..findings.len()).filter(|&index| from_tool(&findings[index])).take(max).collect();
+    let mut model = repro::select_fix_targets(findings, findings.len(), min_severity);
+    model.retain(|&index| !from_tool(&findings[index]));
     (mechanical, model)
+}
+
+/// Runs the checks on the patch that `finding` carries, and leaves the
+/// checkout as it was. `None`, with a note, if they could not run.
+fn check_own_patch(
+    env: &ExecutionEnv,
+    head: &str,
+    finding: &Finding,
+    gone: &mut dyn FnMut(&Path, &[String]) -> FixCheck,
+) -> anyhow::Result<Option<FixVerification>> {
+    let patch = finding.suggestion.as_ref().and_then(|s| s.patch.as_deref()).unwrap_or_default();
+    let checked = check_fix(env, finding, patch, 1, gone);
+    reset(env, head)?;
+    Ok(checked.map_err(|err| println!("    ? fix not checked: {} — {err:#}", finding.title)).ok())
+}
+
+/// Checks the patch that the reviewer suggested, if any. Whether it can stay,
+/// so that the fixer isn't needed: nothing failed, and it is shown to fix a
+/// bug that a test showed. One that does more than edit the finding's file, or
+/// doesn't say clearly where, is not run.
+fn reviewer_patch_holds(
+    env: &ExecutionEnv,
+    head: &str,
+    finding: &mut Finding,
+    gone: &mut dyn FnMut(&Path, &[String]) -> FixCheck,
+) -> anyhow::Result<bool> {
+    let Some(patch) = finding.suggestion.as_mut().and_then(|suggestion| suggestion.patch.as_mut()) else {
+        return Ok(false);
+    };
+    match rebuild(env.checkout(Side::Head), &finding.location.path, patch) {
+        Ok(rebuilt) => *patch = rebuilt,
+        Err(why) => {
+            record(finding, &FixVerification::not_run(format!("not run: {why}")), None);
+            return Ok(false);
+        }
+    }
+    let Some(verification) = check_own_patch(env, head, finding, gone)? else {
+        return Ok(false);
+    };
+    record(finding, &verification, None);
+    Ok(match verification.label {
+        FixLabel::Verified => true,
+        FixLabel::Builds | FixLabel::Unchecked => !repro::is_reproduced(finding),
+        FixLabel::Rejected => false,
+    })
 }
 
 pub(super) fn fix_findings(
@@ -70,17 +110,21 @@ pub(super) fn fix_findings(
     let review = run.review;
     let repo = &review.options.repo_root;
     let env = &prepared.env;
-    let (mechanical, model) = targets(findings, env.config.fix.max_fixes, env.config.min_severity);
+    let max = env.config.fix.max_fixes;
+    let (mechanical, model) = targets(findings, max, env.config.min_severity);
     if mechanical.is_empty() && model.is_empty() {
         return Ok(());
     }
     println!(
-        "  fix:            checking {} tool fix(es), writing up to {}...",
+        "  fix:            checking {} tool fix(es), then {} other finding(s), writing up to {}...",
         mechanical.len(),
-        model.len()
+        model.len(),
+        model.len().min(max)
     );
     let checkout = env.checkout(Side::Head);
     let head = git_path_value(checkout, &["rev-parse", "HEAD"])?;
+    // Tests that ran without bwrap can have left files.
+    reset(env, &head)?;
     let base = merge_base(repo, &review.facts.base_ref, &review.facts.head_ref)?;
     let originals = findings.to_vec();
     let gone = |index: usize| {
@@ -93,14 +137,9 @@ pub(super) fn fix_findings(
         if Instant::now() >= deadline {
             break;
         }
-        let patch = findings[index]
-            .suggestion
-            .as_ref()
-            .and_then(|s| s.patch.clone())
-            .unwrap_or_default();
-        let verification = check_fix(env, &findings[index], &patch, 1, &mut gone(index))?;
-        reset(env, &head)?;
-        record(&mut findings[index], &verification, None);
+        if let Some(verification) = check_own_patch(env, &head, &findings[index], &mut gone(index))? {
+            record(&mut findings[index], &verification, None);
+        }
     }
     let backend = build_backend(run.kind, review.config);
     let diff = run.diff();
@@ -110,43 +149,113 @@ pub(super) fn fix_findings(
         max_turns: FIXER_TURNS,
         deadline: Some(deadline),
     };
-    for index in model {
-        if Instant::now() >= deadline || costs.at_limit_with(review.options.max_usd, usage) {
+    let mut left = max;
+    let mut accepted = Vec::new();
+    let (proven, others): (Vec<usize>, Vec<usize>) = model.into_iter().partition(|&index| repro::is_reproduced(&findings[index]));
+    for group in [proven.clone(), others] {
+        // The patches that are there come first, as one can fix more than its
+        // own finding. Only the fixer costs money.
+        let mut open = Vec::new();
+        for index in group {
+            if Instant::now() >= deadline {
+                break;
+            }
+            let holds = reviewer_patch_holds(env, &head, &mut findings[index], &mut gone(index)).or_else(|err| {
+                println!("    ? fix not checked: {} — {err:#}", findings[index].title);
+                reset(env, &head).map(|()| false)
+            })?;
+            if holds { &mut accepted } else { &mut open }.push(index);
+        }
+        for index in open {
+            if Instant::now() >= deadline {
+                break;
+            }
+            if fixed_by_another(env, &head, findings, index, &accepted, &mut gone(index))? {
+                continue;
+            }
+            if left == 0 || costs.at_limit_with(review.options.max_usd, usage) {
+                continue;
+            }
+            left -= 1;
+            let result = fix_finding(env, &findings[index], &diff, &options, &mut gone(index));
+            usage.add(&result.usage);
+            let fixed = result.verification.as_ref().is_some_and(|verification| verification.label != FixLabel::Rejected);
+            match (result.verification, result.patch) {
+                (Some(verification), Some(patch)) => record(&mut findings[index], &verification, Some(patch)),
+                _ => println!("    · no fix: {} — {}", findings[index].title, result.reason),
+            }
+            if fixed {
+                accepted.push(index);
+            }
+        }
+    }
+    // A later fix can also be right for one that has none shown to work.
+    for index in proven {
+        if Instant::now() >= deadline {
             break;
         }
-        let result = fix_finding(env, &findings[index], &diff, &options, &mut gone(index));
-        usage.add(&result.usage);
-        match (result.verification, result.patch) {
-            (Some(verification), Some(patch)) => {
-                record(&mut findings[index], &verification, Some(patch))
-            }
-            _ => println!(
-                "    · no fix: {} — {}",
-                findings[index].title, result.reason
-            ),
+        if FixVerification::of(&findings[index]).is_some_and(|fix| fix.label == FixLabel::Verified) {
+            continue;
         }
+        fixed_by_another(env, &head, findings, index, &accepted, &mut gone(index))?;
     }
     Ok(())
 }
 
-/// Stores `verification` on the finding. A model `patch` becomes the
-/// suggestion unless a check failed; a verified tool patch is marked safe.
+/// Whether the fix of an `accepted` finding in the same file also makes the
+/// test pass that showed this one. A test for a finding and a probe often show
+/// the same bug. That fix then becomes this finding's too, in place of a
+/// patch of its own that isn't shown to work.
+fn fixed_by_another(
+    env: &ExecutionEnv,
+    head: &str,
+    findings: &mut [Finding],
+    index: usize,
+    accepted: &[usize],
+    gone: &mut dyn FnMut(&Path, &[String]) -> FixCheck,
+) -> anyhow::Result<bool> {
+    let finding = &findings[index];
+    if !repro::is_reproduced(finding) {
+        return Ok(false);
+    }
+    let same_file = |&&other: &&usize| other != index && findings[other].location.path == finding.location.path;
+    for &other in accepted.iter().filter(same_file) {
+        let mut fixed = Finding { suggestion: findings[other].suggestion.clone(), ..finding.clone() };
+        let verification = check_own_patch(env, head, &fixed, gone)?;
+        if let Some(verification) = verification.filter(|verification| verification.label == FixLabel::Verified) {
+            println!("    = the fix for \"{}\" fixes this too:", findings[other].title);
+            record(&mut fixed, &verification, None);
+            if let Some(suggestion) = &mut fixed.suggestion {
+                suggestion.description += &format!(" (The fix for \"{}\", which works here too. Apply it once.)", findings[other].title);
+            }
+            findings[index] = fixed;
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Stores what the checks of the finding's own patch showed, or of the
+/// fixer's `patch`. That becomes the suggestion unless a check failed; then
+/// a patch that the finding already has keeps its own result. A verified
+/// tool patch is marked safe.
 fn record(finding: &mut Finding, verification: &FixVerification, patch: Option<String>) {
     println!("    {}: {}", marker(verification), finding.title);
-    verification.attach(finding);
     let usable = verification.label != FixLabel::Rejected;
+    if patch.is_some() && !usable && has_patch(finding) {
+        return;
+    }
+    verification.attach(finding);
+    let from_model = finding.source.kind == FindingSourceKind::Agent;
     match (patch, &mut finding.suggestion) {
         (Some(patch), _) if usable => {
             finding.suggestion = Some(Suggestion {
-                description: format!(
-                    "Fix written by the model and checked by autoreview ({}).",
-                    verification.label.as_str()
-                ),
+                description: "Fix written by the model and checked by autoreview.".into(),
                 patch: Some(patch),
                 safety: PatchSafety::NeedsReview,
             });
         }
-        (None, Some(suggestion)) if verification.label == FixLabel::Verified => {
+        (None, Some(suggestion)) if verification.label == FixLabel::Verified && !from_model => {
             suggestion.safety = PatchSafety::SafeAutofix;
         }
         _ => {}

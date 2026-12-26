@@ -49,6 +49,9 @@ prompt = sys.stdin.read()
 if "Write the smallest automated test" in prompt:
     test = 'package demo\n\nimport "testing"\n\nfunc TestAutoreviewReproClamp(t *testing.T) {\n\tif got := Clamp(5, 5); got != 5 {\n\t\tt.Fatalf("Clamp(5, 5) = %d, want 5", got)\n\t}\n}\n'
     body = {"skip": False, "reason": "Clamp at the limit", "file": "clamp_autoreview_test.go", "mode": "create", "name": "TestAutoreviewReproClamp", "code": test}
+    if "litter" in prompt:
+        write = 'os.WriteFile("gen.go", []byte("package demo\\n\\nconst unused = 2\\n"), 0o644)'
+        body["code"] = test.replace('import "testing"', 'import (\n\t"os"\n\t"testing"\n)').replace(") {\n", ") {\n\t" + write + "\n", 1)
     if "clamp.js" in prompt:
         test = 'import { clamp } from "@w/clamp";\nif (clamp(5, 5) !== 5) throw new Error(`clamp(5, 5) = ${clamp(5, 5)}, want 5`);\n'
         body |= {"file": "clamp_autoreview.test.js", "name": "clamp-at-the-limit", "code": test}
@@ -65,6 +68,12 @@ elif "Is this failure a real bug in the change" in prompt:
     body = {"bug": True, "severity": "high", "reason": "values equal to hi must be kept"}
 elif "Does this failure demonstrate" in prompt:
     body = {"demonstrates": True, "at_location": True, "reason": "Clamp(5, 5) returned 4"}
+elif "Fix it with the smallest correct code change" in prompt:
+    asked = "fixer: good for probes" not in prompt or "title: Clamp lowers values equal" in prompt
+    new = "if v > hi {\n\t\treturn hi" if "fixer: good" in prompt and asked else "if v >= hi {\n\t\treturn hi - 2"
+    body = {"skip": False, "reason": "keep hi", "edits": [{"file": "clamp.go", "old": "if v >= hi {\n\t\treturn hi - 1", "new": new}]}
+    if "fixer: two files" in prompt and "title: Clamp lowers" not in prompt:
+        body["edits"] = [{"file": "clamp.go", "old": "hi - 1", "new": "hi"}, {"file": "other.go", "old": "Other", "new": "Another"}]
 elif "skeptical verifier" in prompt:
     body = {"keep": True, "reason": "real"}
 elif "# Correctness review" in system:
@@ -74,6 +83,18 @@ elif "# Correctness review" in system:
         "message": "Clamp(5, 5) returns 4: a value equal to hi should be kept.",
         "location": {"path": "clamp.go", "range": {"startLine": 4, "endLine": 4}, "snippet": "\tif v >= hi {"},
     }]}
+    if "reviewer: " in prompt:
+        good = "--- a/clamp.go\n+++ b/clamp.go\n@@ -702,6 +702,6 @@\n \n func Clamp(v, hi int) int {\n-\tif v >= hi {\n-\t\treturn hi - 1\n+\tif v > hi {\n+\t\treturn hi\n \t}\n \treturn v\n"
+        patch = good if "reviewer: good" in prompt else good.replace("v > hi {\n+\t\treturn hi", "v >= hi {\n+\t\treturn hi - 3") if "reviewer: wrong" in prompt else "nonsense"
+        if "reviewer: edits a test" in prompt:
+            patch = good.replace("return hi\n", "return hi - 3\n") + "--- /dev/null\n+++ b/more_test.go\n@@ -0,0 +1 @@\n+package demo\n"
+        body["findings"][0]["suggestion"] = {"description": "keep hi", "patch": patch}
+        if "minor" in prompt:
+            body["findings"][0]["severity"] = "medium"
+        if "sure of it" in prompt:
+            body["findings"][0] |= {"title": "Clamp lowers values that equal hi", "confidence": 0.95}
+        # As if autoreview had said so.
+        body["findings"][0]["meta"] = {"fixVerification": {"label": "verified", "checks": []}}
     if "clamp.js" in prompt:
         body["findings"][0]["location"] = {"path": "clamp.js", "range": {"startLine": 2, "endLine": 2}, "snippet": "  if (v >= hi) {"}
     if "clamp.rs" in prompt:
@@ -316,4 +337,119 @@ fn a_project_that_cannot_run_tests_costs_no_model_call() {
     repo.commit(&[("clamp.rs", after), ("page.vue", "<p/>\n")], "clamp at the limit");
     let (stdout, _) = review_repo(&repo, "deep", "probe", &["--execute-untrusted"]);
     assert!(stdout.contains("probe: ") && !stdout.contains("no probes"), "{stdout}");
+}
+
+/// Reviews the usual change with `notes`, which tell the fake model how good
+/// the reviewer's patch and the fixer's fix are. Returns stdout and the
+/// finding.
+#[cfg(unix)]
+fn review_and_fix(mode: &str, notes: &str, tool: &str) -> Option<(String, Value)> {
+    if !have("go") || !have("python3") {
+        return None;
+    }
+    let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", BASE)]);
+    repo.commit(&[("clamp.go", &format!("{HEAD}\n// {notes}\n"))], "clamp at the limit");
+    let (stdout, report) = review_repo(&repo, "deep", mode, &["--execute-untrusted"]);
+    let findings = report["findings"].as_array().unwrap();
+    let finding = findings.iter().find(|finding| finding["source"]["tool"] == tool).unwrap_or_else(|| panic!("{stdout}\n{report}"));
+    Some((stdout, finding.clone()))
+}
+
+#[cfg(unix)]
+#[test]
+fn a_bug_that_a_probe_caught_gets_a_fix() {
+    let Some((stdout, finding)) = review_and_fix("probe,fix", "fixer: good", "autoreview-execution") else { return };
+    assert!(stdout.contains("✓ fix verified: Clamp lowers values equal to hi"), "{stdout}");
+    assert_eq!(finding["meta"]["fixVerification"]["label"], "verified");
+    assert!(finding["suggestion"]["patch"].as_str().unwrap().contains("+\tif v > hi {"), "{finding}");
+    // The reviewer is surer of the same bug, without a test and with a wrong
+    // patch. The report still keeps the probe.
+    let (stdout, finding) = review_and_fix("probe,fix", "reviewer: wrong, sure of it, fixer: good for probes", "autoreview-execution").unwrap();
+    assert!(stdout.contains("suppressed 1 duplicate"), "{stdout}");
+    assert_eq!(finding["meta"]["fixVerification"]["label"], "verified");
+    assert!(finding["suggestion"]["patch"].as_str().unwrap().contains("+\tif v > hi {"), "{finding}");
+}
+
+/// The test for the finding and the probe show the same bug. The second fix
+/// costs no model call and isn't counted.
+#[cfg(unix)]
+#[test]
+fn one_fix_serves_a_finding_and_a_probe_of_the_same_bug() {
+    if !have("go") || !have("python3") {
+        return;
+    }
+    // With `minor`, the probe comes first. Its fix replaces a wrong patch, or it
+    // gets the good one without asking the fixer. In the last two, the fixer
+    // has no fix for the first finding, or one that isn't proven.
+    for (notes, max) in [
+        ("fixer: good", 1),
+        ("reviewer: good, fixer: bad", 1),
+        ("reviewer: wrong, minor, fixer: good", 1),
+        ("reviewer: good, minor, fixer: bad", 1),
+        ("fixer: good for probes", 2),
+        ("fixer: two files, fixer: good for probes", 2),
+    ] {
+        let config = &format!("execution:\n  fix:\n    maxFixes: {max}\n");
+        let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", BASE), ("other.go", "package demo\n\nconst Other = 1\n"), (".autoreview/config.yaml", config)]);
+        repo.commit(&[("clamp.go", &format!("{HEAD}\n// {notes}\n"))], "clamp at the limit");
+        let (stdout, report) = review_repo(&repo, "deep", "repro,probe,fix", &["--execute-untrusted"]);
+        assert!(stdout.contains(&format!("then 2 other finding(s), writing up to {max}...")), "{stdout}");
+        assert_eq!(stdout.matches("= the fix for ").count(), 1, "{notes}: {stdout}");
+        assert_eq!(stdout.matches("✓ fix builds").count(), usize::from(notes.contains("two files")), "{notes}: {stdout}");
+        assert_eq!(stdout.matches("✓ fix verified").count(), 2, "{stdout}");
+        let findings = report["findings"].as_array().unwrap();
+        let fixed: Vec<_> = findings.iter().filter(|finding| finding["meta"]["fixVerification"]["label"] == "verified").collect();
+        assert_eq!(fixed.len(), 2, "{report}");
+        let shared = |finding: &&&Value| finding["suggestion"]["description"].as_str().unwrap().contains("(The fix for ");
+        assert_eq!(fixed.iter().filter(shared).count(), 1, "{report}");
+        assert_eq!(fixed[0]["suggestion"]["patch"], fixed[1]["suggestion"]["patch"], "{notes}");
+    }
+}
+
+/// Without bwrap, tests write into the checkout that fixes are checked in.
+#[cfg(unix)]
+#[test]
+fn what_a_test_left_behind_does_not_turn_down_a_patch() {
+    if !have("go") || !have("python3") {
+        return;
+    }
+    let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", BASE)]);
+    repo.commit(&[("clamp.go", &format!("{HEAD}\n// reviewer: good, litter\n"))], "clamp at the limit");
+    let (stdout, _) = review_repo(&repo, "deep", "repro,fix", &["--execute-untrusted", "--execute-sandbox", "none"]);
+    assert!(stdout.contains("✓ fix verified: Clamp returns hi-1 at the limit"), "{stdout}");
+}
+
+/// The label is always that of the patch the finding carries.
+#[cfg(unix)]
+#[test]
+fn a_patch_of_the_reviewer_is_checked_and_replaced_if_it_fails() {
+    let fixer = "Fix written by the model";
+    let cases = [
+        ("reviewer: good, fixer: bad", Some("verified"), "keep hi"),
+        ("reviewer: wrong, fixer: good", Some("verified"), fixer),
+        ("reviewer: wrong, fixer: bad", Some("rejected"), "keep hi"),
+        ("reviewer: nonsense, fixer: good", Some("verified"), fixer),
+        ("reviewer: edits a test, fixer: good", Some("verified"), fixer),
+        ("reviewer: edits a test, fixer: bad", Some("unchecked"), "keep hi"),
+    ];
+    std::thread::scope(|scope| {
+        for (notes, label, description) in cases {
+            scope.spawn(move || {
+                let Some((stdout, finding)) = review_and_fix("repro,fix", notes, "claude-code") else { return };
+                assert_eq!(finding["meta"]["fixVerification"]["label"].as_str(), label, "{notes}: {stdout}");
+                assert!(finding["suggestion"]["description"].as_str().unwrap().starts_with(description), "{notes}: {finding}");
+                assert_eq!(finding["suggestion"]["safety"], "needs-review", "{notes}");
+                assert_eq!(stdout.contains("(`autoreview apply "), label == Some("verified"), "{notes}: {stdout}");
+                if label != Some("unchecked") {
+                    // The reviewer's line numbers are wrong.
+                    assert!(!finding["suggestion"]["patch"].as_str().unwrap().contains("@@ -702,"), "{notes}: {finding}");
+                }
+                if label == Some("unchecked") {
+                    let checks = finding["meta"]["fixVerification"]["checks"].as_array().unwrap();
+                    assert!(checks.len() == 1 && checks[0]["detail"].as_str().unwrap().contains("it creates more_test.go"), "{notes}: {finding}");
+                }
+                assert_eq!(stdout.matches("✓ fix verified").count(), usize::from(label == Some("verified")), "{notes}: {stdout}");
+            });
+        }
+    });
 }

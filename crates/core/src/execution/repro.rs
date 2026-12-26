@@ -7,12 +7,14 @@
 //! reproduce is kept unchanged, because the model may simply have tested
 //! the wrong path.
 
+use std::cmp::Ordering;
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 
 use autoreview_schema::{Finding, FindingSourceKind, Severity};
 
+use super::fix::is_test_file;
 use super::command::{language_for_path, TestLanguage};
 use super::runner::{TestOutcome, TestRun};
 use super::setup::build_base;
@@ -138,18 +140,42 @@ pub fn select_targets(findings: &[Finding], limit: usize, min_severity: Severity
         })
         .map(|(index, _)| index)
         .collect();
-    picked.sort_by(|&a, &b| {
-        let (a, b) = (&findings[a], &findings[b]);
-        rank(&a.severity)
-            .cmp(&rank(&b.severity))
-            .then(b.confidence.total_cmp(&a.confidence))
-    });
+    picked.sort_by(|&a, &b| worst_first(&findings[a], &findings[b]));
     picked.truncate(limit);
     picked
 }
 
+fn status(finding: &Finding) -> Option<ReproStatus> {
+    Reproduction::of(finding).map(|reproduction| reproduction.status)
+}
+
+pub fn is_reproduced(finding: &Finding) -> bool {
+    status(finding) == Some(ReproStatus::Reproduced)
+}
+
+fn worst_first(a: &Finding, b: &Finding) -> Ordering {
+    rank(&a.severity).cmp(&rank(&b.severity)).then(b.confidence.total_cmp(&a.confidence))
+}
+
+/// Findings worth a fix by the model, best first: those that a test
+/// reproduced, whoever found them, then the others that `select_targets`
+/// picks. One whose test passed on the changed code is left out, as that
+/// argues against it, and one in a test file, which the fixer never changes.
+pub fn select_fix_targets(findings: &[Finding], limit: usize, min_severity: Severity) -> Vec<usize> {
+    let reproduced = |index: usize| is_reproduced(&findings[index]);
+    let disproved = |index: usize| status(&findings[index]) == Some(ReproStatus::NotReproduced);
+    let mut picked = select_targets(findings, findings.len(), min_severity);
+    picked.retain(|&index| !reproduced(index) && !disproved(index));
+    let mut proven: Vec<usize> = (0..findings.len()).filter(|&index| reproduced(index)).collect();
+    proven.sort_by(|&a, &b| worst_first(&findings[a], &findings[b]));
+    proven.extend(picked);
+    proven.retain(|&index| !is_test_file(&findings[index].location.path));
+    proven.truncate(limit);
+    proven
+}
+
 /// Most severe first.
-fn rank(severity: &Severity) -> u8 {
+pub(crate) fn rank(severity: &Severity) -> u8 {
     match severity {
         Severity::Blocker => 0,
         Severity::High => 1,

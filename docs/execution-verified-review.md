@@ -169,8 +169,8 @@ The result is a label:
 
 | Label | Meaning |
 | --- | --- |
-| `verified` | Checks 1 and 2 passed, at least one test run passed, and nothing failed |
-| `builds` | Checks 1 to 3 passed, but no test run shows that the bug is gone |
+| `verified` | Checks 1 and 2 passed, at least one test run passed, and nothing failed. A model's patch also needs check 4 to pass, and may do nothing but edit the finding's file, as a change of another file, such as a helper of the tests or their settings, could make the test pass. That file must hold program code, and not be named like a test |
+| `builds` | Checks 1 to 3 passed, but no test run shows that the bug is gone. A model's patch that does more than edit the finding's file is never more than this |
 | `unchecked` | Nothing failed, but the checks that ran don't show that the fix works. The others were skipped (no command for the language, a timeout, or it fails without the fix too) |
 | `rejected` | A check failed. The patch is not applied |
 
@@ -191,15 +191,19 @@ autoreview fix f-4ef61ae0720e6748 --apply  # and apply it when no check failed
 ```
 
 The fixer reads the code with the same read-only tools as the test writer
-and answers with exact replacements. It never sees the test that
+and answers with exact replacements. It isn't shown the test that
 reproduced the finding, so it can't write code that only satisfies that
-test. It may change the finding's file and at most one other non-test file
-in the same directory, and no test file; edits outside that are sent back.
+test. (If that test fails with a fix, its output is sent back, and can quote
+it.) It may change the finding's file and at most one other committed file in
+the same directory, but no test file; other edits are sent back. A fix that
+changes the second file stops at `builds`. A finding in a test file gets no
+fix.
 When a check fails, its output goes back to the model for another try, up
 to `execution.fix.fixRounds` more times (default 2). Each turned-down try
 is printed with the check it failed.
 
-A model's fix is labelled `verified` only when the reproduced test passes.
+A model's fix, whether the fixer or the reviewer wrote it, is labelled
+`verified` only when the reproduced test passes.
 Without one, passing tests show that nothing else broke, not that the bug
 is gone, so the fix stops at `builds`, or at `unchecked` if the compile
 check was skipped.
@@ -220,11 +224,29 @@ autoreview diff --base origin/main --execute repro,fix
 - Every tool patch (clippy, golangci-lint, an ast-grep rule's `fix:`) goes
   through the checks as it is. One that comes out `verified` is marked
   `safe-autofix`.
-- For findings with no patch, the fixer writes one, reproduced findings
-  first, then other correctness findings a test did not rule out. A fixer
-  patch that no check failed becomes the finding's suggestion.
-- Each stage handles at most `execution.fix.maxFixes` findings (default 3),
-  and model fixes stop at `--max-usd`.
+- Then come the bugs that a test showed (`repro`, or a probe that caught
+  one), and after them other correctness findings a test did not rule out.
+  If the reviewer suggested a patch, that is checked first. The fixer writes
+  one if there is none, if a check failed, or if the reviewer's patch isn't
+  shown to fix a bug that a test showed. Only the lines of that patch count,
+  not its line numbers: autoreview finds the lines it replaces in the
+  finding's file and writes the patch anew. If they are not there exactly
+  once, or if the patch does more than edit that file, it is not run, and the
+  fixer writes another. A fixer patch
+  that no check failed becomes the finding's suggestion. If the fixer has
+  none, the reviewer's stays, with what its own checks showed.
+- A test for a finding and a probe often show the same bug. So before the
+  fixer is asked about a bug that a test showed, the fixes accepted so far
+  in the same file are tried on it, those by the reviewer first. If one comes
+  out `verified`, both findings get it. A bug without a `verified` fix
+  at the end is tried once more with all of them. A finding whose own patch
+  is `verified` keeps that. If the report drops one of two as a duplicate, it
+  keeps the one with a `verified` fix, unless a test showed the other bug too,
+  and gives it the worse severity of the two.
+- At most `execution.fix.maxFixes` (default 3) tool patches are checked, and
+  the fixer is asked about at most as many findings. It also stops at
+  `--max-usd`. Checking the reviewer's patches and trying a fix on another
+  finding cost no model call and don't count.
 
 Every checked finding gets `meta.fixVerification` in report.json (label,
 checks and rounds), a "fix …" line in the terminal and a **Checked fix**
