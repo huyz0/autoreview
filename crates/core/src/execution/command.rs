@@ -170,33 +170,39 @@ pub fn language_for_path(path: &str) -> Option<TestLanguage> {
 
 /// The directory to run Jest in for the tests of `package`, if they use Jest and
 /// not Vitest: the nearest one, from `package` to the checkout's root, whose
-/// package.json names one of the two, or one with settings of Jest on the way
-/// there. In a monorepo that is often the root.
+/// package.json names one of the two, or that has settings of one. In a monorepo
+/// that is often the root.
 fn jest_dir(checkout: &Path, package: &Path, language: TestLanguage) -> Option<PathBuf> {
     if !matches!(language, TestLanguage::JavaScript | TestLanguage::TypeScript) {
         return None;
     }
-    let named = package.ancestors().find_map(|dir| {
-        let manifest = std::fs::read_to_string(checkout.join(dir).join("package.json")).ok()?;
+    let of = |dir: &Path| {
+        let manifest = std::fs::read_to_string(checkout.join(dir).join("package.json")).unwrap_or_default();
         let names = |program: &str| manifest.contains(&format!("\"{program}\""));
-        (names("jest") || names("vitest")).then(|| (!names("vitest")).then_some(dir))
-    })??;
-    const ENDINGS: &[&str] = &["js", "ts", "mjs", "mts", "cjs", "cts", "json"];
-    let has_settings = |dir: &&Path| ENDINGS.iter().any(|ending| checkout.join(dir).join(format!("jest.config.{ending}")).is_file());
-    let own = package.ancestors().take_while(|dir| *dir != named).find(has_settings);
-    Some(own.unwrap_or(named).to_path_buf())
+        // What package.json names comes first.
+        match (names("vitest"), names("jest")) {
+            (true, _) => Some(false),
+            (_, true) => Some(true),
+            _ if has_settings(checkout, dir, &["vitest.config", "vitest.workspace"]) => Some(false),
+            _ => has_settings(checkout, dir, &["jest.config"]).then_some(true),
+        }
+    };
+    let (dir, is_jest) = package.ancestors().find_map(|dir| Some((dir, of(dir)?)))?;
+    is_jest.then(|| dir.to_path_buf())
+}
+
+/// Whether `dir` has a settings file with one of `names`.
+fn has_settings(checkout: &Path, dir: &Path, names: &[&str]) -> bool {
+    const ENDINGS: &[&str] = &["ts", "mts", "cts", "js", "mjs", "cjs", "json"];
+    names.iter().any(|name| ENDINGS.iter().any(|ending| checkout.join(dir).join(format!("{name}.{ending}")).is_file()))
 }
 
 /// The nearest directory above `package` with settings of Vitest. Vitest finds
 /// them from `package` too, but takes the paths in them, such as `root`, from
 /// the directory that it runs in.
 fn vitest_settings_above(checkout: &Path, package: &Path) -> Option<PathBuf> {
-    const NAMES: &[&str] = &["vitest.config", "vite.config", "vitest.workspace"];
-    const ENDINGS: &[&str] = &["ts", "mts", "cts", "js", "mjs", "cjs"];
-    let has_settings = |dir: &Path| {
-        NAMES.iter().any(|name| ENDINGS.iter().any(|ending| checkout.join(dir).join(format!("{name}.{ending}")).is_file()))
-    };
-    (!has_settings(package)).then(|| package.ancestors().skip(1).find(|dir| has_settings(dir)))?.map(Path::to_path_buf)
+    let has = |dir: &Path| has_settings(checkout, dir, &["vitest.config", "vite.config", "vitest.workspace"]);
+    (!has(package)).then(|| package.ancestors().skip(1).find(|dir| has(dir)))?.map(Path::to_path_buf)
 }
 
 /// One test, ready to run: the shell command and the directory to run it in.
@@ -515,6 +521,10 @@ mod tests {
         write("packages/a/jest.config.js", "");
         let a = command("packages/a/src/a.test.ts");
         assert_eq!(a.shown(checkout.path()), "(cd packages/a && npx --no-install jest src/a.test.ts -t 'x')");
+        // Of Vitest, here from a package that the settings load.
+        write("packages/c/package.json", r#"{"scripts":{"test":"vitest run"}}"#);
+        write("packages/c/vitest.config.ts", "");
+        assert!(command("packages/c/src/c.test.ts").shell.starts_with("npx --no-install vitest run src/c.test.ts"));
         // The nearer one counts, and an own command runs where it always did.
         let b = command("packages/b/src/b.test.ts");
         assert_eq!((b.shell.as_str(), b.cwd), ("npx --no-install vitest run src/b.test.ts -t 'x'", checkout.path().join("packages/b")));

@@ -301,7 +301,7 @@ pub fn run_keep_test(repo_root: &Path, finding_id: &str) -> anyhow::Result<()> {
                 finding.title
             );
             println!("It fails on the reviewed code and should pass once the finding is fixed.");
-            println!("Run it from the root of the repository with: {command}");
+            println!("Run it with: {command}");
         }
         KeepOutcome::NoTest => {
             println!("Finding {finding_id} has no generated test. Run `autoreview diff --execute repro` to try to reproduce it.");
