@@ -140,44 +140,58 @@ fn part_about(whole: &str, path: &str, line: u32) -> String {
 }
 
 /// As much of `files` as fits in `room`. Changed tests come first, as they
-/// say best what the change is meant to do, and of them the hunks that take
-/// lines away: those hold what used to be expected. Then come whole files,
-/// small ones first.
+/// say best what the change is meant to do, then the others, each time small
+/// ones first. Of tests that don't fit whole, some hunks are shown.
 fn most_telling(files: &[&str], mut room: usize) -> String {
-    let files: Vec<Vec<String>> = files
-        .iter()
-        .map(|file| {
-            let numbered = number_diff_lines(file);
-            if is_test(file) { split_before(&numbered, "@@ ").into_iter().map(str::to_string).collect() } else { vec![numbered] }
-        })
-        .collect();
-    // A test's first piece is its header, which comes with any other piece.
-    let is_header = |file: &[String], at: usize| at == 0 && file.len() > 1;
-    let mut pieces = Vec::new();
+    let (mut tests, mut others): (Vec<_>, Vec<_>) = files.iter().map(|file| number_diff_lines(file)).partition(|file| is_test(file));
+    let mut shown = String::new();
+    let mut show_whole = |files: &mut Vec<String>, room: &mut usize| {
+        files.sort_by_key(String::len);
+        files.retain(|file| {
+            let fits = file.len() <= *room;
+            if fits {
+                *room -= file.len();
+                shown.push_str(file);
+            }
+            !fits
+        });
+    };
+    show_whole(&mut tests, &mut room);
+    let hunks = some_hunks(&tests, &mut room);
+    show_whole(&mut others, &mut room);
+    shown + &hunks
+}
+
+/// The hunks of `files` that fit in `room`, small ones first. Those that
+/// take lines away go before all others, as they hold what used to be
+/// expected.
+fn some_hunks(files: &[String], room: &mut usize) -> String {
+    let files: Vec<_> = files.iter().map(|file| split_before(file, "@@ ")).collect();
+    let mut order = Vec::new();
     for (index, file) in files.iter().enumerate() {
-        for (at, piece) in file.iter().enumerate().filter(|(at, _)| !is_header(file, *at)) {
-            let order = match file.len() {
-                1 => 2,
-                _ if piece.lines().any(|line| line.starts_with("       - ")) => 0,
-                _ => 1,
-            };
-            pieces.push((order, piece.len(), index, at));
+        // The first piece is the file's header.
+        for (at, hunk) in file.iter().enumerate().skip(1) {
+            let only_adds = !hunk.lines().any(|line| line.starts_with("       - "));
+            order.push((only_adds, hunk.len(), index, at));
         }
     }
-    pieces.sort_unstable();
+    order.sort_unstable();
     let mut chosen: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); files.len()];
-    for (_, len, index, at) in pieces {
-        let header = if chosen[index].is_empty() && at > 0 { files[index][0].len() } else { 0 };
-        if len + header <= room {
-            room -= len + header;
+    for (_, len, index, at) in order {
+        // Each hunk can leave a gap behind it, and the first one before it.
+        let header = if chosen[index].is_empty() { files[index][0].len() + LEFT_OUT.len() } else { 0 };
+        let cost = header + len + LEFT_OUT.len();
+        if cost <= *room {
+            *room -= cost;
             chosen[index].insert(at);
         }
     }
     let mut shown = String::new();
     for (file, chosen) in files.iter().zip(&chosen).filter(|(_, chosen)| !chosen.is_empty()) {
-        for (at, piece) in file.iter().enumerate() {
-            if chosen.contains(&at) || is_header(file, at) {
-                shown.push_str(piece);
+        shown.push_str(file[0]);
+        for (at, hunk) in file.iter().enumerate().skip(1) {
+            if chosen.contains(&at) {
+                shown.push_str(hunk);
             } else if at == 1 || chosen.contains(&(at - 1)) {
                 shown.push_str(LEFT_OUT);
             }
@@ -210,7 +224,7 @@ fn header(part: &str) -> impl Iterator<Item = &str> {
 fn is_test(part: &str) -> bool {
     header(part)
         .filter_map(|line| line.strip_prefix("+++ b/").or_else(|| line.strip_prefix("--- a/")))
-        .any(autoreview_core::triage::is_test_path)
+        .any(autoreview_core::is_test_source)
 }
 
 /// Whether a file's part of a diff is about `path`, by its header. A name
@@ -380,7 +394,20 @@ mod about_tests {
         assert_eq!((count(" - old result"), count("+ a new test"), count("+ another")), (1, 300, 400), "{shown}");
         assert_eq!((count("+ more"), count("(lines left out)"), count("+++ b/tests/test_a.py")), (0, 1, 1), "{shown}");
         assert_eq!((count("+ document"), count("docs/a.md"), count("+ small")), (0, 0, 1), "{shown}");
-        assert!(shown.len() < super::MAX_INLINE_DIFF_CHARS + 100, "{}", shown.len());
+        assert!(shown.len() <= super::MAX_INLINE_DIFF_CHARS, "{}", shown.len());
+    }
+
+    #[test]
+    fn many_small_hunks_stay_within_the_room() {
+        let test = part("a_test.go", &std::array::from_fn::<_, 200, _>(|at| format!("-\n+{}\n", "x".repeat(at % 2 * 30))));
+        let shown = super::most_telling(&[&test], 5_000);
+        assert!(shown.len() <= 5_000 && shown.len() > 4_800, "{}", shown.len());
+        assert!(shown.matches("(lines left out)").count() > 20, "{shown}");
+        // Data of tests is not a test.
+        let data = part("tests/all.json", &std::array::from_fn::<_, 200, _>(|_| "-1\n+2\n".into()));
+        let deleted = "diff --git a/tests/b.py b/tests/b.py\n--- a/tests/b.py\n+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n";
+        let shown = super::most_telling(&[&data, &test, deleted], 5_000);
+        assert!(shown.contains(" - gone") && shown.contains("a_test.go") && !shown.contains("all.json"), "{shown}");
     }
 
     #[test]
@@ -390,8 +417,13 @@ mod about_tests {
         let shown = super::most_telling(&[&test, "diff --git a/x b/x\nBinary files differ\n"], 900);
         assert!(shown.contains(" - old 40") && !shown.contains("+ added"), "{shown}");
         assert_eq!(shown.matches("(lines left out)").count(), 2, "{shown}");
-        assert!(shown.ends_with("Binary files differ\n"), "{shown}");
+        assert!(shown.contains("Binary files differ\n"), "{shown}");
         assert_eq!(super::most_telling(&[&test], 100), "");
+        // A test that fits whole goes before the small hunks of one that
+        // doesn't.
+        let whole = part("b_test.go", &[hunk(60)]);
+        let shown = super::most_telling(&[&test, &whole], 1_000);
+        assert!(shown.contains(" - old 60") && !shown.contains(" - old 40"), "{shown}");
     }
 
     #[test]

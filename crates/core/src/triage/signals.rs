@@ -68,7 +68,7 @@ fn is_source_path(path: &str) -> bool {
         && (extension_language(path).is_some() || language_for_path(Path::new(path)).is_some())
 }
 
-pub fn is_test_path(path: &str) -> bool {
+pub(crate) fn is_test_path(path: &str) -> bool {
     let lower = path.to_lowercase();
     lower.contains("/test/")
         || lower.contains("/tests/")
@@ -79,6 +79,15 @@ pub fn is_test_path(path: &str) -> bool {
         || is_web_test(&lower)
         || path.ends_with("Test.java")
         || path.ends_with("Test.kt")
+}
+
+/// Whether `path` is a test that someone wrote, not data that tests read,
+/// such as snapshots. Also knows names that `is_test_path` doesn't.
+pub fn is_test_source(path: &str) -> bool {
+    let path = path.to_lowercase();
+    let name = path.rsplit('/').next().unwrap_or_default();
+    let named_so = name.starts_with("test_") || name == "tests.rs" || name.ends_with("_test.rs") || path.contains("__tests__/");
+    is_source_path(&path) && (named_so || is_test_path(&path))
 }
 
 fn extension_language(path: &str) -> Option<&'static str> {
@@ -354,6 +363,12 @@ mod extension_tests {
             assert!(is_test_path(&format!("worker.spec.{extension}")));
         }
         assert!(!is_test_path("worker.spec.rs"));
+        for test in ["tests/a.py", "pkg/test_a.py", "a_test.go", "src/probe/tests.rs", "web/__tests__/a.tsx", "src/test/java/a/ATest.java"] {
+            assert!(is_test_source(test), "{test}");
+        }
+        for other in ["tests/snapshots/all.json", "tests/uv.lock", "tests/data.txt", "src/a.py", "src/contest.rs"] {
+            assert!(!is_test_source(other), "{other}");
+        }
     }
 
     #[test]
