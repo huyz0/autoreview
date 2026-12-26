@@ -275,12 +275,6 @@ cases:
     split: train
     bug: "The source is opened when the stream starts, so a stream that is cancelled before that never closes it."
     shows: "packages/graphql-yoga/src/plugins/result-processor/multipart.spec.ts::processMultipartResult closes the source when cancel is invoked before the stream has started"
-  - repo: wevm/abitype
-    commit: b39c7b969b13e2f2a63f54e664fca6d95bbbc9d6
-    language: TypeScript/JavaScript
-    split: train
-    bug: "The pattern for identifiers has no anchors, so any text with one letter in it is valid."
-    shows: "packages/abitype/src/zod.test.ts::EIP-712 TypedData"
   - repo: mesqueeb/copy-anything
     commit: 32fd83f8468105a5a6346553c8a1e0347250eee2
     language: TypeScript/JavaScript
@@ -405,6 +399,9 @@ dropped:
   - repo: mesqueeb/copy-anything
     commit: 917d1f8c4fa1f5b28232a5d7b449d6bdb843ef62
     reason: "The whole function is written anew, which changes more than one thing."
+  - repo: wevm/abitype
+    commit: b39c7b969b13e2f2a63f54e664fca6d95bbbc9d6
+    reason: "Needs Node 24."
   - repo: typescript-eslint/typescript-eslint
     commit: e41153d5493f0cbf41aa25c981f38d307ce933ca
     reason: "Several fixes in one commit, and its tests have no names to run one by."

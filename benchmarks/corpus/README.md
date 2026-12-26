@@ -235,7 +235,7 @@ left out, and why. A run of the tests may take three minutes.
 `shipped-tests.yaml` holds the cases that were then read
 one by one, with one sentence about the bug, and those dropped: no clear bug,
 several fixes in one commit, prose that gives the answer away, or a test that
-is not stable or needs one version of Python.
+is not stable or needs one version of Python or Node.
 
 Developers explain a fix in comments next to it, which the review of the
 reverse change would show as deleted lines. So both sides leave out the
@@ -262,7 +262,7 @@ shell's environment and with separate caches for each project.
 | Commits looked at | 1,930 | 2,970 | 20,635 | 3,437 |
 | Small fixes with a test | 65 | 51 | 253 | 258 |
 | Test shows the bug, 3 of 3 runs | 22 of 43 tried | 24 of 48 tried | 17 of 62 tried | 24 of 77 tried |
-| Kept after reading | 12 | 18 | 13 | 12 |
+| Kept after reading | 12 | 18 | 13 | 11 |
 
 A case is reviewed in both directions: the change that brings the bug in, and
 the fix itself as the control. A reviewer that confirms as much on the

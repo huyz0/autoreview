@@ -414,7 +414,7 @@ class Sandbox:
         if network:
             env.update({name: os.environ[name] for name in certificates})
             files = {env.get(name) for name in ("SSL_CERT_FILE", "CARGO_HTTP_CAINFO", "NODE_EXTRA_CA_CERTS")}
-            shown += [(Path(path), Path(path)) for path in files if path]
+            shown += [(Path(path), Path(path)) for path in files if path and Path(path).is_file()]
         # Without --cap-drop, root could make what is read-only writable again.
         arguments = ["bwrap", "--die-with-parent", "--unshare-pid", "--unshare-ipc", "--new-session", "--cap-drop", "ALL",
                      "--ro-bind", "/usr", "/usr", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
@@ -460,9 +460,14 @@ def rust_toolchain():
 def node_tools():
     """Node, npm and Corepack, as (source, target) to show and (target, link) to make. Not the
     directory that they are in, which can be one like `~/.local` with files of the user."""
-    code, output = run_for(["node", "-p", "process.execPath"], 60) if shutil.which("node") else (1, "")
-    node = Path(output.strip())
-    if code != 0 or node.is_relative_to("/usr/bin"):
+    if not shutil.which("node"):
+        return [], []
+    # Without the options that can make Node print more than this.
+    env = dict(os.environ)
+    env.pop("NODE_OPTIONS", None)
+    done = subprocess.run(["node", "-p", "process.execPath"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
+    node = Path(done.stdout.strip())
+    if done.returncode != 0 or not node.is_file() or node.is_relative_to("/usr/bin"):
         return [], []
     packages = node.parent.parent / "lib/node_modules"
     programs = {"npm": "npm/bin/npm-cli.js", "npx": "npm/bin/npx-cli.js", "corepack": "corepack/dist/corepack.js"}
