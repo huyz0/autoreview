@@ -4,7 +4,7 @@ mod specialists;
 mod invariants;
 mod diff_text;
 
-use diff_text::{changed_file_context, diff_context, inline_diff, review_diff, review_diff_for_paths};
+use diff_text::{changed_file_context, diff_about, diff_context, inline_diff, review_diff, review_diff_for_paths};
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -103,6 +103,12 @@ impl ModelRun<'_> {
             &review.facts.head_ref,
             &review.facts.files,
         )
+    }
+
+    /// The change for a model that can't read files and asks about `path`.
+    fn diff_about(&self, path: &str) -> String {
+        let review = self.review;
+        diff_about(&review.options.repo_root, &review.facts.base_ref, &review.facts.head_ref, &review.facts.files, path)
     }
 
     fn spring_diff(&self) -> String {

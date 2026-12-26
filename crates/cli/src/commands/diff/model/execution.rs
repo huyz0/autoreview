@@ -311,7 +311,9 @@ fn probe_change(
         deadline: Some(deadline),
         max_probes: prepared.env.config.max_targets,
     };
-    let result = probe::run_probes(backend.as_ref(), &prepared.env, &run.diff(), &stated_intent(run), &options);
+    let (diff, intent) = (run.diff(), stated_intent(run));
+    let change = probe::Change { diff: &diff, diff_about: &|path| run.diff_about(path), intent: &intent };
+    let result = probe::run_probes(backend.as_ref(), &prepared.env, &change, &options);
     usage.add(&result.usage);
     for item in &result.results {
         let marker = match item.outcome {

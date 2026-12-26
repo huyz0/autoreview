@@ -95,13 +95,97 @@ fn number_diff_lines(diff: &str) -> String {
     out
 }
 
-pub(super) fn changed_file_context(files: &[autoreview_core::FileChange]) -> String {
-    let file_list: String = files
+/// The diff for a model that has no tools and is asked about `path`: all of
+/// it if it is small enough, otherwise that file's part and the names of the
+/// other changed files.
+pub(super) fn diff_about(
+    repo_root: &Path,
+    base_ref: &str,
+    head_ref: &str,
+    files: &[autoreview_core::FileChange],
+    path: &str,
+) -> String {
+    let fits = |diff: &String| diff.chars().count() <= MAX_INLINE_DIFF_CHARS;
+    if let Some(diff) = review_diff(repo_root, base_ref, head_ref).ok().filter(fits) {
+        return number_diff_lines(&diff);
+    }
+    let (about, others): (Vec<_>, Vec<_>) = files.iter().cloned().partition(|file| file.path == path);
+    // With both names git shows a renamed file as changed, not as new.
+    let names: Vec<_> = about.iter().flat_map(|file| [Some(file.path.as_str()), file.old_path.as_deref()]).flatten().collect();
+    let part = if names.is_empty() { None } else { review_diff_for_paths(repo_root, base_ref, head_ref, &names).ok().filter(fits) };
+    let Some(part) = part else {
+        return format!("(The diff is too large to show. Changed files:\n{})", file_list(files));
+    };
+    format!(
+        "{}\n(The rest of the diff is too large to show. Other changed files:\n{})",
+        number_diff_lines(&part),
+        file_list(&others)
+    )
+}
+
+fn file_list(files: &[autoreview_core::FileChange]) -> String {
+    files
         .iter()
         .map(|f| format!("- {} (+{} -{})", f.path, f.additions, f.deletions))
         .collect::<Vec<_>>()
-        .join("\n");
+        .join("\n")
+}
+
+pub(super) fn changed_file_context(files: &[autoreview_core::FileChange]) -> String {
+    let file_list = file_list(files);
     format!("The diff is too large to inline here. Changed files:\n{file_list}\n\nUse Read/Grep to inspect the files you need.")
+}
+
+#[cfg(test)]
+mod about_tests {
+    use std::process::Command;
+
+    use autoreview_core::FileChange;
+
+    /// The diff about each of `paths` after a change of `lines` lines in
+    /// `big.txt` and a rename with one new line in `new.txt`.
+    fn about(lines: usize, paths: [&str; 3]) -> [String; 3] {
+        let repo = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| {
+            let identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
+            assert!(Command::new("git").args(identity).args(args).current_dir(repo.path()).status().unwrap().success());
+        };
+        let write = |name: &str, text: String| std::fs::write(repo.path().join(name), text).unwrap();
+        git(&["init", "-q"]);
+        write("old.txt", "same\n".repeat(20));
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "base"]);
+        git(&["mv", "old.txt", "new.txt"]);
+        write("new.txt", "same\n".repeat(20) + "added\n");
+        write("big.txt", "a line of the big file\n".repeat(lines));
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "head"]);
+        let change = |path: &str, old_path: Option<&str>| FileChange {
+            path: path.into(),
+            old_path: old_path.map(Into::into),
+            additions: 1,
+            deletions: 0,
+        };
+        let files = [change("big.txt", None), change("new.txt", Some("old.txt"))];
+        paths.map(|path| super::diff_about(repo.path(), "HEAD~1", "HEAD", &files, path))
+    }
+
+    #[test]
+    fn a_small_diff_is_shown_whole() {
+        let [new, big, other] = about(2, ["new.txt", "big.txt", "other.txt"]);
+        assert!(new.contains("+ added") && new.contains("+ a line of the big file"), "{new}");
+        assert!(new == big && big == other);
+    }
+
+    #[test]
+    fn a_large_diff_is_shown_for_the_file_it_is_about() {
+        let [new, big, other] = about(2_000, ["new.txt", "big.txt", "other.txt"]);
+        assert!(new.contains("+ added") && new.contains("rename from old.txt") && new.contains("- big.txt"), "{new}");
+        assert!(!new.contains("a line of the big file") && !new.contains("- new.txt"), "{new}");
+        for text in [big, other] {
+            assert!(text.contains("too large to show") && text.contains("- big.txt") && !text.contains("Read/Grep"), "{text}");
+        }
+    }
 }
 
 #[cfg(test)]
