@@ -75,9 +75,10 @@ impl Python {
 
     /// The environment for tests: the first that `works`. The one that is
     /// active on `path` comes first, unless it can be from a commit. Then those
-    /// of the repository, from the first of `dirs` upwards. Then what is left
-    /// of `path`, as it can have pytest without the project's dependencies,
-    /// and last those of the other `dirs`, which can be for another project.
+    /// of the repository, from the first of `dirs` upwards. Then the first
+    /// Python of `path`, as it can have pytest without the project's
+    /// dependencies, and the first that the sandbox doesn't hide. Last are
+    /// those of the other `dirs`, which can be for another project.
     /// The base and the head get the same.
     pub fn environment(&self, dirs: &[PathBuf], path: Option<&OsStr>, works: impl Fn(&Environment) -> bool) -> Environment {
         let mut chosen = self.chosen.lock().unwrap_or_else(PoisonError::into_inner);
@@ -88,13 +89,13 @@ impl Python {
         // Shown if the sandbox hides it: else the next one on `path` would run.
         let first = path.and_then(|path| environment_on_path(path, own));
         let is_active = first.is_some() && path.is_some_and(is_active);
-        let (active, other) = if is_active { (first, None) } else { (None, Some(first.unwrap_or_default())) };
+        let (active, other) = if is_active { (first, None) } else { (None, first.filter(|first| !first.shown.is_empty())) };
         let above = |dirs: &[PathBuf]| -> Vec<Environment> {
             let places = dirs.iter().flat_map(|dir| dir.ancestors()).flat_map(|dir| ENVIRONMENTS.iter().map(move |name| dir.join(name)));
             places.filter_map(|place| environment_at(&self.worktrees[0].join(place), own)).collect()
         };
         let (project, others) = dirs.split_at(dirs.len().min(1));
-        let mut environments = active.into_iter().chain(above(project)).chain(other).chain(above(others));
+        let mut environments = active.into_iter().chain(above(project)).chain(other).chain([Environment::default()]).chain(above(others));
         let environment = environments.find(works).unwrap_or_default();
         chosen.insert(dirs.to_vec(), environment.clone());
         environment
@@ -331,6 +332,7 @@ mod tests {
             "repo/.venv/pyvenv.cfg",
             "repo/a/.venv/pyvenv.cfg",
             "repo/committed/pyvenv.cfg",
+            "repo/conda/conda-meta/history",
             "active/pyvenv.cfg",
             "conda/conda-meta/history",
             "conda/condabin/conda",
@@ -341,7 +343,7 @@ mod tests {
         ] {
             write(root.join(file), "");
         }
-        for place in ["repo/.venv", "repo/a/.venv", "repo/committed", "active", "conda", "conda/envs/named", "conda/envs/clone", "installed", "shims"] {
+        for place in ["repo/.venv", "repo/a/.venv", "repo/committed", "repo/conda", "active", "conda", "conda/envs/named", "conda/envs/clone", "installed", "shims"] {
             write(root.join(place).join("bin/python"), "");
         }
         run_git(&root.join("repo"), &["init", "-q"]);
@@ -365,23 +367,24 @@ mod tests {
         for (path, expected) in [
             (None, &[own, ""][..]),
             (Some("missing"), &[own, ""]),
-            (Some("active"), &["active", own]),
-            (Some("active installed"), &["active", own]),
-            (Some("installed active"), &[own, "installed"]),
-            (Some("missing conda/envs/named conda"), &["conda/envs/named", own]),
-            (Some("conda/envs/clone"), &["conda/envs/clone", own]),
-            (Some("conda conda/envs/named"), &[own, "conda"]),
+            (Some("active"), &["active", own, ""]),
+            (Some("active installed"), &["active", own, ""]),
+            (Some("installed active"), &[own, "installed", ""]),
+            (Some("missing conda/envs/named conda"), &["conda/envs/named", own, ""]),
+            (Some("conda/envs/clone"), &["conda/envs/clone", own, ""]),
+            (Some("repo/conda"), &["repo/conda", own, ""]),
+            (Some("conda conda/envs/named"), &[own, "conda", ""]),
             // A commit can make it look active.
             (Some("repo/committed"), &[own, ""]),
             (Some("shims active"), &[own, ""]),
             // Activated by the user: tried as such, and once more.
-            (Some(own), &[own, own]),
+            (Some(own), &[own, own, ""]),
         ] {
             assert_eq!(tried(path, &[""]), expected, "{path:?}");
         }
-        assert_eq!(tried(Some("installed"), &["a"]), ["repo/a/.venv", own, "installed"]);
-        assert_eq!(tried(Some("installed"), &["", "a"]), [own, "installed", "repo/a/.venv", own]);
-        assert_eq!(tried(Some("active"), &["", "a"]), ["active", own, "repo/a/.venv", own]);
+        assert_eq!(tried(Some("installed"), &["a"]), ["repo/a/.venv", own, "installed", ""]);
+        assert_eq!(tried(Some("installed"), &["", "a"]), [own, "installed", "", "repo/a/.venv", own]);
+        assert_eq!(tried(Some("active"), &["", "a"]), ["active", own, "", "repo/a/.venv", own]);
     }
 
     /// The commit of a worktree that adds a link to the user's environment, or

@@ -358,6 +358,7 @@ Python tests use the first of these that has pytest:
    from the directory of the test upwards. To compile, and to run all tests of a
    project, that is from the project's directory upwards.
 3. The first `python` on your `PATH`, if it belongs to no such environment.
+   Under `bwrap`, next is the first one that is not in a directory it hides.
 4. To compile, and to run all tests of a project, a `.venv` or `venv` from the
    directory of the changed file upwards.
 
@@ -382,9 +383,10 @@ reviewed code. If that can't be set up, the report notes
   `shims` are on your `PATH`.
 - The change under review must not choose the programs that run, or what tests
   can see. So a `.venv` that has a file in git, or that is in a submodule or
-  behind a link, isn't used. If you activate one that has a file in git or is in
-  a submodule, it counts as any other Python on your `PATH`, and `bwrap` doesn't
-  show it if it is in your home directory: add it to `readablePaths` then.
+  behind a link, isn't used. If you activate one that has a file in git, is in a
+  submodule, or is itself the top of a repository (`python -m venv .`), it counts
+  as any other Python on your `PATH`, and `bwrap` doesn't show it if it is in
+  your home directory: add it to `readablePaths` then.
 - The `.venv` of another worktree isn't used unless you activate it.
 - If you set a command of your own for Python, in any of the settings above, it
   gets the Python on the `PATH` and nothing more. If its environment is in your
