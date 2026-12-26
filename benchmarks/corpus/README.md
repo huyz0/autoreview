@@ -349,6 +349,15 @@ changes. A change that undoes a fix often removes a visible safeguard, the chang
 are small, and the model may know some of the projects' later history. The
 controls say nothing about false alarms on everyday changes.
 
+To compare two versions of the probes alone, `--probes-only` asks the model for
+nothing else and so costs about half. Answers differ from run to run, so do a few
+of each version, each in a directory of its own:
+
+```sh
+python3 benchmarks/corpus/shipped_review.py review --probes-only --workdir ~/shipped-review/work --out ~/shipped-review/out/old-1/reviews.jsonl --hide ~/shipped-review/out --autoreview ./old
+python3 benchmarks/corpus/compare_probes.py --before ~/shipped-review/out/old-?/reviews.jsonl --after ~/shipped-review/out/new-?/reviews.jsonl
+```
+
 `stand_in.py` needs no model and no credentials. A program in the place of
 `claude` reports the bug and "writes" the shipped test. That test is known to
 fail on the head and pass on the base, so any other result is a fault or a
