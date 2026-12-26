@@ -24,8 +24,9 @@ other checkouts are. It needs `claude` signed in.
 A review in which the model could not be reached, for example because of a usage
 limit, does not count: `review` ends with exit code 3 and does it again the next
 time. (After Ctrl-C it is 130.) The same goes for a project that can't be
-installed, though only three in a row end the run. The files of a review (report,
-output, all that the model answered) are kept in --out's directory under `files`.
+installed and a review that takes hours, though only three in a row end the run.
+The files of a review (report, output, all that the model answered) are kept in
+--out's directory under `files`.
 """
 
 import argparse
@@ -86,7 +87,7 @@ with open(f"{calls}/{time.time_ns()}-{os.getpid()}.jsonl", "wb") as log:
         sys.stdout.buffer.write(line)
         sys.stdout.buffer.flush()
     code = model.wait()
-    # Missing if autoreview killed the call, which it does when the time is up.
+    # Missing if this program was killed.
     log.write(b'\n{"type": "exit", "code": %d}\n' % code)
 sys.exit(code if code >= 0 else 128 - code)
 '''
@@ -129,25 +130,23 @@ def events(path):
 
 
 def calls_of(files):
-    """What the calls of the model cost, how many there were, and what went wrong in
-    those that failed: by a limit of the review, or outside of it. Whatever is not
-    known to be a limit is taken for the service, the sign-in or the network, so that
-    an outage never passes for a result."""
+    """What the calls of the model cost, how many there were, those that ran into the
+    program's own limits, and those that failed in any other way.
+
+    Only answers and limits say something about a case. All else can be an outage, also
+    a call that autoreview ended because its time was up, as it may have waited for a
+    service that was down."""
     logs = sorted((files / "calls").glob("*.jsonl"))
-    found = {"usd": 0.0, "calls": len(logs), "limits": [], "outages": []}
+    found = {"usd": 0.0, "calls": len(logs), "limits": [], "failed": []}
     for path in logs:
         last = {event.get("type"): event for event in events(path)}
-        result = last.get("result", {})
+        result, code = last.get("result", {}), last.get("exit", {}).get("code")
         found["usd"] += result.get("total_cost_usd") or 0.0
-        reason = f"{result.get('subtype')}: {result.get('errors') or result.get('result')}"[:500]
-        if "exit" not in last:
-            found["limits"].append("stopped when its time was up")
-        elif result.get("subtype") in LIMITS:
+        reason = f"{result.get('subtype')}, exit code {code}: {result.get('errors') or result.get('result')}"[:500]
+        if result.get("subtype") in LIMITS:
             found["limits"].append(reason)
-        elif not result:
-            found["outages"].append(f"no answer, exit code {last['exit'].get('code')}")
-        elif result.get("is_error") or result.get("subtype") != "success":
-            found["outages"].append(reason)
+        elif result.get("subtype") != "success" or result.get("is_error") or code != 0:
+            found["failed"].append(reason)
     return found
 
 
@@ -216,14 +215,16 @@ def review_direction(run, case, direction, lock):
     if not result["calls"]:
         raise NotStarted(output[-1500:])
     # A case that causes one itself is tried again, and in the end listed as not done.
-    if result["outages"]:
-        raise Abandoned(result["outages"][0])
+    if result["failed"]:
+        raise Abandoned(result["failed"][0])
     if not report:
         return {**result, "error": output[-1500:]}
     gaps = [gap for gap in report.get("analysisCoverage", []) if gap["analyzer"] in ("execution", "verify", "specialists") or gap["analyzer"].startswith("agent:")]
     # Without its answer there is no review, which must not look like one that found nothing.
     for gap in gaps:
-        if gap["reason"] in ("specialist_failed", "backend_unavailable"):
+        if gap["reason"] == "backend_unavailable":
+            raise Abandoned(str(gap.get("detail")))
+        if gap["reason"] == "specialist_failed":
             return {**result, "error": f"{gap['analyzer']}: {gap.get('detail')} {result['limits']}"}
     return {**result, "findings": [kept(finding) for finding in report["findings"]], "probes": PROBE.findall(output.partition("\n  probe: ")[2]),
             "gaps": gaps}
@@ -271,10 +272,6 @@ class Run:
             except (Abandoned, Interrupted) as error:
                 self.abandon(case, direction, error, stop=True)
             except (NotStarted, *FAILURES) as error:
-                if calls_of(files_dir(self.args, case, direction))["calls"]:
-                    # Such as a review that took too long: it would again, and cost the same.
-                    self.add(self.unfinished(case, direction, "error", error))
-                    continue
                 self.not_started += 1
                 # One can be the project's fault, but hardly three in a row.
                 self.abandon(case, direction, error, stop=self.not_started >= 3)
@@ -283,16 +280,15 @@ class Run:
                 self.stopped, self.broken = f"unexpected: {error}", True
                 raise
 
-    def unfinished(self, case, direction, kind, error):
-        return {**{key: case[key] for key in ("repo", "language", "split", "commit")}, "direction": direction,
-                "usd": calls_of(files_dir(self.args, case, direction))["usd"], kind: message(error)[-1500:]}
-
     def abandon(self, case, direction, error, stop):
-        row = self.unfinished(case, direction, "abandoned", error)
-        row["interrupted"] = isinstance(error, Interrupted)
+        text = message(error)[-1500:]
+        if isinstance(error, Interrupted):
+            # The main thread may hear of Ctrl-C a moment later than autoreview.
+            time.sleep(1)
         if stop:
-            self.stopped, self.broken = self.stopped or row["abandoned"], True
-        self.add(row)
+            self.stopped, self.broken = self.stopped or text, True
+        self.add({**{key: case[key] for key in ("repo", "language", "split", "commit")}, "direction": direction,
+                  "usd": calls_of(files_dir(self.args, case, direction))["usd"], "abandoned": text, "interrupted": self.interrupted})
 
 
 def end_children(pid):
@@ -326,6 +322,7 @@ def review_all(args):
         pair.result()
     if run.stopped:
         print(f"stopped: {run.stopped}")
+    print("`score` lists what has no result yet")
     if run.broken:
         raise SystemExit(130 if run.interrupted else 3)
 
