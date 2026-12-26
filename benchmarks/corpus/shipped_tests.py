@@ -384,7 +384,8 @@ def install_python(sandbox, _tests):
     groups = sorted(names & set(manifest.get("dependency-groups", {})))
     lists = sorted(path.relative_to(sandbox.directory) for pattern in ("*requirements*.txt", "requirements/*.txt")
                    for path in sandbox.directory.glob(pattern) if re.search(r"test|dev", path.name))
-    code, output = sandbox.run("uv venv --quiet --seed .venv", network=True, timeout=600)
+    # The Python that the sandbox shows. The project can ask for one that isn't there.
+    code, output = sandbox.run(f"uv venv --quiet --seed --python '{sys.base_prefix}/bin/python3' .venv", network=True, timeout=600)
     if code != 0:
         return output or "timed out"
     pip = "uv pip install --quiet --python .venv/bin/python"
