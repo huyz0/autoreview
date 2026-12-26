@@ -9,7 +9,10 @@ base, so any other result is a fault or a limit of autoreview, and no real
 model could do better in this project.
 
 The other test files of the fix are in both trees, since the shipped test can
-need them, and the file with the test is in neither.
+need them, and the file with the test is in neither. In Rust, removing it can
+break the build, so there it stays as it was before the fix, and the shipped
+test is added as autoreview tells a model to: in a new file, or as a module of
+its own. Whether it then still shows the bug is checked first, without autoreview.
 """
 
 import argparse
@@ -28,7 +31,13 @@ import yaml
 sys.path.insert(0, str(Path(__file__).parent))
 from assisted import REPORT_LINE, append_record, git  # noqa: E402
 from execution import execution_gaps, write_config  # noqa: E402
-from shipped_tests import FAILURES, INSTALL, LANGUAGES, Sandbox, clone, files_of, message, read, show, sides, split_lines, tree  # noqa: E402
+from shipped_tests import (  # noqa: E402
+    FAILURES, INSTALL, LANGUAGES, RUN, Sandbox, checkout, clone, files_of, message, read, rust_toolchain, show, sides, split_lines, tree, with_entries,
+)
+
+# What a Rust test is called when it is added. Its own name can be a part of
+# another's, and `cargo test` runs all that match.
+ADDED = "autoreview_repro_shipped"
 
 # Not the project's Python, which could run anything: see `review`.
 STAND_IN = f"#!{sys.executable} -I" + r'''
@@ -56,24 +65,85 @@ print(json.dumps({"type": "result", "subtype": "success", "result": "```json\n" 
 
 
 def find_test(repo, record):
-    """(file, name for the test command) of a test that shows the bug, or None."""
+    """(file, name) of a test that shows the bug, or None. For Go and Python, the
+    name is the one for the test command, for Rust that of the function."""
     suffix = LANGUAGES[record["language"]]
-    files = [path for kind, path in record["tests"] if kind != "D" and path.endswith(suffix)]
-    for shown in record["shows"]:
-        if record["language"] == "Go":
-            package, name = shown.split("::", 1)
-            name = name.split("/")[0]
-            for path in files:
-                if str(Path(path).parent) == package and re.search(rf"^func {name}\(", show(repo, record["commit"], path), re.M):
-                    return path, name
-        else:
-            module, name = shown.split("::", 1)
-            for path in files:
-                start = path.removesuffix(".py").replace("/", ".")
-                if module == start or module.startswith(start + "."):
-                    classes = module[len(start) + 1:].split(".") if module != start else []
-                    return path, "::".join([*classes, name.split("[")[0]])
+    code = {path: show(repo, record["commit"], path) for kind, path in record["tests"] if kind != "D" and path.endswith(suffix)}
+    found = (FIND[record["language"]](code, *shown.split("::", 1)) for shown in record["shows"])
+    return next((test for test in found if test), None)
+
+
+def find_go(code, package, test):
+    name = test.split("/")[0]
+    return next(((path, name) for path, text in code.items()
+                 if str(Path(path).parent) == package and re.search(rf"^func {name}\(", text, re.M)), None)
+
+
+def find_python(code, module, test):
+    for path in code:
+        start = path.removesuffix(".py").replace("/", ".")
+        if module == start or module.startswith(start + "."):
+            classes = module[len(start) + 1:].split(".") if module != start else []
+            return path, "::".join([*classes, test.split("[")[0]])
     return None
+
+
+def find_rust(code, root, test):
+    # rstest and others make a module of the function, with a test for each case.
+    name = re.sub(r"(::case_\w+)+$", "", test).split("::")[-1]
+    found = [path for path, text in code.items()
+             if Path(path).is_relative_to(Path(root).parent) and len(re.findall(rf"\bfn {name}\b", text)) == 1]
+    return (found[0], name) if len(found) == 1 else None
+
+
+FIND = {"Go": find_go, "Python": find_python, "Rust": find_rust}
+
+
+def rust_answer(repo, record, target, function):
+    """The answer of a model that writes the shipped test, for a project where
+    `target` is as it was, or empty if it is new."""
+    code = re.sub(rf"\bfn {function}\b", f"fn {ADDED}", show(repo, record["commit"], target))
+    if Path(target).parent.name == "tests" and any(shown.startswith(f"{target}::") for shown in record["shows"]):
+        return {"file": str(Path(target).with_name(f"{ADDED}.rs")), "mode": "create", "name": ADDED, "code": code}
+    if git(repo, "ls-tree", record["parent"], "--", target):
+        code = f"#[cfg(test)]\nmod autoreview_repro {{\n{code}\n}}\n"
+    return {"file": target, "mode": "append", "name": ADDED, "code": code}
+
+
+def rust_project(repo, record, target, project):
+    """As `make_project`, with `target` as it was, or empty if it is new."""
+    others = [path for _, path in record["tests"] if path != target]
+    start = tree(repo, record["parent"], record["commit"], others) if others else record["parent"]
+    if not git(repo, "ls-tree", record["parent"], "--", target):
+        # Another file can declare it as a module.
+        empty = git(repo, "hash-object", "-w", "/dev/null")
+        start = with_entries(repo, start, f"100644 blob {empty}\t{target}\n")
+    return two_commits(repo, sides(repo, record, start), project)
+
+
+def shows_bug(project, commits, caches, answer, scratch):
+    """(whether the added test passes on the base and fails on the head, output),
+    in our own sandbox."""
+    directory = scratch / "check" / "project"
+    results, text = [], ""
+    for commit in commits:
+        checkout(project, commit, directory)
+        file = directory / answer["file"]
+        before = file.read_text(encoding="utf-8") if answer["mode"] == "append" else ""
+        file.write_text(before + "\n" + answer["code"], encoding="utf-8")
+        sandbox = Sandbox(directory, caches)
+        problem = INSTALL["Rust"](sandbox, [answer["file"]])
+        if problem:
+            return False, problem
+        found, output, _ = RUN["Rust"](sandbox, [answer["file"]], only=answer["name"])
+        results.append(set(found.values()))
+        text += output[-1500:]
+        if answer["mode"] == "append":
+            file.write_text(before, encoding="utf-8")
+        else:
+            file.unlink()
+    shutil.rmtree(directory)
+    return results == [{True}, {False}], text
 
 
 def changed_line(project, base, head, source):
@@ -116,20 +186,33 @@ def two_commits(repo, trees, project):
 
 
 def write_programs(directory, claude):
-    """The program `claude` in the place of the model's, and a linter that only
-    fails: the real one loads plugins and settings that the project names."""
+    """The program `claude` in the place of the model's, a linter that only fails,
+    as the real one loads plugins and settings that the project names, and a
+    `cargo` that fails where autoreview starts it without a sandbox: `cargo
+    clippy` runs programs of the project."""
     directory.mkdir()
     (directory / "claude").write_text(claude, encoding="utf-8")
     (directory / "claude").chmod(0o755)
     (directory / "golangci-lint").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
     (directory / "golangci-lint").chmod(0o755)
+    if rust_toolchain():
+        # autoreview sets the variable only for tests, which it runs in its sandbox.
+        cargo = f"#!/bin/sh\n[ -n \"$CARGO_TARGET_DIR\" ] && exec '{rust_toolchain()[0]}/bin/cargo' \"$@\"\nexit 1\n"
+        (directory / "cargo").write_text(cargo, encoding="utf-8")
+        (directory / "cargo").chmod(0o755)
 
 
 class Interrupted(Exception):
     """autoreview was killed, so there is no result."""
 
 
-def review(args, project, commits, caches, options, timeout=1800):
+def host_path(programs, path):
+    """Our `programs` first. Rust comes from the toolchain that validated the case,
+    not from one that the project asks rustup for."""
+    return ":".join([str(programs), *(f"{toolchain}/bin" for toolchain in rust_toolchain()), path])
+
+
+def review(args, project, commits, caches, options, timeout=3600):
     """The report (None if there is none) and the output of autoreview, which runs
     without the variables of this shell.
 
@@ -137,10 +220,10 @@ def review(args, project, commits, caches, options, timeout=1800):
     installed may be on its PATH, or be taken for a Go toolchain that go.mod asks
     for. autoreview finds the project's `.venv` itself."""
     scratch = project.parent
-    config_home = write_config({"network": False, "readablePaths": [f"{caches}/go/pkg/mod"]})
-    env = {"HOME": os.environ["HOME"], "LANG": "C.UTF-8", "PATH": f"{scratch}/bin:{args.path}",
+    config_home = write_config({"network": False, "readablePaths": [f"{caches}/go/pkg/mod", f"{caches}/cargo"]})
+    env = {"HOME": os.environ["HOME"], "LANG": "C.UTF-8", "PATH": host_path(scratch / "bin", args.path),
            "XDG_CONFIG_HOME": config_home, "XDG_CACHE_HOME": f"{scratch}/cache", "GOPATH": f"{caches}/go",
-           "GOTOOLCHAIN": "local"}
+           "GOTOOLCHAIN": "local", "CARGO_HOME": f"{caches}/cargo"}
     command = [args.autoreview, "diff", "--base", commits[0], "--head", commits[1], "--aspects", "correctness", "--no-finding-details"]
     done = subprocess.run(command + options, cwd=project, env=env, text=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, timeout=timeout)
@@ -164,6 +247,36 @@ def outcome(report, output):
             "detail": f"{run.get('reason')}\n{(run.get('head') or {}).get('excerpt') or ''}"[-3000:]}
 
 
+class NotReady(Exception):
+    """Why autoreview can't be asked about a case, and the details."""
+
+
+def ready(repo, record, found, scratch, caches):
+    """(project, commits, finding, test): the project in `scratch` and the two answers
+    of the stand-in. Raises NotReady."""
+    (target, name), project, rust = found, scratch / "project", record["language"] == "Rust"
+    commits = (rust_project if rust else make_project)(repo, record, target, project)
+    line = changed_line(project, *commits, record["source"])
+    if not line:
+        raise NotReady("no line to report", "")
+    # They can name programs to start and a place to push to.
+    if os.path.lexists(project / ".autoreview"):
+        raise NotReady("brings its own settings for autoreview", "")
+    problem = INSTALL[record["language"]](Sandbox(project, caches), [target])
+    if problem:
+        raise NotReady("can't be installed", problem)
+    test = {"file": target, "mode": "create", "name": name, "code": show(repo, record["commit"], target)}
+    if rust:
+        test = rust_answer(repo, record, target, name)
+        shown, output = shows_bug(project, commits, caches, test, scratch)
+        if not shown:
+            raise NotReady("the added test doesn't show the bug", output)
+    path, number, text = line
+    finding = {"category": "correctness", "severity": "high", "confidence": 0.7, "title": "The bug", "message": "The bug.",
+               "location": {"path": path, "range": {"startLine": number, "endLine": number}, "snippet": text}}
+    return project, commits, finding, {"skip": False, "reason": "the shipped test", **test}
+
+
 def prove(args, record):
     repo = clone(args.workdir, record["repo"], args.depth, record["commit"])
     if "source" not in record:
@@ -172,32 +285,17 @@ def prove(args, record):
     found = find_test(repo, record)
     if not found:
         return {**result, "outcome": "no single test to run"}
-    target, name = found
-    result["test"] = f"{target}::{name}"
+    result["test"] = "::".join(found)
+    caches = args.workdir.resolve() / "caches" / record["repo"].replace("/", "__")
     with tempfile.TemporaryDirectory(dir=args.workdir) as scratch:
         scratch = Path(scratch).resolve()
-        project = scratch / "project"
-        base, head = make_project(repo, record, target, project)
-        line = changed_line(project, base, head, record["source"])
-        if not line:
-            return {**result, "outcome": "no line to report"}
-        caches = args.workdir.resolve() / "caches" / record["repo"].replace("/", "__")
-        problem = INSTALL[record["language"]](Sandbox(project, caches), [target])
-        if problem:
-            return {**result, "outcome": "can't be installed", "detail": problem[-1500:]}
-        # They can name programs to start and a place to push to.
-        if os.path.lexists(project / ".autoreview"):
-            return {**result, "outcome": "brings its own settings for autoreview"}
-        path, number, text = line
-        answers = {
-            "finding": {"category": "correctness", "severity": "high", "confidence": 0.7, "title": "The bug", "message": "The bug.",
-                        "location": {"path": path, "range": {"startLine": number, "endLine": number}, "snippet": text}},
-            "test": {"skip": False, "reason": "the shipped test", "file": target, "mode": "create", "name": name,
-                     "code": show(repo, record["commit"], target)},
-        }
+        try:
+            project, commits, finding, test = ready(repo, record, found, scratch, caches)
+        except NotReady as error:
+            return {**result, "outcome": error.args[0], "detail": error.args[1][-3000:]}
         write_programs(scratch / "bin", STAND_IN)
-        (scratch / "bin" / "answers.json").write_text(json.dumps(answers), encoding="utf-8")
-        report, output = review(args, project, (base, head), caches, ["--tier", "standard", "--execute", "repro"])
+        (scratch / "bin" / "answers.json").write_text(json.dumps({"finding": finding, "test": test}), encoding="utf-8")
+        report, output = review(args, project, commits, caches, ["--tier", "standard", "--execute", "repro"])
         if not report:
             return {**result, "outcome": "autoreview failed", "detail": output[-1500:]}
     return {**result, **outcome(report, output)}
