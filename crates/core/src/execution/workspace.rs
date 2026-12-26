@@ -384,7 +384,7 @@ fn ignored(checkout: &Path, entries: &[&Entry]) -> anyhow::Result<HashSet<Vec<u8
 }
 
 /// Those of `paths` that the ignore rules of `repository` cover.
-fn ignored_in(repository: &Path, paths: &[&[u8]]) -> anyhow::Result<Vec<Vec<u8>>> {
+pub(super) fn ignored_in(repository: &Path, paths: &[&[u8]]) -> anyhow::Result<Vec<Vec<u8>>> {
     let mut git = elsewhere(Command::new("git"));
     git.args(["check-ignore", "--no-index", "-z", "--stdin"]).current_dir(repository);
     let output = with_paths(&mut git, paths)?.output()?;
@@ -527,7 +527,7 @@ fn argument(start: &str, path: &Path) -> OsString {
 }
 
 /// Runs `command` and returns its output, or its error output as an error.
-fn finish(command: &mut Command) -> anyhow::Result<Vec<u8>> {
+pub(super) fn finish(command: &mut Command) -> anyhow::Result<Vec<u8>> {
     let output = command.output()?;
     let program = command.get_program().to_string_lossy();
     let error = String::from_utf8_lossy(&output.stderr);

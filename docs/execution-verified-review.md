@@ -400,11 +400,16 @@ reviewed code. If that can't be set up, the report notes
   no commit has: a clone, a generated module or a new package. A submodule that
   the checkout lacks, as described at the top, comes from there too. They come
   from there as you have them. What git doesn't have inside a package that is
-  in the checkout is not found, also not in a submodule, such as a
-  `_version.py` that the build writes or a compiled module. A test that needs
-  it is reported as not built. Django doesn't start if an app without
-  `__init__.py` has a module that no commit has, since the app is then in two
-  places.
+  in the checkout is not found, also not in a submodule, such as a compiled
+  module. A test that needs it is reported as not built. Django doesn't start if
+  an app without `__init__.py` has a module that no commit has, since the app is
+  then in two places.
+- The version file that setuptools-scm, hatch-vcs and others write is copied from
+  your working tree if it is named `_version.py`, `version.py` or
+  `__version__.py`, git has an `__init__.py` beside it, and the `.gitignore` of
+  the base and of the head covers it. Not in a submodule. It is the file of your
+  last build: build again if the change needs new names from it, or a test can
+  fail because they are missing.
 - An editable install that setuptools made with `editable_mode=strict`, or that
   meson-python or py-build-cmake made, still leads to your working tree. So does
   a link that git doesn't have, such as one in the environment
