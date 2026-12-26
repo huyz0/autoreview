@@ -325,6 +325,9 @@ fn probe_change(
         };
         println!("    {marker}: {} — {}", item.title, item.reason);
     }
+    for gap in result.gaps {
+        record_gap(coverage, STAGE, "probes_missing", gap);
+    }
     let (findings, dropped) = super::specialists::place_findings(run.review, result.findings);
     if dropped > 0 {
         record_gap(
