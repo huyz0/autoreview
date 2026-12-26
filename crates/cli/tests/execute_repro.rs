@@ -380,7 +380,9 @@ fn one_fix_serves_a_finding_and_a_probe_of_the_same_bug() {
         let findings = report["findings"].as_array().unwrap();
         let fixed: Vec<_> = findings.iter().filter(|finding| finding["meta"]["fixVerification"]["label"] == "verified").collect();
         assert_eq!(fixed.len(), 2, "{report}");
-        assert_eq!(fixed[0]["suggestion"], fixed[1]["suggestion"], "{notes}");
+        let shared = |finding: &&&Value| finding["suggestion"]["description"].as_str().unwrap().contains("(The same fix as for ");
+        assert_eq!(fixed.iter().filter(shared).count(), 1, "{report}");
+        assert_eq!(fixed[0]["suggestion"]["patch"], fixed[1]["suggestion"]["patch"], "{notes}");
     }
 }
 

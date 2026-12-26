@@ -85,7 +85,7 @@ fn reviewer_patch_holds(
         return Ok(false);
     }
     // SARIF shows the lines that the patch names.
-    if let (Some(exact), Some(suggestion)) = (exact_patch(checkout, &finding.location.path, &patch), &mut finding.suggestion) {
+    if let (Some(exact), Some(suggestion)) = (exact_patch(checkout, &finding.location.path, &patch)?, &mut finding.suggestion) {
         suggestion.patch = Some(exact);
     }
     let Some(verification) = check_own_patch(env, head, finding, gone)? else {
@@ -213,6 +213,9 @@ fn fixed_by_another(
         if let Some(verification) = verification.filter(|verification| verification.label == FixLabel::Verified) {
             println!("    = the fix for \"{}\" fixes this too:", findings[other].title);
             record(&mut fixed, &verification, None);
+            if let Some(suggestion) = &mut fixed.suggestion {
+                suggestion.description += &format!(" (The same fix as for \"{}\"; apply it once.)", findings[other].title);
+            }
             findings[index] = fixed;
             return Ok(true);
         }

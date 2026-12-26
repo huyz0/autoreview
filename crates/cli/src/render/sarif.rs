@@ -45,50 +45,64 @@ impl Replacement {
 fn replacements(patch: &str) -> Vec<(String, Vec<Replacement>)> {
     let mut files: Vec<(String, Vec<Replacement>)> = Vec::new();
     let mut line = 0u32;
+    // Lines of the hunk still to come. Only outside a hunk is `--- ` a header.
+    let (mut old_left, mut new_left) = (0u32, 0u32);
     let mut current: Option<Replacement> = None;
+    let mut last_added = false;
     let flush = |current: &mut Option<Replacement>, files: &mut Vec<(String, Vec<Replacement>)>| {
         if let (Some(done), Some((_, list))) = (current.take(), files.last_mut()) {
             list.push(done);
         }
     };
-    for text in patch.lines() {
-        if let Some(path) = text.strip_prefix("+++ b/") {
+    for text in patch.split_inclusive('\n') {
+        let text = text.strip_suffix('\n').unwrap_or(text);
+        if text.starts_with('\\') {
+            // The line before has no newline at its end.
+            if let Some(replacement) = current.as_mut().filter(|_| last_added) {
+                replacement.inserted.pop();
+            }
+        } else if old_left == 0 && new_left == 0 {
             flush(&mut current, &mut files);
-            files.push((path.to_string(), Vec::new()));
-        } else if text.starts_with("+++ ") || text.starts_with("--- ") || text.starts_with("diff ")
-        {
-            flush(&mut current, &mut files);
-        } else if let Some(hunk) = text.strip_prefix("@@ -") {
-            flush(&mut current, &mut files);
-            line = hunk
-                .split([',', ' '])
-                .next()
-                .and_then(|n| n.parse().ok())
-                .unwrap_or(1);
-        } else if text.starts_with('-') {
-            current
-                .get_or_insert(Replacement {
-                    start: line,
-                    deleted: 0,
-                    inserted: String::new(),
-                })
-                .deleted += 1;
-            line += 1;
-        } else if let Some(added) = text.strip_prefix('+') {
-            let replacement = current.get_or_insert(Replacement {
-                start: line,
-                deleted: 0,
-                inserted: String::new(),
-            });
-            replacement.inserted.push_str(added);
-            replacement.inserted.push('\n');
+            if let Some(path) = text.strip_prefix("+++ b/") {
+                // Git ends a name that has a space in it with a tab.
+                files.push((path.trim_end_matches(['\r', '\t']).to_string(), Vec::new()));
+            } else if let Some((start, old, new)) = text.strip_prefix("@@ -").and_then(hunk_header) {
+                // Without old lines, it goes after the one named.
+                line = if old == 0 { start + 1 } else { start };
+                (old_left, new_left) = (old, new);
+            }
         } else {
-            flush(&mut current, &mut files);
-            line += 1;
+            let start = Replacement { start: line, deleted: 0, inserted: String::new() };
+            last_added = text.starts_with('+');
+            if text.starts_with('-') {
+                current.get_or_insert(start).deleted += 1;
+            } else if let Some(added) = text.strip_prefix('+') {
+                let replacement = current.get_or_insert(start);
+                replacement.inserted.push_str(added);
+                replacement.inserted.push('\n');
+            } else {
+                flush(&mut current, &mut files);
+            }
+            if !last_added {
+                line += 1;
+                old_left = old_left.saturating_sub(1);
+            }
+            if !text.starts_with('-') {
+                new_left = new_left.saturating_sub(1);
+            }
         }
     }
     flush(&mut current, &mut files);
     files
+}
+
+/// The first old line and the numbers of old and new lines, from what comes
+/// after `@@ -`: `3,4 +3,5 @@`. A number that is left out is 1.
+fn hunk_header(text: &str) -> Option<(u32, u32, u32)> {
+    let (old, rest) = text.split_once(" +")?;
+    let new = rest.split(' ').next()?;
+    let count = |range: &str| range.split_once(',').map_or(Some(1), |(_, count)| count.parse().ok());
+    Some((old.split(',').next()?.parse().ok()?, count(old)?, count(new)?))
 }
 
 /// SARIF `fixes` for a finding whose fix was verified. Fixes that only
@@ -310,6 +324,59 @@ mod tests {
                 .collect(),
         );
         finding
+    }
+
+    type Parsed = Vec<(String, Vec<(u32, u32, String)>)>;
+
+    /// Any two files: with the replacements, the one becomes the other.
+    #[test]
+    fn replacements_do_what_git_would() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = 7u32;
+        let mut random = |below: u32| {
+            state = state.wrapping_mul(1_103_515_245).wrapping_add(12345);
+            (state >> 16) % below
+        };
+        for round in 0..150 {
+            let end = ["\n", "\r\n"][random(2) as usize];
+            let mut file = || {
+                let lines: Vec<&str> = (0..=random(25)).map(|_| ["a", "", "-- b", "++ c", "\\ d", "@@ -1 +1 @@"][random(6) as usize]).collect();
+                lines.join(end) + if random(2) == 0 { "x" } else { end }
+            };
+            let (old, new) = (file(), file());
+            std::fs::write(dir.path().join("old"), &old).unwrap();
+            std::fs::write(dir.path().join("new"), &new).unwrap();
+            let context = format!("-U{}", round % 4);
+            let output = std::process::Command::new("git").current_dir(dir.path()).args(["diff", "--no-index", "--text", &context, "old", "new"]).output().unwrap();
+            let patch = String::from_utf8(output.stdout).unwrap();
+            let mut lines: Vec<String> = old.split_inclusive('\n').map(str::to_string).collect();
+            for replacement in replacements(&patch).into_iter().flat_map(|(_, list)| list).rev() {
+                let start = replacement.start as usize - 1;
+                lines.splice(start..start + replacement.deleted as usize, [replacement.inserted]);
+            }
+            assert_eq!(lines.concat(), new, "{patch}");
+        }
+    }
+
+    #[test]
+    fn replacements_go_by_the_hunks() {
+        let parsed = |patch: &str| -> Parsed {
+            let list = |list: Vec<Replacement>| list.into_iter().map(|r| (r.start, r.deleted, r.inserted)).collect();
+            replacements(patch).into_iter().map(|(path, all)| (path, list(all))).collect()
+        };
+        let one = |path: &str, start, deleted, inserted: &str| vec![(path.to_string(), vec![(start, deleted, inserted.to_string())])];
+        // A deleted comment of SQL or Lua looks like a header.
+        let comment = "--- a/a.lua\n+++ b/a.lua\n@@ -3,3 +3,3 @@\n x\n--- old\n+++ b/new\n y\n";
+        assert_eq!(parsed(comment), one("a.lua", 4, 1, "++ b/new\n"));
+        let no_newline = "--- a/a b.py\t\n+++ b/a b.py\t\n@@ -1,2 +1,2 @@\n x\n-y\n\\ No newline at end of file\n+z\n\\ No newline at end of file\n";
+        assert_eq!(parsed(no_newline), one("a b.py", 2, 1, "z"));
+        let gets_newline = "--- a/a\n+++ b/a\n@@ -1 +1 @@\n-y\n\\ No newline at end of file\n+z\n";
+        assert_eq!(parsed(gets_newline), one("a", 1, 1, "z\n"));
+        assert_eq!(parsed("--- a/a\n+++ b/a\n@@ -1 +1 @@\n-y\r\n+z\r\n"), one("a", 1, 1, "z\r\n"));
+        assert_eq!(parsed("--- a/a\n+++ b/a\n@@ -2,0 +3 @@\n+z\n"), one("a", 3, 0, "z\n"));
+        let two = "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@ f\n-y\n+z\n@@ -9 +9 @@\n-y\n+z\ndiff --git a/b b/b\n--- a/b\n+++ b/b\n@@ -5 +4,0 @@\n-y\n";
+        let (first, second) = ((1, 1, "z\n".to_string()), (9, 1, "z\n".to_string()));
+        assert_eq!(parsed(two), vec![("a".to_string(), vec![first, second]), ("b".to_string(), vec![(5, 1, String::new())])]);
     }
 
     #[test]

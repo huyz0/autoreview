@@ -638,14 +638,24 @@ fn a_models_patch_that_reaches_the_tests_proves_nothing() {
 #[test]
 fn a_models_line_numbers_are_put_right() {
     let dir = tempfile::tempdir().unwrap();
-    let path = "pkg/my clamp.go";
+    git(dir.path(), &["init", "-q"]);
     std::fs::create_dir(dir.path().join("pkg")).unwrap();
-    std::fs::write(dir.path().join(path), "a\nb\nc\nd\ne\nf\n").unwrap();
-    let wrong = format!("--- a/{path}\t\n+++ b/{path}\t\n@@ -905,3 +907,3 @@ func\n d\n-e\n+x\n f\n");
-    let right = exact_patch(dir.path(), path, &wrong).unwrap();
-    assert_eq!(right, format!("diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -2,5 +2,5 @@\n b\n c\n d\n-e\n+x\n f\n"));
-    assert_eq!(exact_patch(dir.path(), path, &wrong.replace("-e", "-z")), None);
-    assert_eq!(exact_patch(dir.path(), path, "@@ nonsense"), None);
+    std::fs::write(dir.path().join(".gitattributes"), "crlf.go text eol=crlf\n").unwrap();
+    for (path, old) in [("pkg/my clamp.go", "a\nb\nc\nd\ne\nf\n"), ("pkg/crlf.go", "a\r\nb\r\nc\r\nd\r\ne\r\nf\r\n"), ("last.go", "a\nb\nc\nd\ne\nf")] {
+        let file = dir.path().join(path);
+        std::fs::write(&file, old).unwrap();
+        git(dir.path(), &["add", "."]);
+        git(dir.path(), &["-c", "user.name=a", "-c", "user.email=a", "commit", "-q", "-m", "a"]);
+        let (tab, end) = (if path.contains(' ') { "\t" } else { "" }, if old.ends_with('\n') { "" } else { "\\ No newline at end of file\n" });
+        let hunk = |at: &str, before: &str| format!("--- a/{path}{tab}\n+++ b/{path}{tab}\n@@ {at} @@\n{before} d\n-e\n+x\n f\n{end}");
+        let wrong = hunk("-905,3 +907,3", "");
+        let right = exact_patch(dir.path(), path, &wrong).unwrap().unwrap();
+        assert!(right.starts_with(&format!("diff --git a/{path} b/{path}\nindex ")), "{right}");
+        assert!(right.replace("@@ a\n", "@@\n").ends_with(&hunk("-2,5 +2,5", " b\n c\n")), "{right}");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), old);
+        assert_eq!(exact_patch(dir.path(), path, &wrong.replace("-e", "-z")).unwrap(), None);
+        assert_eq!(exact_patch(dir.path(), path, "@@ nonsense").unwrap(), None);
+    }
 }
 
 #[test]
