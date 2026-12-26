@@ -27,7 +27,7 @@ use super::runner::{TestOutcome, TestRun};
 use super::workspace::{elsewhere, place_test};
 use super::{ExecutionEnv, Side};
 use crate::patch_check::parses_cleanly;
-use crate::triage::signals::{is_test_path, is_test_source};
+use crate::triage::signals::{is_source_path, is_test_path, is_test_source};
 
 /// Output kept in a check's detail: the end, where errors land.
 const DETAIL_BYTES: usize = 2000;
@@ -77,6 +77,9 @@ pub fn patched_paths(checkout: &Path, patch_file: &Path) -> anyhow::Result<Vec<S
 /// `finding_path`: it changes files that could decide the result of tests.
 /// `None` for one that keeps to `allowed_files`, or that can't be read.
 pub fn outside_scope(checkout: &Path, finding_path: &str, patch: &str) -> anyhow::Result<Option<String>> {
+    if !is_plain_code(finding_path) {
+        return Ok(Some(format!("{finding_path} is not program code that tests check")));
+    }
     let scratch = tempfile::tempdir()?;
     let patch_file = scratch.path().join("suggestion.patch");
     std::fs::write(&patch_file, patch)?;
@@ -86,12 +89,14 @@ pub fn outside_scope(checkout: &Path, finding_path: &str, patch: &str) -> anyhow
     // Git names a renamed file only by its new name, which in reverse is the old one.
     paths.extend(numstat_paths(checkout, &patch_file, &["--reverse"])?);
     let paths: BTreeSet<&str> = paths.iter().map(String::as_str).collect();
-    Ok(allowed_files(finding_path, paths.into_iter()).err())
+    Ok(allowed_files(checkout, finding_path, paths.into_iter()).err())
 }
 
-/// What a model may change: the finding's file, plus at most one other
-/// non-test file beside it. The error is told to the model.
-pub(super) fn allowed_files<'a>(finding_path: &str, files: impl Iterator<Item = &'a str>) -> Result<(), String> {
+/// What a model may change: the finding's file, plus at most one more that is
+/// already beside it and holds plain code. The settings of a test runner, or a
+/// new file that hides a module, could make any test pass. The error is told
+/// to the model.
+pub(super) fn allowed_files<'a>(checkout: &Path, finding_path: &str, files: impl Iterator<Item = &'a str>) -> Result<(), String> {
     let directory = Path::new(finding_path).parent();
     let mut others = 0;
     for path in files {
@@ -105,6 +110,9 @@ pub(super) fn allowed_files<'a>(finding_path: &str, files: impl Iterator<Item = 
         if Path::new(path).parent() != directory {
             return Err(format!("{path} is outside {finding_path}'s directory"));
         }
+        if !is_plain_code(path) || !checkout.join(path).is_file() {
+            return Err(format!("{path} is not an existing file with program code"));
+        }
         others += 1;
         if others > 1 {
             return Err("only one file besides the finding's file may change".into());
@@ -113,9 +121,21 @@ pub(super) fn allowed_files<'a>(finding_path: &str, files: impl Iterator<Item = 
     Ok(())
 }
 
-/// Whether what `path` holds decides about a test's result, by its name.
-fn is_test_file(path: &str) -> bool {
+/// Whether `path` is a test's, by its name. A model never changes those.
+pub(super) fn is_test_file(path: &str) -> bool {
     is_test_path(path) || is_test_source(path) || path.rsplit('/').next() == Some("conftest.py")
+}
+
+/// Whether `path` holds code that tests check, by its name, and not also
+/// code that sets up a build or the tests.
+fn is_plain_code(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or_default().to_lowercase();
+    let sets_up = matches!(name.as_str(), "build.rs" | "setup.py" | "noxfile.py" | "sitecustomize.py" | "usercustomize.py")
+        || [".config.", ".conf.", ".setup.", ".workspace."].iter().any(|part| name.contains(part))
+        || ["setuptests.", "setup-tests.", "globalsetup.", "global-setup."].iter().any(|start| name.starts_with(start))
+        || [".kts", ".sbt", ".gemspec", ".rake", ".exs"].iter().any(|end| name.ends_with(end))
+        || name.starts_with('.');
+    is_source_path(path) && !is_test_file(path) && !sets_up
 }
 
 fn numstat_paths(checkout: &Path, patch_file: &Path, options: &[&str]) -> anyhow::Result<Vec<String>> {

@@ -170,7 +170,7 @@ The result is a label:
 | --- | --- |
 | `verified` | Checks 1 and 2 passed, at least one test run passed, and nothing failed. A model's patch also needs check 4 to pass, and may only change what the fixer may (see below) |
 | `builds` | Checks 1 to 3 passed, but no test run shows that the bug is gone |
-| `unchecked` | Nothing failed, but the checks that ran don't show that the fix works. A model's patch that changes tests or files elsewhere is never more than this, as it could make any test pass. Otherwise checks were skipped (no command for the language, a timeout, or it fails without the fix too) |
+| `unchecked` | Nothing failed, but the checks that ran don't show that the fix works. A model's patch that changes tests, settings, new files or files elsewhere is never more than this, as it could make any test pass. Otherwise checks were skipped (no command for the language, a timeout, or it fails without the fix too) |
 | `rejected` | A check failed. The patch is not applied |
 
 Builds and tests run in the same sandbox as `--execute`, with the same
@@ -192,8 +192,10 @@ autoreview fix f-4ef61ae0720e6748 --apply  # and apply it when no check failed
 The fixer reads the code with the same read-only tools as the test writer
 and answers with exact replacements. It never sees the test that
 reproduced the finding, so it can't write code that only satisfies that
-test. It may change the finding's file and at most one other non-test file
-in the same directory, and no test file; edits outside that are sent back.
+test. It may change the finding's file and at most one other file with program
+code that is already in the same directory. Edits of anything else, such as
+tests and the settings of a test runner, are sent back. A finding in a test
+file gets no fix.
 When a check fails, its output goes back to the model for another try, up
 to `execution.fix.fixRounds` more times (default 2). Each turned-down try
 is printed with the check it failed.

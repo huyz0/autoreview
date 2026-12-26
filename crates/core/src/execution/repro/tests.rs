@@ -384,6 +384,7 @@ fn proven_bugs_come_first_among_fixes_whoever_found_them() {
     probe.source.aspect = Some("probe".into());
     let mut security = finding("a.go", Severity::High, 0.9);
     security.source.aspect = Some("security".into());
+    let in_test = with_status(finding("test_a.py", Severity::High, 0.9), ReproStatus::Reproduced);
     let findings = vec![
         finding("a.go", Severity::High, 0.5),
         probe,
@@ -392,6 +393,7 @@ fn proven_bugs_come_first_among_fixes_whoever_found_them() {
         with_status(finding("a.go", Severity::High, 0.9), ReproStatus::Inconclusive),
         security,
         finding("a.go", Severity::Low, 0.9),
+        in_test,
     ];
     assert_eq!(select_fix_targets(&findings, 10, Severity::Medium), vec![3, 1, 4, 0]);
     assert_eq!(select_fix_targets(&findings, 1, Severity::Medium), vec![3]);

@@ -641,26 +641,44 @@ fn a_model_may_change_the_findings_file_and_one_beside_it() {
         format!("diff --git a/{from} b/{to}\nsimilarity index 100%\nrename from {from}\nrename to {to}\n")
     };
     let edit = |path: &str| format!("--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-a\n+b\n");
+    let create = |path: &str| format!("--- /dev/null\n+++ b/{path}\n@@ -0,0 +1 @@\n+b\n");
     let remove = |path: &str| format!("diff --git a/{path} b/{path}\ndeleted file mode 100644\n--- a/{path}\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n");
-    for (patch, allowed) in [
-        (edit("src/clamp.py"), true),
-        (edit("src/clamp.py") + &edit("src/limit.py"), true),
-        (edit("src/limit.py"), true),
-        (edit("src/clamp.py") + &edit("src/limit.py") + &edit("src/more.py"), false),
-        (edit("src/clamp.py") + &edit("pyproject.toml"), false),
-        (edit("src/clamp.py") + &edit("src/clamp_test.go"), false),
-        (edit("src/tests.rs"), false),
-        (edit("src/test_clamp.py"), false),
-        (edit("src/conftest.py"), false),
-        (edit("tests/data/expected.json"), false),
-        (rename("src/clamp_test.go", "src/clamp_old.txt"), false),
-        (rename("src/clamp.py", "src/test_clamp.py"), false),
-        (rename("src/clamp.py", "lib/clamp.py"), false),
-        (rename("src/clamp.py", "src/limit.py"), true),
-        (remove("src/clamp_test.go"), false),
-        (remove("src/limit.py"), true),
-    ] {
-        let outside = outside_scope(dir.path(), "src/clamp.py", &patch).unwrap();
-        assert_eq!(outside.is_none(), allowed, "{outside:?}: {patch}");
+    // Once below a directory, and once beside the project's settings.
+    for at in ["src/", ""] {
+        let named = |name: &str| format!("{at}{name}");
+        let clamp = edit(&named("clamp.py"));
+        let mut cases = vec![
+            (clamp.clone(), true),
+            (edit(&named("limit.py")), true),
+            (clamp.clone() + &edit(&named("limit.py")), true),
+            (clamp.clone() + &edit(&named("limit.py")) + &edit(&named("more.py")), false),
+            (remove(&named("limit.py")), true),
+            (clamp.clone() + &create(&named("pytest.py")), false),
+            (clamp.clone() + &edit("other/limit.py"), false),
+            (edit("tests/data/expected.json"), false),
+            (rename(&named("clamp_test.go"), &named("clamp_old.txt")), false),
+            (rename(&named("clamp.py"), &named("test_clamp.py")), false),
+            (rename(&named("clamp.py"), "lib/clamp.py"), false),
+            (remove(&named("clamp_test.go")), false),
+        ];
+        std::fs::create_dir_all(dir.path().join(at)).unwrap();
+        for name in ["limit.py", "more.py"] {
+            std::fs::write(dir.path().join(named(name)), "a\n").unwrap();
+        }
+        for name in [
+            "clamp_test.go", "tests.rs", "test_clamp.py", "conftest.py", "clamp.test.ts", "pyproject.toml", "pytest.ini", "setup.cfg",
+            "tox.ini", "package.json", "go.mod", "Cargo.toml", "Makefile", "setup.py", "build.rs", "vitest.config.ts", "jest.setup.js", "setupTests.ts",
+            "build.gradle.kts", "build.sbt", "mix.exs", "karma.conf.js", ".mocharc.js",
+        ] {
+            std::fs::write(dir.path().join(named(name)), "a\n").unwrap();
+            cases.push((clamp.clone() + &edit(&named(name)), false));
+        }
+        for (patch, allowed) in cases {
+            let outside = outside_scope(dir.path(), &named("clamp.py"), &patch).unwrap();
+            assert_eq!(outside.is_none(), allowed, "{outside:?}: {patch}");
+        }
     }
+    // The finding's own file proves nothing if it isn't code.
+    assert!(outside_scope(dir.path(), "pyproject.toml", &edit("pyproject.toml")).unwrap().is_some());
+    assert!(allowed_files(dir.path(), "pyproject.toml", ["pyproject.toml"].into_iter()).is_ok());
 }

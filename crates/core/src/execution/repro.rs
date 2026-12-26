@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use autoreview_schema::{Finding, FindingSourceKind, Severity};
 
+use super::fix::is_test_file;
 use super::command::{language_for_path, TestLanguage};
 use super::runner::{TestOutcome, TestRun};
 use super::setup::build_base;
@@ -159,7 +160,7 @@ fn worst_first(a: &Finding, b: &Finding) -> Ordering {
 /// Findings worth a fix by the model, best first: those that a test
 /// reproduced, whoever found them, then the others that `select_targets`
 /// picks. One whose test passed on the changed code is left out, as that
-/// argues against it.
+/// argues against it, and one in a test file, which the fixer never changes.
 pub fn select_fix_targets(findings: &[Finding], limit: usize, min_severity: Severity) -> Vec<usize> {
     let reproduced = |index: usize| is_reproduced(&findings[index]);
     let disproved = |index: usize| status(&findings[index]) == Some(ReproStatus::NotReproduced);
@@ -168,6 +169,7 @@ pub fn select_fix_targets(findings: &[Finding], limit: usize, min_severity: Seve
     let mut proven: Vec<usize> = (0..findings.len()).filter(|&index| reproduced(index)).collect();
     proven.sort_by(|&a, &b| worst_first(&findings[a], &findings[b]));
     proven.extend(picked);
+    proven.retain(|&index| !is_test_file(&findings[index].location.path));
     proven.truncate(limit);
     proven
 }
