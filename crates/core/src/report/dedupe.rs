@@ -9,22 +9,30 @@ pub struct DedupeResult {
     pub suppressed: Vec<SuppressedFinding>,
 }
 
-/// Whether only `finding` has a fix that is shown to work, by a test that
-/// showed the bug. Between models, that says more than their confidence.
-fn only_one_fixed(finding: &Finding, other: &Finding) -> bool {
-    let by_models = [finding, other].iter().all(|finding| finding.source.kind == FindingSourceKind::Agent);
+/// Whether a model's finding has a fix that is shown to work, by a test that
+/// showed the bug.
+fn is_fixed(finding: &Finding) -> bool {
     let verified = FixVerification::of(finding).is_some_and(|fix| fix.label == FixLabel::Verified);
-    by_models && verified && is_reproduced(finding) && !is_reproduced(other)
+    verified && is_reproduced(finding) && finding.source.kind == FindingSourceKind::Agent
 }
 
-/// Which of two duplicates is kept, first, and which is dropped.
+/// Which of two duplicates is kept, first, and which is dropped. A proven fix
+/// says more than the confidence of a model that no test agreed with.
 fn choose(existing: Finding, finding: Finding) -> (Finding, Finding) {
-    let (mut kept, dropped) = if only_one_fixed(&finding, &existing) || (finding.confidence > existing.confidence && !only_one_fixed(&existing, &finding)) {
+    let unproven = |finding: &Finding| finding.source.kind == FindingSourceKind::Agent && !is_reproduced(finding);
+    let wins = if unproven(&existing) && is_fixed(&finding) {
+        true
+    } else if unproven(&finding) && is_fixed(&existing) {
+        false
+    } else {
+        finding.confidence > existing.confidence
+    };
+    let (mut kept, dropped) = if wins {
         (finding, existing)
     } else {
         (existing, finding)
     };
-    if only_one_fixed(&kept, &dropped) && rank(&dropped.severity) < rank(&kept.severity) {
+    if is_fixed(&kept) && rank(&dropped.severity) < rank(&kept.severity) {
         kept.severity = dropped.severity;
     }
     (kept, dropped)
@@ -263,7 +271,7 @@ mod tests {
                     for result in [dedupe_exact(findings.clone()), dedupe_fuzzy(findings, 3, 0.55)] {
                         let finding = &result.findings[0];
                         assert_eq!((result.findings.len(), finding.confidence), (1, kept));
-                        let raised = kept == 0.9 && !is_reproduced(&other) && worse == Severity::Blocker;
+                        let raised = kept == 0.9 && worse == Severity::Blocker;
                         let own = if kept == 0.9 { Severity::High } else { worse };
                         assert_eq!(finding.severity, if raised { Severity::Blocker } else { own });
                         assert_eq!(finding.meta, if kept == 0.9 { &fixed } else { &other }.meta);

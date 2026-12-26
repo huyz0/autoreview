@@ -230,8 +230,11 @@ pub(super) fn merge_base(repo: &Path, base: &str, head: &str) -> anyhow::Result<
 /// External analyzers need a filesystem, and some need Git history. Share
 /// the local object store but give the review its own HEAD, index and files.
 pub(super) fn checkout_snapshot(repo_root: &Path, head: &str) -> anyhow::Result<tempfile::TempDir> {
-    snapshot_of(|args| git_path_value(repo_root, args), "", head)
+    snapshot_of(|args| git_path_value(repo_root, args), AS_COMMITTED, head)
 }
+
+/// Files stay as they were committed, also when a check puts them back later.
+const AS_COMMITTED: &str = "[core]\n\tautocrlf = false\n\tlongpaths = true\n";
 
 /// `git` answers questions about the repository that `head` is in, and
 /// `config` is for all that git does in the checkout, now and later.
@@ -270,13 +273,7 @@ fn snapshot_of(git: impl Fn(&[&str]) -> anyhow::Result<String>, config: &str, he
 
     let checkout = elsewhere(Command::new("git"))
         .current_dir(snapshot.path())
-        .args([
-            "-c",
-            "core.autocrlf=false",
-            "-c",
-            "core.longpaths=true",
-            "-c",
-        ])
+        .arg("-c")
         .arg(format!(
             "core.hooksPath={}",
             git_dir.join("disabled-hooks").display()
@@ -370,8 +367,8 @@ fn submodule_at(dir: &Path, commit: &str) -> Option<tempfile::TempDir> {
     };
     // Git LFS finds what the user has. It must not ask a server for the rest,
     // which the submodule itself could name.
-    let config = "[lfs]\n\turl = file:///dev/null\n[core]\n\tautocrlf = false\n\tlongpaths = true\n";
-    let snapshot = snapshot_of(git, config, commit).ok()?;
+    let config = format!("[lfs]\n\turl = file:///dev/null\n{AS_COMMITTED}");
+    let snapshot = snapshot_of(git, &config, commit).ok()?;
     // In a partial clone, files can be missing. The first checkout leaves
     // them out and succeeds, but a reset doesn't.
     let reset = ["--git-dir=.git", "--work-tree=.", "reset", "--quiet", "--hard", commit];
