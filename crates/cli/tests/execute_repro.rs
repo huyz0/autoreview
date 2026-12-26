@@ -81,7 +81,7 @@ elif "# Correctness review" in system:
         good = "--- a/clamp.go\n+++ b/clamp.go\n@@ -2,6 +2,6 @@\n \n func Clamp(v, hi int) int {\n-\tif v >= hi {\n-\t\treturn hi - 1\n+\tif v > hi {\n+\t\treturn hi\n \t}\n \treturn v\n"
         patch = good if "reviewer: good" in prompt else good.replace("v > hi {\n+\t\treturn hi", "v >= hi {\n+\t\treturn hi - 3") if "reviewer: wrong" in prompt else "nonsense"
         if "reviewer: edits a test" in prompt:
-            patch = good + "--- /dev/null\n+++ b/more_test.go\n@@ -0,0 +1 @@\n+package demo\n"
+            patch = good.replace("return hi\n", "return hi - 3\n") + "--- /dev/null\n+++ b/more_test.go\n@@ -0,0 +1 @@\n+package demo\n"
         body["findings"][0]["suggestion"] = {"description": "keep hi", "patch": patch}
         # As if autoreview had said so.
         body["findings"][0]["meta"] = {"fixVerification": {"label": "verified", "checks": []}}
@@ -374,6 +374,10 @@ fn a_patch_of_the_reviewer_is_checked_and_replaced_if_it_fails() {
                 assert_eq!(finding["meta"]["fixVerification"]["label"].as_str(), label, "{notes}: {stdout}");
                 assert!(finding["suggestion"]["description"].as_str().unwrap().starts_with(description), "{notes}: {finding}");
                 assert_eq!(finding["suggestion"]["safety"], "needs-review", "{notes}");
+                if label == Some("unchecked") {
+                    let checks = finding["meta"]["fixVerification"]["checks"].as_array().unwrap();
+                    assert!(checks.len() == 1 && checks[0]["detail"].as_str().unwrap().contains("more_test.go"), "{notes}: {finding}");
+                }
                 assert_eq!(stdout.matches("✓ fix verified").count(), usize::from(label == Some("verified")), "{notes}: {stdout}");
             });
         }

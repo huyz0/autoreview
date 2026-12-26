@@ -93,25 +93,25 @@ pub fn outside_scope(checkout: &Path, finding_path: &str, patch: &str) -> anyhow
 }
 
 /// What a model may change: the finding's file, plus at most one more that is
-/// already beside it and holds plain code. The settings of a test runner, or a
+/// committed beside it and holds plain code. The settings of a test runner, or a
 /// new file that hides a module, could make any test pass. The error is told
 /// to the model.
 pub(super) fn allowed_files<'a>(checkout: &Path, finding_path: &str, files: impl Iterator<Item = &'a str>) -> Result<(), String> {
     let directory = Path::new(finding_path).parent();
     let mut others = 0;
     for path in files {
-        check_relative_path(path).map_err(|err| format!("{path}: {err}"))?;
         if is_test_file(path) {
             return Err(format!("{path} is a test file; fix the code, not the tests"));
         }
-        if path == finding_path {
+        if path == finding_path && Path::new(path).components().all(|part| matches!(part, std::path::Component::Normal(_))) {
             continue;
         }
+        check_relative_path(path).map_err(|err| format!("{path}: {err}"))?;
         if Path::new(path).parent() != directory {
             return Err(format!("{path} is outside {finding_path}'s directory"));
         }
-        if !is_plain_code(path) || !checkout.join(path).is_file() {
-            return Err(format!("{path} is not an existing file with program code"));
+        if !is_plain_code(path) || named_like_test(path) || !is_committed(checkout, path) {
+            return Err(format!("{path} is not an existing file with only program code, by its name"));
         }
         others += 1;
         if others > 1 {
@@ -124,6 +124,31 @@ pub(super) fn allowed_files<'a>(checkout: &Path, finding_path: &str, files: impl
 /// Whether `path` is a test's, by its name. A model never changes those.
 pub(super) fn is_test_file(path: &str) -> bool {
     is_test_path(path) || is_test_source(path) || path.rsplit('/').next() == Some("conftest.py")
+}
+
+/// Reset only brings back what is committed.
+fn is_committed(checkout: &Path, path: &str) -> bool {
+    git(checkout, &["ls-files", "--error-unmatch", "--", &format!(":(literal){path}")]).is_ok_and(|output| output.status.success())
+}
+
+/// Whether a word of the file name says that it is for tests, such as
+/// `test.js` or `ClampSpec.scala`. Some program code is named so too, thus
+/// this only decides about a file that no finding is in.
+fn named_like_test(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or_default();
+    let mut words = String::new();
+    let mut last = '.';
+    for c in name.chars() {
+        if !c.is_alphanumeric() || (c.is_uppercase() && last.is_lowercase()) {
+            words.push(' ');
+        }
+        words.push(if c.is_alphanumeric() { c.to_ascii_lowercase() } else { ' ' });
+        last = c;
+    }
+    let script = matches!(language_for_path(path), Some(TestLanguage::JavaScript | TestLanguage::TypeScript));
+    words.split_whitespace().any(|word| {
+        matches!(word, "test" | "tests" | "spec" | "specs" | "e2e" | "cy" | "mock" | "mocks") || script && matches!(word, "setup" | "config" | "conf")
+    })
 }
 
 /// Whether `path` holds code that tests check, by its name, and not also

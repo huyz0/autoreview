@@ -244,6 +244,8 @@ fn the_fixer_may_not_touch_tests_or_other_directories() {
     for name in ["limits.go", "a.go", "b.go"] {
         std::fs::write(dir.path().join("pkg").join(name), "").unwrap();
     }
+    run_git(dir.path(), &["init", "-q"]);
+    run_git(dir.path(), &["add", "."]);
     let allowed = |files: &[&str]| allowed_files(dir.path(), "pkg/clamp.go", files.iter().copied());
     assert!(allowed(&["pkg/clamp.go", "pkg/limits.go"]).is_ok());
     assert!(allowed(&["pkg/clamp_test.go"])

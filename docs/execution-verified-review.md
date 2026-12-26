@@ -193,7 +193,7 @@ The fixer reads the code with the same read-only tools as the test writer
 and answers with exact replacements. It never sees the test that
 reproduced the finding, so it can't write code that only satisfies that
 test. It may change the finding's file and at most one other file with program
-code that is already in the same directory. Edits of anything else, such as
+code that is committed in the same directory. Edits of anything else, such as
 tests and the settings of a test runner, are sent back. A finding in a test
 file gets no fix.
 When a check fails, its output goes back to the model for another try, up
@@ -225,9 +225,9 @@ autoreview diff --base origin/main --execute repro,fix
 - Then come the bugs that a test showed (`repro`, or a probe that caught
   one), and after them other correctness findings a test did not rule out.
   If the reviewer suggested a patch, that is checked first. The fixer writes
-  one if there is none, if a check failed, if the reviewer's patch changes
-  files that the fixer may not, or if it isn't shown to fix a bug that a test
-  showed. A fixer patch that no check failed becomes the finding's
+  one if there is none, if a check failed, or if the reviewer's patch isn't
+  shown to fix a bug that a test showed. A patch that changes files that the
+  fixer may not is not run, and the fixer writes another. A fixer patch that no check failed becomes the finding's
   suggestion. If the fixer has none, the reviewer's stays, with what its own
   checks showed.
 - Each of the two stages handles at most `execution.fix.maxFixes` findings

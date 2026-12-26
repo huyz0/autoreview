@@ -33,6 +33,7 @@ const FIXER_TURNS: u32 = 16;
 fn marker(verification: &FixVerification) -> String {
     match verification.failure() {
         Some(check) => format!("✗ fix rejected at {}", check.kind.label()),
+        None if verification.label == FixLabel::Unchecked => "· fix unchecked".into(),
         None => format!("✓ fix {}", verification.label.as_str()),
     }
 }
@@ -68,7 +69,8 @@ fn check_own_patch(
 
 /// Checks the patch that the reviewer suggested, if any. Whether it can stay,
 /// so that the fixer isn't needed: nothing failed, and it is shown to fix a
-/// bug that a test showed.
+/// bug that a test showed. One that changes what the fixer may not is not
+/// run: its checks would prove nothing, and it could leave files behind.
 fn reviewer_patch_holds(
     env: &ExecutionEnv,
     head: &str,
@@ -78,16 +80,19 @@ fn reviewer_patch_holds(
     let Some(patch) = finding.suggestion.as_ref().and_then(|s| s.patch.clone()) else {
         return Ok(false);
     };
+    if let Some(why) = outside_scope(env.checkout(Side::Head), &finding.location.path, &patch)? {
+        record(finding, &FixVerification::not_run(format!("not run, as its checks would prove nothing: {why}")), None);
+        return Ok(false);
+    }
     let Some(verification) = check_own_patch(env, head, finding, gone)? else {
         return Ok(false);
     };
     record(finding, &verification, None);
-    let enough = match verification.label {
+    Ok(match verification.label {
         FixLabel::Verified => true,
         FixLabel::Builds | FixLabel::Unchecked => !repro::is_reproduced(finding),
         FixLabel::Rejected => false,
-    };
-    Ok(enough && outside_scope(env.checkout(Side::Head), &finding.location.path, &patch)?.is_none())
+    })
 }
 
 pub(super) fn fix_findings(
