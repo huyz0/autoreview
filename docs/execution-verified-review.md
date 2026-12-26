@@ -257,8 +257,9 @@ autoreview diff --base origin/main --execute repro,fix
   the fixer is asked about at most as many findings. It also stops at
   `--max-usd`. Checking the reviewer's patches and trying a fix on another
   finding cost no model call and don't count, but they only come
-  before the fixer in the first half of the time. After that the worst
-  findings come first, with a patch or without.
+  before the fixer in the first half of the time. After that the
+  findings are taken in order, with a patch or without: reproduced ones, then
+  the others, each time the worst first.
 
 Every checked finding gets `meta.fixVerification` in report.json (label,
 checks and rounds), a "fix …" line in the terminal and a **Checked fix**

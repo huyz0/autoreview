@@ -157,8 +157,8 @@ pub(super) fn fix_findings(
     let mut left = max;
     let mut accepted = Accepted::default();
     let mut missed = 0;
-    // With many slow checks of fixes that are there already, the worst
-    // findings still get to the fixer in time.
+    // Many slow checks of fixes that are there already must not take all the
+    // time from the fixer.
     let first_half = Instant::now() + deadline.saturating_duration_since(Instant::now()) / 2;
     let (proven, others): (Vec<usize>, Vec<usize>) = model.into_iter().partition(|&index| repro::is_reproduced(&findings[index]));
     for group in [proven.clone(), others] {
@@ -256,7 +256,7 @@ fn fixed_by_another(
             println!("    = the fix for \"{}\" fixes this too:", findings[other].title);
             record(&mut fixed, &verification, None);
             if let Some(suggestion) = &mut fixed.suggestion {
-                suggestion.description += &format!(" (It also fixes \"{}\".)", findings[other].title);
+                suggestion.description += &format!(" (The same patch is suggested for \"{}\".)", findings[other].title);
             }
             findings[index] = fixed;
             return Ok(true);

@@ -31,8 +31,8 @@ pub enum PlaceMode {
 /// whatever repository autoreview was started for: a git hook sets these,
 /// and `git reset` would then reset the user's own repository. The user's
 /// settings can also name programs by a path in the checkout (`.githooks`),
-/// which would be reviewed code, so git starts none of these. Files stay as
-/// they were committed, whatever line endings the user's settings ask for.
+/// which would be reviewed code, so git starts none of these. Files keep
+/// the line endings they were committed with, also with `core.autocrlf`.
 pub fn elsewhere(mut command: Command) -> Command {
     for name in [
         "GIT_DIR",
@@ -60,7 +60,7 @@ fn checkout_settings(settings: Option<OsString>) -> OsString {
     if !settings.is_empty() {
         settings.push(" ");
     }
-    settings.push("'core.hooksPath=/dev/null' 'core.fsmonitor=false' 'core.autocrlf=false' 'core.eol=lf'");
+    settings.push("'core.hooksPath=/dev/null' 'core.fsmonitor=false' 'core.autocrlf=false'");
     settings
 }
 
