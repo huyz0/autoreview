@@ -364,19 +364,21 @@ fn one_fix_serves_a_finding_and_a_probe_of_the_same_bug() {
     if !have("go") || !have("python3") {
         return;
     }
-    // In the last, the probe comes first, and its fix replaces a wrong patch.
-    for notes in ["fixer: good", "reviewer: good, fixer: bad", "reviewer: wrong, minor, fixer: good"] {
+    // In the last two, the probe comes first. Its fix replaces a wrong patch.
+    for notes in ["fixer: good", "reviewer: good, fixer: bad", "reviewer: wrong, minor, fixer: good", "reviewer: good, minor, fixer: good"] {
         let config = "execution:\n  fix:\n    maxFixes: 1\n";
         let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", BASE), (".autoreview/config.yaml", config)]);
         repo.commit(&[("clamp.go", &format!("{HEAD}\n// {notes}\n"))], "clamp at the limit");
         let (stdout, report) = review_repo(&repo, "deep", "repro,probe,fix", &["--execute-untrusted"]);
-        assert!(stdout.contains("then fixing up to 1 other finding(s)"), "{stdout}");
-        assert_eq!(stdout.matches("= the fix for ").count(), 1, "{stdout}");
+        assert!(stdout.contains("then 2 other finding(s), writing up to 1..."), "{stdout}");
+        // In the last, the finding's own patch works, though the fixer was asked before.
+        let own = notes == "reviewer: good, minor, fixer: good";
+        assert_eq!(stdout.matches("= the fix for ").count(), usize::from(!own), "{notes}: {stdout}");
         assert_eq!(stdout.matches("✓ fix verified").count(), 2, "{stdout}");
         let findings = report["findings"].as_array().unwrap();
         let fixed: Vec<_> = findings.iter().filter(|finding| finding["meta"]["fixVerification"]["label"] == "verified").collect();
         assert_eq!(fixed.len(), 2, "{report}");
-        assert_eq!(fixed[0]["suggestion"], fixed[1]["suggestion"]);
+        assert_eq!(fixed[0]["suggestion"] == fixed[1]["suggestion"], !own, "{notes}");
     }
 }
 

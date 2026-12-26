@@ -112,8 +112,9 @@ pub(super) fn fix_findings(
         return Ok(());
     }
     println!(
-        "  fix:            checking {} tool fix(es), then fixing up to {} other finding(s)...",
+        "  fix:            checking {} tool fix(es), then {} other finding(s), writing up to {}...",
         mechanical.len(),
+        model.len(),
         model.len().min(max)
     );
     let checkout = env.checkout(Side::Head);
@@ -148,20 +149,18 @@ pub(super) fn fix_findings(
         if Instant::now() >= deadline {
             break;
         }
-        if left > 0 && reviewer_patch_holds(env, &head, &mut findings[index], &mut gone(index))? {
-            left -= 1;
+        if reviewer_patch_holds(env, &head, &mut findings[index], &mut gone(index))? {
             accepted.push(index);
             continue;
         }
-        // It costs no model call, so it is also tried when none is left.
-        if fixed_by_another(env, &head, findings, index, &accepted, &mut gone(index))? || left == 0 {
+        if fixed_by_another(env, &head, findings, index, &accepted, &mut gone(index))? {
+            continue;
+        }
+        // Only the fixer costs money. What is above goes on without it.
+        if left == 0 || costs.at_limit_with(review.options.max_usd, usage) {
             continue;
         }
         left -= 1;
-        // The checks of the next finding's own patch cost nothing.
-        if costs.at_limit_with(review.options.max_usd, usage) {
-            continue;
-        }
         let result = fix_finding(env, &findings[index], &diff, &options, &mut gone(index));
         usage.add(&result.usage);
         match (result.verification, result.patch) {

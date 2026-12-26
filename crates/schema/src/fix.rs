@@ -185,7 +185,7 @@ impl FixVerification {
                 format!("verified: it applies, the finding is gone, {tests}")
             }
             (FixLabel::Builds, _) if self.passed(FixCheckKind::ReproTest) => {
-                "builds: it applies, the finding is gone and it compiles, but the tests that pass could depend on what else it changes".into()
+                "builds: it applies, the finding is gone and it compiles, but passing tests don't prove that it works, as it could decide their result".into()
             }
             (FixLabel::Builds, _) => {
                 "builds: it applies, the finding is gone and it compiles, but no test showed the bug is gone".into()

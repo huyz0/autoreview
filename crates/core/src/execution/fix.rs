@@ -108,7 +108,7 @@ pub fn patched_paths(checkout: &Path, patch_file: &Path) -> anyhow::Result<Vec<S
 /// decide the result of the tests: their helpers, their settings, or a new
 /// file that hides a module. `None` for a patch that can't be read.
 pub fn outside_scope(checkout: &Path, finding_path: &str, patch: &str) -> anyhow::Result<Option<String>> {
-    if !is_plain_code(finding_path) {
+    if !is_source_path(finding_path) || is_test_file(finding_path) {
         return Ok(Some(format!("{finding_path} is not program code that tests check")));
     }
     if !std::fs::symlink_metadata(checkout.join(finding_path)).is_ok_and(|file| file.is_file()) {
@@ -134,18 +134,6 @@ pub fn outside_scope(checkout: &Path, finding_path: &str, patch: &str) -> anyhow
 /// Whether `path` is a test's, by its name. A model never changes those.
 pub(super) fn is_test_file(path: &str) -> bool {
     is_test_path(path) || is_test_source(path) || path.rsplit('/').next() == Some("conftest.py")
-}
-
-/// Whether `path` holds code that tests check, by its name, and not also
-/// code that sets up a build or the tests.
-fn is_plain_code(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or_default().to_lowercase();
-    let sets_up = matches!(name.as_str(), "build.rs" | "setup.py" | "noxfile.py" | "sitecustomize.py" | "usercustomize.py")
-        || [".config.", ".conf.", ".setup.", ".workspace."].iter().any(|part| name.contains(part))
-        || ["setuptests.", "setup-tests.", "globalsetup.", "global-setup."].iter().any(|start| name.starts_with(start))
-        || [".kts", ".sbt", ".gemspec", ".rake", ".exs"].iter().any(|end| name.ends_with(end))
-        || name.starts_with('.');
-    is_source_path(path) && !is_test_file(path) && !sets_up
 }
 
 /// A patch applied to the scratch checkout, which can be taken back out

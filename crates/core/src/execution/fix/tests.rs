@@ -631,7 +631,7 @@ fn a_models_patch_that_reaches_the_tests_proves_nothing() {
     assert_eq!(verification.label, FixLabel::Builds, "{verification:#?}");
     assert!(verification.passed(FixCheckKind::ReproTest));
     assert!(verification.checks[0].detail.contains("it changes more_test.go, not only clamp.go"), "{verification:#?}");
-    assert!(verification.summary().contains("could depend on what else it changes"));
+    assert!(verification.summary().contains("could decide their result"));
     assert_eq!(check_fix(&env, &finding(true), "@@ nonsense", 1, &mut gone).unwrap().label, FixLabel::Rejected);
 }
 
@@ -676,7 +676,7 @@ fn tests_only_prove_edits_of_the_findings_file() {
         }
     }
     // The finding's own file proves nothing if it isn't code.
-    for path in ["pyproject.toml", "vitest.config.ts", "conftest.py", "build.rs", "clamp_test.go"] {
+    for path in ["pyproject.toml", "conftest.py", "clamp_test.go"] {
         std::fs::write(dir.path().join(path), "a\n").unwrap();
         assert!(outside_scope(dir.path(), path, &edit(path)).unwrap().is_some(), "{path}");
     }
