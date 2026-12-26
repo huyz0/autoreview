@@ -3,7 +3,7 @@
 //! bubblewrap is installed, with the filesystem read-only except for the
 //! scratch checkouts and caches.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -159,6 +159,26 @@ fn hide_home(bwrap: &mut Command, home: &Path) {
     }
 }
 
+/// Where below `home` the first Node on `path` is, with npm: it can be
+/// unpacked anywhere. Only its programs and packages, as the directory above
+/// them can hold files that no test needs.
+fn node_dirs(path: &OsStr, home: &Path) -> Vec<PathBuf> {
+    let Some(on_path) = std::env::split_paths(path).find(|dir| dir.join("node").is_file()) else {
+        return Vec::new();
+    };
+    // It can be a link, as can npm beside it.
+    let real = on_path.join("node").canonicalize().ok().and_then(|node| node.parent().map(Path::to_path_buf));
+    let is_hidden = |dir: &PathBuf| {
+        dir.starts_with(home) && !TOOLCHAIN_HOME_DIRS.iter().any(|shown| dir.starts_with(home.join(shown)))
+    };
+    let programs = std::iter::once(on_path).chain(real).filter(|dir| dir.ends_with("bin"));
+    let mut dirs: Vec<PathBuf> =
+        programs.flat_map(|bin| [bin.with_file_name("lib").join("node_modules"), bin]).filter(is_hidden).collect();
+    dirs.sort();
+    dirs.dedup();
+    dirs
+}
+
 /// A bubblewrap `Command` without rights that shows the whole file system
 /// read-only.
 fn read_only_system() -> Command {
@@ -197,6 +217,10 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
             hide_services(&mut bwrap, spec.env);
             if let Some(home) = dirs::home_dir() {
                 hide_home(&mut bwrap, &home);
+                let path = spec.env.iter().find(|(name, _)| name == "PATH");
+                for dir in path.map(|(_, path)| node_dirs(path, &home)).unwrap_or_default() {
+                    bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
+                }
             }
             for dir in spec.readable.iter().map(|path| without_var_run(path)) {
                 bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
@@ -266,6 +290,36 @@ mod tests {
             let writable = args.iter().position(|arg| arg == "--bind").unwrap();
             assert!(hidden < writable, "writable dirs are bound after the home directory is hidden");
             assert!(!args.iter().any(|arg| arg.ends_with("/.cargo") || arg.ends_with(".ssh")));
+        }
+    }
+
+    #[test]
+    fn node_is_shown_wherever_it_is_unpacked() {
+        let scratch = tempfile::tempdir().unwrap();
+        let home = scratch.path().canonicalize().unwrap();
+        let node = |dir: &str| {
+            std::fs::create_dir_all(home.join(dir)).unwrap();
+            std::fs::write(home.join(dir).join("node"), "").unwrap();
+        };
+        let dirs = |path: &str| {
+            let path = std::env::join_paths(path.split(':').map(|dir| home.join(dir))).unwrap();
+            let dirs = node_dirs(&path, &home);
+            dirs.iter().map(|dir| dir.strip_prefix(&home).unwrap().to_string_lossy().into_owned()).collect::<Vec<_>>()
+        };
+        node(".local/node/bin");
+        node("tools/node-v24/bin");
+        assert_eq!(dirs("none:.local/node/bin:tools/node-v24/bin"), [".local/node/bin", ".local/node/lib/node_modules"]);
+        // Shown anyway, no directory for programs, and none at all.
+        node(".nvm/versions/node/v24/bin");
+        node("Downloads");
+        assert!(dirs(".nvm/versions/node/v24/bin").is_empty());
+        assert!(dirs("Downloads").is_empty());
+        assert!(dirs("none").is_empty());
+        #[cfg(unix)]
+        {
+            std::fs::create_dir_all(home.join(".local/bin")).unwrap();
+            std::os::unix::fs::symlink("../../tools/node-v24/bin/node", home.join(".local/bin/node")).unwrap();
+            assert_eq!(dirs(".local/bin"), ["tools/node-v24/bin", "tools/node-v24/lib/node_modules"]);
         }
     }
 
