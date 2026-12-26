@@ -70,109 +70,8 @@ fn git(checkout: &Path, args: &[&str]) -> anyhow::Result<std::process::Output> {
 /// The paths a patch writes, relative to the checkout (new paths for
 /// renames). Refuses absolute paths and `..`.
 pub fn patched_paths(checkout: &Path, patch_file: &Path) -> anyhow::Result<Vec<String>> {
-    numstat_paths(checkout, patch_file, &[])
-}
-
-/// Why passing tests don't show that a model's `patch` fixes a finding in
-/// `finding_path`: it changes files that could decide the result of tests.
-/// `None` for one that keeps to `allowed_files`, or that can't be read.
-pub fn outside_scope(checkout: &Path, finding_path: &str, patch: &str) -> anyhow::Result<Option<String>> {
-    if !is_plain_code(finding_path) {
-        return Ok(Some(format!("{finding_path} is not program code that tests check")));
-    }
-    let scratch = tempfile::tempdir()?;
-    let patch_file = scratch.path().join("suggestion.patch");
-    std::fs::write(&patch_file, patch)?;
-    let Ok(mut paths) = patched_paths(checkout, &patch_file) else {
-        return Ok(None);
-    };
-    // Git names a renamed file only by its new name, which in reverse is the old one.
-    match numstat_paths(checkout, &patch_file, &["--reverse"]) {
-        Ok(old) => paths.extend(old),
-        Err(err) => return Ok(Some(format!("which files it changes is unclear: {err:#}"))),
-    }
-    let paths: BTreeSet<&str> = paths.iter().map(String::as_str).collect();
-    Ok(allowed_files(checkout, finding_path, paths.into_iter()).err())
-}
-
-/// What a model may change: the finding's file, plus at most one more that is
-/// committed beside it and holds plain code. The settings of a test runner, or a
-/// new file that hides a module, could make any test pass. The error is told
-/// to the model.
-pub(super) fn allowed_files<'a>(checkout: &Path, finding_path: &str, files: impl Iterator<Item = &'a str>) -> Result<(), String> {
-    let directory = Path::new(finding_path).parent();
-    let mut others = 0;
-    for path in files {
-        if is_test_file(path) {
-            return Err(format!("{path} is a test file; fix the code, not the tests"));
-        }
-        if path == finding_path && Path::new(path).components().all(|part| matches!(part, std::path::Component::Normal(_))) {
-            continue;
-        }
-        check_relative_path(path).map_err(|err| format!("{path}: {err}"))?;
-        if Path::new(path).parent() != directory {
-            return Err(format!("{path} is outside {finding_path}'s directory"));
-        }
-        if !is_plain_code(path) || named_like_test(path) || !is_committed(checkout, path) {
-            return Err(format!("{path} is not an existing file with only program code, by its name"));
-        }
-        others += 1;
-        if others > 1 {
-            return Err("only one file besides the finding's file may change".into());
-        }
-    }
-    Ok(())
-}
-
-/// Whether `path` is a test's, by its name. A model never changes those.
-pub(super) fn is_test_file(path: &str) -> bool {
-    is_test_path(path) || is_test_source(path) || path.rsplit('/').next() == Some("conftest.py")
-}
-
-/// Reset only brings back what is committed.
-fn is_committed(checkout: &Path, path: &str) -> bool {
-    git(checkout, &["ls-files", "--error-unmatch", "--", &format!(":(literal){path}")]).is_ok_and(|output| output.status.success())
-}
-
-/// Whether a word of the file name says that it is for tests, such as
-/// `test.js` or `ClampSpec.scala`. Some program code is named so too, thus
-/// this only decides about a file that no finding is in.
-fn named_like_test(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or_default();
-    let mut words = String::new();
-    let mut last = '.';
-    for c in name.chars() {
-        if !c.is_alphanumeric() || (c.is_uppercase() && last.is_lowercase()) {
-            words.push(' ');
-        }
-        words.push(if c.is_alphanumeric() { c.to_ascii_lowercase() } else { ' ' });
-        last = c;
-    }
-    let script = matches!(language_for_path(path), Some(TestLanguage::JavaScript | TestLanguage::TypeScript));
-    if script && name.split('.').next() == Some("setup") {
-        return true;
-    }
-    words.split_whitespace().any(|word| {
-        matches!(word, "test" | "tests" | "spec" | "specs" | "e2e" | "cy" | "mock" | "mocks" | "pytest")
-            || script && matches!(word, "jest" | "vitest" | "mocha" | "karma" | "jasmine" | "cypress" | "playwright")
-    })
-}
-
-/// Whether `path` holds code that tests check, by its name, and not also
-/// code that sets up a build or the tests.
-fn is_plain_code(path: &str) -> bool {
-    let name = path.rsplit('/').next().unwrap_or_default().to_lowercase();
-    let sets_up = matches!(name.as_str(), "build.rs" | "setup.py" | "noxfile.py" | "sitecustomize.py" | "usercustomize.py")
-        || [".config.", ".conf.", ".setup.", ".workspace."].iter().any(|part| name.contains(part))
-        || ["setuptests.", "setup-tests.", "globalsetup.", "global-setup."].iter().any(|start| name.starts_with(start))
-        || [".kts", ".sbt", ".gemspec", ".rake", ".exs"].iter().any(|end| name.ends_with(end))
-        || name.starts_with('.');
-    is_source_path(path) && !is_test_file(path) && !sets_up
-}
-
-fn numstat_paths(checkout: &Path, patch_file: &Path, options: &[&str]) -> anyhow::Result<Vec<String>> {
     let patch_file = patch_file.to_string_lossy();
-    let output = git(checkout, &[&["apply", "--numstat", "-z"], options, &[&patch_file]].concat())?;
+    let output = git(checkout, &["apply", "--numstat", "-z", &patch_file])?;
     anyhow::ensure!(
         output.status.success(),
         "cannot read the patch: {}",
@@ -202,6 +101,51 @@ fn numstat_paths(checkout: &Path, patch_file: &Path, options: &[&str]) -> anyhow
         paths.push(path);
     }
     Ok(paths)
+}
+
+/// Why passing tests don't show that a model's `patch` fixes a finding in
+/// `finding_path`. Only edits of that file can count, as any other file could
+/// decide the result of the tests: their helpers, their settings, or a new
+/// file that hides a module. `None` for a patch that can't be read.
+pub fn outside_scope(checkout: &Path, finding_path: &str, patch: &str) -> anyhow::Result<Option<String>> {
+    if !is_plain_code(finding_path) {
+        return Ok(Some(format!("{finding_path} is not program code that tests check")));
+    }
+    if !std::fs::symlink_metadata(checkout.join(finding_path)).is_ok_and(|file| file.is_file()) {
+        return Ok(Some(format!("{finding_path} is not a regular file")));
+    }
+    let scratch = tempfile::tempdir()?;
+    let patch_file = scratch.path().join("suggestion.patch");
+    std::fs::write(&patch_file, patch)?;
+    let Ok(paths) = patched_paths(checkout, &patch_file) else {
+        return Ok(None);
+    };
+    if let Some(other) = paths.iter().find(|path| *path != finding_path) {
+        return Ok(Some(format!("it changes {other}, not only {finding_path}")));
+    }
+    // Names files that are created, deleted, renamed or get another mode.
+    let summary = git(checkout, &["apply", "--summary", &patch_file.to_string_lossy()])?;
+    if !summary.status.success() || !summary.stdout.is_empty() {
+        return Ok(Some(format!("it does more to {finding_path} than edit it")));
+    }
+    Ok(None)
+}
+
+/// Whether `path` is a test's, by its name. A model never changes those.
+pub(super) fn is_test_file(path: &str) -> bool {
+    is_test_path(path) || is_test_source(path) || path.rsplit('/').next() == Some("conftest.py")
+}
+
+/// Whether `path` holds code that tests check, by its name, and not also
+/// code that sets up a build or the tests.
+fn is_plain_code(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or_default().to_lowercase();
+    let sets_up = matches!(name.as_str(), "build.rs" | "setup.py" | "noxfile.py" | "sitecustomize.py" | "usercustomize.py")
+        || [".config.", ".conf.", ".setup.", ".workspace."].iter().any(|part| name.contains(part))
+        || ["setuptests.", "setup-tests.", "globalsetup.", "global-setup."].iter().any(|start| name.starts_with(start))
+        || [".kts", ".sbt", ".gemspec", ".rake", ".exs"].iter().any(|end| name.ends_with(end))
+        || name.starts_with('.');
+    is_source_path(path) && !is_test_file(path) && !sets_up
 }
 
 /// A patch applied to the scratch checkout, which can be taken back out
@@ -583,15 +527,15 @@ fn existing_tests(env: &ExecutionEnv, patch_file: &Path, paths: &[String]) -> Fi
 }
 
 /// A model's fix counts as verified only when the test that reproduced
-/// the finding passes: passing existing tests show nothing broke, not that
-/// the bug is gone. Without a repro test the fix reaches `builds` at most,
-/// and only if the compile check passed: some test runners don't check types.
-pub(super) fn cap_untested(mut verification: FixVerification) -> FixVerification {
+/// the finding passes, and nothing but the fix can be the reason. Passing
+/// existing tests show nothing broke, not that the bug is gone. Otherwise the
+/// fix reaches `builds` at most, and only if the compile check passed: some
+/// test runners don't check types.
+fn cap_untested(verification: &mut FixVerification, in_scope: bool) {
     let passed = |kind| verification.passed(kind);
-    if verification.label == FixLabel::Verified && !passed(FixCheckKind::ReproTest) {
+    if verification.label == FixLabel::Verified && !(in_scope && passed(FixCheckKind::ReproTest)) {
         verification.label = if passed(FixCheckKind::Builds) { FixLabel::Builds } else { FixLabel::Unchecked };
     }
-    verification
 }
 
 /// Commits everything in a scratch checkout.
@@ -606,11 +550,9 @@ pub fn commit_all(checkout: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Runs the check ladder for `patch` on `env`'s head checkout, and the one
-/// without submodules, which it leaves patched. `finding_gone` is check 2:
-/// it gets a patched checkout and the changed paths. The patch of a model's
-/// finding is the model's too, so `cap_untested` holds for it, and one that is
-/// `outside_scope` ends as `unchecked` at best.
+/// Runs the check ladder for the `patch` that `finding` came with, on `env`'s
+/// head checkout, and the one without submodules, which it leaves patched.
+/// `finding_gone` is check 2: it gets a patched checkout and the changed paths.
 pub fn check_fix(
     env: &ExecutionEnv,
     finding: &Finding,
@@ -618,28 +560,48 @@ pub fn check_fix(
     rounds: u32,
     finding_gone: &mut dyn FnMut(&Path, &[String]) -> FixCheck,
 ) -> anyhow::Result<FixVerification> {
+    if finding.source.kind == FindingSourceKind::Agent {
+        // The patch of a model's finding is the model's too.
+        return check_model_fix(env, finding, patch, rounds, finding_gone);
+    }
+    run_ladder(env, finding, patch, rounds, None, finding_gone)
+}
+
+/// `check_fix` for a patch that a model wrote, whoever found the bug. Tests
+/// that pass count for less (`cap_untested`), above all if it is
+/// `outside_scope`.
+pub(super) fn check_model_fix(
+    env: &ExecutionEnv,
+    finding: &Finding,
+    patch: &str,
+    rounds: u32,
+    finding_gone: &mut dyn FnMut(&Path, &[String]) -> FixCheck,
+) -> anyhow::Result<FixVerification> {
+    let outside = outside_scope(env.checkout(Side::Head), &finding.location.path, patch)?;
+    let mut verification = run_ladder(env, finding, patch, rounds, outside.as_deref(), finding_gone)?;
+    cap_untested(&mut verification, outside.is_none());
+    Ok(verification)
+}
+
+fn run_ladder(
+    env: &ExecutionEnv,
+    finding: &Finding,
+    patch: &str,
+    rounds: u32,
+    outside: Option<&str>,
+    finding_gone: &mut dyn FnMut(&Path, &[String]) -> FixCheck,
+) -> anyhow::Result<FixVerification> {
     let scratch = tempfile::tempdir()?;
     let patch_file = scratch.path().join("fix.patch");
     std::fs::write(&patch_file, patch)?;
     let mut checks = Vec::new();
-    let from_model = finding.source.kind == FindingSourceKind::Agent;
-    let outside = if from_model { outside_scope(env.checkout(Side::Head), &finding.location.path, patch)? } else { None };
-    let finish = |checks: Vec<FixCheck>| {
-        let mut verification = FixVerification::from_checks(checks, rounds);
-        if from_model {
-            verification = cap_untested(verification);
-        }
-        if outside.is_some() && verification.label != FixLabel::Rejected {
-            verification.label = FixLabel::Unchecked;
-        }
-        Ok(verification)
-    };
+    let finish = |checks: Vec<FixCheck>| Ok(FixVerification::from_checks(checks, rounds));
 
     let (mut applied, mut paths) = apply(first(env).checkout(Side::Head), &patch_file);
     if paths.is_some() && env.without_submodules.is_some() {
         (applied, paths) = apply(env.checkout(Side::Head), &patch_file);
     }
-    if let Some(why) = outside.as_ref().filter(|_| paths.is_some()) {
+    if let Some(why) = outside.filter(|_| paths.is_some()) {
         applied.detail += &format!("; passing tests don't count for this patch: {why}");
     }
     checks.push(applied);

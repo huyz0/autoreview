@@ -619,7 +619,8 @@ fn a_models_patch_is_not_verified_by_existing_tests_alone() {
     assert_eq!(verification.label, FixLabel::Verified, "{verification:#?}");
 }
 
-/// Such a patch could make any test pass, whatever the code does.
+/// Such a patch could make any test pass, whatever the code does. That it
+/// builds is still true.
 #[test]
 fn a_models_patch_that_reaches_the_tests_proves_nothing() {
     let Some((_scratch, env)) = go_env(&[]) else {
@@ -627,14 +628,15 @@ fn a_models_patch_that_reaches_the_tests_proves_nothing() {
     };
     let patch = patch_for(FIXED) + "--- /dev/null\n+++ b/more_test.go\n@@ -0,0 +1 @@\n+package demo\n";
     let verification = check_fix(&env, &finding(true), &patch, 1, &mut gone).unwrap();
-    assert_eq!(verification.label, FixLabel::Unchecked, "{verification:#?}");
+    assert_eq!(verification.label, FixLabel::Builds, "{verification:#?}");
     assert!(verification.passed(FixCheckKind::ReproTest));
-    assert!(verification.checks[0].detail.contains("more_test.go is a test file"), "{verification:#?}");
+    assert!(verification.checks[0].detail.contains("it changes more_test.go, not only clamp.go"), "{verification:#?}");
+    assert!(verification.summary().contains("could depend on what else it changes"));
     assert_eq!(check_fix(&env, &finding(true), "@@ nonsense", 1, &mut gone).unwrap().label, FixLabel::Rejected);
 }
 
 #[test]
-fn a_model_may_change_the_findings_file_and_one_beside_it() {
+fn tests_only_prove_edits_of_the_findings_file() {
     let dir = tempfile::tempdir().unwrap();
     git(dir.path(), &["init", "-q"]);
     let rename = |from: &str, to: &str| {
@@ -643,57 +645,44 @@ fn a_model_may_change_the_findings_file_and_one_beside_it() {
     let edit = |path: &str| format!("--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-a\n+b\n");
     let create = |path: &str| format!("--- /dev/null\n+++ b/{path}\n@@ -0,0 +1 @@\n+b\n");
     let remove = |path: &str| format!("diff --git a/{path} b/{path}\ndeleted file mode 100644\n--- a/{path}\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n");
+    let link = |path: &str| format!("diff --git a/{path} b/{path}\nnew file mode 120000\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1 @@\n+/elsewhere\n\\ No newline at end of file\n");
+    let mode = |path: &str| format!("diff --git a/{path} b/{path}\nold mode 100644\nnew mode 100755\n");
+    std::fs::create_dir_all(dir.path().join("src/app/[id]")).unwrap();
     // Once below a directory, and once beside the project's settings.
-    for at in ["src/", ""] {
-        let named = |name: &str| format!("{at}{name}");
-        let clamp = edit(&named("clamp.py"));
-        let mut cases = vec![
-            (clamp.clone(), true),
-            (edit(&named("limit.py")), true),
-            (clamp.clone() + &edit(&named("limit.py")), true),
-            (clamp.clone() + &edit(&named("limit.py")) + &edit(&named("more.py")), false),
-            (remove(&named("limit.py")), true),
-            (clamp.clone() + &create(&named("pytest.py")), false),
-            (clamp.clone() + &edit("other/limit.py"), false),
-            (edit("tests/data/expected.json"), false),
-            (rename(&named("clamp_test.go"), &named("clamp_old.txt")), false),
-            (rename(&named("clamp.py"), &named("test_clamp.py")), false),
-            (rename(&named("clamp.py"), "lib/clamp.py"), false),
-            (remove(&named("clamp_test.go")), false),
+    for path in ["src/clamp.py", "clamp.py", "src/app/[id]/a b.js"] {
+        std::fs::write(dir.path().join(path), "a\n").unwrap();
+        let named = |name: &str| Path::new(path).with_file_name(name).to_str().unwrap().to_string();
+        // Git ends a name with a space in it with a tab.
+        let own = edit(path).replace("b.js\n", "b.js\t\n");
+        let cases = [
+            (own.clone(), true),
+            ("@@ nonsense".into(), true), // Can't be read, so it can't apply either.
+            (own.clone() + &edit(&named("testutil.py")), false),
+            (own.clone() + &edit(&named("pyproject.toml")), false),
+            (own.clone() + &create(&named("pytest.py")), false),
+            (edit(&named("limit.py")), false),
+            (own.clone() + &mode(path), false),
+            (remove(path), false),
+            (create(path), false),
+            (remove(path) + &link(path), false),
+            (rename(path, &named("other.py")), false),
+            (rename(&named("test_clamp.py"), path), false),
+            (rename("../clamp.py", path), false),
+            (rename(path, "../clamp.py"), true), // As for nonsense.
         ];
-        std::fs::create_dir_all(dir.path().join(at)).unwrap();
-        for name in ["limit.py", "more.py"] {
-            std::fs::write(dir.path().join(named(name)), "a\n").unwrap();
-        }
-        for name in [
-            "clamp_test.go", "tests.rs", "test_clamp.py", "conftest.py", "clamp.test.ts", "pyproject.toml", "pytest.ini", "setup.cfg",
-            "tox.ini", "package.json", "go.mod", "Cargo.toml", "Makefile", "setup.py", "build.rs", "vitest.config.ts", "jest.setup.js", "setupTests.ts",
-            "test.js", "clamp-test.js", "clamp_test.ts", "clamp.cy.ts", "test.rs", "ClampSpec.scala", "jest-setup.ts", "clampTest.php",
-            "build.gradle.kts", "build.sbt", "mix.exs", "karma.conf.js", ".mocharc.js", "setup.ts", "setupVitest.ts",
-        ] {
-            std::fs::write(dir.path().join(named(name)), "a\n").unwrap();
-            cases.push((clamp.clone() + &edit(&named(name)), false));
-        }
-        std::fs::write(dir.path().join(named("_version.py")), "a\n").unwrap();
-        git(dir.path(), &["add", "."]);
-        git(dir.path(), &["rm", "-q", "--cached", &named("_version.py")]);
-        cases.push((clamp.clone() + &edit(&named("_version.py")), false));
-        for name in ["latest.py", "config.py", "contest.go", "inspector.go", "config.js", "appConfig.ts", "useSetup.ts"] {
-            std::fs::write(dir.path().join(named(name)), "a\n").unwrap();
-            git(dir.path(), &["add", &named(name)]);
-            cases.push((clamp.clone() + &edit(&named(name)), true));
-        }
-        for (patch, allowed) in cases {
-            let outside = outside_scope(dir.path(), &named("clamp.py"), &patch).unwrap();
-            assert_eq!(outside.is_none(), allowed, "{outside:?}: {patch}");
+        for (patch, proves) in cases {
+            let outside = outside_scope(dir.path(), path, &patch).unwrap();
+            assert_eq!(outside.is_none(), proves, "{outside:?}: {patch}");
         }
     }
-    // Only the old name is one that git refuses, and that is no reason to stop.
-    let leaves = rename("../clamp.go", "clamp.go");
-    assert!(outside_scope(dir.path(), "clamp.go", &leaves).unwrap().is_some());
-    // No shell sees the name.
-    assert_eq!(outside_scope(dir.path(), "app/[id]/a b.js", &edit("app/[id]/a b.js").replace("a b.js\n", "a b.js\t\n")).unwrap(), None);
     // The finding's own file proves nothing if it isn't code.
-    assert!(outside_scope(dir.path(), "pyproject.toml", &edit("pyproject.toml")).unwrap().is_some());
-    assert!(allowed_files(dir.path(), "pyproject.toml", ["pyproject.toml"].into_iter()).is_ok());
+    for path in ["pyproject.toml", "vitest.config.ts", "conftest.py", "build.rs", "clamp_test.go"] {
+        std::fs::write(dir.path().join(path), "a\n").unwrap();
+        assert!(outside_scope(dir.path(), path, &edit(path)).unwrap().is_some(), "{path}");
+    }
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink("clamp.py", dir.path().join("link.py")).unwrap();
+        assert!(outside_scope(dir.path(), "link.py", &edit("link.py")).unwrap().is_some());
+    }
 }

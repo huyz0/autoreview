@@ -68,8 +68,8 @@ fn check_own_patch(
 
 /// Checks the patch that the reviewer suggested, if any. Whether it can stay,
 /// so that the fixer isn't needed: nothing failed, and it is shown to fix a
-/// bug that a test showed. One that changes what the fixer may not is not
-/// run: its checks would prove nothing, and it could leave files behind.
+/// bug that a test showed. One that does more than edit the finding's file is
+/// not run: its checks would prove nothing, and it could leave files behind.
 fn reviewer_patch_holds(
     env: &ExecutionEnv,
     head: &str,
@@ -148,18 +148,16 @@ pub(super) fn fix_findings(
         if Instant::now() >= deadline {
             break;
         }
-        // It costs no model call, so it is also tried when none is left.
-        if fixed_by_another(env, &head, findings, index, &accepted, &mut gone(index))? {
-            continue;
-        }
-        if left == 0 {
-            continue;
-        }
-        left -= 1;
-        if reviewer_patch_holds(env, &head, &mut findings[index], &mut gone(index))? {
+        if left > 0 && reviewer_patch_holds(env, &head, &mut findings[index], &mut gone(index))? {
+            left -= 1;
             accepted.push(index);
             continue;
         }
+        // It costs no model call, so it is also tried when none is left.
+        if fixed_by_another(env, &head, findings, index, &accepted, &mut gone(index))? || left == 0 {
+            continue;
+        }
+        left -= 1;
         // The checks of the next finding's own patch cost nothing.
         if costs.at_limit_with(review.options.max_usd, usage) {
             continue;
@@ -184,8 +182,8 @@ pub(super) fn fix_findings(
 
 /// Whether the fix of an `accepted` finding in the same file also makes the
 /// test pass that showed this one. A test for a finding and a probe often show
-/// the same bug. That fix then becomes this finding's too, unless the reviewer
-/// wrote one for it.
+/// the same bug. That fix then becomes this finding's too, in place of a
+/// patch of its own that isn't shown to work.
 fn fixed_by_another(
     env: &ExecutionEnv,
     head: &str,
@@ -195,7 +193,7 @@ fn fixed_by_another(
     gone: &mut dyn FnMut(&Path, &[String]) -> FixCheck,
 ) -> anyhow::Result<bool> {
     let finding = &findings[index];
-    if has_patch(finding) || !repro::is_reproduced(finding) {
+    if !repro::is_reproduced(finding) {
         return Ok(false);
     }
     let same_file = |&&other: &&usize| findings[other].location.path == finding.location.path;

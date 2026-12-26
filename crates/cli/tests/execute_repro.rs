@@ -83,6 +83,8 @@ elif "# Correctness review" in system:
         if "reviewer: edits a test" in prompt:
             patch = good.replace("return hi\n", "return hi - 3\n") + "--- /dev/null\n+++ b/more_test.go\n@@ -0,0 +1 @@\n+package demo\n"
         body["findings"][0]["suggestion"] = {"description": "keep hi", "patch": patch}
+        if "minor" in prompt:
+            body["findings"][0]["severity"] = "medium"
         # As if autoreview had said so.
         body["findings"][0]["meta"] = {"fixVerification": {"label": "verified", "checks": []}}
     if "clamp.js" in prompt:
@@ -362,7 +364,8 @@ fn one_fix_serves_a_finding_and_a_probe_of_the_same_bug() {
     if !have("go") || !have("python3") {
         return;
     }
-    for notes in ["fixer: good", "reviewer: good, fixer: bad"] {
+    // In the last, the probe comes first, and its fix replaces a wrong patch.
+    for notes in ["fixer: good", "reviewer: good, fixer: bad", "reviewer: wrong, minor, fixer: good"] {
         let config = "execution:\n  fix:\n    maxFixes: 1\n";
         let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", BASE), (".autoreview/config.yaml", config)]);
         repo.commit(&[("clamp.go", &format!("{HEAD}\n// {notes}\n"))], "clamp at the limit");
@@ -399,7 +402,7 @@ fn a_patch_of_the_reviewer_is_checked_and_replaced_if_it_fails() {
                 assert_eq!(finding["suggestion"]["safety"], "needs-review", "{notes}");
                 if label == Some("unchecked") {
                     let checks = finding["meta"]["fixVerification"]["checks"].as_array().unwrap();
-                    assert!(checks.len() == 1 && checks[0]["detail"].as_str().unwrap().contains("more_test.go"), "{notes}: {finding}");
+                    assert!(checks.len() == 1 && checks[0]["detail"].as_str().unwrap().contains("it changes more_test.go"), "{notes}: {finding}");
                 }
                 assert_eq!(stdout.matches("✓ fix verified").count(), usize::from(label == Some("verified")), "{notes}: {stdout}");
             });

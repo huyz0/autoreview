@@ -164,6 +164,10 @@ fn anchor(root: &std::path::Path, finding: &mut AgentFinding) -> bool {
     if finding.location.side == autoreview_schema::Side::Old {
         return true;
     }
+    // Others compare the path with those that git prints.
+    while let Some(plain) = finding.location.path.strip_prefix("./") {
+        finding.location.path = plain.to_string();
+    }
     let Some(text) = read_checkout_file(root, &finding.location.path) else {
         return false;
     };
@@ -557,6 +561,9 @@ mod specialist_tests {
         assert!(!anchor(dir.path(), &mut located("a.rs", 1, None, "three")));
         assert!(!anchor(dir.path(), &mut located("a.rs", 9, None, "")));
         assert!(anchor(dir.path(), &mut located("a.rs", 2, None, "")));
+        let mut dotted = located("././a.rs", 2, None, "");
+        assert!(anchor(dir.path(), &mut dotted));
+        assert_eq!(dotted.location.path, "a.rs");
     }
 
     #[test]

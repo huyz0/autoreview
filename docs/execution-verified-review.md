@@ -168,9 +168,9 @@ The result is a label:
 
 | Label | Meaning |
 | --- | --- |
-| `verified` | Checks 1 and 2 passed, at least one test run passed, and nothing failed. A model's patch also needs check 4 to pass, and may only change what the fixer may (see below) |
-| `builds` | Checks 1 to 3 passed, but no test run shows that the bug is gone |
-| `unchecked` | Nothing failed, but the checks that ran don't show that the fix works. A model's patch that changes tests, settings, new files or files elsewhere is never more than this, as it could make any test pass. Otherwise checks were skipped (no command for the language, a timeout, or it fails without the fix too) |
+| `verified` | Checks 1 and 2 passed, at least one test run passed, and nothing failed. A model's patch also needs check 4 to pass, and may do nothing but edit the finding's file, as anything else, such as a helper of the tests or their settings, could make the test pass |
+| `builds` | Checks 1 to 3 passed, but no test run shows that the bug is gone. A model's patch that changes other files too is never more than this |
+| `unchecked` | Nothing failed, but the checks that ran don't show that the fix works. The others were skipped (no command for the language, a timeout, or it fails without the fix too) |
 | `rejected` | A check failed. The patch is not applied |
 
 Builds and tests run in the same sandbox as `--execute`, with the same
@@ -190,12 +190,13 @@ autoreview fix f-4ef61ae0720e6748 --apply  # and apply it when no check failed
 ```
 
 The fixer reads the code with the same read-only tools as the test writer
-and answers with exact replacements. It never sees the test that
+and answers with exact replacements. It isn't shown the test that
 reproduced the finding, so it can't write code that only satisfies that
-test. It may change the finding's file and at most one other file with program
-code that is committed in the same directory. Edits of anything else, such as
-tests and the settings of a test runner, are sent back. A finding in a test
-file gets no fix.
+test. (If that test fails with a fix, its output is sent back, and can quote
+it.) It may change the finding's file and at most one other committed file in
+the same directory, but no test file; other edits are sent back. A fix that
+changes the second file stops at `builds`. A finding in a test file gets no
+fix.
 When a check fails, its output goes back to the model for another try, up
 to `execution.fix.fixRounds` more times (default 2). Each turned-down try
 is printed with the check it failed.
@@ -226,13 +227,13 @@ autoreview diff --base origin/main --execute repro,fix
   one), and after them other correctness findings a test did not rule out.
   If the reviewer suggested a patch, that is checked first. The fixer writes
   one if there is none, if a check failed, or if the reviewer's patch isn't
-  shown to fix a bug that a test showed. A patch that changes files that the
-  fixer may not is not run, and the fixer writes another. A fixer patch
+  shown to fix a bug that a test showed. A patch that does more than edit
+  the finding's file is not run, and the fixer writes another. A fixer patch
   that no check failed becomes the finding's suggestion. If the fixer has
   none, the reviewer's stays, with what its own checks showed.
 - A test for a finding and a probe often show the same bug. If the fix for
   one also comes out `verified` for the other, both get it, and the fixer
-  isn't asked again.
+  isn't asked again. A finding whose own patch works keeps that.
 - Each of the two stages handles at most `execution.fix.maxFixes` findings
   (default 3), not counting those that got the fix of another. Model fixes
   stop at `--max-usd`.

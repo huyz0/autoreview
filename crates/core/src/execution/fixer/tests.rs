@@ -258,6 +258,7 @@ fn the_fixer_may_not_touch_tests_or_other_directories() {
         .unwrap_err()
         .contains("only one file"));
     assert!(allowed(&["../etc/passwd"]).is_err());
+    assert!(allowed(&["pkg/new.go"]).unwrap_err().contains("not a committed file"));
 }
 
 #[test]
