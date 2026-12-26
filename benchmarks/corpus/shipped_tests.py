@@ -53,11 +53,19 @@ OTHER_WORK = re.compile(
 MANIFEST = re.compile(
     r"(^|/)(go\.(mod|sum|work)|pyproject\.toml|setup\.(py|cfg)|requirements[^/]*\.txt|uv\.lock|poetry\.lock|pdm\.lock"
     r"|tox\.ini|conftest\.py)$")
+RUST_MANIFEST = re.compile(r"(^|/)(Cargo\.(toml|lock)|build\.rs|rust-toolchain(\.toml)?|\.cargo/config(\.toml)?)$")
 # A comment that names the issue or the bug tells the reviewer the answer.
 TELLTALE = re.compile(r"(#|//|/\*).*(\b(bug|fix(e[sd])?|issue|regression)\b|#\d+)", re.I)
-LANGUAGES = {"Go": ".go", "Python": ".py"}
+LANGUAGES = {"Go": ".go", "Python": ".py", "Rust": ".rs"}
 # A whole line, and none that means something to the compiler.
-COMMENT = re.compile(r"\s*(//(?!go:|\s*\+build|line |export )|#(?!!|.*coding[:=]))")
+COMMENTS = {
+    ".go": re.compile(r"\s*//(?!go:|\s*\+build|line |export )"),
+    ".py": re.compile(r"\s*#(?!!|.*coding[:=])"),
+    ".rs": re.compile(r"\s*//"),
+}
+# In Rust, tests can be in the file with the code. `test` can also be one of several conditions.
+CFG_TEST = r"#\[cfg\([^\]]*(?<!not\()\btest\b[^\]]*\)\]"
+TEST_ATTRIBUTE = re.compile(r"\s*#\[\s*(\w+::)*(test|rstest|case|test_case|quickcheck|proptest|tokio_test|wasm_bindgen_test)\b")
 RUNS = 3
 
 
@@ -98,12 +106,14 @@ def candidate(repo, record, parent, args):
     if not FIX.search(subject) or OTHER_WORK.search(subject):
         return left_out(record, "the subject is not about a bug fix")
     files = changed_files(repo, parent, commit)
-    if any(MANIFEST.search(path) for _, path, _ in files):
-        return left_out(record, "changes a manifest")
     suffix = LANGUAGES[record["language"]]
-    tests = [(kind, path) for kind, path, _ in files if TEST.search(path)]
+    if any((RUST_MANIFEST if suffix == ".rs" else MANIFEST).search(path) for _, path, _ in files):
+        return left_out(record, "changes a manifest")
+    is_test = {path: is_rust_test(repo, parent if kind == "D" else commit, path) if suffix == path[-3:] == ".rs" else bool(TEST.search(path))
+               for kind, path, _ in files}
+    tests = [(kind, path) for kind, path, _ in files if is_test[path]]
     source = [(kind, path, lines) for kind, path, lines in files
-              if SOURCE.search(path) and not TEST.search(path) and not VENDORED.search(path)]
+              if SOURCE.search(path) and not is_test[path] and not VENDORED.search(path)]
     if not any(kind != "D" and is_test_file(path, suffix) for kind, path in tests):
         return left_out(record, "ships no test")
     if not source or any(not path.endswith(suffix) for _, path, _ in source):
@@ -113,6 +123,9 @@ def candidate(repo, record, parent, args):
     if len(source) > args.max_files or sum(lines for _, _, lines in source) > args.max_lines:
         return left_out(record, "is too large")
     paths = [path for _, path, _ in source]
+    # The reviewer would see it.
+    if suffix == ".rs" and any(changes_inline_test(repo, parent, commit, path) for path in paths):
+        return left_out(record, "changes a test in a source file")
     diff = git(repo, "diff", "--unified=0", parent, commit, "--", *paths)
     if any(TELLTALE.search(line) for line in diff.split("\n") if re.match(r"[-+](?![-+])", line)):
         return left_out(record, "a changed comment tells about the bug")
@@ -130,9 +143,76 @@ def files_of(repo, case):
     return {**record, "parent": parent, "shows": [case["shows"]]}
 
 
+def is_rust_test(repo, commit, path):
+    """Whether a Rust file is only built for tests. Below `src`, `test` can also be
+    the name of a command, so there the module has to be declared as a test."""
+    parts = Path(path).parts
+    root = max((number for number, part in enumerate(parts) if part == "src"), default=None)
+    if root is None or TEST.search("/".join(parts[:root]) + "/"):
+        # A benchmark can have the input that shows the bug.
+        return bool(TEST.search(path) or re.search(r"(^|/)benches/", path))
+    if re.search(r"^#!\[cfg\(test\)\]", show(repo, commit, path), re.M):
+        return True
+    top = Path(*parts[:root + 1])
+    module = Path(path).with_suffix("")
+    if module.name == "mod":
+        module = module.parent
+    while module != top:
+        # `a/b` is declared in `a.rs`, in `a/mod.rs` or in the root of the crate.
+        above = [top / "lib.rs", top / "main.rs"] if module.parent == top else [module.parent.with_suffix(".rs"), module.parent / "mod.rs"]
+        declaration = re.compile(rf"^\s*(?!#\[cfg\(any\(){CFG_TEST}\s*(#\[[^\]]*\]\s*)*(pub(\([^)]*\))?\s+)?mod\s+{re.escape(module.name)}\s*;", re.M)
+        for file in map(str, above):
+            if git(repo, "ls-tree", commit, "--", file) and declaration.search(show(repo, commit, file)):
+                return True
+        module = module.parent
+    return False
+
+
+def changed_lines(repo, parent, commit, side, path):
+    """The numbers of the lines of `path` in `side`, one of the two commits, that differ."""
+    changed = set()
+    hunks = git(repo, "diff", "--no-ext-diff", "--unified=0", parent, commit, "--", path)
+    for hunk in re.findall(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", hunks, re.M):
+        first, count = hunk[2:] if side == commit else hunk[:2]
+        changed.update(range(int(first), int(first) + int(count or 1)))
+    return changed
+
+
+def changes_inline_test(repo, parent, commit, path):
+    """Whether a changed line of a Rust file is in an item for tests only, or in a test."""
+    for side in (parent, commit):
+        changed = changed_lines(repo, parent, commit, side, path)
+        indent = end = string = None
+        for number, line in enumerate(split_lines(show(repo, side, path)), 1):
+            if end is None and (re.match(rf"\s*{CFG_TEST}", line) or TEST_ATTRIBUTE.match(line)):
+                indent = re.match(r"\s*", line)[0]
+                # As rustfmt writes it: to a line with the same indent that ends the item.
+                end = re.compile(rf"{indent}(\}}|[^\s#/].*(;|,|\}})\s*$)")
+            elif end and re.match(rf"{indent}[^\s#/].*\{{\s*$", line):
+                # A module of tests is the last item of its file, as a rule.
+                end = re.compile("(?!)" if re.match(r"(pub\S* )?mod ", line) else rf"{indent}\}}")
+            if end and number in changed:
+                return True
+            opened = re.search(r"\br(#+)\"(?!.*\"\1)", line)
+            if string:
+                string = None if string in line else string
+            elif opened:
+                string = f'"{opened[1]}'
+            elif end and end.match(line):
+                end = None
+    return False
+
+
 def is_test_file(path, suffix):
     name = Path(path).name
+    if suffix == ".rs":
+        return name.endswith(suffix) and not re.search(r"(^|/)(docs?|examples?|fixtures?|testdata|bench(es|marks?))/", path)
     return name.endswith("_test.go") if suffix == ".go" else bool(re.match(r"(test_.*|.*_test)\.py$", name))
+
+
+def test_files(record):
+    """The files of the fix that have tests to run, and not only data for them."""
+    return [path for kind, path in record["tests"] if kind != "D" and is_test_file(path, LANGUAGES[record["language"]])]
 
 
 def clone(workdir, slug, depth, commit=None):
@@ -212,13 +292,9 @@ def split_lines(text):
 
 def without_changed_comments(repo, parent, commit, side, path):
     """The text of `path` in `side`, one of the two commits."""
-    changed = set()
-    hunks = git(repo, "diff", "--no-ext-diff", "--unified=0", parent, commit, "--", path)
-    for hunk in re.findall(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", hunks, re.M):
-        first, count = hunk[2:] if side == commit else hunk[:2]
-        changed.update(range(int(first), int(first) + int(count or 1)))
+    changed, comment = changed_lines(repo, parent, commit, side, path), COMMENTS[Path(path).suffix]
     lines = enumerate(split_lines(show(repo, side, path)), 1)
-    return "".join(line for number, line in lines if number not in changed or not COMMENT.match(line))
+    return "".join(line for number, line in lines if number not in changed or not comment.match(line))
 
 
 def sides(repo, record, start):
@@ -273,7 +349,7 @@ class Sandbox:
         # Of the system only this, and no directory that may have files of the user.
         system = [Path("/etc") / name for name in ("alternatives", "ca-certificates", "group", "hosts", "ld.so.cache", "localtime",
                                                    "mime.types", "nsswitch.conf", "passwd", "resolv.conf", "services", "ssl")]
-        toolchains = [Path(sys.base_prefix)] + ([Path(go_root())] if shutil.which("go") else [])
+        toolchains = [Path(sys.base_prefix)] + ([Path(go_root())] if shutil.which("go") else []) + rust_toolchain()
         if any(home.is_relative_to(path) for path in toolchains):
             raise SystemExit(f"a toolchain has all of the home directory: {toolchains}")
         shown = [(path, path) for path in toolchains if not path.is_relative_to("/usr")]
@@ -285,14 +361,14 @@ class Sandbox:
         env = {"PATH": path, "HOME": str(home), "LANG": "C.UTF-8", "CI": "true", "GOFLAGS": "-buildvcs=false",
                "GOTOOLCHAIN": "local", "GOPATH": f"{self.caches}/go", "GOCACHE": f"{self.caches}/go-build",
                "UV_CACHE_DIR": f"{self.caches}/uv", "UV_LINK_MODE": "copy", "PYTHONDONTWRITEBYTECODE": "1",
-               "UV_PYTHON_DOWNLOADS": "never",
+               "UV_PYTHON_DOWNLOADS": "never", "CARGO_HOME": f"{self.caches}/cargo", "CARGO_TARGET_DIR": f"{self.directory}/target",
+               "CARGO_INCREMENTAL": "0", "CARGO_PROFILE_DEV_DEBUG": "0", "CARGO_TERM_COLOR": "never", "CARGO_TERM_QUIET": "false",
                # There is no .git to read it from.
                "SETUPTOOLS_SCM_PRETEND_VERSION": "99.0.0", "PDM_BUILD_SCM_VERSION": "99.0.0"}
-        certificates = [name for name in ("SSL_CERT_FILE", "HTTPS_PROXY", "NO_PROXY", "UV_NATIVE_TLS") if name in os.environ]
+        certificates = [name for name in ("SSL_CERT_FILE", "HTTPS_PROXY", "NO_PROXY", "UV_NATIVE_TLS", "CARGO_HTTP_CAINFO") if name in os.environ]
         if network:
             env.update({name: os.environ[name] for name in certificates})
-            if "SSL_CERT_FILE" in env:
-                shown.append((Path(env["SSL_CERT_FILE"]),) * 2)
+            shown += [(Path(path),) * 2 for path in {env.get("SSL_CERT_FILE"), env.get("CARGO_HTTP_CAINFO")} if path]
         # Without --cap-drop, root could make what is read-only writable again.
         arguments = ["bwrap", "--die-with-parent", "--unshare-pid", "--unshare-ipc", "--new-session", "--cap-drop", "ALL",
                      "--ro-bind", "/usr", "/usr", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
@@ -325,6 +401,13 @@ def go_root():
     return run(["go", "env", "GOROOT"], "/").decode().strip()
 
 
+def rust_toolchain():
+    """Its directory in a list, or none if there is no Rust or it is the system's. Not
+    rustup, which a project can ask for another toolchain and which may have none."""
+    code, output = run_for(["rustc", "--print", "sysroot"], 60) if shutil.which("rustc") else (1, "")
+    return [Path(output.strip())] if code == 0 and output.strip() != "/usr" else []
+
+
 def run_for(command, timeout):
     try:
         done = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -334,9 +417,9 @@ def run_for(command, timeout):
     return done.returncode, done.stdout
 
 
-def module_of(directory, path):
-    """The directory of the nearest go.mod above `path`, relative to `directory`."""
-    return next((parent for parent in Path(path).parents if (directory / parent / "go.mod").is_file()), None)
+def module_of(directory, path, manifest="go.mod"):
+    """The directory of the nearest `manifest` above `path`, relative to `directory`."""
+    return next((parent for parent in Path(path).parents if (directory / parent / manifest).is_file()), None)
 
 
 def install_go(sandbox, tests):
@@ -414,8 +497,51 @@ def run_python(sandbox, tests):
     return results, output, code is not None
 
 
-INSTALL = {"Go": install_go, "Python": install_python}
-RUN = {"Go": run_go, "Python": run_python}
+def install_rust(sandbox, tests):
+    """Without a Cargo.lock in the project, this writes one, as for its user."""
+    packages = {module_of(sandbox.directory, path, "Cargo.toml") for path in tests}
+    if None in packages:
+        return "a test is outside of all packages"
+    for package in sorted(packages):
+        code, output = sandbox.run(f"cd './{package}' && cargo fetch", network=True, timeout=600)
+        if code != 0:
+            return output or "timed out"
+    return None
+
+
+def run_rust(sandbox, tests, only=""):
+    """As `run_go`, with all tests of the packages, or those with `only` in their name."""
+    results, text, ended = {}, "", True
+    for package in sorted({module_of(sandbox.directory, path, "Cargo.toml") for path in tests}):
+        # A build from nothing can take longer than any test should.
+        code, output = sandbox.run(f"cd './{package}' && cargo test --offline --tests --no-run", timeout=900)
+        if code == 0:
+            code, output = sandbox.run(f"cd './{package}' && cargo test --offline --tests --no-fail-fast {only}")
+            results.update({f"{package / target}::{name}": passed for (target, name), passed in libtest_results(output).items()})
+        ended = ended and code is not None
+        text += output
+    return results, text, ended
+
+
+def libtest_results(output):
+    """{(root file of the target, test): passed} from what `cargo test` prints."""
+    results, target, listing = {}, None, False
+    for line in output.split("\n"):
+        started = re.match(r"\s+Running (?:unittests )?(\S+\.rs) \(", line)
+        if line == "failures:" or line.startswith("test result: "):
+            # In between is what the failed tests printed, which can look the same.
+            target, listing = None, line == "failures:"
+        elif started and not listing:
+            target = started[1]
+        elif target:
+            ran = re.fullmatch(r"test (\S+)(?: - should panic)? \.\.\. (ok|FAILED)", line)
+            if ran:
+                results[target, ran[1]] = ran[2] == "ok"
+    return results
+
+
+INSTALL = {"Go": install_go, "Python": install_python, "Rust": install_rust}
+RUN = {"Go": run_go, "Python": run_python, "Rust": run_rust}
 
 
 def check(record, args):
@@ -425,7 +551,7 @@ def check(record, args):
     parent = git(repo, "rev-parse", f"{commit}^1")
     language = record["language"]
     tests = [path for _, path in record["tests"]]
-    runnable = [path for kind, path in record["tests"] if kind != "D" and is_test_file(path, LANGUAGES[language])]
+    runnable = test_files(record)
     if any(not re.fullmatch(r"[\w./+-]+", path) for path in tests + record["source"]):
         return left_out(record, "has an odd path")
     trees = {with_tests: sides(repo, record, tree(repo, parent, commit, tests) if with_tests else parent) for with_tests in (True, False)}
@@ -457,7 +583,7 @@ def check(record, args):
         if not all(in_time):
             return left_out(record, "the tests take too long", output)
         if not shows and not on_good.keys() <= on_bad.keys():
-            return left_out(record, "the shipped tests don't build without the fix", output)
+            return left_out(record, "the shipped tests don't build or don't end without the fix", output)
         if not shows:
             return left_out(record, "no shipped test fails without the fix", output)
         old_bad, old_good = results(bad, False)[0], results(good, False)[0]

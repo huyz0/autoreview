@@ -50,7 +50,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).parent))
 from assisted import HERE, append_record  # noqa: E402
-from shipped_tests import FAILURES, INSTALL, Sandbox, clone, files_of, message, read, sides  # noqa: E402
+from shipped_tests import FAILURES, INSTALL, Sandbox, clone, files_of, message, read, sides, test_files  # noqa: E402
 from stand_in import Interrupted, review, two_commits, write_programs  # noqa: E402
 
 DIRECTIONS = ("bug", "control")
@@ -201,7 +201,7 @@ def review_direction(run, case, direction, lock):
             good, bad = sides(repo, record, record["parent"])
             commits = two_commits(repo, (good, bad) if direction == "bug" else (bad, good), project)
             caches = args.workdir.resolve() / "caches" / case["repo"].replace("/", "__")
-            problem = INSTALL[case["language"]](Sandbox(project, caches), [path for _, path in record["tests"]])
+            problem = INSTALL[case["language"]](Sandbox(project, caches), test_files(record))
         if problem:
             raise NotStarted(f"can't be installed: {problem[-1400:]}")
         # They can name programs to start and a place to push to.

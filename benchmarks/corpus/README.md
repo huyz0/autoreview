@@ -242,6 +242,10 @@ reverse change would show as deleted lines. So both sides leave out the
 comment lines that the fix changes. Docstrings and comments behind code stay,
 and are a reason to drop a case when they explain the bug.
 
+In Rust, tests are often in the source file itself. A fix that changes one of
+those is left out, as the reviewer would see it. A file below `src/` only counts
+as a test if its module, or one that it is in, is declared under `#[cfg(test)]`.
+
 These projects are code of strangers. Installing and testing them needs
 `bwrap`, and runs with a small part of the system in view, without this
 shell's environment and with separate caches for each project.
@@ -259,7 +263,7 @@ control as on the bug tells nothing. `shipped_review.py` does this with a real
 model, and `score` prints both next to each other:
 
 ```sh
-# The machine needs bwrap, Go, uv and a signed-in `claude`. Goes on where it stopped.
+# The machine needs bwrap, the toolchains of the cases (Go, uv, Rust) and a signed-in `claude`. Goes on where it stopped.
 python3 benchmarks/corpus/shipped_review.py review --workdir ~/shipped-review/work --out ~/shipped-review/out/reviews.jsonl --max-usd 10
 # Findings to judge by hand, without what the tests said about them.
 python3 benchmarks/corpus/shipped_review.py template --out ~/shipped-review/out/reviews.jsonl > labels.yaml
@@ -314,7 +318,10 @@ controls say nothing about false alarms on everyday changes.
 fail on the head and pass on the base, so any other result is a fault or a
 limit of autoreview, which no model could make up for in this project. It takes
 `shipped-tests.yaml` or the output of `validate` as `--cases`. Run it
-after changes to how tests are run.
+after changes to how tests are run. A Rust test is added to the project as
+autoreview asks a model to, under a name of its own, and first runs in the
+sandbox of `validate`. If it doesn't show the bug there, the result says nothing
+about autoreview.
 
 Result (2026-12-26, with #388, on a machine whose system Python has pytest):
 all 22 Go cases and 21 of the 24 Python cases work, one of them (anyio
