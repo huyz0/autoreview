@@ -625,7 +625,7 @@ def run_js(sandbox, tests, only=""):
 
 
 def js_runner(directory, start):
-    """The program of Vitest or Jest for tests in `start`, chosen as autoreview does."""
+    """The program of Vitest or Jest for tests in `start`, chosen much as autoreview does."""
     try:
         manifest = (directory / start / "package.json").read_text(encoding="utf-8")
     except OSError:

@@ -256,12 +256,12 @@ These projects are code of strangers. Installing and testing them needs
 `bwrap`, and runs with a small part of the system in view, without this
 shell's environment and with separate caches for each project.
 
-| First run (2026-12-26) | Go | Python |
-| --- | ---: | ---: |
-| Commits looked at | 1,930 | 2,970 |
-| Small fixes with a test | 65 | 51 |
-| Test shows the bug, 3 of 3 runs | 22 of 43 tried | 24 of 48 tried |
-| Kept after reading | 12 | 18 |
+| First run (2026-12-26) | Go | Python | Rust | TypeScript |
+| --- | ---: | ---: | ---: | ---: |
+| Commits looked at | 1,930 | 2,970 | 20,635 | 3,437 |
+| Small fixes with a test | 65 | 51 | 250 | 258 |
+| Test shows the bug, 3 of 3 runs | 22 of 43 tried | 24 of 48 tried | 17 of 61 tried | 24 of 77 tried |
+| Kept after reading | 12 | 18 | 13 | 14 |
 
 A case is reviewed in both directions: the change that brings the bug in, and
 the fix itself as the control. A reviewer that confirms as much on the
@@ -328,6 +328,12 @@ after changes to how tests are run. A Rust or TypeScript test is added to the pr
 autoreview asks a model to, under a name of its own, and first runs in the
 sandbox of `validate`. If it doesn't show the bug there, the result says nothing
 about autoreview.
+
+Of all cases whose test shows the bug, before any was dropped, autoreview runs
+the test of all 22 in Go, 21 of 24 in Python, all 15 in Rust and 18 of 23 in
+TypeScript that have a single test to run (2026-12-26, Node 22). It can't run
+pytest's own tests (3), tests that need files that a build of the project writes
+(3), and abitype, which needs Node 24 (2).
 
 Result (2026-12-26, with #388, on a machine whose system Python has pytest):
 all 22 Go cases and 21 of the 24 Python cases work, one of them (anyio
