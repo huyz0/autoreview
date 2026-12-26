@@ -107,8 +107,8 @@ fn number_diff_lines(diff: &str) -> String {
 
 /// The diff for a model that has no tools and is asked about `line` of
 /// `path`: all of it if it is small enough. Otherwise that file's part, cut
-/// around the line if need be, and as many other files as fit, small ones
-/// first, as tests and documents can say what the change is meant to do.
+/// around the line if need be, and as many other files as fit. Tests come
+/// first, as they say best what the change is meant to do, then small ones.
 pub(super) fn diff_about(
     repo_root: &Path,
     base_ref: &str,
@@ -122,22 +122,29 @@ pub(super) fn diff_about(
     if whole.chars().count() <= MAX_INLINE_DIFF_CHARS {
         return number_diff_lines(&whole);
     }
-    let path = path.trim_start_matches("./");
-    let (about, mut others): (Vec<_>, Vec<_>) = split_by_file(&whole).into_iter().partition(|part| is_about(part, path));
-    // Leaves room for other files.
-    let mut shown = cut_around(&number_diff_lines(&about.concat()), line, MAX_INLINE_DIFF_CHARS / 4 * 3);
-    others.sort_by_key(|other| other.len());
-    for other in others {
-        let other = number_diff_lines(other);
-        if shown.len() + other.len() > MAX_INLINE_DIFF_CHARS {
-            break;
-        }
-        shown.push_str(&other);
-    }
+    let shown = part_about(&whole, path, line);
     format!(
         "{shown}\n(Only a part of the diff is shown, as it is too large. Tests or documents that are not shown may say more about what is meant to change. All changed files:\n{})",
         file_list(files)
     )
+}
+
+fn part_about(whole: &str, path: &str, line: u32) -> String {
+    let path = path.trim_start_matches("./");
+    let (about, mut others): (Vec<_>, Vec<_>) = split_by_file(whole).into_iter().partition(|part| is_about(part, path));
+    // Leaves room for other files.
+    let mut shown = cut_around(&number_diff_lines(&about.concat()), line, MAX_INLINE_DIFF_CHARS / 4 * 3);
+    others.sort_by_key(|other| (!is_test(other), other.len()));
+    for other in others {
+        let numbered = number_diff_lines(other);
+        let room = MAX_INLINE_DIFF_CHARS.saturating_sub(shown.len());
+        if numbered.len() <= room {
+            shown.push_str(&numbered);
+        } else if is_test(other) && room > MAX_INLINE_DIFF_CHARS / 10 {
+            shown.push_str(&cut_around(&numbered, 0, room));
+        }
+    }
+    shown
 }
 
 /// The parts of a diff that are about one file each. No line of a file's
@@ -150,15 +157,25 @@ fn split_by_file(diff: &str) -> Vec<&str> {
     starts.windows(2).map(|range| &diff[range[0]..range[1]]).collect()
 }
 
+/// The lines of a file's part of a diff before its first hunk. Git ends a
+/// name that has spaces with a tab, which is left out.
+fn header(part: &str) -> impl Iterator<Item = &str> {
+    part.lines().take_while(|line| !line.starts_with("@@ ")).map(|line| line.trim_end_matches('\t'))
+}
+
+fn is_test(part: &str) -> bool {
+    header(part)
+        .filter_map(|line| line.strip_prefix("+++ b/").or_else(|| line.strip_prefix("--- a/")))
+        .any(autoreview_core::triage::is_test_path)
+}
+
 /// Whether a file's part of a diff is about `path`, by its header. A name
 /// that git writes in quotes is not recognised.
 fn is_about(part: &str, path: &str) -> bool {
     let whole = format!("diff --git a/{path} b/{path}");
     let deleted = format!("--- a/{path}");
     let names = ["+++ b/", "rename to ", "copy to "];
-    // Git ends a name that has spaces with a tab.
-    let header: Vec<_> =
-        part.lines().take_while(|line| !line.starts_with("@@ ")).map(|line| line.trim_end_matches('\t')).collect();
+    let header: Vec<_> = header(part).collect();
     header.contains(&whole.as_str())
         || header.contains(&deleted.as_str()) && header.contains(&"+++ /dev/null")
         || header.iter().any(|line| names.iter().any(|name| line.strip_prefix(name) == Some(path)))
@@ -295,6 +312,30 @@ mod about_tests {
             assert!(text.contains("+ the test") && text.contains("+ added"), "small files still fit: {text}");
             assert!((super::MAX_INLINE_DIFF_CHARS / 2..super::MAX_INLINE_DIFF_CHARS).contains(&text.len()));
         }
+    }
+
+    #[test]
+    fn tests_come_before_smaller_files_and_are_cut_if_need_be() {
+        let part = |path: &str, text: &str, lines: usize| {
+            format!("diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -0,0 +1,{lines} @@\n{}", format!("+{text}\n").repeat(lines))
+        };
+        let whole = [
+            part("src/a.py", "asked", 100),
+            part("docs/a.md", "document", 400),
+            part("src/small.py", "small", 5),
+            part("tests/test_a.py", "short test", 500),
+            part("tests/test_b.py", "long test", 5_000),
+        ]
+        .concat();
+        let shown = super::part_about(&whole, "src/a.py", 3);
+        let at = |text: &str| shown.find(text).unwrap_or_else(|| panic!("{text}: {shown}"));
+        assert!(at("+ asked") < at("+ short test") && at("+ short test") < at("+ long test"));
+        assert!(at("+++ b/tests/test_b.py") < at("(lines left out)"));
+        assert!(!shown.contains("+ document"), "no room: {shown}");
+        assert!(shown.len() < super::MAX_INLINE_DIFF_CHARS + 500, "{}", shown.len());
+        // A large file that doesn't fit does not keep a smaller one out.
+        let shown = super::part_about(&whole.replace("tests/test_b.py", "src/b.py"), "src/a.py", 3);
+        assert!(shown.contains("+ small") && !shown.contains("+ long test"), "{shown}");
     }
 
     #[test]

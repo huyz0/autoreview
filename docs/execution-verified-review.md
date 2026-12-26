@@ -104,7 +104,7 @@ A probe becomes a finding only when all of these hold:
 3. The judge model agrees the failure is a bug in the change, not a
    deliberate change of behavior or a wrong expectation. It gets the commit
    messages and the diff. Of a large diff it gets the part around the
-   probe's line and the smallest other files. That the change removes the
+   probe's line, the changed tests and the smallest other files. That the change removes the
    code behind a behavior is not taken as a sign that the author meant to
    end the behavior.
 
