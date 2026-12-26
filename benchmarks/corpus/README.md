@@ -224,6 +224,56 @@ failure, writes label stubs with `--template`, and with `--labels` reports
 how often real and false findings were reproduced. A reproduced false
 finding is the failure that matters: a false alarm made to look confirmed.
 
+### Fixes that shipped a test
+
+The fix pairs above were labelled by hand. A fix commit that ships a test
+needs no such label: the test fails without the fix and passes with it, so a
+machine can tell that the bug is there. `shipped_tests.py` collects small
+commits of this kind (`mine`), installs each project in a sandbox and runs the
+tests three times on both sides (`validate`). `funnel` counts what each step
+left out, and why. A run of the tests may take three minutes.
+`shipped-tests.yaml` holds the cases that were then read
+one by one, with one sentence about the bug, and those dropped: no clear bug,
+several fixes in one commit, prose that gives the answer away, or a test that
+is not stable or needs one version of Python.
+
+Developers explain a fix in comments next to it, which the review of the
+reverse change would show as deleted lines. So both sides leave out the
+comment lines that the fix changes. Docstrings and comments behind code stay,
+and are a reason to drop a case when they explain the bug.
+
+These projects are code of strangers. Installing and testing them needs
+`bwrap`, and runs with a small part of the system in view, without this
+shell's environment and with separate caches for each project.
+
+| First run (2026-12-26) | Go | Python |
+| --- | ---: | ---: |
+| Commits looked at | 1,930 | 2,970 |
+| Small fixes with a test | 65 | 51 |
+| Test shows the bug, 3 of 3 runs | 22 of 43 tried | 24 of 48 tried |
+| Kept after reading | 12 | 18 |
+
+A case is reviewed in both directions: the change that brings the bug in, and
+the fix itself as the control. A reviewer that confirms as much on the
+control as on the bug tells nothing. No model has reviewed these cases yet.
+
+`stand_in.py` needs no model and no credentials. A program in the place of
+`claude` reports the bug and "writes" the shipped test. That test is known to
+fail on the head and pass on the base, so any other result is a fault or a
+limit of autoreview, which no model could make up for in this project. Run it
+after changes to how tests are run.
+
+Result (2026-12-26, with #388, on a machine whose system Python has pytest):
+all 22 Go cases and 21 of the 24 Python cases work, one of them (anyio
+f94ec6b1) only in the second run, as its test can fail under load. Before #387 and #388 a
+project's tests ran with the system's Python, which lacks its dependencies,
+and three cases lacked a `_version.py` that git ignores.
+The three that are left are pytest's own: they test the tool that runs them.
+Two of them are in the list, so leave them out of a rate of confirmed bugs.
+hollywood ea125b20 is a race that a slow run can miss: it was missed under
+`strace`. Run a case that fails once
+more, with a new `--out` and without other load.
+
 ### Checked fixes
 
 `fix.py` reviews the same blind fix pairs with `--execute repro`, then runs
@@ -289,6 +339,11 @@ python3 benchmarks/corpus/fix.py --workdir $work --out /tmp/fix.jsonl --summary-
 python3 benchmarks/corpus/execution_prs.py --workdir $work --out /tmp/prs.jsonl --autoreview target/release/autoreview --repos gin-gonic/gin caddyserver/caddy --prefetch
 python3 benchmarks/corpus/execution_prs.py --workdir $work --out /tmp/prs.jsonl --template /tmp/prs-labels.yaml
 python3 benchmarks/corpus/execution_prs.py --workdir $work --out /tmp/prs.jsonl --labels /tmp/prs-labels.yaml
+
+# Collect fixes that shipped a test, then prove that autoreview can run those tests (needs bwrap, Go, uv).
+python3 benchmarks/corpus/shipped_tests.py mine --workdir $work --repos benchmarks/mining/repos-500.yaml --limit 10 --per-repo 6 --out /tmp/mined.jsonl
+python3 benchmarks/corpus/shipped_tests.py validate --workdir $work --candidates /tmp/mined.jsonl --out /tmp/valid.jsonl
+python3 benchmarks/corpus/stand_in.py --workdir $work --cases /tmp/valid.jsonl --out /tmp/stand-in.jsonl
 
 # Measure which findings authors resolve before merging (training split).
 python3 benchmarks/mining/resolution.py --workdir $work --out /tmp/resolution.jsonl --per-repo 30
