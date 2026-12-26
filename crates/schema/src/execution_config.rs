@@ -76,7 +76,8 @@ pub struct ExecutionConfig {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FixConfig {
-    /// Most model-written fixes tried in one review.
+    /// Most tool patches checked, and most findings that the model is asked
+    /// to fix, in one review.
     #[serde(default = "default_max_fixes")]
     pub max_fixes: usize,
     /// Retries a fixer gets with the failing check's output.

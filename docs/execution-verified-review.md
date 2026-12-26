@@ -238,9 +238,9 @@ autoreview diff --base origin/main --execute repro,fix
 - A test for a finding and a probe often show the same bug. So before the
   fixer is asked about a bug that a test showed, the fixes accepted so far
   in the same file are tried on it, those by the reviewer first. If one comes
-  out `verified`, both findings get it. What still has no fix at the end is
-  tried once more with all of them. A finding whose own patch works keeps
-  that.
+  out `verified`, both findings get it. A bug without a `verified` fix
+  at the end is tried once more with all of them. A finding whose own patch
+  is `verified` keeps that.
 - At most `execution.fix.maxFixes` (default 3) tool patches are checked, and
   the fixer is asked about at most as many findings. It also stops at
   `--max-usd`. Checking the reviewer's patches and trying a fix on another

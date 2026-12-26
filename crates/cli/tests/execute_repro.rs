@@ -72,6 +72,8 @@ elif "Fix it with the smallest correct code change" in prompt:
     asked = "fixer: good for probes" not in prompt or "title: Clamp lowers" in prompt
     new = "if v > hi {\n\t\treturn hi" if "fixer: good" in prompt and asked else "if v >= hi {\n\t\treturn hi - 2"
     body = {"skip": False, "reason": "keep hi", "edits": [{"file": "clamp.go", "old": "if v >= hi {\n\t\treturn hi - 1", "new": new}]}
+    if "fixer: two files" in prompt and "title: Clamp lowers" not in prompt:
+        body["edits"] = [{"file": "clamp.go", "old": "hi - 1", "new": "hi"}, {"file": "other.go", "old": "Other", "new": "Another"}]
 elif "skeptical verifier" in prompt:
     body = {"keep": True, "reason": "real"}
 elif "# Correctness review" in system:
@@ -369,21 +371,23 @@ fn one_fix_serves_a_finding_and_a_probe_of_the_same_bug() {
         return;
     }
     // With `minor`, the probe comes first. Its fix replaces a wrong patch, or it
-    // gets the good one without asking the fixer. In the last, the fixer fails
-    // for the first finding.
+    // gets the good one without asking the fixer. In the last two, the fixer
+    // has no fix for the first finding, or one that isn't proven.
     for (notes, max) in [
         ("fixer: good", 1),
         ("reviewer: good, fixer: bad", 1),
         ("reviewer: wrong, minor, fixer: good", 1),
         ("reviewer: good, minor, fixer: bad", 1),
         ("fixer: good for probes", 2),
+        ("fixer: two files, fixer: good for probes", 2),
     ] {
         let config = &format!("execution:\n  fix:\n    maxFixes: {max}\n");
-        let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", BASE), (".autoreview/config.yaml", config)]);
+        let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", BASE), ("other.go", "package demo\n\nconst Other = 1\n"), (".autoreview/config.yaml", config)]);
         repo.commit(&[("clamp.go", &format!("{HEAD}\n// {notes}\n"))], "clamp at the limit");
         let (stdout, report) = review_repo(&repo, "deep", "repro,probe,fix", &["--execute-untrusted"]);
         assert!(stdout.contains(&format!("then 2 other finding(s), writing up to {max}...")), "{stdout}");
         assert_eq!(stdout.matches("= the fix for ").count(), 1, "{notes}: {stdout}");
+        assert_eq!(stdout.matches("✓ fix builds").count(), usize::from(notes.contains("two files")), "{notes}: {stdout}");
         assert_eq!(stdout.matches("✓ fix verified").count(), 2, "{stdout}");
         let findings = report["findings"].as_array().unwrap();
         let fixed: Vec<_> = findings.iter().filter(|finding| finding["meta"]["fixVerification"]["label"] == "verified").collect();

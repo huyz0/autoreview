@@ -1,23 +1,14 @@
-use std::cmp::Ordering;
 use std::collections::HashMap;
 
-use autoreview_schema::{Finding, FixLabel, FixVerification, SuppressedFinding, SuppressedReason};
+use autoreview_schema::{Finding, SuppressedFinding, SuppressedReason};
 
 pub struct DedupeResult {
     pub findings: Vec<Finding>,
     pub suppressed: Vec<SuppressedFinding>,
 }
 
-/// Whether `finding` is kept rather than the duplicate `existing`: a fix that
-/// was shown to work is worth more than the confidence of a model.
-fn outranks(finding: &Finding, existing: &Finding) -> bool {
-    let fixed = |finding: &Finding| FixVerification::of(finding).is_some_and(|fix| fix.label == FixLabel::Verified);
-    let by_fix = if finding.source.kind == existing.source.kind { fixed(finding).cmp(&fixed(existing)) } else { Ordering::Equal };
-    by_fix.then(finding.confidence.total_cmp(&existing.confidence)).is_gt()
-}
-
 /// Exact-fingerprint dedupe: when two findings share a primary fingerprint,
-/// keep the one with a verified fix, else the higher-confidence one (analyzers are always 1.0, so this favors
+/// keep the higher-confidence one (analyzers are always 1.0, so this favors
 /// analyzer/learned-rule findings over an agent re-reporting the same code).
 /// Fuzzy (cross-tool, near-miss) dedupe is `dedupe_fuzzy`, a separate pass.
 pub fn dedupe_exact(findings: Vec<Finding>) -> DedupeResult {
@@ -31,10 +22,10 @@ pub fn dedupe_exact(findings: Vec<Finding>) -> DedupeResult {
                 by_fingerprint.insert(key, finding);
             }
             Some(existing) => {
-                let (kept, dropped) = if outranks(&finding, &existing) {
-                    (finding, existing)
-                } else {
+                let (kept, dropped) = if existing.confidence >= finding.confidence {
                     (existing, finding)
+                } else {
+                    (finding, existing)
                 };
                 suppressed.push(SuppressedFinding {
                     finding: dropped,
@@ -112,7 +103,7 @@ pub fn dedupe_fuzzy(
     'outer: for finding in sorted {
         for existing in kept.iter_mut() {
             if fuzzy_match(existing, &finding, line_window, title_threshold) {
-                if outranks(&finding, existing) {
+                if finding.confidence > existing.confidence {
                     let dropped = std::mem::replace(existing, finding);
                     suppressed.push(SuppressedFinding {
                         finding: dropped,
@@ -229,19 +220,6 @@ mod tests {
             result.suppressed[0].finding.source.kind,
             FindingSourceKind::Agent
         );
-    }
-
-    #[test]
-    fn a_verified_fix_outranks_confidence_between_models() {
-        let mut fixed = make_finding("fp1", 0.6, FindingSourceKind::Agent);
-        fixed.meta = Some([(autoreview_schema::FIX_META_KEY.to_string(), serde_json::json!({"label": "verified", "checks": []}))].into_iter().collect());
-        for (other, kept) in [(FindingSourceKind::Agent, 0.6), (FindingSourceKind::Analyzer, 1.0)] {
-            let other = make_finding("fp1", if other == FindingSourceKind::Agent { 0.9 } else { 1.0 }, other);
-            for findings in [vec![fixed.clone(), other.clone()], vec![other, fixed.clone()]] {
-                assert_eq!(dedupe_exact(findings.clone()).findings[0].confidence, kept);
-                assert_eq!(dedupe_fuzzy(findings, 3, 0.55).findings[0].confidence, kept);
-            }
-        }
     }
 
     #[test]

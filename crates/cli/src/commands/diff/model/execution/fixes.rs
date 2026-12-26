@@ -150,9 +150,9 @@ pub(super) fn fix_findings(
         deadline: Some(deadline),
     };
     let mut left = max;
-    let (mut accepted, mut failed): (Vec<usize>, Vec<usize>) = (Vec::new(), Vec::new());
+    let mut accepted = Vec::new();
     let (proven, others): (Vec<usize>, Vec<usize>) = model.into_iter().partition(|&index| repro::is_reproduced(&findings[index]));
-    for group in [proven, others] {
+    for group in [proven.clone(), others] {
         // The patches that are there come first, as one can fix more than its
         // own finding. Only the fixer costs money.
         let mut open = Vec::new();
@@ -174,7 +174,6 @@ pub(super) fn fix_findings(
                 continue;
             }
             if left == 0 || costs.at_limit_with(review.options.max_usd, usage) {
-                failed.push(index);
                 continue;
             }
             left -= 1;
@@ -185,13 +184,18 @@ pub(super) fn fix_findings(
                 (Some(verification), Some(patch)) => record(&mut findings[index], &verification, Some(patch)),
                 _ => println!("    · no fix: {} — {}", findings[index].title, result.reason),
             }
-            if fixed { &mut accepted } else { &mut failed }.push(index);
+            if fixed {
+                accepted.push(index);
+            }
         }
     }
-    // A later fix can also be right for these.
-    for index in failed {
+    // A later fix can also be right for one that has none shown to work.
+    for index in proven {
         if Instant::now() >= deadline {
             break;
+        }
+        if FixVerification::of(&findings[index]).is_some_and(|fix| fix.label == FixLabel::Verified) {
+            continue;
         }
         fixed_by_another(env, &head, findings, index, &accepted, &mut gone(index))?;
     }
@@ -214,7 +218,7 @@ fn fixed_by_another(
     if !repro::is_reproduced(finding) {
         return Ok(false);
     }
-    let same_file = |&&other: &&usize| findings[other].location.path == finding.location.path;
+    let same_file = |&&other: &&usize| other != index && findings[other].location.path == finding.location.path;
     for &other in accepted.iter().filter(same_file) {
         let mut fixed = Finding { suggestion: findings[other].suggestion.clone(), ..finding.clone() };
         let verification = check_own_patch(env, head, &fixed, gone)?;
