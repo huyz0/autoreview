@@ -246,6 +246,12 @@ In Rust, tests are often in the source file itself. A fix that changes one of
 those is left out, as the reviewer would see it. A file below `src/` only counts
 as a test if its module, or one that it is in, is declared under `#[cfg(test)]`.
 
+TypeScript and JavaScript projects are installed with their own package manager,
+and only tests of Vitest and Jest are run. They run without a build of the
+project, as in autoreview, whose checkouts only have what is in git. So a test
+that needs the built files of a package of the same repository is no valid case.
+A `/* … */` comment is left out if the fix changes all of its lines.
+
 These projects are code of strangers. Installing and testing them needs
 `bwrap`, and runs with a small part of the system in view, without this
 shell's environment and with separate caches for each project.
@@ -263,7 +269,7 @@ control as on the bug tells nothing. `shipped_review.py` does this with a real
 model, and `score` prints both next to each other:
 
 ```sh
-# The machine needs bwrap, the toolchains of the cases (Go, uv, Rust) and a signed-in `claude`. Goes on where it stopped.
+# The machine needs bwrap, the toolchains of the cases (Go, uv, Rust, Node) and a signed-in `claude`. Goes on where it stopped.
 python3 benchmarks/corpus/shipped_review.py review --workdir ~/shipped-review/work --out ~/shipped-review/out/reviews.jsonl --max-usd 10
 # Findings to judge by hand, without what the tests said about them.
 python3 benchmarks/corpus/shipped_review.py template --out ~/shipped-review/out/reviews.jsonl > labels.yaml
@@ -318,7 +324,7 @@ controls say nothing about false alarms on everyday changes.
 fail on the head and pass on the base, so any other result is a fault or a
 limit of autoreview, which no model could make up for in this project. It takes
 `shipped-tests.yaml` or the output of `validate` as `--cases`. Run it
-after changes to how tests are run. A Rust test is added to the project as
+after changes to how tests are run. A Rust or TypeScript test is added to the project as
 autoreview asks a model to, under a name of its own, and first runs in the
 sandbox of `validate`. If it doesn't show the bug there, the result says nothing
 about autoreview.
