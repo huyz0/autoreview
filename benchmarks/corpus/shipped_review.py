@@ -27,6 +27,10 @@ time. (After Ctrl-C it is 130.) The same goes for a project that can't be
 installed and a review that takes hours, though only three in a row end the run.
 The files of a review (report, output, all that the model answered) are kept in
 --out's directory under `files`.
+
+With --probes-only the model is asked only by the stage that writes and judges
+probes. Every other question gets the answer that there is nothing to report,
+which costs nothing. compare_probes.py compares such runs.
 """
 
 import argparse
@@ -61,16 +65,24 @@ CANT_RUN = {"pytest-dev/pytest"}
 PROBE_RESULT = " A probe test that asserts the intended behavior fails on this change."
 # How a call can end without an answer by the program's own limits.
 LIMITS = {"error_max_turns", "error_max_budget_usd", "error_max_structured_output_retries"}
+# How the instructions of the stage that writes probes begin, see WRITER and JUDGE in execution/probe.rs.
+PROBE_STAGE = ("You write minimal, deterministic tests that check whether a code change", "You judge whether a failing test shows")
+NO_PROBES = "\n    ? no probes: "
 PROBE = re.compile(r"^    (?:✓|·|\?) (caught|passed|dismissed|inconclusive): (.*)$", re.M)
 
 # Starts the model's program where the answers can't be seen, and keeps what it says.
 RECORDER = f"#!{sys.executable} -I" + r'''
-import ctypes, os, subprocess, sys, time
+import ctypes, json, os, subprocess, sys, time
 # Ends with autoreview, also if that is killed. The model's program ends with this one.
 ctypes.CDLL(None).prctl(1, 9)
-real, hidden, project, calls = SETTINGS
+real, hidden, project, calls, stage = SETTINGS
 if "--version" in sys.argv:
     sys.exit(subprocess.run([real, "--version"]).returncode)
+if stage and not sys.argv[sys.argv.index("--append-system-prompt") + 1].startswith(stage):
+    sys.stdin.read()
+    nothing = "```json\n" + json.dumps({"findings": [], "keep": True, "reason": "not asked"}) + "\n```"
+    print(json.dumps({"type": "result", "subtype": "success", "result": nothing, "total_cost_usd": 0.0, "usage": {}}))
+    sys.exit(0)
 # A new version in the middle of the run could remove this one.
 os.environ["DISABLE_AUTOUPDATER"] = "1"
 command = ["bwrap", "--die-with-parent", "--unshare-pid", "--dev-bind", "/", "/", "--proc", "/proc"]
@@ -209,14 +221,15 @@ def review_direction(run, case, direction, lock):
             raise NotStarted("brings its own settings for autoreview")
         if run.interrupted:
             raise Interrupted("interrupted while installing")
-        settings = (args.claude, hidden_dirs(args), str(project), str(files / "calls"))
+        settings = (args.claude, hidden_dirs(args), str(project), str(files / "calls"), PROBE_STAGE if args.probes_only else None)
         write_programs(project.parent / "bin", RECORDER.replace("SETTINGS", repr(settings)))
         # autoreview's own limits add up to three hours, if every test takes all of its time.
-        report, output = review(args, project, commits, caches, ["--tier", "deep", "--execute", "repro,probe"], timeout=4 * 3600)
+        report, output = review(args, project, commits, caches, ["--tier", "deep", "--execute", "probe" if args.probes_only else "repro,probe"], timeout=4 * 3600)
         (files / "output.txt").write_text(output, encoding="utf-8")
         (files / "report.json").write_text(json.dumps(report), encoding="utf-8")
     result.update(calls_of(files), seconds=round(time.monotonic() - started))
-    if not result["calls"]:
+    # A project that doesn't build gets no probes, which is a result.
+    if not result["calls"] and not (args.probes_only and report and NO_PROBES in output):
         raise NotStarted(output[-1500:])
     # A case that causes one itself is tried again, and in the end listed as not done.
     if result["failed"]:
@@ -476,6 +489,7 @@ def main():
     parser.add_argument("--limit", type=int, help="only the first cases of the random order")
     parser.add_argument("--only", default="", help="only repositories with this in their name")
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--probes-only", action="store_true", help="ask the model only for probes")
     parser.add_argument("--jobs", type=int, default=1, help="cases at the same time; tests have a time limit, so leave cores free")
     args = parser.parse_args()
     if args.step == "review" and not (args.workdir and shutil.which("bwrap")):
