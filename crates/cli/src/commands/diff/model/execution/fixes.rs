@@ -11,7 +11,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use autoreview_core::execution::fix::{check_fix, outside_scope, with_exact_lines};
+use autoreview_core::execution::fix::{check_fix, outside_scope};
 use autoreview_core::execution::fixer::{fix_finding, reset, FixerOptions};
 use autoreview_core::execution::repro;
 use autoreview_core::execution::{ExecutionEnv, Side};
@@ -81,16 +81,14 @@ fn reviewer_patch_holds(
     };
     let checkout = env.checkout(Side::Head);
     if let Some(why) = outside_scope(checkout, &finding.location.path, &patch)? {
-        record(finding, &FixVerification::not_run(format!("not run, as its checks would prove nothing: {why}")), None);
+        let not_run = FixVerification::not_run(format!("not run, as its checks would prove nothing: {why}"));
+        record(finding, &FixVerification { by_reviewer: true, ..not_run }, None);
         return Ok(false);
     }
-    // SARIF shows the lines that the patch names.
-    if let (Some(exact), Some(suggestion)) = (with_exact_lines(checkout, &patch)?, &mut finding.suggestion) {
-        suggestion.patch = Some(exact);
-    }
-    let Some(verification) = check_own_patch(env, head, finding, gone)? else {
+    let Some(mut verification) = check_own_patch(env, head, finding, gone)? else {
         return Ok(false);
     };
+    verification.by_reviewer = true;
     record(finding, &verification, None);
     Ok(match verification.label {
         FixLabel::Verified => true,
@@ -213,7 +211,8 @@ fn fixed_by_another(
     for &other in accepted.iter().filter(same_file) {
         let mut fixed = Finding { suggestion: findings[other].suggestion.clone(), ..finding.clone() };
         let verification = check_own_patch(env, head, &fixed, gone)?;
-        if let Some(verification) = verification.filter(|verification| verification.label == FixLabel::Verified) {
+        if let Some(mut verification) = verification.filter(|verification| verification.label == FixLabel::Verified) {
+            verification.by_reviewer = FixVerification::of(&findings[other]).is_some_and(|fix| fix.by_reviewer);
             println!("    = the fix for \"{}\" fixes this too:", findings[other].title);
             record(&mut fixed, &verification, None);
             if let Some(suggestion) = &mut fixed.suggestion {

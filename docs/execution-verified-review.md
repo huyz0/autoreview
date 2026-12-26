@@ -244,7 +244,8 @@ autoreview diff --base origin/main --execute repro,fix
 Every checked finding gets `meta.fixVerification` in report.json (label,
 checks and rounds), a "fix …" line in the terminal and a **Checked fix**
 line in report.md. SARIF carries `fixes` only for `verified` fixes, so code
-scanning never offers a fix that only built.
+scanning never offers a fix that only built. It leaves out the reviewer's own
+patches (`byReviewer`), as their line numbers can be wrong.
 
 ## Safety
 

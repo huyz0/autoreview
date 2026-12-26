@@ -419,9 +419,7 @@ fn a_patch_of_the_reviewer_is_checked_and_replaced_if_it_fails() {
                 assert_eq!(finding["meta"]["fixVerification"]["label"].as_str(), label, "{notes}: {stdout}");
                 assert!(finding["suggestion"]["description"].as_str().unwrap().starts_with(description), "{notes}: {finding}");
                 assert_eq!(finding["suggestion"]["safety"], "needs-review", "{notes}");
-                if label == Some("verified") {
-                    assert!(!finding["suggestion"]["patch"].as_str().unwrap().contains("@@ -70"), "{notes}: {finding}");
-                }
+                assert_eq!(finding["meta"]["fixVerification"]["byReviewer"] == true, description == "keep hi", "{notes}: {finding}");
                 if label == Some("unchecked") {
                     let checks = finding["meta"]["fixVerification"]["checks"].as_array().unwrap();
                     assert!(checks.len() == 1 && checks[0]["detail"].as_str().unwrap().contains("it changes more_test.go"), "{notes}: {finding}");
