@@ -11,9 +11,10 @@
 use std::path::Path;
 use std::time::Instant;
 
-use autoreview_core::execution::fix::{check_fix, outside_scope};
+use autoreview_core::execution::fix::check_fix;
 use autoreview_core::execution::fixer::{fix_finding, reset, FixerOptions};
 use autoreview_core::execution::repro;
+use autoreview_core::execution::reviewer_patch::rebuild;
 use autoreview_core::execution::{ExecutionEnv, Side};
 use autoreview_core::Usage;
 use autoreview_schema::{
@@ -68,27 +69,27 @@ fn check_own_patch(
 
 /// Checks the patch that the reviewer suggested, if any. Whether it can stay,
 /// so that the fixer isn't needed: nothing failed, and it is shown to fix a
-/// bug that a test showed. One that does more than edit the finding's file is
-/// not run: its checks would prove nothing, and it could leave files behind.
+/// bug that a test showed. One that does more than edit the finding's file, or
+/// doesn't say clearly where, is not run.
 fn reviewer_patch_holds(
     env: &ExecutionEnv,
     head: &str,
     finding: &mut Finding,
     gone: &mut dyn FnMut(&Path, &[String]) -> FixCheck,
 ) -> anyhow::Result<bool> {
-    let Some(patch) = finding.suggestion.as_ref().and_then(|s| s.patch.clone()) else {
+    let Some(patch) = finding.suggestion.as_mut().and_then(|suggestion| suggestion.patch.as_mut()) else {
         return Ok(false);
     };
-    let checkout = env.checkout(Side::Head);
-    if let Some(why) = outside_scope(checkout, &finding.location.path, &patch)? {
-        let not_run = FixVerification::not_run(format!("not run, as its checks would prove nothing: {why}"));
-        record(finding, &FixVerification { by_reviewer: true, ..not_run }, None);
-        return Ok(false);
+    match rebuild(env.checkout(Side::Head), &finding.location.path, patch) {
+        Ok(rebuilt) => *patch = rebuilt,
+        Err(why) => {
+            record(finding, &FixVerification::not_run(format!("not run: {why}")), None);
+            return Ok(false);
+        }
     }
-    let Some(mut verification) = check_own_patch(env, head, finding, gone)? else {
+    let Some(verification) = check_own_patch(env, head, finding, gone)? else {
         return Ok(false);
     };
-    verification.by_reviewer = true;
     record(finding, &verification, None);
     Ok(match verification.label {
         FixLabel::Verified => true,
@@ -211,12 +212,11 @@ fn fixed_by_another(
     for &other in accepted.iter().filter(same_file) {
         let mut fixed = Finding { suggestion: findings[other].suggestion.clone(), ..finding.clone() };
         let verification = check_own_patch(env, head, &fixed, gone)?;
-        if let Some(mut verification) = verification.filter(|verification| verification.label == FixLabel::Verified) {
-            verification.by_reviewer = FixVerification::of(&findings[other]).is_some_and(|fix| fix.by_reviewer);
+        if let Some(verification) = verification.filter(|verification| verification.label == FixLabel::Verified) {
             println!("    = the fix for \"{}\" fixes this too:", findings[other].title);
             record(&mut fixed, &verification, None);
             if let Some(suggestion) = &mut fixed.suggestion {
-                suggestion.description += &format!(" (The same fix as for \"{}\"; apply it once.)", findings[other].title);
+                suggestion.description += &format!(" (The fix for \"{}\", which works here too. Apply it once.)", findings[other].title);
             }
             findings[index] = fixed;
             return Ok(true);

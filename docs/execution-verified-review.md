@@ -228,8 +228,11 @@ autoreview diff --base origin/main --execute repro,fix
   one), and after them other correctness findings a test did not rule out.
   If the reviewer suggested a patch, that is checked first. The fixer writes
   one if there is none, if a check failed, or if the reviewer's patch isn't
-  shown to fix a bug that a test showed. A patch that does more than edit
-  the finding's file is not run, and the fixer writes another. A fixer patch
+  shown to fix a bug that a test showed. Only the lines of that patch count,
+  not its line numbers: autoreview finds the lines it replaces in the
+  finding's file and writes the patch anew. If they are not there exactly
+  once, or if the patch does more than edit that file, it is not run, and the
+  fixer writes another. A fixer patch
   that no check failed becomes the finding's suggestion. If the fixer has
   none, the reviewer's stays, with what its own checks showed.
 - A test for a finding and a probe often show the same bug. So before the
@@ -244,8 +247,7 @@ autoreview diff --base origin/main --execute repro,fix
 Every checked finding gets `meta.fixVerification` in report.json (label,
 checks and rounds), a "fix …" line in the terminal and a **Checked fix**
 line in report.md. SARIF carries `fixes` only for `verified` fixes, so code
-scanning never offers a fix that only built. It leaves out the reviewer's own
-patches (`byReviewer`), as their line numbers can be wrong.
+scanning never offers a fix that only built.
 
 ## Safety
 

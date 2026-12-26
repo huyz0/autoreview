@@ -129,10 +129,6 @@ pub struct FixVerification {
     /// Attempts the fixer took; 1 for a fix that was only checked.
     #[serde(default = "one")]
     pub rounds: u32,
-    /// Whether the patch is the reviewer's own, as it wrote it. Git finds the
-    /// place by the lines around it, but its line numbers can be wrong.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub by_reviewer: bool,
 }
 
 fn one() -> u32 {
@@ -145,14 +141,13 @@ impl FixVerification {
             label: FixLabel::from_checks(&checks),
             checks,
             rounds,
-            by_reviewer: false,
         }
     }
 
     /// For a fix that no check ran on, and why.
     pub fn not_run(why: impl Into<String>) -> Self {
         let check = FixCheck { kind: FixCheckKind::Applies, status: FixCheckStatus::Skipped, command: None, detail: why.into() };
-        Self { label: FixLabel::Unchecked, checks: vec![check], rounds: 1, by_reviewer: false }
+        Self { label: FixLabel::Unchecked, checks: vec![check], rounds: 1 }
     }
 
     /// The verification stored on `finding`, if any.
@@ -286,7 +281,7 @@ mod tests {
         assert!(summary(Skipped, Skipped).starts_with("unchecked: nothing failed"));
         assert!(summary(Failed, Skipped).starts_with("rejected"));
         let not_run = FixCheck { detail: "it changes a.toml".into(), ..check(Applies, Skipped) };
-        let not_run = FixVerification { label: FixLabel::Unchecked, checks: vec![not_run], rounds: 1, by_reviewer: false };
+        let not_run = FixVerification { label: FixLabel::Unchecked, checks: vec![not_run], rounds: 1 };
         assert_eq!(not_run.summary(), "unchecked: it changes a.toml");
     }
 

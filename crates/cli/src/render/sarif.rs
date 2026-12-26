@@ -92,11 +92,10 @@ fn replacements(patch: &str) -> Vec<(String, Vec<Replacement>)> {
 }
 
 /// SARIF `fixes` for a finding whose fix was verified. Fixes that only
-/// build, or were never run, stay in report.json and the markdown report. So
-/// do the reviewer's own patches, as a viewer goes by the line numbers.
+/// build, or were never run, stay in report.json and the markdown report.
 fn sarif_fixes(finding: &autoreview_schema::Finding) -> Option<serde_json::Value> {
     let verification = autoreview_schema::FixVerification::of(finding)?;
-    if verification.label != autoreview_schema::FixLabel::Verified || verification.by_reviewer {
+    if verification.label != autoreview_schema::FixLabel::Verified {
         return None;
     }
     let suggestion = finding.suggestion.as_ref()?;
@@ -341,13 +340,7 @@ mod tests {
         assert_eq!(replacements[1]["deletedRegion"]["endColumn"], 1);
         assert_eq!(replacements[1]["insertedContent"]["text"], "four\n");
 
-        // The reviewer's own patch is left out, as its line numbers can be wrong.
-        let mut own = checked(finding.clone(), "verified", &["applies", "finding_gone", "repro_test"]);
-        own.meta.as_mut().unwrap().get_mut(autoreview_schema::FIX_META_KEY).unwrap()["byReviewer"] = true.into();
-        let doc: serde_json::Value = serde_json::from_str(&render_sarif(&make_report(vec![own]))).unwrap();
-        assert!(doc["runs"][0]["results"][0].get("fixes").is_none());
-
-        // So is a fix that only builds.
+        // A fix that only builds is left out.
         let builds = checked(finding, "builds", &["applies", "finding_gone", "builds"]);
         let doc: serde_json::Value =
             serde_json::from_str(&render_sarif(&make_report(vec![builds]))).unwrap();

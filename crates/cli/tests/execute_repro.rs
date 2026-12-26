@@ -380,7 +380,7 @@ fn one_fix_serves_a_finding_and_a_probe_of_the_same_bug() {
         let findings = report["findings"].as_array().unwrap();
         let fixed: Vec<_> = findings.iter().filter(|finding| finding["meta"]["fixVerification"]["label"] == "verified").collect();
         assert_eq!(fixed.len(), 2, "{report}");
-        let shared = |finding: &&&Value| finding["suggestion"]["description"].as_str().unwrap().contains("(The same fix as for ");
+        let shared = |finding: &&&Value| finding["suggestion"]["description"].as_str().unwrap().contains("(The fix for ");
         assert_eq!(fixed.iter().filter(shared).count(), 1, "{report}");
         assert_eq!(fixed[0]["suggestion"]["patch"], fixed[1]["suggestion"]["patch"], "{notes}");
     }
@@ -419,10 +419,13 @@ fn a_patch_of_the_reviewer_is_checked_and_replaced_if_it_fails() {
                 assert_eq!(finding["meta"]["fixVerification"]["label"].as_str(), label, "{notes}: {stdout}");
                 assert!(finding["suggestion"]["description"].as_str().unwrap().starts_with(description), "{notes}: {finding}");
                 assert_eq!(finding["suggestion"]["safety"], "needs-review", "{notes}");
-                assert_eq!(finding["meta"]["fixVerification"]["byReviewer"] == true, description == "keep hi", "{notes}: {finding}");
+                if label != Some("unchecked") {
+                    // The reviewer's line numbers are wrong.
+                    assert!(!finding["suggestion"]["patch"].as_str().unwrap().contains("@@ -702,"), "{notes}: {finding}");
+                }
                 if label == Some("unchecked") {
                     let checks = finding["meta"]["fixVerification"]["checks"].as_array().unwrap();
-                    assert!(checks.len() == 1 && checks[0]["detail"].as_str().unwrap().contains("it changes more_test.go"), "{notes}: {finding}");
+                    assert!(checks.len() == 1 && checks[0]["detail"].as_str().unwrap().contains("it creates more_test.go"), "{notes}: {finding}");
                 }
                 assert_eq!(stdout.matches("✓ fix verified").count(), usize::from(label == Some("verified")), "{notes}: {stdout}");
             });

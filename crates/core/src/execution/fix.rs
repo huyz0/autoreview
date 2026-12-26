@@ -107,12 +107,9 @@ pub fn patched_paths(checkout: &Path, patch_file: &Path) -> anyhow::Result<Vec<S
 /// `finding_path`. Only edits of that file can count, as any other file could
 /// decide the result of the tests: their helpers, their settings, or a new
 /// file that hides a module. `None` for a patch that can't be read.
-pub fn outside_scope(checkout: &Path, finding_path: &str, patch: &str) -> anyhow::Result<Option<String>> {
-    if !is_source_path(finding_path) || is_test_file(finding_path) {
-        return Ok(Some(format!("{finding_path} is not program code that tests check")));
-    }
-    if !std::fs::symlink_metadata(checkout.join(finding_path)).is_ok_and(|file| file.is_file()) {
-        return Ok(Some(format!("{finding_path} is not a regular file")));
+fn outside_scope(checkout: &Path, finding_path: &str, patch: &str) -> anyhow::Result<Option<String>> {
+    if let Some(why) = unproven_file(checkout, finding_path) {
+        return Ok(Some(why));
     }
     let scratch = tempfile::tempdir()?;
     let patch_file = scratch.path().join("suggestion.patch");
@@ -132,6 +129,15 @@ pub fn outside_scope(checkout: &Path, finding_path: &str, patch: &str) -> anyhow
         return Ok(Some(format!("it does more to {finding_path} than edit it")));
     }
     Ok(None)
+}
+
+/// Why no edit of `path` can be proven by tests, if so.
+pub(super) fn unproven_file(checkout: &Path, path: &str) -> Option<String> {
+    if !is_source_path(path) || is_test_file(path) {
+        return Some(format!("{path} is not program code that tests check"));
+    }
+    let regular = std::fs::symlink_metadata(checkout.join(path)).is_ok_and(|file| file.is_file());
+    (!regular).then(|| format!("{path} is not a regular file"))
 }
 
 /// Whether `path` is a test's, by its name. A model never changes those.
