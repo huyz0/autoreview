@@ -37,14 +37,15 @@ pub fn environment_on_path(path: &OsStr, own: impl Fn(&Path) -> bool) -> Option<
 /// Whether the first `python` of `path` belongs to an environment that the
 /// user activated for a project: a virtual one, or one of conda that is not
 /// its `base`, which can be active in every shell. That one has `condabin`, as
-/// have others in which conda is installed.
-pub fn is_active(path: &OsStr) -> bool {
+/// have others in which conda is installed. The user's `own` directory: a commit
+/// could add what makes it look like an environment.
+pub fn is_active(path: &OsStr, own: impl Fn(&Path) -> bool) -> bool {
     let python = first_python(path);
     let root = python.as_deref().and_then(Path::parent).and_then(Path::parent);
     root.is_some_and(|root| {
         let is_named = root.parent().is_some_and(|parent| parent.ends_with("envs"));
         let is_conda = root.join("conda-meta").is_dir() && (is_named || !root.join("condabin").is_dir());
-        root.join("pyvenv.cfg").is_file() || is_conda
+        (root.join("pyvenv.cfg").is_file() || is_conda) && resolved(root, own).is_some()
     })
 }
 
@@ -213,6 +214,18 @@ pub mod tests {
         let dir = tempfile::Builder::new().prefix(".autoreview-test").tempdir_in(dirs::home_dir()?).ok()?;
         let root = dir.path().canonicalize().ok()?;
         Some((dir, root))
+    }
+
+    #[test]
+    fn what_a_commit_could_add_makes_nothing_active() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path().canonicalize().unwrap();
+        write(root.join("local/bin/python"), "");
+        let path = root.join("local/bin");
+        assert!(!is_active(path.as_os_str(), |_| true));
+        write(root.join("local/pyvenv.cfg"), "");
+        assert!(is_active(path.as_os_str(), |_| true));
+        assert!(!is_active(path.as_os_str(), |place| place != root.join("local")));
     }
 
     /// As uv does it: `python3.12` leads to the directory of its last release,

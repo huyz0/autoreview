@@ -88,14 +88,16 @@ impl Python {
         let own = |path: &Path| self.is_own(path);
         // Shown if the sandbox hides it: else the next one on `path` would run.
         let first = path.and_then(|path| environment_on_path(path, own));
-        let is_active = first.is_some() && path.is_some_and(is_active);
-        let (active, other) = if is_active { (first, None) } else { (None, first.filter(|first| !first.shown.is_empty())) };
-        let above = |dirs: &[PathBuf]| -> Vec<Environment> {
-            let places = dirs.iter().flat_map(|dir| dir.ancestors()).flat_map(|dir| ENVIRONMENTS.iter().map(move |name| dir.join(name)));
-            places.filter_map(|place| environment_at(&self.worktrees[0].join(place), own)).collect()
+        let (active, other) = if path.is_some_and(|path| is_active(path, own)) { (first, None) } else { (None, first.filter(|first| !first.shown.is_empty())) };
+        let above = |dirs: &[PathBuf]| -> Vec<PathBuf> {
+            let above = dirs.iter().flat_map(|dir| dir.ancestors());
+            above.flat_map(|dir| ENVIRONMENTS.iter().map(move |name| dir.join(name))).collect()
         };
+        let there = |place: PathBuf| environment_at(&self.worktrees[0].join(place), own);
         let (project, others) = dirs.split_at(dirs.len().min(1));
-        let mut environments = active.into_iter().chain(above(project)).chain(other).chain([Environment::default()]).chain(above(others));
+        let on_path = other.into_iter().chain([Environment::default()]);
+        let (project, others) = (above(project).into_iter().filter_map(there), above(others).into_iter().filter_map(there));
+        let mut environments = active.into_iter().chain(project).chain(on_path).chain(others);
         let environment = environments.find(works).unwrap_or_default();
         chosen.insert(dirs.to_vec(), environment.clone());
         environment
