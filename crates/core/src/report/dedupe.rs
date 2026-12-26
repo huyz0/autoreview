@@ -2,33 +2,36 @@ use std::collections::HashMap;
 
 use autoreview_schema::{Finding, FindingSourceKind, FixLabel, FixVerification, SuppressedFinding, SuppressedReason};
 
-use crate::execution::repro::{attach, is_reproduced, ReproStatus, Reproduction};
+use crate::execution::repro::{is_reproduced, rank};
 
 pub struct DedupeResult {
     pub findings: Vec<Finding>,
     pub suppressed: Vec<SuppressedFinding>,
 }
 
-/// Hands the fix of a `dropped` duplicate over to the finding that is `kept`,
-/// with the test that showed the bug and that the fix makes pass. Not if the
-/// kept one has a test of its own: the fix was tried on that already.
-fn take_over_fix(kept: &mut Finding, dropped: &Finding) {
-    let by_models = [&*kept, dropped].iter().all(|finding| finding.source.kind == FindingSourceKind::Agent);
-    if !by_models || is_reproduced(kept) || kept.location.path != dropped.location.path {
-        return;
-    }
-    let (Some(test), Some(fix)) = (Reproduction::of(dropped), FixVerification::of(dropped)) else {
-        return;
+/// Whether only `finding` has a fix that is shown to work, by a test that
+/// showed the bug. Between models, that says more than their confidence.
+fn only_one_fixed(finding: &Finding, other: &Finding) -> bool {
+    let by_models = [finding, other].iter().all(|finding| finding.source.kind == FindingSourceKind::Agent);
+    let verified = FixVerification::of(finding).is_some_and(|fix| fix.label == FixLabel::Verified);
+    by_models && verified && is_reproduced(finding) && !is_reproduced(other)
+}
+
+/// Which of two duplicates is kept, first, and which is dropped.
+fn choose(existing: Finding, finding: Finding) -> (Finding, Finding) {
+    let (mut kept, dropped) = if only_one_fixed(&finding, &existing) || (finding.confidence > existing.confidence && !only_one_fixed(&existing, &finding)) {
+        (finding, existing)
+    } else {
+        (existing, finding)
     };
-    if test.status == ReproStatus::Reproduced && fix.label == FixLabel::Verified {
-        attach(kept, &test);
-        fix.attach(kept);
-        kept.suggestion = dropped.suggestion.clone();
+    if only_one_fixed(&kept, &dropped) && rank(&dropped.severity) < rank(&kept.severity) {
+        kept.severity = dropped.severity;
     }
+    (kept, dropped)
 }
 
 /// Exact-fingerprint dedupe: when two findings share a primary fingerprint,
-/// keep the higher-confidence one (analyzers are always 1.0, so this favors
+/// keep the one that `choose` picks, mostly the higher-confidence one (analyzers are always 1.0, so this favors
 /// analyzer/learned-rule findings over an agent re-reporting the same code).
 /// Fuzzy (cross-tool, near-miss) dedupe is `dedupe_fuzzy`, a separate pass.
 pub fn dedupe_exact(findings: Vec<Finding>) -> DedupeResult {
@@ -42,12 +45,7 @@ pub fn dedupe_exact(findings: Vec<Finding>) -> DedupeResult {
                 by_fingerprint.insert(key, finding);
             }
             Some(existing) => {
-                let (mut kept, dropped) = if existing.confidence >= finding.confidence {
-                    (existing, finding)
-                } else {
-                    (finding, existing)
-                };
-                take_over_fix(&mut kept, &dropped);
+                let (kept, dropped) = choose(existing, finding);
                 suppressed.push(SuppressedFinding {
                     finding: dropped,
                     reason: SuppressedReason::Duplicate,
@@ -124,20 +122,12 @@ pub fn dedupe_fuzzy(
     'outer: for finding in sorted {
         for existing in kept.iter_mut() {
             if fuzzy_match(existing, &finding, line_window, title_threshold) {
-                if finding.confidence > existing.confidence {
-                    let dropped = std::mem::replace(existing, finding);
-                    take_over_fix(existing, &dropped);
-                    suppressed.push(SuppressedFinding {
-                        finding: dropped,
-                        reason: SuppressedReason::Duplicate,
-                    });
-                } else {
-                    take_over_fix(existing, &finding);
-                    suppressed.push(SuppressedFinding {
-                        finding,
-                        reason: SuppressedReason::Duplicate,
-                    });
-                }
+                let (keep, dropped) = choose(existing.clone(), finding);
+                *existing = keep;
+                suppressed.push(SuppressedFinding {
+                    finding: dropped,
+                    reason: SuppressedReason::Duplicate,
+                });
                 continue 'outer;
             }
         }
@@ -180,7 +170,7 @@ fn identified_by_same_analyzer(left: &Finding, right: &Finding) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use autoreview_schema::{FindingSource, Location, LocationRange, Side};
+    use autoreview_schema::{FindingSource, Location, LocationRange, Severity, Side};
 
     fn make_finding(fingerprint: &str, confidence: f64, kind: FindingSourceKind) -> Finding {
         Finding {
@@ -245,40 +235,44 @@ mod tests {
         );
     }
 
-    /// Its title and severity stay.
     #[test]
-    fn a_kept_finding_takes_over_the_verified_fix_of_its_duplicate() {
+    fn a_duplicate_with_a_proven_fix_is_kept_with_the_worse_severity() {
         let with = |confidence, kind, test: &str, label: &str| {
             let mut finding = make_finding("fp1", confidence, kind);
             finding.meta = serde_json::from_value(serde_json::json!({
-                "reproduction": {"status": test, "reason": format!("{confidence}"), "attempts": 1},
+                "reproduction": {"status": test, "reason": "", "attempts": 1},
                 "fixVerification": {"label": label, "checks": [], "rounds": 1}
-            })).unwrap();
-            finding.suggestion = serde_json::from_value(serde_json::json!({"description": format!("{confidence}"), "patch": "p", "safety": "needs-review"})).unwrap();
+            }))
+            .unwrap();
             finding
         };
         let agent = FindingSourceKind::Agent;
-        for (kept, dropped, taken) in [
-            (with(0.95, agent, "not_reproduced", "unchecked"), with(0.9, agent, "reproduced", "verified"), true),
-            (make_finding("fp1", 0.95, agent), with(0.9, agent, "reproduced", "verified"), true),
-            (with(0.95, agent, "reproduced", "builds"), with(0.9, agent, "reproduced", "verified"), false),
-            (with(0.95, agent, "not_reproduced", "builds"), with(0.9, agent, "reproduced", "builds"), false),
-            (with(0.95, agent, "not_reproduced", "builds"), with(0.9, agent, "not_reproduced", "verified"), false),
-            (make_finding("fp1", 1.0, FindingSourceKind::Analyzer), with(0.9, agent, "reproduced", "verified"), false),
+        let fixed = with(0.9, agent, "reproduced", "verified");
+        for (other, kept) in [
+            (with(0.95, agent, "not_reproduced", "builds"), 0.9),
+            (make_finding("fp1", 0.95, agent), 0.9),
+            (make_finding("fp1", 0.5, agent), 0.9),
+            // Another bug, maybe: the fix was tried on this test too.
+            (with(0.95, agent, "reproduced", "builds"), 0.95),
+            (with(0.8, agent, "reproduced", "builds"), 0.9),
+            (make_finding("fp1", 1.0, FindingSourceKind::Analyzer), 1.0),
         ] {
-            for findings in [vec![kept.clone(), dropped.clone()], vec![dropped.clone(), kept.clone()]] {
-                for result in [dedupe_exact(findings.clone()), dedupe_fuzzy(findings, 3, 0.55)] {
-                    let mut expected = kept.clone();
-                    if taken {
-                        expected.suggestion = dropped.suggestion.clone();
-                        expected.meta = dropped.meta.clone();
-                        expected.tags = Some(vec!["reproduced".into()]);
+            for worse in [Severity::Blocker, Severity::Low] {
+                let other = Finding { severity: worse, ..other.clone() };
+                for findings in [vec![fixed.clone(), other.clone()], vec![other.clone(), fixed.clone()]] {
+                    for result in [dedupe_exact(findings.clone()), dedupe_fuzzy(findings, 3, 0.55)] {
+                        let finding = &result.findings[0];
+                        assert_eq!((result.findings.len(), finding.confidence), (1, kept));
+                        let raised = kept == 0.9 && !is_reproduced(&other) && worse == Severity::Blocker;
+                        let own = if kept == 0.9 { Severity::High } else { worse };
+                        assert_eq!(finding.severity, if raised { Severity::Blocker } else { own });
+                        assert_eq!(finding.meta, if kept == 0.9 { &fixed } else { &other }.meta);
                     }
-                    assert_eq!(serde_json::to_value(&result.findings).unwrap(), serde_json::json!([expected]));
-                    assert_eq!(result.suppressed[0].finding.confidence, dropped.confidence);
                 }
             }
         }
+        let unproven = with(0.6, agent, "reproduced", "builds");
+        assert_eq!(dedupe_exact(vec![unproven, make_finding("fp1", 0.7, agent)]).findings[0].confidence, 0.7);
     }
 
     #[test]

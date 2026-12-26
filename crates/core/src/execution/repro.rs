@@ -175,7 +175,7 @@ pub fn select_fix_targets(findings: &[Finding], limit: usize, min_severity: Seve
 }
 
 /// Most severe first.
-fn rank(severity: &Severity) -> u8 {
+pub(crate) fn rank(severity: &Severity) -> u8 {
     match severity {
         Severity::Blocker => 0,
         Severity::High => 1,

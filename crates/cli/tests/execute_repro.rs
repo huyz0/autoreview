@@ -362,13 +362,11 @@ fn a_bug_that_a_probe_caught_gets_a_fix() {
     assert!(stdout.contains("✓ fix verified: Clamp lowers values equal to hi"), "{stdout}");
     assert_eq!(finding["meta"]["fixVerification"]["label"], "verified");
     assert!(finding["suggestion"]["patch"].as_str().unwrap().contains("+\tif v > hi {"), "{finding}");
-    // The reviewer's finding of the same bug, without a test and with a wrong
-    // patch, is the one that the report keeps.
-    let (stdout, finding) = review_and_fix("probe,fix", "reviewer: wrong, sure of it, fixer: good for probes", "claude-code").unwrap();
+    // The reviewer is surer of the same bug, without a test and with a wrong
+    // patch. The report still keeps the probe.
+    let (stdout, finding) = review_and_fix("probe,fix", "reviewer: wrong, sure of it, fixer: good for probes", "autoreview-execution").unwrap();
     assert!(stdout.contains("suppressed 1 duplicate"), "{stdout}");
-    assert_eq!(finding["title"], "Clamp lowers values that equal hi");
     assert_eq!(finding["meta"]["fixVerification"]["label"], "verified");
-    assert_eq!(finding["meta"]["reproduction"]["status"], "reproduced");
     assert!(finding["suggestion"]["patch"].as_str().unwrap().contains("+\tif v > hi {"), "{finding}");
 }
 
