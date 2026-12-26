@@ -3,15 +3,15 @@
 //! as they are. For correctness findings, reproduced ones and what probes
 //! caught first, the patch that the reviewer suggested is checked, and the
 //! model fixer writes one if there is none or a check failed. Each result
-//! is stored on the finding as `meta.fixVerification`, always that of the
-//! patch the finding carries. A fixer patch that no check failed becomes the
+//! is stored on the finding as `meta.fixVerification`. If the finding
+//! carries a patch, it is always the result of that one. A fixer patch that no check failed becomes the
 //! finding's suggestion, and a tool patch that came out `verified` is marked
 //! safe to apply.
 
 use std::path::Path;
 use std::time::Instant;
 
-use autoreview_core::execution::fix::{changes_tests, check_fix};
+use autoreview_core::execution::fix::{check_fix, outside_scope};
 use autoreview_core::execution::fixer::{fix_finding, reset, FixerOptions};
 use autoreview_core::execution::repro;
 use autoreview_core::execution::{ExecutionEnv, Side};
@@ -66,8 +66,9 @@ fn check_own_patch(
     Ok(checked.map_err(|err| println!("    ? fix not checked: {} — {err:#}", finding.title)).ok())
 }
 
-/// Whether the patch that the reviewer suggested can stay, so that the
-/// fixer isn't needed.
+/// Checks the patch that the reviewer suggested, if any. Whether it can stay,
+/// so that the fixer isn't needed: nothing failed, and it is shown to fix a
+/// bug that a test showed.
 fn reviewer_patch_holds(
     env: &ExecutionEnv,
     head: &str,
@@ -77,16 +78,16 @@ fn reviewer_patch_holds(
     let Some(patch) = finding.suggestion.as_ref().and_then(|s| s.patch.clone()) else {
         return Ok(false);
     };
-    // It could make any test pass. A patch that can't be read fails its check.
-    if changes_tests(env.checkout(Side::Head), &patch).unwrap_or(false) {
-        println!("    · the reviewer's patch changes tests, so it is not checked: {}", finding.title);
-        return Ok(false);
-    }
     let Some(verification) = check_own_patch(env, head, finding, gone)? else {
         return Ok(false);
     };
     record(finding, &verification, None);
-    Ok(verification.label != FixLabel::Rejected)
+    let enough = match verification.label {
+        FixLabel::Verified => true,
+        FixLabel::Builds | FixLabel::Unchecked => !repro::is_reproduced(finding),
+        FixLabel::Rejected => false,
+    };
+    Ok(enough && outside_scope(env.checkout(Side::Head), &finding.location.path, &patch)?.is_none())
 }
 
 pub(super) fn fix_findings(

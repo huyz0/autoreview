@@ -619,29 +619,48 @@ fn a_models_patch_is_not_verified_by_existing_tests_alone() {
     assert_eq!(verification.label, FixLabel::Verified, "{verification:#?}");
 }
 
+/// Such a patch could make any test pass, whatever the code does.
 #[test]
-fn both_names_of_a_renamed_file_count_as_changed() {
+fn a_models_patch_that_reaches_the_tests_proves_nothing() {
+    let Some((_scratch, env)) = go_env(&[]) else {
+        return;
+    };
+    let patch = patch_for(FIXED) + "--- /dev/null\n+++ b/more_test.go\n@@ -0,0 +1 @@\n+package demo\n";
+    let verification = check_fix(&env, &finding(true), &patch, 1, &mut gone).unwrap();
+    assert_eq!(verification.label, FixLabel::Unchecked, "{verification:#?}");
+    assert!(verification.passed(FixCheckKind::ReproTest));
+    assert!(verification.checks[0].detail.contains("more_test.go is a test file"), "{verification:#?}");
+    assert_eq!(check_fix(&env, &finding(true), "@@ nonsense", 1, &mut gone).unwrap().label, FixLabel::Rejected);
+}
+
+#[test]
+fn a_model_may_change_the_findings_file_and_one_beside_it() {
     let dir = tempfile::tempdir().unwrap();
     git(dir.path(), &["init", "-q"]);
     let rename = |from: &str, to: &str| {
         format!("diff --git a/{from} b/{to}\nsimilarity index 100%\nrename from {from}\nrename to {to}\n")
     };
     let edit = |path: &str| format!("--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-a\n+b\n");
-    let remove = "diff --git a/a_test.go b/a_test.go\ndeleted file mode 100644\n--- a/a_test.go\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n";
-    for (patch, expected) in [
-        (edit("clamp.go"), false),
-        (edit("clamp_test.go"), true),
-        (edit("src/tests.rs"), true),
-        (edit("test_clamp.py"), true),
-        (edit("conftest.py"), true),
-        (edit("tests/data/expected.json"), true),
-        (rename("clamp_test.go", "clamp_old.txt"), true),
-        (rename("clamp.go", "clamp_test.go"), true),
-        (rename("clamp.go", "limit.go"), false),
-        (remove.to_string(), true),
-        (edit("clamp.go") + &edit("clamp_test.go"), true),
+    let remove = |path: &str| format!("diff --git a/{path} b/{path}\ndeleted file mode 100644\n--- a/{path}\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n");
+    for (patch, allowed) in [
+        (edit("src/clamp.py"), true),
+        (edit("src/clamp.py") + &edit("src/limit.py"), true),
+        (edit("src/limit.py"), true),
+        (edit("src/clamp.py") + &edit("src/limit.py") + &edit("src/more.py"), false),
+        (edit("src/clamp.py") + &edit("pyproject.toml"), false),
+        (edit("src/clamp.py") + &edit("src/clamp_test.go"), false),
+        (edit("src/tests.rs"), false),
+        (edit("src/test_clamp.py"), false),
+        (edit("src/conftest.py"), false),
+        (edit("tests/data/expected.json"), false),
+        (rename("src/clamp_test.go", "src/clamp_old.txt"), false),
+        (rename("src/clamp.py", "src/test_clamp.py"), false),
+        (rename("src/clamp.py", "lib/clamp.py"), false),
+        (rename("src/clamp.py", "src/limit.py"), true),
+        (remove("src/clamp_test.go"), false),
+        (remove("src/limit.py"), true),
     ] {
-        assert_eq!(changes_tests(dir.path(), &patch).unwrap(), expected, "{patch}");
+        let outside = outside_scope(dir.path(), "src/clamp.py", &patch).unwrap();
+        assert_eq!(outside.is_none(), allowed, "{outside:?}: {patch}");
     }
-    assert!(changes_tests(dir.path(), "@@ nonsense").is_err());
 }

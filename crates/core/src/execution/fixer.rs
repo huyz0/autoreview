@@ -17,8 +17,7 @@ use serde::Deserialize;
 
 use autoreview_schema::{Finding, FixCheck, FixLabel, FixVerification};
 
-use super::command::check_relative_path;
-use super::fix::{cap_untested, check_fix, is_test_file};
+use super::fix::{allowed_files, cap_untested, check_fix};
 use super::repro::read_only_tools;
 use super::workspace::{all_submodules, elsewhere, submodules};
 use super::{ExecutionEnv, Side};
@@ -323,34 +322,6 @@ fn draft_patch(checkout: &Path, finding_path: &str, edits: &[Edit]) -> Result<St
         return Err("the edits changed nothing".into());
     }
     Ok(patch)
-}
-
-/// The finding's file, plus at most one other non-test file beside it.
-fn allowed_files<'a>(
-    finding_path: &str,
-    files: impl Iterator<Item = &'a str>,
-) -> Result<(), String> {
-    let directory = Path::new(finding_path).parent();
-    let mut others = 0;
-    for path in files {
-        check_relative_path(path).map_err(|err| format!("{path}: {err}"))?;
-        if is_test_file(path) {
-            return Err(format!(
-                "{path} is a test file; fix the code, not the tests"
-            ));
-        }
-        if path == finding_path {
-            continue;
-        }
-        if Path::new(path).parent() != directory {
-            return Err(format!("{path} is outside {finding_path}'s directory"));
-        }
-        others += 1;
-        if others > 1 {
-            return Err("only one file besides the finding's file may change".into());
-        }
-    }
-    Ok(())
 }
 
 fn replace_once(content: &str, edit: &Edit) -> Result<String, String> {

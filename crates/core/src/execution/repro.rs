@@ -144,6 +144,14 @@ pub fn select_targets(findings: &[Finding], limit: usize, min_severity: Severity
     picked
 }
 
+fn status(finding: &Finding) -> Option<ReproStatus> {
+    Reproduction::of(finding).map(|reproduction| reproduction.status)
+}
+
+pub fn is_reproduced(finding: &Finding) -> bool {
+    status(finding) == Some(ReproStatus::Reproduced)
+}
+
 fn worst_first(a: &Finding, b: &Finding) -> Ordering {
     rank(&a.severity).cmp(&rank(&b.severity)).then(b.confidence.total_cmp(&a.confidence))
 }
@@ -153,10 +161,10 @@ fn worst_first(a: &Finding, b: &Finding) -> Ordering {
 /// picks. One whose test passed on the changed code is left out, as that
 /// argues against it.
 pub fn select_fix_targets(findings: &[Finding], limit: usize, min_severity: Severity) -> Vec<usize> {
-    let status = |index: usize| Reproduction::of(&findings[index]).map(|reproduction| reproduction.status);
-    let reproduced = |index: usize| status(index) == Some(ReproStatus::Reproduced);
+    let reproduced = |index: usize| is_reproduced(&findings[index]);
+    let disproved = |index: usize| status(&findings[index]) == Some(ReproStatus::NotReproduced);
     let mut picked = select_targets(findings, findings.len(), min_severity);
-    picked.retain(|&index| !reproduced(index) && status(index) != Some(ReproStatus::NotReproduced));
+    picked.retain(|&index| !reproduced(index) && !disproved(index));
     let mut proven: Vec<usize> = (0..findings.len()).filter(|&index| reproduced(index)).collect();
     proven.sort_by(|&a, &b| worst_first(&findings[a], &findings[b]));
     proven.extend(picked);

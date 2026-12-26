@@ -168,9 +168,9 @@ The result is a label:
 
 | Label | Meaning |
 | --- | --- |
-| `verified` | Checks 1 and 2 passed, at least one test run passed, and nothing failed. A model's patch also needs check 4 to pass |
+| `verified` | Checks 1 and 2 passed, at least one test run passed, and nothing failed. A model's patch also needs check 4 to pass, and may only change what the fixer may (see below) |
 | `builds` | Checks 1 to 3 passed, but no test run shows that the bug is gone |
-| `unchecked` | Nothing failed, but the checks that ran don't show that the fix works. The others were skipped (no command for the language, a timeout, or it fails without the fix too) |
+| `unchecked` | Nothing failed, but the checks that ran don't show that the fix works. A model's patch that changes tests or files elsewhere is never more than this, as it could make any test pass. Otherwise checks were skipped (no command for the language, a timeout, or it fails without the fix too) |
 | `rejected` | A check failed. The patch is not applied |
 
 Builds and tests run in the same sandbox as `--execute`, with the same
@@ -223,10 +223,11 @@ autoreview diff --base origin/main --execute repro,fix
 - Then come the bugs that a test showed (`repro`, or a probe that caught
   one), and after them other correctness findings a test did not rule out.
   If the reviewer suggested a patch, that is checked first. The fixer writes
-  one if there is none, if a check failed, or if the reviewer's patch changes
-  tests, which are never touched. A fixer patch that no check failed
-  becomes the finding's suggestion. If the fixer's patch fails too, the
-  reviewer's stays, with what its own checks showed.
+  one if there is none, if a check failed, if the reviewer's patch changes
+  files that the fixer may not, or if it isn't shown to fix a bug that a test
+  showed. A fixer patch that no check failed becomes the finding's
+  suggestion. If the fixer has none, the reviewer's stays, with what its own
+  checks showed.
 - Each of the two stages handles at most `execution.fix.maxFixes` findings
   (default 3), and model fixes stop at `--max-usd`.
 

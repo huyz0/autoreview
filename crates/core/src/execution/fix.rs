@@ -73,19 +73,48 @@ pub fn patched_paths(checkout: &Path, patch_file: &Path) -> anyhow::Result<Vec<S
     numstat_paths(checkout, patch_file, &[])
 }
 
-/// Whether `patch` changes, adds, removes or renames a test file.
-pub fn changes_tests(checkout: &Path, patch: &str) -> anyhow::Result<bool> {
+/// Why passing tests don't show that a model's `patch` fixes a finding in
+/// `finding_path`: it changes files that could decide the result of tests.
+/// `None` for one that keeps to `allowed_files`, or that can't be read.
+pub fn outside_scope(checkout: &Path, finding_path: &str, patch: &str) -> anyhow::Result<Option<String>> {
     let scratch = tempfile::tempdir()?;
     let patch_file = scratch.path().join("suggestion.patch");
     std::fs::write(&patch_file, patch)?;
+    let Ok(mut paths) = patched_paths(checkout, &patch_file) else {
+        return Ok(None);
+    };
     // Git names a renamed file only by its new name, which in reverse is the old one.
-    let new = patched_paths(checkout, &patch_file)?;
-    let old = numstat_paths(checkout, &patch_file, &["--reverse"])?;
-    Ok(new.iter().chain(&old).any(|path| is_test_file(path)))
+    paths.extend(numstat_paths(checkout, &patch_file, &["--reverse"])?);
+    let paths: BTreeSet<&str> = paths.iter().map(String::as_str).collect();
+    Ok(allowed_files(finding_path, paths.into_iter()).err())
+}
+
+/// What a model may change: the finding's file, plus at most one other
+/// non-test file beside it. The error is told to the model.
+pub(super) fn allowed_files<'a>(finding_path: &str, files: impl Iterator<Item = &'a str>) -> Result<(), String> {
+    let directory = Path::new(finding_path).parent();
+    let mut others = 0;
+    for path in files {
+        check_relative_path(path).map_err(|err| format!("{path}: {err}"))?;
+        if is_test_file(path) {
+            return Err(format!("{path} is a test file; fix the code, not the tests"));
+        }
+        if path == finding_path {
+            continue;
+        }
+        if Path::new(path).parent() != directory {
+            return Err(format!("{path} is outside {finding_path}'s directory"));
+        }
+        others += 1;
+        if others > 1 {
+            return Err("only one file besides the finding's file may change".into());
+        }
+    }
+    Ok(())
 }
 
 /// Whether what `path` holds decides about a test's result, by its name.
-pub(super) fn is_test_file(path: &str) -> bool {
+fn is_test_file(path: &str) -> bool {
     is_test_path(path) || is_test_source(path) || path.rsplit('/').next() == Some("conftest.py")
 }
 
@@ -537,7 +566,8 @@ pub fn commit_all(checkout: &Path) -> anyhow::Result<()> {
 /// Runs the check ladder for `patch` on `env`'s head checkout, and the one
 /// without submodules, which it leaves patched. `finding_gone` is check 2:
 /// it gets a patched checkout and the changed paths. The patch of a model's
-/// finding is the model's too, so `cap_untested` holds for it.
+/// finding is the model's too, so `cap_untested` holds for it, and one that is
+/// `outside_scope` ends as `unchecked` at best.
 pub fn check_fix(
     env: &ExecutionEnv,
     finding: &Finding,
@@ -549,14 +579,25 @@ pub fn check_fix(
     let patch_file = scratch.path().join("fix.patch");
     std::fs::write(&patch_file, patch)?;
     let mut checks = Vec::new();
+    let from_model = finding.source.kind == FindingSourceKind::Agent;
+    let outside = if from_model { outside_scope(env.checkout(Side::Head), &finding.location.path, patch)? } else { None };
     let finish = |checks: Vec<FixCheck>| {
-        let verification = FixVerification::from_checks(checks, rounds);
-        Ok(if finding.source.kind == FindingSourceKind::Agent { cap_untested(verification) } else { verification })
+        let mut verification = FixVerification::from_checks(checks, rounds);
+        if from_model {
+            verification = cap_untested(verification);
+        }
+        if outside.is_some() && verification.label != FixLabel::Rejected {
+            verification.label = FixLabel::Unchecked;
+        }
+        Ok(verification)
     };
 
     let (mut applied, mut paths) = apply(first(env).checkout(Side::Head), &patch_file);
     if paths.is_some() && env.without_submodules.is_some() {
         (applied, paths) = apply(env.checkout(Side::Head), &patch_file);
+    }
+    if let Some(why) = outside.as_ref().filter(|_| paths.is_some()) {
+        applied.detail += &format!("; passing tests don't count for this patch: {why}");
     }
     checks.push(applied);
     let Some(paths) = paths else {

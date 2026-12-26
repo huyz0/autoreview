@@ -365,7 +365,7 @@ fn a_patch_of_the_reviewer_is_checked_and_replaced_if_it_fails() {
         ("reviewer: wrong, fixer: bad", Some("rejected"), "keep hi"),
         ("reviewer: nonsense, fixer: good", Some("verified"), fixer),
         ("reviewer: edits a test, fixer: good", Some("verified"), fixer),
-        ("reviewer: edits a test, fixer: bad", None, "keep hi"),
+        ("reviewer: edits a test, fixer: bad", Some("unchecked"), "keep hi"),
     ];
     std::thread::scope(|scope| {
         for (notes, label, description) in cases {
