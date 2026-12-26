@@ -169,7 +169,7 @@ The result is a label:
 
 | Label | Meaning |
 | --- | --- |
-| `verified` | Checks 1 and 2 passed, at least one test run passed, and nothing failed. A model's patch also needs check 4 to pass, and may do nothing but edit the finding's file, which must be program code and no test, as anything else, such as a helper of the tests or their settings, could make the test pass |
+| `verified` | Checks 1 and 2 passed, at least one test run passed, and nothing failed. A model's patch also needs check 4 to pass, and may do nothing but edit the finding's file, as a change of another file, such as a helper of the tests or their settings, could make the test pass. That file must hold program code, and not be named like a test |
 | `builds` | Checks 1 to 3 passed, but no test run shows that the bug is gone. A model's patch that does more than edit the finding's file is never more than this |
 | `unchecked` | Nothing failed, but the checks that ran don't show that the fix works. The others were skipped (no command for the language, a timeout, or it fails without the fix too) |
 | `rejected` | A check failed. The patch is not applied |
@@ -239,8 +239,7 @@ autoreview diff --base origin/main --execute repro,fix
 - At most `execution.fix.maxFixes` (default 3) tool patches are checked, and
   the fixer is asked about at most as many findings. It also stops at
   `--max-usd`. Checking the reviewer's patches and trying a fix on another
-  finding cost no model call, so only the stage's time limit, which grows
-  with `maxFixes`, ends them.
+  finding cost no model call and don't count.
 
 Every checked finding gets `meta.fixVerification` in report.json (label,
 checks and rounds), a "fix …" line in the terminal and a **Checked fix**

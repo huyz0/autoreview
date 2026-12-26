@@ -11,7 +11,7 @@
 use std::path::Path;
 use std::time::Instant;
 
-use autoreview_core::execution::fix::{check_fix, outside_scope};
+use autoreview_core::execution::fix::{check_fix, exact_patch, outside_scope};
 use autoreview_core::execution::fixer::{fix_finding, reset, FixerOptions};
 use autoreview_core::execution::repro;
 use autoreview_core::execution::{ExecutionEnv, Side};
@@ -79,9 +79,14 @@ fn reviewer_patch_holds(
     let Some(patch) = finding.suggestion.as_ref().and_then(|s| s.patch.clone()) else {
         return Ok(false);
     };
-    if let Some(why) = outside_scope(env.checkout(Side::Head), &finding.location.path, &patch)? {
+    let checkout = env.checkout(Side::Head);
+    if let Some(why) = outside_scope(checkout, &finding.location.path, &patch)? {
         record(finding, &FixVerification::not_run(format!("not run, as its checks would prove nothing: {why}")), None);
         return Ok(false);
+    }
+    // SARIF shows the lines that the patch names.
+    if let (Some(exact), Some(suggestion)) = (exact_patch(checkout, &finding.location.path, &patch), &mut finding.suggestion) {
+        suggestion.patch = Some(exact);
     }
     let Some(verification) = check_own_patch(env, head, finding, gone)? else {
         return Ok(false);

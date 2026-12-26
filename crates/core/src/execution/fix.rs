@@ -27,6 +27,7 @@ use super::runner::{TestOutcome, TestRun};
 use super::workspace::{elsewhere, place_test};
 use super::{ExecutionEnv, Side};
 use crate::patch_check::parses_cleanly;
+use crate::text_edits::unified_diff;
 use crate::triage::signals::{is_source_path, is_test_path, is_test_source};
 
 /// Output kept in a check's detail: the end, where errors land.
@@ -129,6 +130,23 @@ pub fn outside_scope(checkout: &Path, finding_path: &str, patch: &str) -> anyhow
         return Ok(Some(format!("it does more to {finding_path} than edit it")));
     }
     Ok(None)
+}
+
+/// `patch`, which only edits `path`, as a diff with the right line numbers.
+/// Git finds the place by the lines around it, but others go by the numbers,
+/// and a model often gets those wrong. `None` if it doesn't apply, or for a
+/// file that `unified_diff` can't handle.
+pub fn exact_patch(checkout: &Path, path: &str, patch: &str) -> Option<String> {
+    let scratch = tempfile::tempdir().ok()?;
+    let (patch_file, copy) = (scratch.path().join("suggestion.patch"), scratch.path().join("copy"));
+    let file = copy.join(path);
+    std::fs::create_dir_all(file.parent()?).ok()?;
+    let old = std::fs::read_to_string(checkout.join(path)).ok()?;
+    std::fs::write(&patch_file, patch).ok()?;
+    std::fs::write(&file, &old).ok()?;
+    let applied = git(&copy, &["apply", &patch_file.to_string_lossy()]).ok()?;
+    let new = std::fs::read_to_string(&file).ok().filter(|_| applied.status.success())?;
+    unified_diff(path, &old, &new)
 }
 
 /// Whether `path` is a test's, by its name. A model never changes those.

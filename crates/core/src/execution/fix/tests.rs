@@ -636,6 +636,19 @@ fn a_models_patch_that_reaches_the_tests_proves_nothing() {
 }
 
 #[test]
+fn a_models_line_numbers_are_put_right() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = "pkg/my clamp.go";
+    std::fs::create_dir(dir.path().join("pkg")).unwrap();
+    std::fs::write(dir.path().join(path), "a\nb\nc\nd\ne\nf\n").unwrap();
+    let wrong = format!("--- a/{path}\t\n+++ b/{path}\t\n@@ -905,3 +907,3 @@ func\n d\n-e\n+x\n f\n");
+    let right = exact_patch(dir.path(), path, &wrong).unwrap();
+    assert_eq!(right, format!("diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -2,5 +2,5 @@\n b\n c\n d\n-e\n+x\n f\n"));
+    assert_eq!(exact_patch(dir.path(), path, &wrong.replace("-e", "-z")), None);
+    assert_eq!(exact_patch(dir.path(), path, "@@ nonsense"), None);
+}
+
+#[test]
 fn tests_only_prove_edits_of_the_findings_file() {
     let dir = tempfile::tempdir().unwrap();
     git(dir.path(), &["init", "-q"]);
