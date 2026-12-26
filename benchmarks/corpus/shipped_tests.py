@@ -149,7 +149,8 @@ def is_rust_test(repo, commit, path):
     parts = Path(path).parts
     root = max((number for number, part in enumerate(parts) if part == "src"), default=None)
     if root is None or TEST.search("/".join(parts[:root]) + "/"):
-        return bool(TEST.search(path))
+        # A benchmark can have the input that shows the bug.
+        return bool(TEST.search(path) or re.search(r"(^|/)benches/", path))
     if re.search(r"^#!\[cfg\(test\)\]", show(repo, commit, path), re.M):
         return True
     top = Path(*parts[:root + 1])
@@ -159,7 +160,7 @@ def is_rust_test(repo, commit, path):
     while module != top:
         # `a/b` is declared in `a.rs`, in `a/mod.rs` or in the root of the crate.
         above = [top / "lib.rs", top / "main.rs"] if module.parent == top else [module.parent.with_suffix(".rs"), module.parent / "mod.rs"]
-        declaration = re.compile(rf"^\s*{CFG_TEST}\s*(#\[[^\]]*\]\s*)*(pub(\([^)]*\))?\s+)?mod\s+{re.escape(module.name)}\s*;", re.M)
+        declaration = re.compile(rf"^\s*(?!#\[cfg\(any\(){CFG_TEST}\s*(#\[[^\]]*\]\s*)*(pub(\([^)]*\))?\s+)?mod\s+{re.escape(module.name)}\s*;", re.M)
         for file in map(str, above):
             if git(repo, "ls-tree", commit, "--", file) and declaration.search(show(repo, commit, file)):
                 return True
@@ -205,7 +206,7 @@ def changes_inline_test(repo, parent, commit, path):
 def is_test_file(path, suffix):
     name = Path(path).name
     if suffix == ".rs":
-        return name.endswith(suffix) and not re.search(r"(^|/)(docs?|examples?|fixtures?|testdata|benchmarks?)/", path)
+        return name.endswith(suffix) and not re.search(r"(^|/)(docs?|examples?|fixtures?|testdata|bench(es|marks?))/", path)
     return name.endswith("_test.go") if suffix == ".go" else bool(re.match(r"(test_.*|.*_test)\.py$", name))
 
 
@@ -367,8 +368,7 @@ class Sandbox:
         certificates = [name for name in ("SSL_CERT_FILE", "HTTPS_PROXY", "NO_PROXY", "UV_NATIVE_TLS", "CARGO_HTTP_CAINFO") if name in os.environ]
         if network:
             env.update({name: os.environ[name] for name in certificates})
-            if "SSL_CERT_FILE" in env:
-                shown.append((Path(env["SSL_CERT_FILE"]),) * 2)
+            shown += [(Path(path),) * 2 for path in {env.get("SSL_CERT_FILE"), env.get("CARGO_HTTP_CAINFO")} if path]
         # Without --cap-drop, root could make what is read-only writable again.
         arguments = ["bwrap", "--die-with-parent", "--unshare-pid", "--unshare-ipc", "--new-session", "--cap-drop", "ALL",
                      "--ro-bind", "/usr", "/usr", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
@@ -583,7 +583,7 @@ def check(record, args):
         if not all(in_time):
             return left_out(record, "the tests take too long", output)
         if not shows and not on_good.keys() <= on_bad.keys():
-            return left_out(record, "the shipped tests don't build without the fix", output)
+            return left_out(record, "the shipped tests don't build or don't end without the fix", output)
         if not shows:
             return left_out(record, "no shipped test fails without the fix", output)
         old_bad, old_good = results(bad, False)[0], results(good, False)[0]
