@@ -288,9 +288,9 @@ instructions for Claude apply as in any review. The control is not an ordinary
 change: it shows whether the model can tell the direction. For false alarms on
 ordinary changes there is `execution_prs.py`.
 
-First run (2026-12-26, 28 cases of 14 repositories without pytest's own, Claude
-Sonnet 5.5 and Haiku 5.5, $7.22 of reported usage, 21 min with `--jobs 3`),
-intervals drawn by repository:
+First run (2026-12-26, the 28 Go and Python cases of 14 repositories without
+pytest's own, Claude Sonnet 5.5 and Haiku 5.5, $7.22 of reported usage, 21 min
+with `--jobs 3`), intervals drawn by repository:
 
 | Reviews | Bug | Control |
 | --- | ---: | ---: |
@@ -315,6 +315,34 @@ in dateutil, only concerns Python 2.7, and its test passed on Python 3.
   the change does for what it is meant to do. `repro` confirmed both.
 - Three probes never ran, because they asked to append to a test file that
   doesn't exist.
+
+Rust and TypeScript (2026-12-26, the same models, 8 to 9 min per run with
+`--jobs 3`). Rust ran twice; this is the second run, with #398:
+
+| Reviews | Rust, bug | Rust, control | TypeScript, bug | TypeScript, control |
+| --- | ---: | ---: | ---: | ---: |
+| The bug is found, confirmed or not | 10 of 13 (54% to 100%) | | 11 of 12 (73% to 100%) | |
+| The bug is confirmed by a test | 9 of 13 (42% to 92%) | | 11 of 12 (73% to 100%) | |
+| Anything is confirmed by a test | 9 of 13 (42% to 92%) | 1 of 13 (0% to 25%) | 11 of 12 (73% to 100%) | 1 of 12 (0% to 27%) |
+| Anything is found by the model | 10 of 13 (54% to 100%) | 2 of 13 (0% to 36%) | 11 of 12 (73% to 100%) | 1 of 12 (0% to 27%) |
+| Something wrong is confirmed | 0 of 13 (up to 24%) | 0 of 13 (up to 24%) | 0 of 12 (up to 26%) | 0 of 12 (up to 26%) |
+| Reported usage, both sides | $3.31 | | $3.25 | |
+
+Claude read these 44 findings too, and again no person has checked the verdicts.
+
+- Both findings confirmed on a control are true. The fix of darling
+  d8e65ceb never initializes a flattened field in the struct variants of an
+  enum. The fix of tinyspy 5ce2bb7b makes a second `spyOn` ignore its new
+  implementation. The one wrong finding, on the control of http 3dd9f5e1, was
+  not confirmed.
+- Not found: nom 51c3c4e4, darling d8e65ceb, unicode-segmentation afe6c8e6 and
+  graphql-yoga ca10da03. The bug of toml was found, but the test used an input that
+  doesn't show it.
+- The first Rust run ($3.48) confirmed the same 9 bugs and nothing on the
+  controls. Its test for toml never ran, as the model put it where Cargo
+  builds no test. #398 tells the model where Cargo looks.
+- The TypeScript run had Node 24 in `~/.local/node`, which the sandbox didn't show
+  before #399. The run listed it in `readablePaths`.
 
 The rates of found and confirmed bugs are probably higher than on everyday
 changes. A change that undoes a fix often removes a visible safeguard, the changes
