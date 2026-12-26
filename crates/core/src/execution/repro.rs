@@ -219,7 +219,7 @@ struct Verdict {
 
 pub(super) fn language_guide(language: TestLanguage) -> &'static str {
     match language {
-        TestLanguage::Rust => "Rust: to reach private items, use mode \"append\" on the source file that defines them and add `#[cfg(test)] mod autoreview_repro { use super::*; #[test] fn autoreview_repro_<what>() { ... } }`. For public API, create a new file in the crate's `tests/` directory. `name` is the test function name, which must start with `autoreview_repro_`. Use only dependencies the crate already has.",
+        TestLanguage::Rust => "Rust: to reach private items, use mode \"append\" on the source file that defines them and add `#[cfg(test)] mod autoreview_repro { use super::*; #[test] fn autoreview_repro_<what>() { ... } }`. For public API, create a new file directly in the crate's `tests/` directory. If its Cargo.toml has `autotests = false`, Cargo builds no new file there: append the test to a file that already has tests and belongs to a target that Cargo.toml lists. `name` is the test function name, which must start with `autoreview_repro_`. Use only dependencies the crate already has.",
         TestLanguage::Go => "Go: create a new `<topic>_autoreview_test.go` file in the same directory and package as the code under test, so unexported identifiers are reachable. `name` is the test function, starting with `TestAutoreviewRepro`. For a data race, add \"race\": true to the JSON so the test runs under the race detector, and make the racing accesses happen in the test.",
         TestLanguage::Python => "Python: create a new `test_autoreview_repro_<topic>.py` file in the project's test directory (or next to the module when there is none), importing the module the way the existing tests do. `name` is the pytest function name, starting with `test_autoreview_repro_`.",
         TestLanguage::JavaScript | TestLanguage::TypeScript => "JavaScript/TypeScript: create a new `<topic>.autoreview.test.<ext>` file next to the module, using the test framework the project already uses. The test title must be one word with no spaces, starting with `autoreview_repro_`; `name` is that title.",
@@ -328,6 +328,14 @@ fn try_on_base(env: &ExecutionEnv, test: &ReproTest) -> anyhow::Result<Option<Te
         return Ok(None);
     };
     env.run_command(checkout, &command).map(Some)
+}
+
+/// Why no test ran, for the writer.
+fn no_test_matched(language: TestLanguage) -> &'static str {
+    match language {
+        TestLanguage::Rust => "No test matched the name. Either `name` is not exactly that of the test, or Cargo doesn't build the file: a new one in a directory below `tests/`, or with `autotests = false` in Cargo.toml, belongs to no target. Then append the test to a file that already has tests.",
+        _ => "No test matched the name; check `name` matches the test exactly.",
+    }
 }
 
 /// Says which program a run lacked.
@@ -457,6 +465,7 @@ impl Session<'_> {
             Ok(run) => run,
             Err(err) => return Ok(Step::Retry(RetryReason::NotPlaced, format!("The test file could not be placed: {err:#}."))),
         };
+        let language = command.language;
         test.command = command.that_ran(&head).shown(self.env.checkout(Side::Head));
         if head.outcome == TestOutcome::Failed {
             return self.confirm(test, &head, attempt, last);
@@ -480,9 +489,7 @@ impl Session<'_> {
                 result.reason = missing_tool(&head);
                 return Ok(Step::Done(result));
             }
-            TestOutcome::NotRun => {
-                (RetryReason::NoTestMatched, "No test matched the name; check `name` matches the test exactly.")
-            }
+            TestOutcome::NotRun => (RetryReason::NoTestMatched, no_test_matched(language)),
             TestOutcome::BuildError => (RetryReason::BuildError, "The test did not build or load."),
         };
         if last {

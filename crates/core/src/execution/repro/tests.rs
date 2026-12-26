@@ -228,6 +228,21 @@ fn a_base_run_that_times_out_once_is_run_again() {
 }
 
 #[test]
+fn a_rust_test_that_cargo_does_not_build_is_asked_for_elsewhere() {
+    let Some((_scratch, mut env)) = go_env() else { return };
+    env.config.commands.insert("rust".into(), "echo 'test result: ok. 0 passed; 0 failed; 9 filtered out'".into());
+    let json = serde_json::json!({
+        "skip": false, "reason": "", "file": "tests/new.rs", "mode": "create", "name": "autoreview_repro_x", "code": "#[test] fn autoreview_repro_x() {}",
+    });
+    let backend = Scripted::new(&[format!("```json\n{json}\n```"), r#"```json
+{"skip": true, "reason": "done"}
+```"#.into()]);
+    reproduce(&backend, &env, &finding("src/lib.rs", Severity::High, 0.7), "diff", &options());
+    let prompts = backend.prompts.lock().unwrap();
+    assert!(prompts[1].contains("belongs to no target"), "{}", prompts[1]);
+}
+
+#[test]
 fn a_missing_test_program_is_inconclusive_without_a_retry() {
     let Some((_scratch, mut env)) = go_env() else { return };
     let npx = "npm error request to https://registry.npmjs.org/vitest failed: cache mode is 'only-if-cached'";
