@@ -119,6 +119,17 @@ def candidate(repo, record, parent, args):
     return {**record, "source": paths, "tests": tests}
 
 
+def files_of(repo, case):
+    """The record of a case of shipped-tests.yaml, as `validate` wrote it."""
+    parent = git(repo, "rev-parse", f"{case['commit']}^1")
+    subject = git(repo, "log", "-1", "--format=%s", case["commit"])
+    # The case has passed the limits, which may have been others.
+    record = candidate(repo, {**case, "subject": subject}, parent, argparse.Namespace(max_files=sys.maxsize, max_lines=sys.maxsize))
+    if "reason" in record:
+        raise ValueError(f"not a case any more: {record['reason']}")
+    return {**record, "parent": parent, "shows": [case["shows"]]}
+
+
 def is_test_file(path, suffix):
     name = Path(path).name
     return name.endswith("_test.go") if suffix == ".go" else bool(re.match(r"(test_.*|.*_test)\.py$", name))

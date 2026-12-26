@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prove, without a model, that autoreview can run the tests of a project.
 
-Takes the valid cases of shipped_tests.py. For each, `autoreview diff --execute
+Takes the cases of shipped-tests.yaml, or all valid ones of shipped_tests.py. For each, `autoreview diff --execute
 repro` reviews the change that brings the bug in, with a program in the place
 of the model's: it reports the bug, and as the test it "writes" the one that
 the fix shipped. That test is known to fail on the head and to pass on the
@@ -23,10 +23,12 @@ import subprocess
 import sys
 import tempfile
 
+import yaml
+
 sys.path.insert(0, str(Path(__file__).parent))
 from assisted import REPORT_LINE, append_record, git  # noqa: E402
 from execution import execution_gaps, write_config  # noqa: E402
-from shipped_tests import FAILURES, INSTALL, LANGUAGES, Sandbox, clone, message, read, show, sides, split_lines, tree  # noqa: E402
+from shipped_tests import FAILURES, INSTALL, LANGUAGES, Sandbox, clone, files_of, message, read, show, sides, split_lines, tree  # noqa: E402
 
 # Not the project's Python, which could run anything: see `review`.
 STAND_IN = f"#!{sys.executable} -I" + r'''
@@ -91,13 +93,18 @@ def changed_line(project, base, head, source):
 def make_project(repo, record, target, project):
     """A repository in `project` with the fix, then the bug. Returns both commits."""
     others = [path for _, path in record["tests"] if path != target]
-    ident = ["-c", "user.name=corpus", "-c", "user.email=corpus@example.invalid"]
     with_tests = tree(repo, record["parent"], record["commit"], others) if others else record["parent"]
     # Taken from the tree of a commit without it: the empty one.
     empty = git(repo, "hash-object", "-t", "tree", "-w", "/dev/null")
-    good, bad = sides(repo, record, tree(repo, with_tests, empty, [target]))
-    base = git(repo, *ident, "commit-tree", good, "-m", "Snapshot")
-    head = git(repo, *ident, "commit-tree", bad, "-p", base, "-m", "Update")
+    return two_commits(repo, sides(repo, record, tree(repo, with_tests, empty, [target])), project)
+
+
+def two_commits(repo, trees, project):
+    """A repository in `project` with only the two trees of `repo`, one after the
+    other. Returns both commits."""
+    ident = ["-c", "user.name=corpus", "-c", "user.email=corpus@example.invalid"]
+    base = git(repo, *ident, "commit-tree", trees[0], "-m", "Snapshot")
+    head = git(repo, *ident, "commit-tree", trees[1], "-p", base, "-m", "Update")
     project.mkdir()
     git(project, "init", "--quiet")
     reference = f"refs/corpus/{head}"
@@ -108,31 +115,34 @@ def make_project(repo, record, target, project):
     return base, head
 
 
-def write_programs(directory, answers):
-    """The program in the place of the model's, what it answers, and a linter that
-    only fails: the real one loads plugins and settings that the project names."""
+def write_programs(directory, claude):
+    """The program `claude` in the place of the model's, and a linter that only
+    fails: the real one loads plugins and settings that the project names."""
     directory.mkdir()
-    (directory / "answers.json").write_text(json.dumps(answers), encoding="utf-8")
-    (directory / "claude").write_text(STAND_IN, encoding="utf-8")
+    (directory / "claude").write_text(claude, encoding="utf-8")
     (directory / "claude").chmod(0o755)
     (directory / "golangci-lint").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
     (directory / "golangci-lint").chmod(0o755)
 
 
-def review(args, project, commits, caches, config_home):
-    """The output of autoreview, which runs without the variables of this shell.
+def review(args, project, commits, caches, options, timeout=1800):
+    """The report (None if there is none) and the output of autoreview, which runs
+    without the variables of this shell.
 
     It starts git, go and others outside of a sandbox, so nothing that the project
     installed may be on its PATH, or be taken for a Go toolchain that go.mod asks
     for. autoreview finds the project's `.venv` itself."""
     scratch = project.parent
+    config_home = write_config({"network": False, "readablePaths": [f"{caches}/go/pkg/mod"]})
     env = {"HOME": os.environ["HOME"], "LANG": "C.UTF-8", "PATH": f"{scratch}/bin:{args.path}",
            "XDG_CONFIG_HOME": config_home, "XDG_CACHE_HOME": f"{scratch}/cache", "GOPATH": f"{caches}/go",
            "GOTOOLCHAIN": "local"}
-    done = subprocess.run([args.autoreview, "diff", "--base", commits[0], "--head", commits[1], "--tier", "standard", "--aspects",
-                           "correctness", "--execute", "repro", "--no-finding-details"], cwd=project, env=env, text=True,
-                          stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1800)
-    return done.stdout
+    command = [args.autoreview, "diff", "--base", commits[0], "--head", commits[1], "--aspects", "correctness", "--no-finding-details"]
+    done = subprocess.run(command + options, cwd=project, env=env, text=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, timeout=timeout)
+    shutil.rmtree(config_home)
+    match = REPORT_LINE.search(done.stdout)
+    return json.loads(Path(match[1]).read_text(encoding="utf-8")) if match else None, done.stdout
 
 
 def outcome(report, output):
@@ -150,6 +160,8 @@ def outcome(report, output):
 
 def prove(args, record):
     repo = clone(args.workdir, record["repo"], args.depth, record["commit"])
+    if "source" not in record:
+        record = files_of(repo, record)
     result = {key: record[key] for key in ("repo", "language", "split", "commit")}
     found = find_test(repo, record)
     if not found:
@@ -177,21 +189,18 @@ def prove(args, record):
             "test": {"skip": False, "reason": "the shipped test", "file": target, "mode": "create", "name": name,
                      "code": show(repo, record["commit"], target)},
         }
-        write_programs(scratch / "bin", answers)
-        config_home = write_config({"network": False, "readablePaths": [f"{caches}/go/pkg/mod"]})
-        output = review(args, project, (base, head), caches, config_home)
-        shutil.rmtree(config_home)
-        match = REPORT_LINE.search(output)
-        if not match:
+        write_programs(scratch / "bin", STAND_IN)
+        (scratch / "bin" / "answers.json").write_text(json.dumps(answers), encoding="utf-8")
+        report, output = review(args, project, (base, head), caches, ["--tier", "standard", "--execute", "repro"])
+        if not report:
             return {**result, "outcome": "autoreview failed", "detail": output[-1500:]}
-        report = json.loads(Path(match[1]).read_text(encoding="utf-8"))
     return {**result, **outcome(report, output)}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--workdir", type=Path, required=True, help="that of shipped_tests.py")
-    parser.add_argument("--cases", type=Path, required=True, help="what `shipped_tests.py validate` wrote")
+    parser.add_argument("--cases", type=Path, required=True, help="shipped-tests.yaml, or what `shipped_tests.py validate` wrote")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--autoreview", default="autoreview")
     parser.add_argument("--path", default=os.environ["PATH"], help="the PATH that autoreview gets")
@@ -199,7 +208,8 @@ def main():
     args = parser.parse_args()
     args.autoreview = str(Path(shutil.which(args.autoreview) or args.autoreview).resolve())
     done = {(row["repo"], row["commit"]) for row in read(args.out)}
-    for record in read(args.cases):
+    listed = args.cases.suffix == ".yaml"
+    for record in yaml.safe_load(args.cases.read_text(encoding="utf-8"))["cases"] if listed else read(args.cases):
         if "reason" in record or (record["repo"], record["commit"]) in done:
             continue
         try:

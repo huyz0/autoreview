@@ -255,12 +255,29 @@ shell's environment and with separate caches for each project.
 
 A case is reviewed in both directions: the change that brings the bug in, and
 the fix itself as the control. A reviewer that confirms as much on the
-control as on the bug tells nothing. No model has reviewed these cases yet.
+control as on the bug tells nothing. `shipped_review.py` does this with a real
+model, and `score` prints both next to each other:
+
+```sh
+# The machine needs bwrap, Go, uv and a signed-in `claude`. Goes on where it stopped.
+python3 benchmarks/corpus/shipped_review.py review --workdir /tmp/shipped --out ~/shipped-review/reviews.jsonl --max-usd 10
+# Findings to judge by hand, without what the tests said about them.
+python3 benchmarks/corpus/shipped_review.py template --out ~/shipped-review/reviews.jsonl > labels.yaml
+python3 benchmarks/corpus/shipped_review.py score --out ~/shipped-review/reviews.jsonl --labels labels.yaml
+```
+
+The shipped test is in neither commit, and bwrap hides the clones, the results
+and this repository from the model. `~/.claude` stays in view, so the user's own
+instructions for Claude apply as in any review. The control is not an ordinary
+change: it shows whether the model can tell the direction. For false alarms on
+ordinary changes there is `execution_prs.py`. No model has reviewed these cases
+yet.
 
 `stand_in.py` needs no model and no credentials. A program in the place of
 `claude` reports the bug and "writes" the shipped test. That test is known to
 fail on the head and pass on the base, so any other result is a fault or a
-limit of autoreview, which no model could make up for in this project. Run it
+limit of autoreview, which no model could make up for in this project. It takes
+`shipped-tests.yaml` or the output of `validate` as `--cases`. Run it
 after changes to how tests are run.
 
 Result (2026-12-26, with #388, on a machine whose system Python has pytest):
