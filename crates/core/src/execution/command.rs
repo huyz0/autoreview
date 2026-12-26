@@ -6,6 +6,8 @@
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
+use super::runner::TestRun;
+
 /// A language autoreview knows how to run one test for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TestLanguage {
@@ -168,17 +170,21 @@ pub fn language_for_path(path: &str) -> Option<TestLanguage> {
 
 /// The directory to run Jest in for the tests of `package`, if they use Jest and
 /// not Vitest: the nearest one, from `package` to the checkout's root, whose
-/// package.json names one of the two. In a monorepo that is often the root,
-/// where the settings are too.
+/// package.json names one of the two, or one with settings of Jest on the way
+/// there. In a monorepo that is often the root.
 fn jest_dir(checkout: &Path, package: &Path, language: TestLanguage) -> Option<PathBuf> {
     if !matches!(language, TestLanguage::JavaScript | TestLanguage::TypeScript) {
         return None;
     }
-    package.ancestors().find_map(|dir| {
+    let named = package.ancestors().find_map(|dir| {
         let manifest = std::fs::read_to_string(checkout.join(dir).join("package.json")).ok()?;
         let names = |program: &str| manifest.contains(&format!("\"{program}\""));
-        (names("jest") || names("vitest")).then(|| (!names("vitest")).then(|| dir.to_path_buf()))
-    })?
+        (names("jest") || names("vitest")).then(|| (!names("vitest")).then_some(dir))
+    })??;
+    const ENDINGS: &[&str] = &["js", "ts", "mjs", "mts", "cjs", "cts", "json"];
+    let has_settings = |dir: &&Path| ENDINGS.iter().any(|ending| checkout.join(dir).join(format!("jest.config.{ending}")).is_file());
+    let own = package.ancestors().take_while(|dir| *dir != named).find(has_settings);
+    Some(own.unwrap_or(named).to_path_buf())
 }
 
 /// The nearest directory above `package` with settings of Vitest. Vitest finds
@@ -208,6 +214,29 @@ pub struct TestCommand {
     /// The same test from a directory above, as `shell` and `cwd`, if the
     /// command finds no test file.
     pub from_above: Option<(String, PathBuf)>,
+}
+
+impl TestCommand {
+    /// The command to type in the root of `checkout`.
+    pub fn shown(&self, checkout: &Path) -> String {
+        let dir = self.cwd.strip_prefix(checkout).unwrap_or(&self.cwd);
+        if dir.as_os_str().is_empty() {
+            self.shell.clone()
+        } else {
+            format!("(cd {} && {})", dir.display(), self.shell)
+        }
+    }
+
+    /// `self` as it runs from the directory above.
+    pub(super) fn above(&self) -> Option<Self> {
+        let (shell, cwd) = self.from_above.clone()?;
+        Some(Self { shell, cwd, from_above: None, ..self.clone() })
+    }
+
+    /// The command that `run` is the result of.
+    pub(super) fn that_ran(self, run: &TestRun) -> Self {
+        self.above().filter(|_| run.from_above).unwrap_or(self)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -347,6 +376,7 @@ fn fill_in(template: &str, relative: &Path, name: &str, race: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::runner::TestOutcome;
 
     #[test]
     fn rejects_paths_that_leave_the_checkout_or_need_quoting() {
@@ -481,6 +511,10 @@ mod tests {
         assert_eq!((all.shell.as_str(), all.cwd), ("npx --no-install jest ./packages/a/src", checkout.path().join("")));
         let build = project_command(checkout.path(), "packages/a/src/a.ts", ProjectCommand::Build, &none).unwrap().unwrap();
         assert_eq!(build.cwd, checkout.path().join("packages/a"));
+        // Settings on the way there say where the package runs it.
+        write("packages/a/jest.config.js", "");
+        let a = command("packages/a/src/a.test.ts");
+        assert_eq!(a.shown(checkout.path()), "(cd packages/a && npx --no-install jest src/a.test.ts -t 'x')");
         // The nearer one counts, and an own command runs where it always did.
         let b = command("packages/b/src/b.test.ts");
         assert_eq!((b.shell.as_str(), b.cwd), ("npx --no-install vitest run src/b.test.ts -t 'x'", checkout.path().join("packages/b")));
@@ -491,7 +525,11 @@ mod tests {
         // Settings above are for a second try, unless the package has its own.
         write("vite.config.ts", "");
         let above = ("npx --no-install vitest run packages/b/src/b.test.ts -t 'x'".to_string(), checkout.path().join(""));
-        assert_eq!(command("packages/b/src/b.test.ts").from_above, Some(above));
+        let b = command("packages/b/src/b.test.ts");
+        assert_eq!(b.from_above, Some(above.clone()));
+        let run = |from_above| TestRun { outcome: TestOutcome::Passed, exit_code: Some(0), output: String::new(), wall_ms: 1, from_above };
+        assert_eq!(b.clone().that_ran(&run(false)), b);
+        assert_eq!(b.that_ran(&run(true)).shown(checkout.path()), above.0);
         write("packages/b/vitest.config.mts", "");
         assert_eq!(command("packages/b/src/b.test.ts").from_above, None);
     }

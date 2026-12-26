@@ -139,13 +139,15 @@ impl ExecutionEnv {
     pub fn run_command(&self, checkout: &Path, test: &TestCommand) -> anyhow::Result<TestRun> {
         let limit = Duration::from_secs(self.config.run_timeout_sec);
         let run = self.run_command_for(checkout, test, limit)?;
-        let Some((shell, cwd)) = test.from_above.clone().filter(|_| run.output.contains("No test files found")) else {
+        // The second if the settings name the projects by paths from there.
+        let is_lost = ["No test files found", "No projects were found"].iter().any(|text| run.output.contains(text));
+        let Some(above) = test.above().filter(|_| is_lost) else {
             return Ok(run);
         };
-        let above = self.run_command_for(checkout, &TestCommand { shell, cwd, ..test.clone() }, limit)?;
+        let above = self.run_command_for(checkout, &above, limit)?;
         // Otherwise the first says more: this is not where the package runs its tests.
         let has_run = matches!(above.outcome, TestOutcome::Passed | TestOutcome::Failed);
-        Ok(if has_run { above } else { run })
+        Ok(if has_run { TestRun { from_above: true, ..above } } else { run })
     }
 
     /// As `run_command`, for at most `limit`.
@@ -272,9 +274,12 @@ mod tests {
             env.run_command(&env.head, &test).unwrap()
         };
         assert_eq!(run(nothing, "echo ' Tests 1 passed'").outcome, TestOutcome::Passed);
+        assert!(run(nothing, "echo ' Tests 1 passed'").from_above);
+        assert_eq!(run("echo Error: No projects were found.; exit 1", "echo ' Tests 1 passed'").outcome, TestOutcome::Passed);
         assert_eq!(run(nothing, "echo ' Tests 1 failed'; exit 1").outcome, TestOutcome::Failed);
         // Not if that says no more, or if the first one did run.
         assert!(run(nothing, "exit 127").output.contains("No test files found"));
+        assert!(!run(nothing, "exit 127").from_above);
         assert_eq!(run("echo ' Tests 1 failed'; exit 1", "echo ' Tests 1 passed'").outcome, TestOutcome::Failed);
     }
 

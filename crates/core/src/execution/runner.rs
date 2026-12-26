@@ -36,6 +36,8 @@ pub struct TestRun {
     pub exit_code: Option<i32>,
     pub output: String,
     pub wall_ms: u64,
+    /// The run is that of `TestCommand::from_above`.
+    pub from_above: bool,
 }
 
 fn drain<R: Read + Send + 'static>(source: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
@@ -122,11 +124,11 @@ pub fn run_test(
     let output = trim_output(redact(&String::from_utf8_lossy(&combined)));
     let wall_ms = started.elapsed().as_millis() as u64;
     let Some(status) = status else {
-        return Ok(TestRun { outcome: TestOutcome::TimedOut, exit_code: None, output, wall_ms });
+        return Ok(TestRun { outcome: TestOutcome::TimedOut, exit_code: None, output, wall_ms, from_above: false });
     };
     let exit_code = status.code();
     let outcome = classify(language, exit_code, &output);
-    Ok(TestRun { outcome, exit_code, output, wall_ms })
+    Ok(TestRun { outcome, exit_code, output, wall_ms, from_above: false })
 }
 
 /// Sorts a finished run. Build and collection errors are told apart from
@@ -163,7 +165,11 @@ pub fn classify(language: TestLanguage, exit_code: Option<i32>, output: &str) ->
             "Transform failed",
             "Test suite failed to run",
             "No test files found",
+            "No projects were found",
+            // Jest, also in a test that loads a file itself.
+            "Jest encountered an unexpected token",
         ])
+            || js_summary(output, |words| matches!(words, ["Tests", "no", "tests"]))
             // A test can also fail with one, for example from `JSON.parse`.
             || has(&["SyntaxError"]) && !js_test_failed(output),
         TestLanguage::Java | TestLanguage::Kotlin => has(&["COMPILATION ERROR", "Compilation failed", "error: cannot find symbol"]),
@@ -201,11 +207,14 @@ fn missing_tool(exit_code: Option<i32>, output: &str) -> bool {
 /// (`Tests:       1 failed, 1 total`) counts a test that ran and failed. A file
 /// that can't be loaded isn't in there.
 fn js_test_failed(output: &str) -> bool {
-    output.lines().any(|line| {
-        let plain = without_colors(line);
-        let words: Vec<&str> = plain.split_whitespace().take(3).collect();
-        matches!(words[..], ["Tests" | "Tests:", count, "failed" | "failed,"] if count.parse::<u32>().is_ok_and(|count| count > 0))
+    js_summary(output, |words| {
+        matches!(words, ["Tests" | "Tests:", count, "failed" | "failed,"] if count.parse::<u32>().is_ok_and(|count| count > 0))
     })
+}
+
+/// Whether the first three words of a line are as `is_it` says.
+fn js_summary(output: &str, is_it: impl Fn(&[&str]) -> bool) -> bool {
+    output.lines().any(|line| is_it(&without_colors(line).split_whitespace().take(3).collect::<Vec<_>>()))
 }
 
 /// `line` without its `ESC [ … m`.
@@ -287,6 +296,10 @@ mod tests {
             assert_eq!(classify(TestLanguage::TypeScript, Some(1), &output), TestOutcome::BuildError);
         }
         // pytest ends with 2 if it can't load the file of the test.
+        let jest = "Jest encountered an unexpected token\nSyntaxError: Unexpected token 'export'\nTests:       1 failed, 1 total";
+        assert_eq!(classify(TestLanguage::JavaScript, Some(1), jest), TestOutcome::BuildError);
+        let unnamed = "ReferenceError: a is not defined\n Test Files  1 failed (1)\n\u{1b}[2m      Tests \u{1b}[22m no tests";
+        assert_eq!(classify(TestLanguage::TypeScript, Some(1), unnamed), TestOutcome::BuildError);
         let python = |code| classify(TestLanguage::Python, Some(code), "E   jinja2.exceptions.TemplateSyntaxError: unexpected '}'");
         assert_eq!([python(1), python(2)], [TestOutcome::Failed, TestOutcome::BuildError]);
     }

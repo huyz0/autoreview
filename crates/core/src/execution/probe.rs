@@ -270,18 +270,19 @@ impl Session<'_> {
                 Ok(command) => command,
                 Err(err) => return Ok(Err(err.to_string())),
             };
-            let test = ReproTest {
+            let mut test = ReproTest {
                 file: probe.file.clone(),
                 name: probe.name.clone(),
                 mode: probe.mode.unwrap_or(PlaceMode::Create),
                 code: probe.code.clone(),
-                command: command.shell,
+                command: command.shown(self.env.checkout(Side::Head)),
                 race: false,
             };
             let head = match run_on(self.env, Side::Head, &test) {
                 Ok(run) => run,
                 Err(err) => return Ok(Err(format!("{err:#}"))),
             };
+            test.command = command.that_ran(&head).shown(self.env.checkout(Side::Head));
             if !matches!(head.outcome, TestOutcome::BuildError | TestOutcome::NotRun) {
                 return Ok(Ok((probe, test, head)));
             }
