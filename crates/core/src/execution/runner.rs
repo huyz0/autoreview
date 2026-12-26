@@ -153,17 +153,19 @@ pub fn classify(language: TestLanguage, exit_code: Option<i32>, output: &str) ->
         TestLanguage::Go => has(&["[build failed]", "[setup failed]", "build failed", "cannot find package"]),
         TestLanguage::Python => {
             matches!(exit_code, Some(2..=5))
-                || has(&["ERROR collecting", "ImportError", "ModuleNotFoundError", "PackageNotFoundError: ", "SyntaxError"])
+                || has(&["ERROR collecting", "ImportError", "ModuleNotFoundError", "PackageNotFoundError: "])
         }
         TestLanguage::JavaScript | TestLanguage::TypeScript => has(&[
             "Failed to load",
             "Cannot find module",
             "Cannot find package",
-            "SyntaxError",
+            "does not provide an export named",
             "Transform failed",
             "Test suite failed to run",
             "No test files found",
-        ]),
+        ])
+            // A test can also fail with one, for example from `JSON.parse`.
+            || has(&["SyntaxError"]) && !js_test_failed(output),
         TestLanguage::Java | TestLanguage::Kotlin => has(&["COMPILATION ERROR", "Compilation failed", "error: cannot find symbol"]),
     };
     if build_error {
@@ -182,6 +184,8 @@ fn missing_tool(exit_code: Option<i32>, output: &str) -> bool {
         // npx, for a package that is not installed.
         || output.contains("code ENOTCACHED")
         || output.contains("npx canceled due to missing packages")
+        // npx, if the project's `devEngines` asks for another Node or package manager.
+        || output.contains("code EBADDEVENGINES")
         // Cargo, but not rustc for the file of an `include_str!`.
         || output.lines().any(|line| line.contains("No such file or directory (os error 2)") && !line.contains("couldn't read"))
         // `python -m pytest` without pytest.
@@ -191,6 +195,25 @@ fn missing_tool(exit_code: Option<i32>, output: &str) -> bool {
             (line.starts_with("sh:") || line.starts_with("/bin/sh:") || line.starts_with("bash:"))
                 && line.ends_with("not found")
         })
+}
+
+/// Whether the summary of Vitest (`Tests  1 failed | 18 skipped`) or Jest
+/// (`Tests:       1 failed, 1 total`) counts a test that ran and failed. A file
+/// that can't be loaded isn't in there.
+fn js_test_failed(output: &str) -> bool {
+    output.lines().any(|line| {
+        let plain = without_colors(line);
+        let words: Vec<&str> = plain.split_whitespace().take(3).collect();
+        matches!(words[..], ["Tests" | "Tests:", count, "failed" | "failed,"] if count.parse::<u32>().is_ok_and(|count| count > 0))
+    })
+}
+
+/// `line` without its `ESC [ … m`.
+fn without_colors(line: &str) -> String {
+    let mut parts = line.split('\u{1b}');
+    let first = parts.next().unwrap_or_default();
+    let rest = parts.map(|part| part.split_once('m').map_or(part, |(_, text)| text));
+    std::iter::once(first).chain(rest).collect()
 }
 
 /// `cargo test` prints a `test result` line per test binary; any binary
@@ -251,11 +274,30 @@ mod tests {
     }
 
     #[test]
+    fn a_test_can_fail_with_a_syntax_error() {
+        let vitest = "\u{1b}[2m      Tests \u{1b}[22m \u{1b}[1m\u{1b}[31m1 failed\u{1b}[39m\u{1b}[22m\u{1b}[2m | \u{1b}[22m18 skipped";
+        let jest = "Test Suites: 1 failed, 1 total\nTests:       1 failed, 3 skipped, 4 total";
+        for ran in [vitest, jest] {
+            let output = |error: &str| classify(TestLanguage::TypeScript, Some(1), &format!("{error}\n{ran}"));
+            assert_eq!(output("SyntaxError: Unexpected end of JSON input"), TestOutcome::Failed);
+            assert_eq!(output("SyntaxError: The requested module './a' does not provide an export named 'b'"), TestOutcome::BuildError);
+        }
+        for none in ["Test Files  1 failed (1)\n      Tests  no tests", "Test Suites: 1 failed, 1 total\nTests:       0 total"] {
+            let output = format!("SyntaxError: Unexpected token '}}'\n{none}");
+            assert_eq!(classify(TestLanguage::TypeScript, Some(1), &output), TestOutcome::BuildError);
+        }
+        // pytest ends with 2 if it can't load the file of the test.
+        let python = |code| classify(TestLanguage::Python, Some(code), "E   jinja2.exceptions.TemplateSyntaxError: unexpected '}'");
+        assert_eq!([python(1), python(2)], [TestOutcome::Failed, TestOutcome::BuildError]);
+    }
+
+    #[test]
     fn a_missing_program_is_its_own_outcome() {
         assert_eq!(classify(TestLanguage::TypeScript, Some(127), "sh: 1: npx: not found"), TestOutcome::MissingTool);
         assert_eq!(classify(TestLanguage::Go, Some(1), "sh: 1: go: not found"), TestOutcome::MissingTool);
         assert_eq!(classify(TestLanguage::Python, Some(1), "bash: pytest: command not found"), TestOutcome::MissingTool);
         assert_eq!(classify(TestLanguage::JavaScript, Some(1), "npm error code ENOTCACHED"), TestOutcome::MissingTool);
+        assert_eq!(classify(TestLanguage::JavaScript, Some(1), "npm error code EBADDEVENGINES"), TestOutcome::MissingTool);
         assert_eq!(classify(TestLanguage::Python, Some(1), "/usr/bin/python: No module named pytest"), TestOutcome::MissingTool);
         let missing = "E   ModuleNotFoundError: No module named pytest_mock";
         assert_eq!(classify(TestLanguage::Python, Some(1), missing), TestOutcome::BuildError);
