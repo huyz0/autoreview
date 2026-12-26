@@ -119,6 +119,11 @@ above `high`, with the tags `probe-test` and `reproduced` and the test in
 so `--changed-lines` applies. Meta saw about 6% of such tests catch
 something; most probes pass, which costs a test run and nothing else.
 
+If the model's answer can't be read, some of its probes can't, or time runs out
+before all have run, the report's coverage says so (`probes_missing`). A probe
+without a location still runs; the writer is asked for the line only if the
+probe fails on the change and not on base.
+
 ## Keeping a test (`apply --keep-test`)
 
 The generated tests are thrown away after the review. To keep one as a
@@ -445,7 +450,8 @@ config.
 
 A probe pass costs one planning call, up to `repairRounds` repair calls per
 broken probe, one more call for a probe that appends to a file that isn't in
-the repository, one judge call per probe that fails on head, and the test runs.
+the repository, one for a probe that fails but has no location, one judge call
+per probe that fails on head only, and the test runs.
 
 Each tested finding costs one to `1 + repairRounds` writer calls, one judge
 call, and up to `flakeRuns + 1` test runs (one more if base times out). The

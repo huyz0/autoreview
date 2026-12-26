@@ -270,8 +270,57 @@ fn no_plan_means_no_probes() {
         packages: Default::default(),
         python: None,
     };
-    let run = run_on_change(&scripted(&["no json here".to_string()]), &env, "", "");
-    assert!(run.results.is_empty() && run.findings.is_empty());
+    for (answers, gap) in [
+        (vec!["no json here".to_string()], "it has no JSON block"),
+        (vec!["```json\n{\"intent\": \"\"}\n```".to_string()], "missing field `probes`"),
+        (vec![], "no more scripted responses"),
+    ] {
+        let run = run_on_change(&scripted(&answers), &env, "", "");
+        assert!(run.results.is_empty() && run.findings.is_empty());
+        assert!(matches!(run.gaps.as_slice(), [only] if only.contains(gap)), "{:?}", run.gaps);
+    }
+    let run = run_on_change(&scripted(&[plan(vec![])]), &env, "", "");
+    assert!(run.results.is_empty() && run.gaps.is_empty(), "no risk is an answer: {:?}", run.gaps);
+    let late = ProbeOptions { deadline: Some(Instant::now()), ..options() };
+    let change = Change { diff: "", diff_about: &|_, _| String::new(), intent: None };
+    let run = run_probes(&scripted(&[plan(vec![appended("TestA", ""), appended("TestB", "")])]), &env, &change, &late);
+    assert_eq!(run.gaps, ["Time ran out before 2 of 2 probe tests ran."]);
+}
+
+#[test]
+fn a_probe_without_a_location_is_asked_for_it_only_if_it_fails() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let without = |name: &str, body: &str, location: serde_json::Value| {
+        let mut probe = probe(name, &format!("{}_test.go", name.to_lowercase()), name, &go_test(name, body), 5, "");
+        probe["location"] = location;
+        probe
+    };
+    let limit = "\tif got := Clamp(5, 5); got != 5 {\n\t\tt.Fatal(got)\n\t}";
+    let mut nameless = without("TestNameless", limit, serde_json::Value::Null);
+    nameless.as_object_mut().unwrap().remove("name");
+    let mut bare = without("TestBare", limit, serde_json::Value::Null);
+    bare.as_object_mut().unwrap().remove("location");
+    let found = serde_json::json!({"path": "clamp.go", "line": 5, "snippet": "\tif v >= hi {"});
+    let backend = scripted(&[
+        plan(vec![
+            nameless,
+            without("TestBelow", "\tif Clamp(1, 5) != 1 {\n\t\tt.Fatal()\n\t}", serde_json::Value::Null),
+            bare,
+            without("TestPart", limit, serde_json::json!({"path": "clamp.go"})),
+        ]),
+        format!("```json\n{found}\n```"),
+        judge(true),
+        "I can't tell.".to_string(),
+    ]);
+    let run = run_on_change(&backend, &env, "the diff", "");
+    let outcomes: Vec<_> = run.results.iter().map(|result| result.outcome).collect();
+    assert_eq!(outcomes, [ProbeOutcome::Passed, ProbeOutcome::Caught, ProbeOutcome::Inconclusive], "{:?}", run.results);
+    assert!(matches!(run.gaps.as_slice(), [gap] if gap.starts_with("1 probe test(s)") && gap.contains("`name`")), "{:?}", run.gaps);
+    let [finding] = run.findings.as_slice() else { panic!("{:?}", run.results) };
+    assert_eq!((finding.location.path.as_str(), finding.location.range.start_line), ("clamp.go", 5));
+    let prompts = backend.prompts.lock().unwrap();
+    assert!(prompts[1].contains("the diff") && prompts[1].contains("`TestBare`"), "{}", prompts[1]);
+    assert!(prompts[2].contains("the diff around clamp.go:5"), "{}", prompts[2]);
 }
 
 #[test]
