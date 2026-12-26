@@ -67,6 +67,7 @@ PROBE_RESULT = " A probe test that asserts the intended behavior fails on this c
 LIMITS = {"error_max_turns", "error_max_budget_usd", "error_max_structured_output_retries"}
 # How the instructions of the stage that writes probes begin, see WRITER and JUDGE in execution/probe.rs.
 PROBE_STAGE = ("You write minimal, deterministic tests that check whether a code change", "You judge whether a failing test shows")
+NO_PROBES = "\n    ? no probes: "
 PROBE = re.compile(r"^    (?:✓|·|\?) (caught|passed|dismissed|inconclusive): (.*)$", re.M)
 
 # Starts the model's program where the answers can't be seen, and keeps what it says.
@@ -79,7 +80,7 @@ if "--version" in sys.argv:
     sys.exit(subprocess.run([real, "--version"]).returncode)
 if stage and not sys.argv[sys.argv.index("--append-system-prompt") + 1].startswith(stage):
     sys.stdin.read()
-    nothing = "```json\n" + json.dumps({"findings": []}) + "\n```"
+    nothing = "```json\n" + json.dumps({"findings": [], "keep": True, "reason": "not asked"}) + "\n```"
     print(json.dumps({"type": "result", "subtype": "success", "result": nothing, "total_cost_usd": 0.0, "usage": {}}))
     sys.exit(0)
 # A new version in the middle of the run could remove this one.
@@ -227,7 +228,8 @@ def review_direction(run, case, direction, lock):
         (files / "output.txt").write_text(output, encoding="utf-8")
         (files / "report.json").write_text(json.dumps(report), encoding="utf-8")
     result.update(calls_of(files), seconds=round(time.monotonic() - started))
-    if not result["calls"]:
+    # A project that doesn't build gets no probes, which is a result.
+    if not result["calls"] and not (args.probes_only and report and NO_PROBES in output):
         raise NotStarted(output[-1500:])
     # A case that causes one itself is tried again, and in the end listed as not done.
     if result["failed"]:

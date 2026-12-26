@@ -354,7 +354,7 @@ nothing else and so costs about half. Answers differ from run to run, so do a fe
 of each version, each in a directory of its own:
 
 ```sh
-python3 benchmarks/corpus/shipped_review.py review --probes-only --workdir ~/shipped-review/work --out ~/shipped-review/out/old-1/reviews.jsonl --autoreview ./old
+python3 benchmarks/corpus/shipped_review.py review --probes-only --workdir ~/shipped-review/work --out ~/shipped-review/out/old-1/reviews.jsonl --hide ~/shipped-review/out --autoreview ./old
 python3 benchmarks/corpus/compare_probes.py --before ~/shipped-review/out/old-?/reviews.jsonl --after ~/shipped-review/out/new-?/reviews.jsonl
 ```
 

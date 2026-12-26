@@ -49,7 +49,8 @@ def interval(repositories, difference):
     for commit, value in difference.items():
         groups.setdefault(repositories[commit], []).append(value)
     groups, draw = list(groups.values()), random.Random(1)
-    if len(groups) < 5:
+    # No draw can show how likely a difference is if there is none.
+    if len(groups) < 5 or len(set(difference.values())) == 1:
         return ""
     means = sorted(mean(value for group in draw.choices(groups, k=len(groups)) for value in group) for _ in range(2000))
     return f" ({means[50]:+.0%} to {means[1949]:+.0%})"
