@@ -147,7 +147,7 @@ impl FixVerification {
     /// For a fix that no check ran on, and why.
     pub fn not_run(why: impl Into<String>) -> Self {
         let check = FixCheck { kind: FixCheckKind::Applies, status: FixCheckStatus::Skipped, command: None, detail: why.into() };
-        Self::from_checks(vec![check], 1)
+        Self { label: FixLabel::Unchecked, checks: vec![check], rounds: 1 }
     }
 
     /// The verification stored on `finding`, if any.

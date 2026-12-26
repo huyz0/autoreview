@@ -227,11 +227,15 @@ autoreview diff --base origin/main --execute repro,fix
   If the reviewer suggested a patch, that is checked first. The fixer writes
   one if there is none, if a check failed, or if the reviewer's patch isn't
   shown to fix a bug that a test showed. A patch that changes files that the
-  fixer may not is not run, and the fixer writes another. A fixer patch that no check failed becomes the finding's
-  suggestion. If the fixer has none, the reviewer's stays, with what its own
-  checks showed.
+  fixer may not is not run, and the fixer writes another. A fixer patch
+  that no check failed becomes the finding's suggestion. If the fixer has
+  none, the reviewer's stays, with what its own checks showed.
+- A test for a finding and a probe often show the same bug. If the fix for
+  one also comes out `verified` for the other, both get it, and the fixer
+  isn't asked again.
 - Each of the two stages handles at most `execution.fix.maxFixes` findings
-  (default 3), and model fixes stop at `--max-usd`.
+  (default 3), not counting those that got the fix of another. Model fixes
+  stop at `--max-usd`.
 
 Every checked finding gets `meta.fixVerification` in report.json (label,
 checks and rounds), a "fix …" line in the terminal and a **Checked fix**

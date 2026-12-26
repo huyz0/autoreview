@@ -669,7 +669,7 @@ fn a_model_may_change_the_findings_file_and_one_beside_it() {
             "clamp_test.go", "tests.rs", "test_clamp.py", "conftest.py", "clamp.test.ts", "pyproject.toml", "pytest.ini", "setup.cfg",
             "tox.ini", "package.json", "go.mod", "Cargo.toml", "Makefile", "setup.py", "build.rs", "vitest.config.ts", "jest.setup.js", "setupTests.ts",
             "test.js", "clamp-test.js", "clamp_test.ts", "clamp.cy.ts", "test.rs", "ClampSpec.scala", "jest-setup.ts", "clampTest.php",
-            "build.gradle.kts", "build.sbt", "mix.exs", "karma.conf.js", ".mocharc.js",
+            "build.gradle.kts", "build.sbt", "mix.exs", "karma.conf.js", ".mocharc.js", "setup.ts", "setupVitest.ts",
         ] {
             std::fs::write(dir.path().join(named(name)), "a\n").unwrap();
             cases.push((clamp.clone() + &edit(&named(name)), false));
@@ -678,7 +678,7 @@ fn a_model_may_change_the_findings_file_and_one_beside_it() {
         git(dir.path(), &["add", "."]);
         git(dir.path(), &["rm", "-q", "--cached", &named("_version.py")]);
         cases.push((clamp.clone() + &edit(&named("_version.py")), false));
-        for name in ["latest.py", "config.py", "contest.go", "inspector.go"] {
+        for name in ["latest.py", "config.py", "contest.go", "inspector.go", "config.js", "appConfig.ts", "useSetup.ts"] {
             std::fs::write(dir.path().join(named(name)), "a\n").unwrap();
             git(dir.path(), &["add", &named(name)]);
             cases.push((clamp.clone() + &edit(&named(name)), true));
@@ -688,6 +688,9 @@ fn a_model_may_change_the_findings_file_and_one_beside_it() {
             assert_eq!(outside.is_none(), allowed, "{outside:?}: {patch}");
         }
     }
+    // Only the old name is one that git refuses, and that is no reason to stop.
+    let leaves = rename("../clamp.go", "clamp.go");
+    assert!(outside_scope(dir.path(), "clamp.go", &leaves).unwrap().is_some());
     // No shell sees the name.
     assert_eq!(outside_scope(dir.path(), "app/[id]/a b.js", &edit("app/[id]/a b.js").replace("a b.js\n", "a b.js\t\n")).unwrap(), None);
     // The finding's own file proves nothing if it isn't code.

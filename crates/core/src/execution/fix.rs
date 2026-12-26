@@ -87,7 +87,10 @@ pub fn outside_scope(checkout: &Path, finding_path: &str, patch: &str) -> anyhow
         return Ok(None);
     };
     // Git names a renamed file only by its new name, which in reverse is the old one.
-    paths.extend(numstat_paths(checkout, &patch_file, &["--reverse"])?);
+    match numstat_paths(checkout, &patch_file, &["--reverse"]) {
+        Ok(old) => paths.extend(old),
+        Err(err) => return Ok(Some(format!("which files it changes is unclear: {err:#}"))),
+    }
     let paths: BTreeSet<&str> = paths.iter().map(String::as_str).collect();
     Ok(allowed_files(checkout, finding_path, paths.into_iter()).err())
 }
@@ -146,8 +149,12 @@ fn named_like_test(path: &str) -> bool {
         last = c;
     }
     let script = matches!(language_for_path(path), Some(TestLanguage::JavaScript | TestLanguage::TypeScript));
+    if script && name.split('.').next() == Some("setup") {
+        return true;
+    }
     words.split_whitespace().any(|word| {
-        matches!(word, "test" | "tests" | "spec" | "specs" | "e2e" | "cy" | "mock" | "mocks") || script && matches!(word, "setup" | "config" | "conf")
+        matches!(word, "test" | "tests" | "spec" | "specs" | "e2e" | "cy" | "mock" | "mocks" | "pytest")
+            || script && matches!(word, "jest" | "vitest" | "mocha" | "karma" | "jasmine" | "cypress" | "playwright")
     })
 }
 

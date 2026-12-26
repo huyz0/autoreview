@@ -354,6 +354,29 @@ fn a_bug_that_a_probe_caught_gets_a_fix() {
     assert!(finding["suggestion"]["patch"].as_str().unwrap().contains("+\tif v > hi {"), "{finding}");
 }
 
+/// The test for the finding and the probe show the same bug. The second fix
+/// costs no model call and isn't counted.
+#[cfg(unix)]
+#[test]
+fn one_fix_serves_a_finding_and_a_probe_of_the_same_bug() {
+    if !have("go") || !have("python3") {
+        return;
+    }
+    for notes in ["fixer: good", "reviewer: good, fixer: bad"] {
+        let config = "execution:\n  fix:\n    maxFixes: 1\n";
+        let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", BASE), (".autoreview/config.yaml", config)]);
+        repo.commit(&[("clamp.go", &format!("{HEAD}\n// {notes}\n"))], "clamp at the limit");
+        let (stdout, report) = review_repo(&repo, "deep", "repro,probe,fix", &["--execute-untrusted"]);
+        assert!(stdout.contains("then fixing up to 1 other finding(s)"), "{stdout}");
+        assert_eq!(stdout.matches("= the fix for ").count(), 1, "{stdout}");
+        assert_eq!(stdout.matches("✓ fix verified").count(), 2, "{stdout}");
+        let findings = report["findings"].as_array().unwrap();
+        let fixed: Vec<_> = findings.iter().filter(|finding| finding["meta"]["fixVerification"]["label"] == "verified").collect();
+        assert_eq!(fixed.len(), 2, "{report}");
+        assert_eq!(fixed[0]["suggestion"], fixed[1]["suggestion"]);
+    }
+}
+
 /// The label is always that of the patch the finding carries.
 #[cfg(unix)]
 #[test]

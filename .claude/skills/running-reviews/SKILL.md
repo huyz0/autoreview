@@ -128,7 +128,7 @@ model's fix without a reproduced test stops at `builds`, or at
 `unchecked` if the compile check was skipped.
 
 `--execute fix` on `autoreview diff` does the same during the review:
-tool patches are checked, the fixer writes up to `execution.fix.maxFixes`
+patches from tools and the reviewer are checked, the fixer writes up to `execution.fix.maxFixes`
 fixes, and each finding shows `fix verified`, `fix builds` or `fix
 rejected`. Only `verified` tool patches are marked safe-autofix.
 

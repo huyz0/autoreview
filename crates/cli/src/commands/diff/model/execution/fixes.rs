@@ -42,14 +42,13 @@ fn has_patch(finding: &Finding) -> bool {
     finding.suggestion.as_ref().is_some_and(|suggestion| suggestion.patch.is_some())
 }
 
-/// Tool patches to check, then findings for the fixer, each capped at
-/// `execution.fix.maxFixes`.
+/// Tool patches to check, at most `max`, then all findings that the fixer
+/// may take, in the order it takes them.
 fn targets(findings: &[Finding], max: usize, min_severity: Severity) -> (Vec<usize>, Vec<usize>) {
     let from_tool = |f: &Finding| has_patch(f) && f.source.kind == FindingSourceKind::Analyzer;
     let mechanical = (0..findings.len()).filter(|&index| from_tool(&findings[index])).take(max).collect();
     let mut model = repro::select_fix_targets(findings, findings.len(), min_severity);
     model.retain(|&index| !from_tool(&findings[index]));
-    model.truncate(max);
     (mechanical, model)
 }
 
@@ -107,14 +106,15 @@ pub(super) fn fix_findings(
     let review = run.review;
     let repo = &review.options.repo_root;
     let env = &prepared.env;
-    let (mechanical, model) = targets(findings, env.config.fix.max_fixes, env.config.min_severity);
+    let max = env.config.fix.max_fixes;
+    let (mechanical, model) = targets(findings, max, env.config.min_severity);
     if mechanical.is_empty() && model.is_empty() {
         return Ok(());
     }
     println!(
-        "  fix:            checking {} suggested fix(es), writing up to {}...",
-        mechanical.len() + model.iter().filter(|&&index| has_patch(&findings[index])).count(),
-        model.len()
+        "  fix:            checking {} tool fix(es), then fixing up to {} other finding(s)...",
+        mechanical.len(),
+        model.len().min(max)
     );
     let checkout = env.checkout(Side::Head);
     let head = git_path_value(checkout, &["rev-parse", "HEAD"])?;
@@ -142,11 +142,22 @@ pub(super) fn fix_findings(
         max_turns: FIXER_TURNS,
         deadline: Some(deadline),
     };
+    let mut left = max;
+    let mut accepted: Vec<usize> = Vec::new();
     for index in model {
         if Instant::now() >= deadline {
             break;
         }
+        // It costs no model call, so it is also tried when none is left.
+        if fixed_by_another(env, &head, findings, index, &accepted, &mut gone(index))? {
+            continue;
+        }
+        if left == 0 {
+            continue;
+        }
+        left -= 1;
         if reviewer_patch_holds(env, &head, &mut findings[index], &mut gone(index))? {
+            accepted.push(index);
             continue;
         }
         // The checks of the next finding's own patch cost nothing.
@@ -157,7 +168,10 @@ pub(super) fn fix_findings(
         usage.add(&result.usage);
         match (result.verification, result.patch) {
             (Some(verification), Some(patch)) => {
-                record(&mut findings[index], &verification, Some(patch))
+                record(&mut findings[index], &verification, Some(patch));
+                if verification.label != FixLabel::Rejected {
+                    accepted.push(index);
+                }
             }
             _ => println!(
                 "    · no fix: {} — {}",
@@ -166,6 +180,36 @@ pub(super) fn fix_findings(
         }
     }
     Ok(())
+}
+
+/// Whether the fix of an `accepted` finding in the same file also makes the
+/// test pass that showed this one. A test for a finding and a probe often show
+/// the same bug. That fix then becomes this finding's too, unless the reviewer
+/// wrote one for it.
+fn fixed_by_another(
+    env: &ExecutionEnv,
+    head: &str,
+    findings: &mut [Finding],
+    index: usize,
+    accepted: &[usize],
+    gone: &mut dyn FnMut(&Path, &[String]) -> FixCheck,
+) -> anyhow::Result<bool> {
+    let finding = &findings[index];
+    if has_patch(finding) || !repro::is_reproduced(finding) {
+        return Ok(false);
+    }
+    let same_file = |&&other: &&usize| findings[other].location.path == finding.location.path;
+    for &other in accepted.iter().filter(same_file) {
+        let mut fixed = Finding { suggestion: findings[other].suggestion.clone(), ..finding.clone() };
+        let verification = check_own_patch(env, head, &fixed, gone)?;
+        if let Some(verification) = verification.filter(|verification| verification.label == FixLabel::Verified) {
+            println!("    = the fix for \"{}\" fixes this too:", findings[other].title);
+            record(&mut fixed, &verification, None);
+            findings[index] = fixed;
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Stores what the checks of the finding's own patch showed, or of the
