@@ -194,16 +194,17 @@ fn packages_beside(programs: &Path) -> PathBuf {
 }
 
 /// The directory of the program that `node` in `dir` leads to, if that is a
-/// Node with npm in a directory of its own below `home`. Beside a Python, as
-/// in a Conda environment, the programs need more than is shown.
+/// Node with npm in a directory of its own below `home`. If its `lib` holds
+/// more than packages, as in a Conda environment, the programs beside it can
+/// need libraries that are not shown.
 fn real_node(dir: &Path, home: &Path) -> Option<PathBuf> {
     let programs = dir.join("node").canonicalize().ok()?.parent()?.to_path_buf();
     let packages = packages_beside(&programs);
     let is_own = programs.ends_with("bin") && programs.starts_with(home) && programs.parent() != Some(home);
     let has_npm = packages.join("npm/package.json").is_file() && packages.canonicalize().ok()? == packages;
-    let has_python = ["python", "python3"].iter().any(|name| programs.join(name).exists());
+    let has_only_packages = packages.parent()?.read_dir().ok()?.count() == 1;
     // Nothing is hidden if the home directory is `/`.
-    (home.parent().is_some() && is_own && has_npm && !has_python).then_some(programs)
+    (home.parent().is_some() && is_own && has_npm && has_only_packages).then_some(programs)
 }
 
 /// A bubblewrap `Command` without rights that shows the whole file system
@@ -245,7 +246,7 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
             if let Some(home) = dirs::home_dir() {
                 hide_home(&mut bwrap, &home);
                 let mut shown: Vec<_> = TOOLCHAIN_HOME_DIRS.iter().map(|dir| home.join(dir)).collect();
-                shown.extend(spec.readable.iter().cloned());
+                shown.extend(spec.readable.iter().chain(spec.writable.iter().map(|dir| &dir.at)).cloned());
                 let path = spec.env.iter().find(|(name, _)| name == "PATH");
                 for (dir, place) in path.map(|(_, path)| node_dirs(path, &home, shown)).unwrap_or_default() {
                     bwrap.arg("--ro-bind-try").arg(dir).arg(place);
@@ -359,7 +360,7 @@ mod tests {
         assert!(shown_node(&home, "tools/v24/bin", &["tools/v24/bin/mine"]).is_empty());
         // The user's own programs, and a Conda environment.
         assert!(shown_node(&home, "bin", &[]).is_empty());
-        std::fs::write(home.join("conda/bin/python3"), "").unwrap();
+        std::fs::write(home.join("conda/lib/libnode.so.137"), "").unwrap();
         assert!(shown_node(&home, "conda/bin", &[]).is_empty());
         assert!(shown_node(&home, "none", &[]).is_empty());
         assert!(node_dirs(OsStr::new("bin:."), &home, Vec::new()).is_empty());
