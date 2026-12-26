@@ -653,17 +653,25 @@ mod tests {
         std::fs::write(&hook, "#!/bin/sh\necho started >> started\n").unwrap();
         std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
         let run = |mut git: Command, args: &[&str]| assert!(git.args(args).current_dir(checkout.path()).status().unwrap().success());
+        // Always with something new: git runs the hook only if it writes the
+        // index.
+        let changes = std::cell::Cell::new(0);
+        let add = |git: Command| {
+            changes.set(changes.get() + 1);
+            std::fs::write(checkout.path().join("file"), "x".repeat(changes.get())).unwrap();
+            run(git, &["add", "-A"]);
+        };
         run(Command::new("git"), &["init", "-q"]);
         let started = checkout.path().join("started");
         for (key, value) in [("core.hooksPath", "hooks"), ("core.fsmonitor", "hooks/post-index-change")] {
             run(Command::new("git"), &["config", key, value]);
-            run(elsewhere(Command::new("git")), &["add", "-A"]);
+            add(elsewhere(Command::new("git")));
             // From `git -c`, which started a hook that started autoreview.
             let mut git = Command::new("git");
             git.env("GIT_CONFIG_PARAMETERS", starting_no_program(Some(format!("'{key}'='{value}'").into())));
-            run(git, &["add", "-A"]);
+            add(git);
             assert!(!started.exists(), "{key}");
-            run(Command::new("git"), &["add", "-A"]);
+            add(Command::new("git"));
             std::fs::remove_file(&started).unwrap();
             run(Command::new("git"), &["config", "--unset", key]);
         }
