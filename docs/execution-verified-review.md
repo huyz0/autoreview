@@ -431,8 +431,9 @@ config.
 
 ## Cost
 
-A probe pass costs one planning call, one or more repair calls per broken
-probe (also if it appends to a file that isn't in the repository), one judge call per probe that fails on head, and the test runs.
+A probe pass costs one planning call, up to `repairRounds` repair calls per
+broken probe, one more call for a probe that appends to a file that isn't in
+the repository, one judge call per probe that fails on head, and the test runs.
 
 Each tested finding costs one to `1 + repairRounds` writer calls, one judge
 call, and up to `flakeRuns + 1` test runs (one more if base times out). The

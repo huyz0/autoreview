@@ -180,8 +180,8 @@ struct Session<'a> {
     env: &'a ExecutionEnv,
     options: &'a ProbeOptions<'a>,
     usage: Usage,
-    /// The test files that probes created so far, as they last ran. None of
-    /// them is in the checkout any more.
+    /// The test files that probes created so far, as they last ran, without
+    /// those that `with_own_file` asked for. None is in the checkout now.
     created: HashMap<String, String>,
 }
 
@@ -209,7 +209,10 @@ impl Session<'_> {
     /// Asks it to write such a probe a complete file. Joining the two would
     /// not do: the other test's failure could pass for this one's.
     fn with_own_file(&mut self, mut probe: Probe) -> anyhow::Result<Option<Probe>> {
-        if probe.mode != Some(PlaceMode::Append) || self.env.head.join(&probe.file).exists() {
+        // One that only base has could not be created there, and the test
+        // would not run on base.
+        let exists = [&self.env.head, &self.env.base].iter().any(|checkout| checkout.join(&probe.file).exists());
+        if probe.mode != Some(PlaceMode::Append) || exists {
             return Ok(Some(probe));
         }
         let prompt = own_file_prompt(&probe, self.created.get(&probe.file).map(String::as_str));
@@ -228,11 +231,12 @@ impl Session<'_> {
     /// the test as it finally ran and the head run, or why it never ran.
     fn run_head(&mut self, probe: Probe) -> anyhow::Result<Result<(Probe, ReproTest, TestRun), String>> {
         let file = probe.file.clone();
+        let creates = probe.mode != Some(PlaceMode::Append);
         let Some(mut probe) = self.with_own_file(probe)? else {
             return Ok(Err(format!("'{file}', which the test appends to, does not exist")));
         };
         for round in 0..=self.env.config.repair_rounds {
-            if probe.mode != Some(PlaceMode::Append) {
+            if creates {
                 self.created.insert(file.clone(), probe.code.clone());
             }
             let command = match self.env.command(Side::Head, &probe.file, &probe.name, false) {

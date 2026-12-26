@@ -194,16 +194,19 @@ fn a_probe_appended_to_the_file_of_another_one_gets_its_own() {
         plan(vec![
             probe("limit", "clamp_probe_test.go", "TestProbeLimit", &limit, 5, "\tif v >= hi {"),
             appended("TestProbeDouble", double),
+            appended("TestProbeLimitAgain", ""),
         ]),
         judge(true),
         rewrite(false, &whole),
         judge(true),
+        rewrite(true, ""),
     ]);
     let run = run_probes(&backend, &env, "", "", &options());
     let outcomes: Vec<_> = run.results.iter().map(|result| result.outcome).collect();
-    assert_eq!(outcomes, [ProbeOutcome::Caught, ProbeOutcome::Caught], "{:?}", run.results);
+    assert_eq!(outcomes, [ProbeOutcome::Caught, ProbeOutcome::Caught, ProbeOutcome::Inconclusive], "{:?}", run.results);
     let prompts = backend.prompts.lock().unwrap();
     assert!(prompts[2].contains(&limit) && prompts[2].contains(double), "{}", prompts[2]);
+    assert!(prompts[4].contains(&limit), "the file as its probe created it: {}", prompts[4]);
     let reproduction: Reproduction =
         serde_json::from_value(run.findings[1].meta.as_ref().unwrap()[META_KEY].clone()).unwrap();
     let test = reproduction.test.unwrap();
@@ -218,7 +221,17 @@ fn a_probe_appended_to_a_missing_file_is_inconclusive_if_the_model_gives_up() {
     let backend = scripted(&[plan(vec![appended("TestProbeLost", "")]), rewrite(true, "")]);
     let run = run_probes(&backend, &env, "", "", &options());
     assert_eq!(run.results[0].outcome, ProbeOutcome::Inconclusive, "{:?}", run.results);
-    assert!(run.results[0].reason.contains("does not exist"), "{:?}", run.results);
+    assert!(run.results[0].reason.contains("which the test appends to"), "{:?}", run.results);
+}
+
+#[test]
+fn a_probe_appended_to_a_file_that_the_change_deletes_is_not_rewritten() {
+    let Some((_scratch, env)) = go_env() else { return };
+    std::fs::write(env.base.join("clamp_probe_test.go"), go_test("TestExisting", "")).unwrap();
+    let backend = scripted(&[plan(vec![appended("TestProbeLost", "")])]);
+    let run = run_probes(&backend, &env, "", "", &options());
+    assert_eq!(run.results[0].outcome, ProbeOutcome::Inconclusive, "{:?}", run.results);
+    assert_eq!(backend.prompts.lock().unwrap().len(), 1);
 }
 
 #[test]
