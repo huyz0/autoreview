@@ -11,7 +11,7 @@ use autoreview_core::analyzers::ast_grep::run_ast_grep_scoped;
 use autoreview_core::{run_golangci_lint, ResolvedRulePack};
 use autoreview_langsupport::Language;
 use autoreview_schema::{
-    AgentFinding, AnalysisCoverageIssue, ArtifactChecksConfig, Finding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+    AgentFinding, AnalysisCoverageIssue, ArtifactChecksConfig, Finding, FindingSource, FindingSourceKind, Location, LocationRange, PatchSafety, Severity, Side,
     FIX_META_KEY,
 };
 
@@ -96,6 +96,8 @@ impl CredentialRedaction {
             if shows {
                 println!("  [note] the patch for '{}' is left out, as it shows a credential", finding.title);
                 suggestion.patch = None;
+                suggestion.safety = PatchSafety::NeedsReview;
+                suggestion.description.push_str(" (The patch is left out, as it shows a credential.)");
                 if let Some(meta) = &mut finding.meta {
                     meta.remove(FIX_META_KEY);
                 }
@@ -1240,7 +1242,7 @@ fn deleted_in_snapshot(root: &Path, path: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{artifact_findings, deleted_in_snapshot, ArtifactChecksConfig, CredentialRedaction, Finding, ReviewInput};
+    use super::{artifact_findings, deleted_in_snapshot, ArtifactChecksConfig, CredentialRedaction, Finding, PatchSafety, ReviewInput};
 
     #[test]
     fn a_patch_that_shows_a_credential_is_left_out() {
@@ -1255,7 +1257,7 @@ mod tests {
                 "id": "f1", "fingerprints": {"primary": "p"}, "source": {"kind": "agent", "tool": "claude-code"},
                 "category": "correctness", "severity": "low", "confidence": 1.0, "title": "t", "message": "m",
                 "location": {"path": path, "range": {"startLine": 6}, "snippet": "", "side": "new"},
-                "suggestion": {"description": "d", "patch": patch, "safety": "needs-review"},
+                "suggestion": {"description": "d", "patch": patch, "safety": "safe-autofix"},
                 "meta": {"fixVerification": {"label": "verified", "checks": []}, "reproduction": 1}
             }))
             .unwrap()
@@ -1270,7 +1272,10 @@ mod tests {
             let mut findings = [finding(path, &patch)];
             redaction.withhold_patches(dir.path(), findings.iter_mut());
             let [finding] = findings;
-            assert_eq!(finding.suggestion.unwrap().patch.is_some(), kept, "{patch}");
+            let suggestion = finding.suggestion.unwrap();
+            assert_eq!(suggestion.patch.is_some(), kept, "{patch}");
+            assert_eq!(suggestion.safety == PatchSafety::SafeAutofix, kept);
+            assert_eq!(suggestion.description, if kept { "d" } else { "d (The patch is left out, as it shows a credential.)" });
             let meta = finding.meta.unwrap();
             assert_eq!(meta.contains_key("fixVerification"), kept);
             assert!(meta.contains_key("reproduction"));

@@ -32,8 +32,8 @@ pub fn rebuild(checkout: &Path, path: &str, patch: &str) -> Result<String, Strin
         let found: Vec<usize> = lines.windows(hunk.old.len()).enumerate().filter(|(_, window)| *window == hunk.old).map(|(at, _)| at).collect();
         match found[..] {
             [at] => edits.push((at, hunk)),
-            [] => return Err(format!("the lines it replaces are not in {path}: {}", hunk.old.concat().trim())),
-            _ => return Err(format!("the lines it replaces are in {path} {} times: {}", found.len(), hunk.old.concat().trim())),
+            [] => return Err(format!("the lines it replaces are not in {path}: {}", quote(&hunk.old.concat()))),
+            _ => return Err(format!("the lines it replaces are in {path} {} times: {}", found.len(), quote(&hunk.old.concat()))),
         }
     }
     edits.sort_by_key(|(at, _)| *at);
@@ -51,6 +51,13 @@ pub fn rebuild(checkout: &Path, path: &str, patch: &str) -> Result<String, Strin
         return Err("it changes nothing".into());
     }
     unified_diff(path, &content, &after).ok_or_else(|| format!("{path} must end with a newline"))
+}
+
+/// The start of a text from the patch, short enough for one sentence.
+fn quote(text: &str) -> String {
+    let first = text.trim().lines().next().unwrap_or_default().trim_end();
+    let short: String = first.chars().take(80).collect();
+    format!("`{short}{}`", if short.len() < text.trim().len() { "…" } else { "" })
 }
 
 #[derive(PartialEq)]
@@ -106,7 +113,7 @@ fn hunks(path: &str, patch: &str) -> Result<Vec<Hunk>, String> {
                 return Err(format!("it says that a line of {path} has no line ending"));
             }
             if !matches!(mark, " " | "-" | "+") {
-                return Err(format!("it can't be read: {}", line.trim()));
+                return Err(format!("it can't be read: {}", quote(line)));
             }
             if mark != "+" {
                 hunk.old.push(text.into());
@@ -115,7 +122,7 @@ fn hunks(path: &str, patch: &str) -> Result<Vec<Hunk>, String> {
                 hunk.new.push(text.into());
             }
         } else if !empty && !line.starts_with("index ") {
-            return Err(format!("it can't be read, or does more than edit {path}: {}", line.trim()));
+            return Err(format!("it can't be read, or does more than edit {path}: {}", quote(line)));
         }
     }
     if state == At::Named || hunks.is_empty() {

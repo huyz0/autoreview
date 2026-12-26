@@ -453,6 +453,39 @@ fn replay_excludes_unmodeled_keyed_cleanup() {
 }
 
 #[test]
+fn no_patch_in_the_report_shows_a_credential() {
+    let key = format!("sk-ant-api03-{}xYz12_-AA", "Ab3dEf6hIj9kLm2n".repeat(5));
+    let source = |call: &str| format!("import anthropic\n\nclient = anthropic.Anthropic(api_key=\"{key}\")\n{call}(1)\n");
+    let repo = init_repo(&[("a.py", &source("run"))]);
+    let base = current_commit(repo.path());
+    repo.commit(&[("a.py", &source("badcall"))], "call");
+    let pack = tempfile::tempdir().unwrap();
+    std::fs::write(pack.path().join("rulepack.yaml"), "id: custom\nversion: '1'\n").unwrap();
+    std::fs::write(pack.path().join("rule.yml"), "id: no-badcall\nlanguage: Python\ncategory: correctness\nseverity: warning\nmessage: Use goodcall.\nrule: {pattern: badcall($A)}\nfix: goodcall($A)\n").unwrap();
+    std::fs::create_dir_all(repo.path().join(".autoreview")).unwrap();
+    let path = serde_json::to_string(&pack.path().to_string_lossy()).unwrap();
+    for (trust, list) in [("full", "findings"), ("shadow", "suppressed")] {
+        std::fs::write(repo.path().join(".autoreview/rulepacks.yaml"), format!("packs:\n  - id: custom\n    trust: {trust}\n    source: {{ kind: local, path: {path} }}\n")).unwrap();
+        let report_path = pack.path().join("report.json");
+        Command::cargo_bin("autoreview")
+            .unwrap()
+            .current_dir(repo.path())
+            .args(["diff", "--base", &base, "--static-only", "--report-json"])
+            .arg(&report_path)
+            .assert()
+            .success();
+        let text = std::fs::read_to_string(report_path).unwrap();
+        assert!(!text.contains(&key), "{trust}");
+        let report: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let shown = report[list].as_array().unwrap().iter().any(|entry| {
+            let suggestion = &entry.get("finding").unwrap_or(entry)["suggestion"];
+            suggestion["description"].as_str().is_some_and(|text| text.contains("left out"))
+        });
+        assert!(shown, "{trust}: {text}");
+    }
+}
+
+#[test]
 fn replay_evaluates_a_registered_custom_call_sequence_rule() {
     let bad = "package main\nimport \"os\"\nfunc move(a, b string) { os.Rename(a, b) }\n";
     let fixed =
