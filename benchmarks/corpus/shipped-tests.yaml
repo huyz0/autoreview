@@ -281,6 +281,12 @@ cases:
     split: train
     bug: "A key named __proto__ is copied like any other, which sets the prototype of the copy."
     shows: "test/index.test.ts::prototype pollution prevention"
+  - repo: streamich/memfs
+    commit: 5e5e5ca4726f615d2fa7a5dd9ae27341c6a38682
+    language: TypeScript/JavaScript
+    split: train
+    bug: "Reading behind the end of a file computes a negative length, and the stream fails with ERR_OUT_OF_RANGE."
+    shows: "src/__tests__/volume/ReadStream.test.ts::ReadStream should handle createReadStream with start parameter"
   - repo: better-auth/utils
     commit: 8fa3407a9a8d2a034d1721d648908ed2b485b0f0
     language: TypeScript/JavaScript
@@ -411,9 +417,6 @@ dropped:
   - repo: typescript-eslint/typescript-eslint
     commit: 8417ebcb66ae676e158d76701c9a370a3138e376
     reason: "About speed, and the test needs the built files of another package of the repository."
-  - repo: streamich/memfs
-    commit: 5e5e5ca4726f615d2fa7a5dd9ae27341c6a38682
-    reason: "The fix also turns a demo into what the test does, which the reviewer would see."
   - repo: graphql-hive/graphql-yoga
     commit: 3f0338cc67259925c0220485a4acc20ac1d09c8f
     reason: "About speed."

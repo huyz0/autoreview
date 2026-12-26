@@ -456,18 +456,25 @@ def rust_toolchain():
     return [Path(output.strip())] if code == 0 and output.strip() != "/usr" else []
 
 
-@functools.cache
-def node_tools():
-    """Node, npm and Corepack, as (source, target) to show and (target, link) to make. Not the
-    directory that they are in, which can be one like `~/.local` with files of the user."""
+def node_program():
+    """The file of Node, or None."""
     if not shutil.which("node"):
-        return [], []
+        return None
     # Without the options that can make Node print more than this.
     env = dict(os.environ)
     env.pop("NODE_OPTIONS", None)
     done = subprocess.run(["node", "-p", "process.execPath"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
     node = Path(done.stdout.strip())
-    if done.returncode != 0 or not node.is_file() or node.is_relative_to("/usr/bin"):
+    return node if done.returncode == 0 and node.is_file() else None
+
+
+@functools.cache
+def node_tools():
+    """Node, npm and Corepack, as (source, target) to show and (target, link) to make. Not the
+    directory that they are in, which can be one like `~/.local` with files of the user."""
+    node = node_program()
+    # The sandbox shows all of /usr.
+    if not node or node.is_relative_to("/usr/bin"):
         return [], []
     packages = node.parent.parent / "lib/node_modules"
     programs = {"npm": "npm/bin/npm-cli.js", "npx": "npm/bin/npx-cli.js", "corepack": "corepack/dist/corepack.js"}
