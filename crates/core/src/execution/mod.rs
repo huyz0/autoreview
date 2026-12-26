@@ -194,7 +194,7 @@ impl ExecutionEnv {
             return Default::default();
         }
         let project = test.cwd.strip_prefix(checkout).unwrap_or(Path::new(""));
-        let path = std::env::var_os("PATH").filter(|_| self.sandbox == SandboxKind::Bubblewrap);
+        let path = std::env::var_os("PATH");
         python.environment(&test.dirs, path.as_deref(), |environment| {
             self.has_pytest(&self.head, project, environment)
                 && (self.base == self.head || self.has_pytest(&self.base, project, environment))

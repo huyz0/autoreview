@@ -350,23 +350,32 @@ Plug'n'Play or Rush. Things to know:
   `tsconfig.json` of its own, that check is skipped. To have one, set another
   command in `execution.fix.buildCommands`.
 
-Python tests use the Python on your `PATH` if it has pytest. If it has not, they
-use the virtual environment `.venv` or `venv` in your repository: the nearest one
-with pytest, from the directory of the test upwards. To compile, and to run all
-tests of a project, that is from the project's directory upwards, and then from
-that of the changed file. The base and the head use the same. The environment
-needs the project's dependencies too. An editable install (`pip install -e .`,
-`uv sync`) points at your working tree; tests import the same package from the
-checkout instead, so they run the reviewed code. If that can't be set up, the
-report notes `python_imports_unchanged`. Things to know:
+Python tests use the first of these that has pytest:
 
-- Activate the project's environment if it is somewhere else, or if another
-  Python on your `PATH` has pytest but not the project's dependencies.
-- Under `bwrap`, tests see little of your home directory. If they find no Python
-  with pytest on the `PATH` because of that, its environment is shown before a
-  `.venv` is looked for: read-only, with what you added to its `bin/activate`,
-  and with the Python that it was made from. A link that leads out of the
-  environment is not followed.
+1. The environment that you activated: a virtual environment, or one of conda
+   other than `base`.
+2. The virtual environment `.venv` or `venv` in your repository: the nearest one,
+   from the directory of the test upwards. To compile, and to run all tests of a
+   project, that is from the project's directory upwards.
+3. The first `python` on your `PATH`, if it belongs to no such environment.
+   Under `bwrap`, next is the first one that is not in a directory it hides.
+4. To compile, and to run all tests of a project, a `.venv` or `venv` from the
+   directory of the changed file upwards.
+
+The base and the head use the same. It needs the project's dependencies too. An
+editable install (`pip install -e .`, `uv sync`) points at your working tree;
+tests import the same package from the checkout instead, so they run the
+reviewed code. If that can't be set up, the report notes
+`python_imports_unchanged`. Things to know:
+
+- Activate the project's environment if it is somewhere else, or if there is a
+  `.venv` that lacks the project's dependencies.
+- What is activated is known from the first `python` on your `PATH`. The shims of
+  pyenv and asdf count as any other Python.
+- Under `bwrap`, tests see little of your home directory. The environment that
+  they use is shown, with the exceptions below: read-only, with what you added to
+  its `bin/activate`, and with the Python that it was made from. A link that leads
+  out of the environment is not followed.
 - These aren't shown, so add them to `readablePaths` if tests need them: the `src`
   directory of an environment, where `pip install -e git+https://…` puts
   packages (with your token, if the address had one); a Python that is installed
@@ -374,9 +383,10 @@ report notes `python_imports_unchanged`. Things to know:
   `shims` are on your `PATH`.
 - The change under review must not choose the programs that run, or what tests
   can see. So a `.venv` that has a file in git, or that is in a submodule or
-  behind a link, isn't used. If you activate one that has a file in git or is in
-  a submodule, `bwrap` doesn't show it either: add it to `readablePaths` if it is
-  in your home directory.
+  behind a link, isn't used. If you activate one that has a file in git, is in a
+  submodule, or is itself the top of a repository (`python -m venv .`), it counts
+  as any other Python on your `PATH`, and `bwrap` doesn't show it if it is in
+  your home directory: add it to `readablePaths` then.
 - The `.venv` of another worktree isn't used unless you activate it.
 - If you set a command of your own for Python, in any of the settings above, it
   gets the Python on the `PATH` and nothing more. If its environment is in your
