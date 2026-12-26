@@ -137,7 +137,17 @@ impl ExecutionEnv {
     /// The other sandbox kinds don't isolate the file system, so a copy
     /// would protect nothing.
     pub fn run_command(&self, checkout: &Path, test: &TestCommand) -> anyhow::Result<TestRun> {
-        self.run_command_for(checkout, test, Duration::from_secs(self.config.run_timeout_sec))
+        let limit = Duration::from_secs(self.config.run_timeout_sec);
+        let run = self.run_command_for(checkout, test, limit)?;
+        // The second if the settings name the projects by paths from there.
+        let is_lost = ["No test files found", "No projects were found"].iter().any(|text| run.output.contains(text));
+        let Some(above) = test.above().filter(|_| is_lost) else {
+            return Ok(run);
+        };
+        let above = self.run_command_for(checkout, &above, limit)?;
+        // Otherwise the first says more: this is not where the package runs its tests.
+        let has_run = matches!(above.outcome, TestOutcome::Passed | TestOutcome::Failed);
+        Ok(if has_run { TestRun { from_above: true, ..above } } else { run })
     }
 
     /// As `run_command`, for at most `limit`.
@@ -251,6 +261,26 @@ mod tests {
             .arg("version")
             .output()
             .is_ok_and(|output| output.status.success())
+    }
+
+    #[test]
+    fn a_test_that_is_not_found_runs_from_above() {
+        let scratch = tempfile::tempdir().unwrap();
+        let env = env(scratch.path(), detect_sandbox(), ExecutionConfig::default());
+        let nothing = "echo No test files found, exiting with code 1; exit 1";
+        let run = |shell: &str, above: &str| {
+            let from_above = Some((above.to_string(), env.head.clone()));
+            let test = TestCommand { language: TestLanguage::TypeScript, shell: shell.into(), cwd: env.head.clone(), dirs: Vec::new(), from_above };
+            env.run_command(&env.head, &test).unwrap()
+        };
+        assert_eq!(run(nothing, "echo ' Tests 1 passed'").outcome, TestOutcome::Passed);
+        assert!(run(nothing, "echo ' Tests 1 passed'").from_above);
+        assert_eq!(run("echo Error: No projects were found.; exit 1", "echo ' Tests 1 passed'").outcome, TestOutcome::Passed);
+        assert_eq!(run(nothing, "echo ' Tests 1 failed'; exit 1").outcome, TestOutcome::Failed);
+        // Not if that says no more, or if the first one did run.
+        assert!(run(nothing, "exit 127").output.contains("No test files found"));
+        assert!(!run(nothing, "exit 127").from_above);
+        assert_eq!(run("echo ' Tests 1 failed'; exit 1", "echo ' Tests 1 passed'").outcome, TestOutcome::Failed);
     }
 
     fn rust_package(dir: &Path, lib: &str) {

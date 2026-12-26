@@ -327,7 +327,10 @@ says the finding is a Go data race (the race detector needs cgo and a C
 compiler) and is empty otherwise; a race test whose command has no `{race}`
 is reported inconclusive rather than not reproduced. JavaScript and
 TypeScript use Jest instead of Vitest when `package.json` names Jest but not
-Vitest.
+Vitest. If it names neither, a `jest.config` or `vitest.config` file next to it
+decides, and then the next directory above. Jest runs in the directory that
+decided. If Vitest finds no file for a single test, and only a directory above
+has its settings, it runs once more from there.
 
 Under `bwrap`, JavaScript and TypeScript tests use the npm packages installed
 in your repository, so install them before the review. The packages of your own

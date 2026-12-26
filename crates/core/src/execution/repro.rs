@@ -358,8 +358,9 @@ fn try_on_base(env: &ExecutionEnv, test: &ReproTest) -> anyhow::Result<Option<Te
 
 /// Says which program a run lacked.
 pub(super) fn missing_tool(run: &TestRun) -> String {
-    // What a shell says, npx without and with a network, and Python.
-    let marks = ["not found", "only-if-cached", "npx canceled", "No module named pytest"];
+    // What a shell says, npx (without a network, with one, and of another
+    // version than the project asks for), and Python.
+    let marks = ["not found", "only-if-cached", "npx canceled", "Invalid devEngines", "No module named pytest"];
     let line = run.output.lines().find(|line| marks.iter().any(|mark| line.contains(mark))).unwrap_or("").trim();
     format!("the test command's program is not installed: {line}")
 }
@@ -470,18 +471,19 @@ impl Session<'_> {
                 attempt,
             )));
         }
-        let test = ReproTest {
+        let mut test = ReproTest {
             file: draft.file,
             name: draft.name,
             mode: draft.mode.unwrap_or(PlaceMode::Create),
             code: draft.code,
-            command: command.shell,
+            command: command.shown(self.env.checkout(Side::Head)),
             race: draft.race,
         };
         let head = match run_on(self.env, Side::Head, &test) {
             Ok(run) => run,
             Err(err) => return Ok(Step::Retry(RetryReason::NotPlaced, format!("The test file could not be placed: {err:#}."))),
         };
+        test.command = command.that_ran(&head).shown(self.env.checkout(Side::Head));
         if head.outcome == TestOutcome::Failed {
             return self.confirm(test, &head, attempt, last);
         }

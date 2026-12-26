@@ -300,15 +300,6 @@ fn project_commands(
     commands
 }
 
-fn shown(checkout: &Path, command: &TestCommand) -> String {
-    let dir = command.cwd.strip_prefix(checkout).unwrap_or(&command.cwd);
-    if dir.as_os_str().is_empty() {
-        command.shell.clone()
-    } else {
-        format!("(cd {} && {})", dir.display(), command.shell)
-    }
-}
-
 /// Check 3. Every touched project must compile. One that doesn't compile
 /// without the fix either says nothing about it: which errors a compiler
 /// reports then, and how many, can change without a new mistake.
@@ -347,7 +338,7 @@ fn first(env: &ExecutionEnv) -> &ExecutionEnv {
 fn projects(env: &ExecutionEnv, patch_file: &Path, commands: &[TestCommand], kind: FixCheckKind) -> FixCheck {
     let (mut passed, mut already_failing, mut unknown) = (Vec::new(), Vec::new(), Vec::new());
     for command in commands {
-        let text = shown(first(env).checkout(Side::Head), command);
+        let text = command.shown(first(env).checkout(Side::Head));
         match project(env, patch_file, command, kind) {
             Ok(Project::Passed) => passed.push(text),
             Ok(Project::NothingRan) => {}
@@ -524,7 +515,7 @@ fn repro_test(env: &ExecutionEnv, checkout: &Path, finding: &Finding) -> FixChec
             Ok(pair) => pair,
             Err(err) => return skipped(&format!("could not run the test: {err:#}")),
         };
-        let text = shown(checkout, &test_command);
+        let text = test_command.that_ran(&run).shown(checkout);
         match run.outcome {
             TestOutcome::Passed => command = Some(text),
             TestOutcome::Failed | TestOutcome::BuildError => {

@@ -6,6 +6,8 @@
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
+use super::runner::TestRun;
+
 /// A language autoreview knows how to run one test for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TestLanguage {
@@ -58,14 +60,13 @@ impl TestLanguage {
     }
 
     /// The built-in command, or `None` where no default is safe to guess.
-    /// `project` is the directory the command will run in.
-    fn default_template(self, project: &Path) -> Option<&'static str> {
+    fn default_template(self, jest: bool) -> Option<&'static str> {
         Some(match self {
             Self::Rust => "cargo test --offline --quiet {name}",
             Self::Go => "go test {dir} -count=1{race} -run '^{name}$'",
             Self::Python => "python -m pytest -q -p no:cacheprovider {file}::{name}",
             Self::JavaScript | Self::TypeScript => {
-                if uses_jest(project) {
+                if jest {
                     "npx --no-install jest {file} -t '{name}'"
                 } else {
                     "npx --no-install vitest run {file} -t '{name}'"
@@ -92,7 +93,7 @@ pub enum ProjectCommand {
 
 impl TestLanguage {
     /// The built-in fix-check command, or `None` where no default is safe.
-    fn default_project_template(self, kind: ProjectCommand, project: &Path) -> Option<&'static str> {
+    fn default_project_template(self, kind: ProjectCommand, jest: bool) -> Option<&'static str> {
         Some(match (kind, self) {
             (ProjectCommand::Build, Self::Rust) => "cargo check --offline --quiet --all-targets",
             // Without the commit in the binary: the sandbox can hide the
@@ -107,7 +108,7 @@ impl TestLanguage {
             (ProjectCommand::PackageTests, Self::Go) => "go test {dir} -count=1",
             (ProjectCommand::PackageTests, Self::Python) => "python -m pytest -q -p no:cacheprovider",
             (ProjectCommand::PackageTests, Self::JavaScript | Self::TypeScript) => {
-                if uses_jest(project) {
+                if jest {
                     "npx --no-install jest {dir}"
                 } else {
                     "npx --no-install vitest run --dir {dir}"
@@ -138,11 +139,15 @@ pub fn project_command(
     let language =
         TestLanguage::for_path(file).ok_or_else(|| CommandError::UnknownLanguage(file.to_string()))?;
     let file_path = Path::new(file);
-    let project = project_dir(checkout, file_path, language);
+    let own = overrides.contains_key(language.key());
+    let package = project_dir(checkout, file_path, language);
+    let jest = jest_dir(checkout, &package, language).filter(|_| !own && kind == ProjectCommand::PackageTests);
+    let uses_jest = jest.is_some();
+    let project = jest.unwrap_or(package);
     let cwd = checkout.join(&project);
     let template = match overrides.get(language.key()) {
         Some(template) => template.as_str(),
-        None => match language.default_project_template(kind, &cwd) {
+        None => match language.default_project_template(kind, uses_jest) {
             Some(template) => template,
             None => return Ok(None),
         },
@@ -155,7 +160,7 @@ pub fn project_command(
     let shell = template.replace("{dir}", &dir);
     // The project's comes first: this runs all its tests.
     let dirs = vec![project, file_path.parent().unwrap_or(file_path).to_path_buf()];
-    Ok(Some(TestCommand { language, shell, cwd, dirs }))
+    Ok(Some(TestCommand { language, shell, cwd, dirs, from_above: None }))
 }
 
 /// The test language for a source or test file, by extension.
@@ -163,9 +168,41 @@ pub fn language_for_path(path: &str) -> Option<TestLanguage> {
     TestLanguage::for_path(path)
 }
 
-fn uses_jest(project: &Path) -> bool {
-    std::fs::read_to_string(project.join("package.json"))
-        .is_ok_and(|manifest| manifest.contains("\"jest\"") && !manifest.contains("\"vitest\""))
+/// The directory to run Jest in for the tests of `package`, if they use Jest and
+/// not Vitest: the nearest one, from `package` to the checkout's root, whose
+/// package.json names one of the two, or that has settings of one. In a monorepo
+/// that is often the root.
+fn jest_dir(checkout: &Path, package: &Path, language: TestLanguage) -> Option<PathBuf> {
+    if !matches!(language, TestLanguage::JavaScript | TestLanguage::TypeScript) {
+        return None;
+    }
+    let of = |dir: &Path| {
+        let manifest = std::fs::read_to_string(checkout.join(dir).join("package.json")).unwrap_or_default();
+        let names = |program: &str| manifest.contains(&format!("\"{program}\""));
+        // What package.json names comes first.
+        match (names("vitest"), names("jest")) {
+            (true, _) => Some(false),
+            (_, true) => Some(true),
+            _ if has_settings(checkout, dir, &["vitest.config", "vitest.workspace"]) => Some(false),
+            _ => has_settings(checkout, dir, &["jest.config"]).then_some(true),
+        }
+    };
+    let (dir, is_jest) = package.ancestors().find_map(|dir| Some((dir, of(dir)?)))?;
+    is_jest.then(|| dir.to_path_buf())
+}
+
+/// Whether `dir` has a settings file with one of `names`.
+fn has_settings(checkout: &Path, dir: &Path, names: &[&str]) -> bool {
+    const ENDINGS: &[&str] = &["ts", "mts", "cts", "js", "mjs", "cjs", "json"];
+    names.iter().any(|name| ENDINGS.iter().any(|ending| checkout.join(dir).join(format!("{name}.{ending}")).is_file()))
+}
+
+/// The nearest directory above `package` with settings of Vitest. Vitest finds
+/// them from `package` too, but takes the paths in them, such as `root`, from
+/// the directory that it runs in.
+fn vitest_settings_above(checkout: &Path, package: &Path) -> Option<PathBuf> {
+    let has = |dir: &Path| has_settings(checkout, dir, &["vitest.config", "vite.config", "vitest.workspace"]);
+    (!has(package)).then(|| package.ancestors().skip(1).find(|dir| has(dir)))?.map(Path::to_path_buf)
 }
 
 /// One test, ready to run: the shell command and the directory to run it in.
@@ -180,6 +217,32 @@ pub struct TestCommand {
     /// the head. For a command that is for a whole project, from the project's
     /// and then from that of the changed file.
     pub dirs: Vec<PathBuf>,
+    /// The same test from a directory above, as `shell` and `cwd`, if the
+    /// command finds no test file.
+    pub from_above: Option<(String, PathBuf)>,
+}
+
+impl TestCommand {
+    /// The command to type in the root of `checkout`.
+    pub fn shown(&self, checkout: &Path) -> String {
+        let dir = self.cwd.strip_prefix(checkout).unwrap_or(&self.cwd);
+        if dir.as_os_str().is_empty() {
+            self.shell.clone()
+        } else {
+            format!("(cd {} && {})", dir.display(), self.shell)
+        }
+    }
+
+    /// `self` as it runs from the directory above.
+    pub(super) fn above(&self) -> Option<Self> {
+        let (shell, cwd) = self.from_above.clone()?;
+        Some(Self { shell, cwd, from_above: None, ..self.clone() })
+    }
+
+    /// The command that `run` is the result of.
+    pub(super) fn that_ran(self, run: &TestRun) -> Self {
+        self.above().filter(|_| run.from_above).unwrap_or(self)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -278,15 +341,27 @@ pub fn build_test_command(
     let language =
         TestLanguage::for_path(file).ok_or_else(|| CommandError::UnknownLanguage(file.to_string()))?;
     let file_path = Path::new(file);
-    let project = project_dir(checkout, file_path, language);
-    let cwd = checkout.join(&project);
-    let template = match overrides.get(language.key()) {
-        Some(template) => template.as_str(),
-        None => language
-            .default_template(&cwd)
-            .ok_or(CommandError::NoCommand(language.key()))?,
-    };
-    let relative = file_path.strip_prefix(&project).unwrap_or(file_path);
+    let own = overrides.get(language.key()).map(String::as_str);
+    let package = project_dir(checkout, file_path, language);
+    let jest = jest_dir(checkout, &package, language).filter(|_| own.is_none());
+    let template = own
+        .or_else(|| language.default_template(jest.is_some()))
+        .ok_or(CommandError::NoCommand(language.key()))?;
+    let is_vitest = own.is_none() && template.contains(" vitest ");
+    let above = is_vitest.then(|| vitest_settings_above(checkout, &package)).flatten();
+    let project = jest.unwrap_or(package);
+    let shell = |dir: &Path| fill_in(template, file_path.strip_prefix(dir).unwrap_or(file_path), name, race);
+    Ok(TestCommand {
+        language,
+        shell: shell(&project),
+        cwd: checkout.join(&project),
+        dirs: vec![file_path.parent().unwrap_or(file_path).to_path_buf()],
+        from_above: above.map(|dir| (shell(&dir), checkout.join(&dir))),
+    })
+}
+
+/// `template` for the test `name` in the file `relative` to where it runs.
+fn fill_in(template: &str, relative: &Path, name: &str, race: bool) -> String {
     let relative_text = relative.to_string_lossy();
     let dir = match relative.parent().map(|dir| dir.to_string_lossy().into_owned()) {
         Some(dir) if !dir.is_empty() => format!("./{dir}"),
@@ -296,18 +371,18 @@ pub fn build_test_command(
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let shell = template
+    template
         .replace("{file}", &relative_text)
         .replace("{name}", name)
         .replace("{stem}", &stem)
         .replace("{dir}", &dir)
-        .replace("{race}", if race { " -race" } else { "" });
-    Ok(TestCommand { language, shell, cwd, dirs: vec![file_path.parent().unwrap_or(file_path).to_path_buf()] })
+        .replace("{race}", if race { " -race" } else { "" })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::runner::TestOutcome;
 
     #[test]
     fn rejects_paths_that_leave_the_checkout_or_need_quoting() {
@@ -421,5 +496,51 @@ mod tests {
         std::fs::write(checkout.path().join("package.json"), r#"{"devDependencies":{"jest":"29"}}"#).unwrap();
         let command = build_test_command(checkout.path(), "src/a.test.ts", "parses", false, &BTreeMap::new()).unwrap();
         assert!(command.shell.starts_with("npx --no-install jest src/a.test.ts"));
+    }
+
+    #[test]
+    fn a_package_takes_the_test_runner_from_above() {
+        let checkout = tempfile::tempdir().unwrap();
+        let write = |file: &str, text: &str| {
+            let path = checkout.path().join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        let none = BTreeMap::new();
+        let command = |file: &str| build_test_command(checkout.path(), file, "x", false, &none).unwrap();
+        write("packages/a/package.json", r#"{"devDependencies":{"@jest/globals":"30"}}"#);
+        write("packages/b/package.json", r#"{"devDependencies":{"vitest":"4"}}"#);
+        write("package.json", r#"{"devDependencies":{"jest":"30"}}"#);
+        let a = command("packages/a/src/a.test.ts");
+        assert_eq!((a.shell.as_str(), a.cwd), ("npx --no-install jest packages/a/src/a.test.ts -t 'x'", checkout.path().join("")));
+        let all = project_command(checkout.path(), "packages/a/src/a.ts", ProjectCommand::PackageTests, &none).unwrap().unwrap();
+        assert_eq!((all.shell.as_str(), all.cwd), ("npx --no-install jest ./packages/a/src", checkout.path().join("")));
+        let build = project_command(checkout.path(), "packages/a/src/a.ts", ProjectCommand::Build, &none).unwrap().unwrap();
+        assert_eq!(build.cwd, checkout.path().join("packages/a"));
+        // Settings on the way there say where the package runs it.
+        write("packages/a/jest.config.js", "");
+        let a = command("packages/a/src/a.test.ts");
+        assert_eq!(a.shown(checkout.path()), "(cd packages/a && npx --no-install jest src/a.test.ts -t 'x')");
+        // Of Vitest, here from a package that the settings load.
+        write("packages/c/package.json", r#"{"scripts":{"test":"vitest run"}}"#);
+        write("packages/c/vitest.config.ts", "");
+        assert!(command("packages/c/src/c.test.ts").shell.starts_with("npx --no-install vitest run src/c.test.ts"));
+        // The nearer one counts, and an own command runs where it always did.
+        let b = command("packages/b/src/b.test.ts");
+        assert_eq!((b.shell.as_str(), b.cwd), ("npx --no-install vitest run src/b.test.ts -t 'x'", checkout.path().join("packages/b")));
+        assert_eq!(b.from_above, None);
+        let own = BTreeMap::from([("typescript".to_string(), "run {file}".to_string())]);
+        let own = build_test_command(checkout.path(), "packages/a/src/a.test.ts", "x", false, &own).unwrap();
+        assert_eq!((own.shell.as_str(), own.cwd, own.from_above), ("run src/a.test.ts", checkout.path().join("packages/a"), None));
+        // Settings above are for a second try, unless the package has its own.
+        write("vite.config.ts", "");
+        let above = ("npx --no-install vitest run packages/b/src/b.test.ts -t 'x'".to_string(), checkout.path().join(""));
+        let b = command("packages/b/src/b.test.ts");
+        assert_eq!(b.from_above, Some(above.clone()));
+        let run = |from_above| TestRun { outcome: TestOutcome::Passed, exit_code: Some(0), output: String::new(), wall_ms: 1, from_above };
+        assert_eq!(b.clone().that_ran(&run(false)), b);
+        assert_eq!(b.that_ran(&run(true)).shown(checkout.path()), above.0);
+        write("packages/b/vitest.config.mts", "");
+        assert_eq!(command("packages/b/src/b.test.ts").from_above, None);
     }
 }

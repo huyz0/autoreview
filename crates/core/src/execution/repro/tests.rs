@@ -236,6 +236,7 @@ fn a_missing_test_program_is_inconclusive_without_a_retry() {
         (format!("echo npm error code ENOTCACHED; echo \"{npx}\"; exit 1"), "org/vitest"),
         ("echo '/usr/bin/python: No module named pytest'; exit 1".into(), "/usr/bin/python"),
         ("echo 'npm error npx canceled due to missing packages: [vitest@5]'; exit 1".into(), "vitest@5"),
+        ("echo 'npm error code EBADDEVENGINES'; echo 'npm error EBADDEVENGINES Invalid devEngines.runtime'; exit 1".into(), "devEngines.runtime"),
     ] {
         env.config.commands.insert("go".into(), command);
         let backend = Scripted::new(&[draft(GOOD_TEST)]);
