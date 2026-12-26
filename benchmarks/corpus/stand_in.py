@@ -10,8 +10,8 @@ model could do better in this project.
 
 The other test files of the fix are in both trees, since the shipped test can
 need them, and the file with the test is in neither. In Rust, removing it can
-break the build, so there it stays as it was before the fix, and the shipped
-test is added as autoreview tells a model to: in a new file, or as a module of
+break the build. So there and in TypeScript it stays as it was before the fix, and
+the shipped test is added as autoreview tells a model to: in a new file, or as a module of
 its own. Whether it then still shows the bug is checked first, without autoreview.
 """
 
@@ -32,12 +32,14 @@ sys.path.insert(0, str(Path(__file__).parent))
 from assisted import REPORT_LINE, append_record, git  # noqa: E402
 from execution import execution_gaps, write_config  # noqa: E402
 from shipped_tests import (  # noqa: E402
-    FAILURES, INSTALL, LANGUAGES, RUN, Sandbox, checkout, clone, files_of, message, read, run, rust_toolchain, show, sides, split_lines, tree, with_entries,
+    FAILURES, INSTALL, JS, LANGUAGES, RUN, Sandbox, checkout, clone, files_of, message, read, run, rust_toolchain, show, sides, split_lines, tree, with_entries,
 )
 
-# What a Rust test is called when it is added. Its own name can be a part of
-# another's, and `cargo test` runs all that match.
+# What a test in Rust or TypeScript is called when it is added. Its own name can
+# be a part of another's, and all that match are run. A title can also have
+# characters that autoreview takes from no model.
 ADDED = "autoreview_repro_shipped"
+JS_TEST = r"\b(?:it|test)(?:\.\w+)*\(\s*"
 
 # Not the project's Python, which could run anything: see `review`.
 STAND_IN = f"#!{sys.executable} -I" + r'''
@@ -66,7 +68,8 @@ print(json.dumps({"type": "result", "subtype": "success", "result": "```json\n" 
 
 def find_test(repo, record):
     """(file, name) of a test that shows the bug, or None. For Go and Python, the
-    name is the one for the test command, for Rust that of the function."""
+    name is the one for the test command, for Rust that of the function, and for
+    TypeScript the title as it is in the code."""
     suffix = LANGUAGES[record["language"]]
     code = {path: show(repo, record["commit"], path) for kind, path in record["tests"] if kind != "D" and path.endswith(suffix)}
     found = (FIND[record["language"]](code, *shown.split("::", 1)) for shown in record["shows"])
@@ -97,7 +100,21 @@ def find_rust(code, root, test):
     return (found[0], name) if len(found) == 1 else None
 
 
-FIND = {"Go": find_go, "Python": find_python, "Rust": find_rust}
+def find_js(code, path, test):
+    # `test` has the titles of the groups that it is in before its own.
+    titles = [match[2] for match in re.finditer(JS_TEST + r"""(['"`])((?:(?!\1)[^\\\n$])+)\1""", code.get(path, ""))]
+    found = [title for title in titles if f" {test}".endswith(f" {title}")]
+    return (path, found[0]) if len(found) == 1 else None
+
+
+FIND = {"Go": find_go, "Python": find_python, "Rust": find_rust, JS: find_js}
+
+
+def js_answer(repo, record, target, title):
+    """As `rust_answer`, in a new file next to the shipped one."""
+    code = re.sub(JS_TEST + rf"""(['"`]){re.escape(title)}\1""", lambda match: match[0].replace(title, ADDED), show(repo, record["commit"], target))
+    name = re.sub(r"((\.(test|spec))?\.[cm]?[jt]sx?)$", r".autoreview\1", Path(target).name)
+    return {"file": str(Path(target).with_name(name)), "mode": "create", "name": ADDED, "code": code}
 
 
 def rust_answer(repo, record, target, function):
@@ -111,7 +128,7 @@ def rust_answer(repo, record, target, function):
     return {"file": target, "mode": "append", "name": ADDED, "code": code}
 
 
-def rust_project(repo, record, target, project):
+def project_with_target(repo, record, target, project):
     """As `make_project`, with `target` as it was, or empty if it is new."""
     others = [path for _, path in record["tests"] if path != target]
     start = tree(repo, record["parent"], record["commit"], others) if others else record["parent"]
@@ -122,10 +139,9 @@ def rust_project(repo, record, target, project):
     return two_commits(repo, sides(repo, record, start), project)
 
 
-def shows_bug(repo, commits, caches, answer, scratch):
+def shows_bug(repo, commits, language, answer, sandbox):
     """(whether the added test passes on the base and fails on the head, output),
-    in our own sandbox."""
-    directory = scratch / "check" / "project"
+    in `sandbox`."""
     results, text = [], ""
     for commit in commits:
         # Git places the test. A test that ran before can have left links to files of ours.
@@ -133,15 +149,15 @@ def shows_bug(repo, commits, caches, answer, scratch):
         if answer["mode"] == "append":
             code = f"{show(repo, commit, answer['file'])}\n{code}"
         blob = run(["git", "hash-object", "-w", "--stdin"], repo, given=code.encode("utf-8")).decode().strip()
-        checkout(repo, with_entries(repo, commit, f"100644 blob {blob}\t{answer['file']}\n"), directory)
-        sandbox = Sandbox(directory, caches)
-        problem = INSTALL["Rust"](sandbox, [answer["file"]])
+        checkout(repo, with_entries(repo, commit, f"100644 blob {blob}\t{answer['file']}\n"), sandbox.directory)
+        # Both commits have the same manifests, and what isn't tracked stays.
+        problem = None if results else INSTALL[language](sandbox, [answer["file"]])
         if problem:
             return False, problem
-        found, output, _ = RUN["Rust"](sandbox, [answer["file"]], only=answer["name"])
+        found, output, _ = RUN[language](sandbox, [answer["file"]], only=answer["name"])
         results.append(set(found.values()))
         text += output[-1500:]
-    shutil.rmtree(directory)
+    shutil.rmtree(sandbox.directory)
     # Of a test with parameters, one case is enough.
     return results[0] == {True} and False in results[1], text
 
@@ -254,21 +270,22 @@ class NotReady(Exception):
 def ready(repo, record, found, scratch, caches):
     """(project, commits, finding, test): the project in `scratch` and the two answers
     of the stand-in. Raises NotReady."""
-    (target, name), project, rust = found, scratch / "project", record["language"] == "Rust"
-    commits = (rust_project if rust else make_project)(repo, record, target, project)
+    (target, name), project, language = found, scratch / "project", record["language"]
+    add = {"Rust": rust_answer, JS: js_answer}.get(language)
+    commits = (project_with_target if add else make_project)(repo, record, target, project)
     line = changed_line(project, *commits, record["source"])
     if not line:
         raise NotReady("no line to report", "")
-    problem = INSTALL[record["language"]](Sandbox(project, caches), [target])
+    problem = INSTALL[language](Sandbox(project, caches), [target])
     if problem:
         raise NotReady("can't be installed", problem)
     # They can name programs to start and a place to push to. Installing can write them too.
     if os.path.lexists(project / ".autoreview"):
         raise NotReady("brings its own settings for autoreview", "")
     test = {"file": target, "mode": "create", "name": name, "code": show(repo, record["commit"], target)}
-    if rust:
-        test = rust_answer(repo, record, target, name)
-        shown, output = shows_bug(repo, commits, caches, test, scratch)
+    if add:
+        test = add(repo, record, target, name)
+        shown, output = shows_bug(repo, commits, language, test, Sandbox(scratch / "check/project", caches))
         if not shown:
             raise NotReady("the added test doesn't show the bug", output)
     path, number, text = line

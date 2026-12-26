@@ -26,6 +26,7 @@ Installing has a network. Each repository has its own caches.
 
 import argparse
 from collections import Counter
+import functools
 import json
 import os
 from pathlib import Path
@@ -54,14 +55,27 @@ MANIFEST = re.compile(
     r"(^|/)(go\.(mod|sum|work)|pyproject\.toml|setup\.(py|cfg)|requirements[^/]*\.txt|uv\.lock|poetry\.lock|pdm\.lock"
     r"|tox\.ini|conftest\.py)$")
 RUST_MANIFEST = re.compile(r"(^|/)(Cargo\.(toml|lock)|build\.rs|rust-toolchain(\.toml)?|\.cargo/config(\.toml)?)$")
+JS_MANIFEST = re.compile(
+    r"(^|/)(package(-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|bun\.lockb?|pnpm-(lock|workspace)\.yaml|\.npmrc|\.pnpmfile\.c?js"
+    r"|\.yarnrc(\.yml)?|\.yarn/.*|\.nvmrc|[tj]sconfig[^/]*\.json|\.babelrc[^/]*|\.swcrc|(vite|vitest|jest|babel)\.(config|workspace|preset|setup)\.[^/]*)$")
 # A comment that names the issue or the bug tells the reviewer the answer.
 TELLTALE = re.compile(r"(#|//|/\*).*(\b(bug|fix(e[sd])?|issue|regression)\b|#\d+)", re.I)
-LANGUAGES = {"Go": ".go", "Python": ".py", "Rust": ".rs"}
+JS_SUFFIXES = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
+# As the lists of repositories call it.
+JS = "TypeScript/JavaScript"
+# A suffix, or several.
+LANGUAGES = {"Go": ".go", "Python": ".py", "Rust": ".rs", JS: JS_SUFFIXES}
+MANIFESTS = {"Go": MANIFEST, "Python": MANIFEST, "Rust": RUST_MANIFEST, JS: JS_MANIFEST}
+# In JavaScript, a line of a `/* … */` starts with a star.
+JS_TELLTALE = re.compile(r"[-+]\s*\*.*(\b(bug|fix(e[sd])?|issue|regression)\b|#\d+)", re.I)
+# Snapshots, tests of types, and demos: they show what the test shows, but none of them is run.
+JS_BESIDE = re.compile(r"\.snap$|\.(test|spec)-d\.[cm]?tsx?$|\.stories\.[^/]*$|(^|/)(demos?|playgrounds?|stories)/")
 # A whole line, and none that means something to the compiler.
 COMMENTS = {
     ".go": re.compile(r"\s*//(?!go:|\s*\+build|line |export )"),
     ".py": re.compile(r"\s*#(?!!|.*coding[:=])"),
     ".rs": re.compile(r"\s*//"),
+    **dict.fromkeys(JS_SUFFIXES, re.compile(r"\s*//(?!/\s*<|\s*(@|#|eslint|biome|prettier|oxlint|tslint|istanbul|c8|v8))")),
 }
 # In Rust, tests can be in the file with the code. `test` can also be one of several conditions.
 CFG_TEST = r"#\[cfg\([^\]]*(?<!not\()\btest\b[^\]]*\)\]"
@@ -107,9 +121,10 @@ def candidate(repo, record, parent, args):
         return left_out(record, "the subject is not about a bug fix")
     files = changed_files(repo, parent, commit)
     suffix = LANGUAGES[record["language"]]
-    if any((RUST_MANIFEST if suffix == ".rs" else MANIFEST).search(path) for _, path, _ in files):
+    if any(MANIFESTS[record["language"]].search(path) for _, path, _ in files):
         return left_out(record, "changes a manifest")
-    is_test = {path: is_rust_test(repo, parent if kind == "D" else commit, path) if suffix == path[-3:] == ".rs" else bool(TEST.search(path))
+    is_test = {path: is_rust_test(repo, parent if kind == "D" else commit, path) if suffix == path[-3:] == ".rs"
+               else bool(TEST.search(path) or suffix == JS_SUFFIXES and JS_BESIDE.search(path))
                for kind, path, _ in files}
     tests = [(kind, path) for kind, path, _ in files if is_test[path]]
     source = [(kind, path, lines) for kind, path, lines in files
@@ -124,10 +139,11 @@ def candidate(repo, record, parent, args):
         return left_out(record, "is too large")
     paths = [path for _, path, _ in source]
     # The reviewer would see it.
-    if suffix == ".rs" and any(changes_inline_test(repo, parent, commit, path) for path in paths):
+    has_inline_test = {".rs": changes_inline_test, JS_SUFFIXES: has_vitest_inside}.get(suffix, lambda *_: False)
+    if any(has_inline_test(repo, parent, commit, path) for path in paths):
         return left_out(record, "changes a test in a source file")
     diff = git(repo, "diff", "--unified=0", parent, commit, "--", *paths)
-    if any(TELLTALE.search(line) for line in diff.split("\n") if re.match(r"[-+](?![-+])", line)):
+    if any(TELLTALE.search(line) or suffix == JS_SUFFIXES and JS_TELLTALE.match(line) for line in diff.split("\n") if re.match(r"[-+](?![-+])", line)):
         return left_out(record, "a changed comment tells about the bug")
     return {**record, "source": paths, "tests": tests}
 
@@ -203,8 +219,15 @@ def changes_inline_test(repo, parent, commit, path):
     return False
 
 
+def has_vitest_inside(repo, parent, commit, path):
+    """Whether Vitest finds tests in this source file."""
+    return any("import.meta.vitest" in show(repo, side, path) for side in (parent, commit))
+
+
 def is_test_file(path, suffix):
     name = Path(path).name
+    if suffix == JS_SUFFIXES:
+        return bool(re.search(r"(\.(test|spec)|(^|/)(__tests__|tests?)/([^/]+/)*[^/]+)\.[cm]?[jt]sx?$", path)) and not name.endswith(".d.ts")
     if suffix == ".rs":
         return name.endswith(suffix) and not re.search(r"(^|/)(docs?|examples?|fixtures?|testdata|bench(es|marks?))/", path)
     return name.endswith("_test.go") if suffix == ".go" else bool(re.match(r"(test_.*|.*_test)\.py$", name))
@@ -293,8 +316,25 @@ def split_lines(text):
 def without_changed_comments(repo, parent, commit, side, path):
     """The text of `path` in `side`, one of the two commits."""
     changed, comment = changed_lines(repo, parent, commit, side, path), COMMENTS[Path(path).suffix]
-    lines = enumerate(split_lines(show(repo, side, path)), 1)
-    return "".join(line for number, line in lines if number not in changed or not comment.match(line))
+    lines = split_lines(show(repo, side, path))
+    blocks = changed_blocks(lines, changed) if path.endswith(JS_SUFFIXES) else set()
+    return "".join(line for number, line in enumerate(lines, 1)
+                   if number not in blocks and (number not in changed or not comment.match(line)))
+
+
+def changed_blocks(lines, changed):
+    """The numbers of the lines of each `/* … */` that has lines of its own, all of them changed."""
+    found, start = set(), None
+    for number, line in enumerate(lines, 1):
+        if start is None and re.match(r"\s*/\*", line):
+            start = number
+        if start is not None and "*/" in line:
+            block = range(start, number + 1)
+            means = re.search(r"@(ts-|jsx|vitest-|jest-|license|preserve)|eslint|[#@]__", "".join(lines[start - 1:number]))
+            if line.rstrip().endswith("*/") and line.count("*/") == 1 and changed.issuperset(block) and not means:
+                found.update(block)
+            start = None
+    return found
 
 
 def sides(repo, record, start):
@@ -357,18 +397,24 @@ class Sandbox:
         uv = shutil.which("uv")
         if uv:
             shown.append((Path(uv).resolve(), Path("/tools/uv")))
-        path = ":".join(["/tools", *(f"{path}/bin" for path in toolchains), "/usr/local/bin", "/usr/bin", "/bin"])
+        node, node_links = node_tools()
+        shown += node
+        path = ":".join(["/tools", *(f"{path}/bin" for path in toolchains), f"{self.caches}/bin", "/usr/local/bin", "/usr/bin", "/bin"])
         env = {"PATH": path, "HOME": str(home), "LANG": "C.UTF-8", "CI": "true", "GOFLAGS": "-buildvcs=false",
                "GOTOOLCHAIN": "local", "GOPATH": f"{self.caches}/go", "GOCACHE": f"{self.caches}/go-build",
                "UV_CACHE_DIR": f"{self.caches}/uv", "UV_LINK_MODE": "copy", "PYTHONDONTWRITEBYTECODE": "1",
                "UV_PYTHON_DOWNLOADS": "never", "CARGO_HOME": f"{self.caches}/cargo", "CARGO_TARGET_DIR": f"{self.directory}/target",
+               "COREPACK_HOME": f"{self.caches}/corepack", "COREPACK_ENABLE_DOWNLOAD_PROMPT": "0", "npm_config_cache": f"{self.caches}/npm",
+               "npm_config_store_dir": f"{self.caches}/pnpm", "YARN_CACHE_FOLDER": f"{self.caches}/yarn", "YARN_ENABLE_GLOBAL_CACHE": "false",
                "CARGO_INCREMENTAL": "0", "CARGO_PROFILE_DEV_DEBUG": "0", "CARGO_TERM_COLOR": "never", "CARGO_TERM_QUIET": "false",
                # There is no .git to read it from.
                "SETUPTOOLS_SCM_PRETEND_VERSION": "99.0.0", "PDM_BUILD_SCM_VERSION": "99.0.0"}
-        certificates = [name for name in ("SSL_CERT_FILE", "HTTPS_PROXY", "NO_PROXY", "UV_NATIVE_TLS", "CARGO_HTTP_CAINFO") if name in os.environ]
+        certificates = [name for name in ("SSL_CERT_FILE", "HTTPS_PROXY", "NO_PROXY", "UV_NATIVE_TLS", "CARGO_HTTP_CAINFO", "NODE_EXTRA_CA_CERTS")
+                        if name in os.environ]
         if network:
             env.update({name: os.environ[name] for name in certificates})
-            shown += [(Path(path),) * 2 for path in {env.get("SSL_CERT_FILE"), env.get("CARGO_HTTP_CAINFO")} if path]
+            files = {env.get(name) for name in ("SSL_CERT_FILE", "CARGO_HTTP_CAINFO", "NODE_EXTRA_CA_CERTS")}
+            shown += [(Path(path), Path(path)) for path in files if path and Path(path).is_file()]
         # Without --cap-drop, root could make what is read-only writable again.
         arguments = ["bwrap", "--die-with-parent", "--unshare-pid", "--unshare-ipc", "--new-session", "--cap-drop", "ALL",
                      "--ro-bind", "/usr", "/usr", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
@@ -384,6 +430,8 @@ class Sandbox:
                   if path.exists()]
         for source, target in shown:
             arguments += ["--ro-bind", str(source), str(target)]
+        for target, link in node_links:
+            arguments += ["--symlink", target, link]
         for path in (self.caches, self.directory):
             arguments += ["--bind", str(path), str(path)]
         # Git outside of the sandbox starts programs that this names.
@@ -406,6 +454,33 @@ def rust_toolchain():
     rustup, which a project can ask for another toolchain and which may have none."""
     code, output = run_for(["rustc", "--print", "sysroot"], 60) if shutil.which("rustc") else (1, "")
     return [Path(output.strip())] if code == 0 and output.strip() != "/usr" else []
+
+
+def node_program():
+    """The file of Node, or None."""
+    if not shutil.which("node"):
+        return None
+    # Without the options that can make Node print more than this.
+    env = dict(os.environ)
+    env.pop("NODE_OPTIONS", None)
+    done = subprocess.run(["node", "-p", "process.execPath"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60, env=env)
+    node = Path(done.stdout.strip())
+    return node if done.returncode == 0 and node.is_file() else None
+
+
+@functools.cache
+def node_tools():
+    """Node, npm and Corepack, as (source, target) to show and (target, link) to make. Not the
+    directory that they are in, which can be one like `~/.local` with files of the user."""
+    node = node_program()
+    # The sandbox shows all of /usr.
+    if not node or node.is_relative_to("/usr/bin"):
+        return [], []
+    packages = node.parent.parent / "lib/node_modules"
+    programs = {"npm": "npm/bin/npm-cli.js", "npx": "npm/bin/npx-cli.js", "corepack": "corepack/dist/corepack.js"}
+    shown = [(packages / name, Path("/tools/node_modules") / name) for name in ("npm", "corepack") if (packages / name).is_dir()]
+    links = [(f"node_modules/{file}", f"/tools/{name}") for name, file in programs.items() if (packages / file).is_file()]
+    return [(node, Path("/tools/node")), *shown], links
 
 
 def run_for(command, timeout):
@@ -540,8 +615,72 @@ def libtest_results(output):
     return results
 
 
-INSTALL = {"Go": install_go, "Python": install_python, "Rust": install_rust}
-RUN = {"Go": run_go, "Python": run_python, "Rust": run_rust}
+def install_js(sandbox, _tests):
+    """With the project's own package manager, in the version that it asks for."""
+    commands = {"pnpm-lock.yaml": "pnpm install --frozen-lockfile", "yarn.lock": "yarn install",
+                "package-lock.json": "npm ci --no-audit --no-fund", "npm-shrinkwrap.json": "npm ci --no-audit --no-fund"}
+    command = next((command for lock, command in commands.items() if (sandbox.directory / lock).is_file()), "npm install --no-audit --no-fund")
+    # Install scripts of a project can start any of the package managers. Node 25 and later come without Corepack.
+    shims = f"rm -rf '{sandbox.caches}/bin' && mkdir '{sandbox.caches}/bin' && if command -v corepack; then corepack enable --install-directory '{sandbox.caches}/bin'; fi"
+    code, output = sandbox.run(f"{shims} && {command}", network=True, timeout=900)
+    return None if code == 0 else output or "timed out"
+
+
+def run_js(sandbox, tests, only=""):
+    """As `run_go`, with Vitest or Jest. In the directory of the package, and if no test
+    passes there, in that of the repository, which can have the settings."""
+    results, text, ended = {}, "", True
+    report = sandbox.directory / "autoreview-tests.json"
+    for path in tests:
+        package = module_of(sandbox.directory, path, "package.json") or Path()
+        for start in dict.fromkeys([package, Path()]):
+            program = js_runner(sandbox.directory, start)
+            if not program:
+                text += f"no Vitest and no Jest for {path}\n"
+                continue
+            report.unlink(missing_ok=True)
+            options = f"--outputFile='{report}'" + (f" -t '{only}'" if only else "")
+            command = f"'{program}' run --reporter=json" if program.name == "vitest" else f"'{program}' --json"
+            code, output = sandbox.run(f"cd './{start}' && {command} {options} './{Path(path).relative_to(start)}'")
+            ended = ended and code is not None
+            found, problems = js_results(sandbox.directory, report) if report.is_file() else ({}, "")
+            text += output + problems
+            report.unlink(missing_ok=True)
+            results.update({name: passed for name, passed in found.items() if name.startswith(f"{path}::")})
+            if any(found.values()):
+                break
+    return results, text, ended
+
+
+def js_runner(directory, start):
+    """The program of Vitest or Jest for tests in `start`, chosen much as autoreview does."""
+    try:
+        manifest = (directory / start / "package.json").read_text(encoding="utf-8")
+    except OSError:
+        manifest = ""
+    names = ["jest", "vitest"] if '"jest"' in manifest and '"vitest"' not in manifest else ["vitest", "jest"]
+    programs = [directory / parent / "node_modules/.bin" / name for name in names for parent in (start, *start.parents)]
+    return next((program for program in programs if program.exists()), None)
+
+
+def js_results(directory, report):
+    """{file::full title: passed} from the JSON that Vitest and Jest write alike,
+    and why files or tests failed."""
+    results, problems = {}, ""
+    for file in json.loads(report.read_text(encoding="utf-8"))["testResults"]:
+        path = Path(file["name"]).relative_to(directory)
+        problems += (file.get("message") or "")[:1500] + "\n"
+        for test in file["assertionResults"]:
+            if test["status"] in ("passed", "failed"):
+                name = " ".join([*test["ancestorTitles"], test["title"]])
+                # The same title twice: it only passes if both do.
+                results[f"{path}::{name}"] = test["status"] == "passed" and results.get(f"{path}::{name}", True)
+                problems += "\n".join(test.get("failureMessages") or [])[:500] + "\n"
+    return results, problems
+
+
+INSTALL = {"Go": install_go, "Python": install_python, "Rust": install_rust, JS: install_js}
+RUN = {"Go": run_go, "Python": run_python, "Rust": run_rust, JS: run_js}
 
 
 def check(record, args):

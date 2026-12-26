@@ -185,6 +185,156 @@ cases:
     split: validation
     bug: "args of FrozenError is a class attribute, so the message is not passed on."
     shows: "tests.test_functional.TestFunctional::test_frozen_instance[FrozenToo]"
+  - repo: rust-lang/regex
+    commit: b9c140df6c0c751ab02dc2f0d5ea28758981b75e
+    language: Rust
+    split: train
+    bug: "With more capture slots than the pattern has, the rows of the slot table have the wrong length, and PikeVM panics."
+    shows: "regex-automata/tests/lib.rs::meta::suite::too_many_slots"
+  - repo: tokio-rs/slab
+    commit: 2d65c514bc964b192bab212ddf3c1fcea4ae96b8
+    language: Rust
+    split: train
+    bug: "get_disjoint_mut compares a key with the capacity and not with the length, so a key behind the last entry gets the wrong error and reads memory that isn't initialized."
+    shows: "tests/slab.rs::get_disjoint_mut_out_of_bounds_index_error"
+  - repo: rust-bakery/nom
+    commit: 51c3c4e44fa78a8a09b413419372b97b2cc2a787
+    language: Rust
+    split: validation
+    bug: "If no character matches, split_at_position_complete for &str returns an empty rest that points to the start of the input and not to its end, so recognize returns an empty text."
+    shows: "tests/issues.rs::issue_1808_complete_string_parser_returns_wrong_slice"
+  - repo: jhpratt/deranged
+    commit: b34cfe62c8f1bbcad0e79e168189bc950187808d
+    language: Rust
+    split: train
+    bug: "Optional numbers of two different ranges are compared by their stored values, and None is stored as another value in each."
+    shows: "deranged/src/lib.rs::tests::optional_cross_range_equality"
+  - repo: toml-rs/toml
+    commit: b8ed94d1b0ef089ca05ecf7b175b324fc588d036
+    language: Rust
+    split: train
+    bug: "A table header after a malformed key panics, as the whitespace before and after a key is expected also if there is no key."
+    shows: "crates/toml_edit/tests/compliance/main.rs::parse::table_header_after_malformed_inline_dotted_key_at_recursion_limit"
+  - repo: TedDriggs/darling
+    commit: d8e65cebf6dd578c4a6a5da019295eec011e6b17
+    language: Rust
+    split: validation
+    bug: "The items for a flattened field are collected and read for each attribute, so a field fails with no attribute and loses items with several."
+    shows: "tests/flatten_from_field.rs::field_flattens_across_attributes"
+  - repo: hyperium/http
+    commit: 3dd9f5e1c3c228c26e6836ee60b36129351bfd3b
+    language: Rust
+    split: train
+    bug: "insert_mult takes the links out of an entry before it drains the other values, which needs them, and panics with three or more values."
+    shows: "tests/header_map.rs::insert_mult_with_more_than_two_values"
+  - repo: unicode-rs/unicode-width
+    commit: 6ba498420f69e4ef7cb1689ef889db2ef3571fea
+    language: Rust
+    split: train
+    bug: "& binds before |, so the setters of the variation selectors don't clear the earlier selector."
+    shows: "tests/tests.rs::test_stacked_variation_selectors_before_ligature"
+  - repo: unicode-rs/unicode-segmentation
+    commit: afe6c8e63f627b09b0cb26801fc9c934d06e41d6
+    language: Rust
+    split: validation
+    bug: "After a zero width joiner, an emoji that is also a letter doesn't count as a letter, so words are split in the wrong place."
+    shows: "tests/test.rs::test_words"
+  - repo: seanmonstar/reqwest
+    commit: 963798d8293fd3036017d015bdb264c868070a7a
+    language: Rust
+    split: train
+    bug: "With a Unix socket the client still adds the headers for a proxy that is not used."
+    shows: "tests/not_tcp.rs::unix_socket_ignores_proxies"
+  - repo: hyperium/http
+    commit: 7767ff702b6c79624cfcc2d6c16caab573c31e45
+    language: Rust
+    split: train
+    bug: "size_hint of the iterators counts the current entry also when it is used up, so it is one too high."
+    shows: "tests/header_map.rs::iter_size_hint"
+  - repo: unicode-rs/unicode-segmentation
+    commit: 2ff73ccf19c47d411f12b1686d0724618ea27cf7
+    language: Rust
+    split: validation
+    bug: "A zero width joiner and an emoji after a letter and a full stop end the wait for the next letter, so all of it becomes one word."
+    shows: "tests/test.rs::test_words"
+  - repo: rust-phf/rust-phf
+    commit: fac3dc668309a08532cc94bf9d9882c6039dfc34
+    language: Rust
+    split: validation
+    bug: "If the conditions of all entries are off, the map still has the entries of the last variant."
+    shows: "phf_macros_test/tests/test.rs::map::test_cfgs"
+  - repo: streamich/memfs
+    commit: db0e6ceb1925529d71803de0f480665c627cf3c4
+    language: TypeScript/JavaScript
+    split: train
+    bug: "Looking up a file in a directory changes the directory's mtime and not its atime."
+    shows: "src/node/__tests__/directory-timestamps.test.ts::Directory timestamp behavior atime (access time) should update directory atime when accessing a file in the directory"
+  - repo: graphql-hive/graphql-yoga
+    commit: ca10da031293ef7b86737fbb9c4914444c68afa3
+    language: TypeScript/JavaScript
+    split: train
+    bug: "The source is opened when the stream starts, so a stream that is cancelled before that never closes it."
+    shows: "packages/graphql-yoga/src/plugins/result-processor/multipart.spec.ts::processMultipartResult closes the source when cancel is invoked before the stream has started"
+  - repo: mesqueeb/copy-anything
+    commit: 32fd83f8468105a5a6346553c8a1e0347250eee2
+    language: TypeScript/JavaScript
+    split: train
+    bug: "A key named __proto__ is copied like any other, which sets the prototype of the copy."
+    shows: "test/index.test.ts::prototype pollution prevention"
+  - repo: streamich/memfs
+    commit: 5e5e5ca4726f615d2fa7a5dd9ae27341c6a38682
+    language: TypeScript/JavaScript
+    split: train
+    bug: "Reading behind the end of a file computes a negative length, and the stream fails with ERR_OUT_OF_RANGE."
+    shows: "src/__tests__/volume/ReadStream.test.ts::ReadStream should handle createReadStream with start parameter"
+  - repo: better-auth/utils
+    commit: 8fa3407a9a8d2a034d1721d648908ed2b485b0f0
+    language: TypeScript/JavaScript
+    split: train
+    bug: "A key is always imported as extractable, which fails for a JWK that says it isn't."
+    shows: "src/rsa.test.ts::rsa importKey imports a jwk marked non-extractable"
+  - repo: openapi-ts/openapi-typescript
+    commit: 89843b06296ac1b227cc27546009e79b3a749aaa
+    language: TypeScript/JavaScript
+    split: train
+    bug: "A successful answer without a body and without a Content-Length is parsed as JSON, which throws."
+    shows: "packages/openapi-fetch/test/common/response.test.ts::response parseAs json with empty response"
+  - repo: dotansimha/graphql-code-generator
+    commit: c4a214041d0b7528b18ac2cba93f412492b83b56
+    language: TypeScript/JavaScript
+    split: validation
+    bug: "With useTypeImports, an enum from another file is still exported again as a value."
+    shows: "packages/plugins/typescript/operations/tests/ts-documents.standalone.enum.spec.ts::TypeScript Operations Plugin - Enum enumValues #6773 - re-exports `enumValues` (as file import) as type when useTypeImports is set"
+  - repo: nfroidure/svg-pathdata
+    commit: 72ad8cf711cf595b6925cb4a3b6d0fa1ba9193a1
+    language: TypeScript/JavaScript
+    split: train
+    bug: "The offset for the next curve is taken from the relative end point, so the second and later parts of a relative arc are wrong."
+    shows: "src/tests/arctocurve.test.ts::Converting elliptical arc commands to curves should split arcs to mutiple curves"
+  - repo: better-auth/better-auth
+    commit: 96a11e7e5713c242fc4e9b9c32c3925e656480a7
+    language: TypeScript/JavaScript
+    split: train
+    bug: "scope is split like a string also if the server sends a list, which throws."
+    shows: "packages/core/src/oauth2/client-credentials-token.test.ts::clientCredentialsToken accepts a scope array"
+  - repo: open-circle/valibot
+    commit: 530806645d1216e537baadf85b1986263e95d276
+    language: TypeScript/JavaScript
+    split: train
+    bug: "assert ignores the global configuration, such as the language."
+    shows: "library/src/methods/assert/assert.test.ts::assert should respect global lang config"
+  - repo: nfroidure/svg-pathdata
+    commit: 50146470d6a95b2427693ef4f632b993f08a2246
+    language: TypeScript/JavaScript
+    split: train
+    bug: "The rotation of an arc is given in degrees to a function that takes radians."
+    shows: "src/tests/arctocurve.test.ts::Converting elliptical arc commands to curves should convert to correct arc"
+  - repo: tinylibs/tinyspy
+    commit: 5ce2bb7b43d503fa0ed0e8da7f0f389ec7be4387
+    language: TypeScript/JavaScript
+    split: train
+    bug: "spyOn on a method that is already spied on takes the first spy for the original, so restoring doesn't bring the method back."
+    shows: "test/index.test.ts:: spying twice and unspying restores original method"
 dropped:
   - repo: Tochemey/goakt
     commit: 87e85980b35bec9af4ef0c4376f31370b3a1d041
@@ -234,3 +384,51 @@ dropped:
   - repo: python-attrs/attrs
     commit: af9c510912ce604a94896cc35c27368d5baf6ae6
     reason: "A changed docstring explains the bug."
+  - repo: tokio-rs/tracing
+    commit: c78ceb065299d1f20ca369e3b6d8ecb1f0b43768
+    reason: "It only shows when code is compiled, so an ordinary test can't fail, only the project's own of the compiler's output."
+  - repo: servo/rust-url
+    commit: 6040dc1d7225f04556352d0ee6ec567d5af598b4
+    reason: "Two fixes in one commit."
+  - repo: BurntSushi/walkdir
+    commit: efd101292803efec5cf7091a3f3ece881910413f
+    reason: "The loop was found before too, one round later: more an improvement than a bug."
+  - repo: fitzgen/bumpalo
+    commit: a47f6d6b7b5fee9c99a285f0de80257a0a982ef3
+    reason: "Two fixes in one commit."
+  - repo: better-auth/utils
+    commit: 07543b6e62e6ab357ef38ce970107daad4974131
+    reason: "New checks of what the caller passes, not a bug in the ones there."
+  - repo: openapi-ts/openapi-typescript
+    commit: b775891e2ac748aeab4cb3106c1df44a0b7ddf30
+    reason: "An empty text or undefined as the error of an answer without a body: neither is clearly wrong."
+  - repo: mesqueeb/copy-anything
+    commit: 917d1f8c4fa1f5b28232a5d7b449d6bdb843ef62
+    reason: "The whole function is written anew, which changes more than one thing."
+  - repo: wevm/abitype
+    commit: b39c7b969b13e2f2a63f54e664fca6d95bbbc9d6
+    reason: "Needs Node 24."
+  - repo: typescript-eslint/typescript-eslint
+    commit: e41153d5493f0cbf41aa25c981f38d307ce933ca
+    reason: "Several fixes in one commit, and its tests have no names to run one by."
+  - repo: wevm/abitype
+    commit: dd74b54b3c232bf662d63ea36677fc7203e03ce7
+    reason: "A changed comment explains the bug."
+  - repo: typescript-eslint/typescript-eslint
+    commit: 8417ebcb66ae676e158d76701c9a370a3138e376
+    reason: "About speed, and the test needs the built files of another package of the repository."
+  - repo: graphql-hive/graphql-yoga
+    commit: 3f0338cc67259925c0220485a4acc20ac1d09c8f
+    reason: "About speed."
+  - repo: kulshekhar/ts-jest
+    commit: cf8d201992595302ceca17ad2d030e4a3b49b4f4
+    reason: "A clearer message for a missing argument, and the test needs a file that the project's build writes."
+  - repo: kulshekhar/ts-jest
+    commit: 203804419c4a33d2dee0ae6f509f76b5aff7320b
+    reason: "The test needs a file that the project's build writes."
+  - repo: dotansimha/graphql-code-generator
+    commit: 46d9d0953e35747cbbbf48e7a23682c36f00b44c
+    reason: "Two fixes in one commit."
+  - repo: open-circle/valibot
+    commit: cadada035c421878c3e88087b291ce642c91c06f
+    reason: "Two fixes in one commit."
