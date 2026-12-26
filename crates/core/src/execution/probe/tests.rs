@@ -156,6 +156,21 @@ fn a_probe_whose_base_run_times_out_is_inconclusive_without_asking_the_judge() {
 }
 
 #[test]
+fn a_probe_that_does_not_always_pass_on_base_is_dismissed_without_asking_the_judge() {
+    let Some((_scratch, mut env)) = go_env() else { return };
+    env.config.flake_runs = 2;
+    let count = format!("cd '{}' && echo x >> runs && [ $(wc -l < runs) -eq 1 ]", env.base.display());
+    let command = format!("if [ -e runs ] || [ $PWD -ef '{}' ]; then ({count}) || {{ echo '--- FAIL: x'; exit 1; }}; else echo '--- FAIL: x'; exit 1; fi", env.base.display());
+    env.config.commands = [("go".to_string(), command)].into();
+    let test = go_test("TestProbeFlaky", "\tt.Fatal()");
+    let backend = scripted(&[plan(vec![probe("Flaky", "flaky_probe_test.go", "TestProbeFlaky", &test, 5, "\tif v >= hi {")])]);
+    let run = run_on_change(&backend, &env, "", "");
+    assert_eq!(run.results[0].outcome, ProbeOutcome::Dismissed, "{:?}", run.results);
+    assert!(run.results[0].reason.starts_with("flaky: a repeat run before"), "{:?}", run.results);
+    assert!(run.findings.is_empty());
+}
+
+#[test]
 fn a_judge_no_dismisses_an_intended_change() {
     let Some((_scratch, env)) = go_env() else { return };
     let changed = go_test("TestProbeDoubleOld", "\tif got := Double(2); got != 4 {\n\t\tt.Fatalf(\"Double(2) = %d, want 4\", got)\n\t}");

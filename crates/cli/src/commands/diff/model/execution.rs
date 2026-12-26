@@ -72,7 +72,7 @@ pub(super) fn run_execution(
     // Builds take longer than model calls; this stage gets its own clock
     // so a slow specialist pass doesn't leave it no time at all.
     let env = &prepared.env;
-    let per_target = env.config.run_timeout_sec * u64::from(env.config.flake_runs + env.config.repair_rounds + 2);
+    let per_target = env.config.run_timeout_sec * u64::from(2 * env.config.flake_runs.max(1) + env.config.repair_rounds + 1);
     let work = prepared.targets.len() + if prepared.probe { env.config.max_targets } else { 0 };
     // The base may have to be built too.
     let deadline = Instant::now() + Duration::from_secs(per_target * work as u64 + env.config.setup_timeout_sec.max(env.config.run_timeout_sec));
