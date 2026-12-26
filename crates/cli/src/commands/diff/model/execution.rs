@@ -95,7 +95,8 @@ pub(super) fn run_execution(
         }
     }
     if options.execute.fix {
-        let fix_deadline = Instant::now() + Duration::from_secs(per_target * env.config.fix.max_fixes as u64 * 2);
+        // The checks of a suggested patch, then the fixer.
+        let fix_deadline = Instant::now() + Duration::from_secs(per_target * env.config.fix.max_fixes as u64 * 3);
         if let Err(err) = fixes::fix_findings(run, &prepared, &models, fix_deadline, &mut findings, costs, &mut usage) {
             record_gap(coverage, STAGE, "fix_failed", format!("{err:#}"));
         }

@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use autoreview_schema::{
-    Finding, FixCheck, FixCheckKind, FixCheckStatus, FixTestScope, FixVerification,
+    Finding, FindingSourceKind, FixCheck, FixCheckKind, FixCheckStatus, FixLabel, FixTestScope, FixVerification,
 };
 
 use super::command::{ProjectCommand, TestCommand, TestLanguage, check_relative_path, language_for_path, project_command};
@@ -27,6 +27,7 @@ use super::runner::{TestOutcome, TestRun};
 use super::workspace::{elsewhere, place_test};
 use super::{ExecutionEnv, Side};
 use crate::patch_check::parses_cleanly;
+use crate::triage::signals::{is_test_path, is_test_source};
 
 /// Output kept in a check's detail: the end, where errors land.
 const DETAIL_BYTES: usize = 2000;
@@ -69,10 +70,28 @@ fn git(checkout: &Path, args: &[&str]) -> anyhow::Result<std::process::Output> {
 /// The paths a patch writes, relative to the checkout (new paths for
 /// renames). Refuses absolute paths and `..`.
 pub fn patched_paths(checkout: &Path, patch_file: &Path) -> anyhow::Result<Vec<String>> {
-    let output = git(
-        checkout,
-        &["apply", "--numstat", "-z", &patch_file.to_string_lossy()],
-    )?;
+    numstat_paths(checkout, patch_file, &[])
+}
+
+/// Whether `patch` changes, adds, removes or renames a test file.
+pub fn changes_tests(checkout: &Path, patch: &str) -> anyhow::Result<bool> {
+    let scratch = tempfile::tempdir()?;
+    let patch_file = scratch.path().join("suggestion.patch");
+    std::fs::write(&patch_file, patch)?;
+    // Git names a renamed file only by its new name, which in reverse is the old one.
+    let new = patched_paths(checkout, &patch_file)?;
+    let old = numstat_paths(checkout, &patch_file, &["--reverse"])?;
+    Ok(new.iter().chain(&old).any(|path| is_test_file(path)))
+}
+
+/// Whether what `path` holds decides about a test's result, by its name.
+pub(super) fn is_test_file(path: &str) -> bool {
+    is_test_path(path) || is_test_source(path) || path.rsplit('/').next() == Some("conftest.py")
+}
+
+fn numstat_paths(checkout: &Path, patch_file: &Path, options: &[&str]) -> anyhow::Result<Vec<String>> {
+    let patch_file = patch_file.to_string_lossy();
+    let output = git(checkout, &[&["apply", "--numstat", "-z"], options, &[&patch_file]].concat())?;
     anyhow::ensure!(
         output.status.success(),
         "cannot read the patch: {}",
@@ -491,6 +510,18 @@ fn existing_tests(env: &ExecutionEnv, patch_file: &Path, paths: &[String]) -> Fi
     projects(env, patch_file, &commands, FixCheckKind::ExistingTests)
 }
 
+/// A model's fix counts as verified only when the test that reproduced
+/// the finding passes: passing existing tests show nothing broke, not that
+/// the bug is gone. Without a repro test the fix reaches `builds` at most,
+/// and only if the compile check passed: some test runners don't check types.
+pub(super) fn cap_untested(mut verification: FixVerification) -> FixVerification {
+    let passed = |kind| verification.passed(kind);
+    if verification.label == FixLabel::Verified && !passed(FixCheckKind::ReproTest) {
+        verification.label = if passed(FixCheckKind::Builds) { FixLabel::Builds } else { FixLabel::Unchecked };
+    }
+    verification
+}
+
 /// Commits everything in a scratch checkout.
 pub fn commit_all(checkout: &Path) -> anyhow::Result<()> {
     let own = ["-c", "user.name=autoreview", "-c", "user.email=autoreview@localhost", "-c", "commit.gpgsign=false"];
@@ -505,7 +536,8 @@ pub fn commit_all(checkout: &Path) -> anyhow::Result<()> {
 
 /// Runs the check ladder for `patch` on `env`'s head checkout, and the one
 /// without submodules, which it leaves patched. `finding_gone` is check 2:
-/// it gets a patched checkout and the changed paths.
+/// it gets a patched checkout and the changed paths. The patch of a model's
+/// finding is the model's too, so `cap_untested` holds for it.
 pub fn check_fix(
     env: &ExecutionEnv,
     finding: &Finding,
@@ -517,7 +549,10 @@ pub fn check_fix(
     let patch_file = scratch.path().join("fix.patch");
     std::fs::write(&patch_file, patch)?;
     let mut checks = Vec::new();
-    let finish = |checks: Vec<FixCheck>| Ok(FixVerification::from_checks(checks, rounds));
+    let finish = |checks: Vec<FixCheck>| {
+        let verification = FixVerification::from_checks(checks, rounds);
+        Ok(if finding.source.kind == FindingSourceKind::Agent { cap_untested(verification) } else { verification })
+    };
 
     let (mut applied, mut paths) = apply(first(env).checkout(Side::Head), &patch_file);
     if paths.is_some() && env.without_submodules.is_some() {

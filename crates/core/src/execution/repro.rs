@@ -7,6 +7,7 @@
 //! reproduce is kept unchanged, because the model may simply have tested
 //! the wrong path.
 
+use std::cmp::Ordering;
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
@@ -138,14 +139,29 @@ pub fn select_targets(findings: &[Finding], limit: usize, min_severity: Severity
         })
         .map(|(index, _)| index)
         .collect();
-    picked.sort_by(|&a, &b| {
-        let (a, b) = (&findings[a], &findings[b]);
-        rank(&a.severity)
-            .cmp(&rank(&b.severity))
-            .then(b.confidence.total_cmp(&a.confidence))
-    });
+    picked.sort_by(|&a, &b| worst_first(&findings[a], &findings[b]));
     picked.truncate(limit);
     picked
+}
+
+fn worst_first(a: &Finding, b: &Finding) -> Ordering {
+    rank(&a.severity).cmp(&rank(&b.severity)).then(b.confidence.total_cmp(&a.confidence))
+}
+
+/// Findings worth a fix by the model, best first: those that a test
+/// reproduced, whoever found them, then the others that `select_targets`
+/// picks. One whose test passed on the changed code is left out, as that
+/// argues against it.
+pub fn select_fix_targets(findings: &[Finding], limit: usize, min_severity: Severity) -> Vec<usize> {
+    let status = |index: usize| Reproduction::of(&findings[index]).map(|reproduction| reproduction.status);
+    let reproduced = |index: usize| status(index) == Some(ReproStatus::Reproduced);
+    let mut picked = select_targets(findings, findings.len(), min_severity);
+    picked.retain(|&index| !reproduced(index) && status(index) != Some(ReproStatus::NotReproduced));
+    let mut proven: Vec<usize> = (0..findings.len()).filter(|&index| reproduced(index)).collect();
+    proven.sort_by(|&a, &b| worst_first(&findings[a], &findings[b]));
+    proven.extend(picked);
+    proven.truncate(limit);
+    proven
 }
 
 /// Most severe first.

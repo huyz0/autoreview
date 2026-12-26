@@ -160,13 +160,23 @@ impl FixVerification {
         }
     }
 
-    /// The first failed check, if any.
+    pub fn passed(&self, kind: FixCheckKind) -> bool {
+        self.checks
+            .iter()
+            .any(|check| check.kind == kind && check.status == FixCheckStatus::Passed)
+    }
+
     /// One sentence on what the checks showed, for reports.
     pub fn summary(&self) -> String {
         match (self.label, self.failure()) {
             (_, Some(check)) => format!("rejected: it failed the {} check", check.kind.label()),
             (FixLabel::Verified, _) => {
-                "verified: it applies, the finding is gone and the tests pass".into()
+                let tests = match (self.passed(FixCheckKind::ReproTest), self.passed(FixCheckKind::ExistingTests)) {
+                    (true, true) => "the test that showed the bug and the existing tests pass",
+                    (true, false) => "the test that showed the bug passes (the existing tests were skipped)",
+                    _ => "the existing tests pass, but no test showed the bug",
+                };
+                format!("verified: it applies, the finding is gone, {tests}")
             }
             (FixLabel::Builds, _) => {
                 "builds: it applies, the finding is gone and it compiles, but no test showed the bug is gone".into()
@@ -175,6 +185,7 @@ impl FixVerification {
         }
     }
 
+    /// The first failed check, if any.
     pub fn failure(&self) -> Option<&FixCheck> {
         self.checks
             .iter()

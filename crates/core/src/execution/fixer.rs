@@ -15,19 +15,16 @@ use std::time::Instant;
 
 use serde::Deserialize;
 
-use autoreview_schema::{
-    Finding, FixCheck, FixCheckKind, FixCheckStatus, FixLabel, FixVerification,
-};
+use autoreview_schema::{Finding, FixCheck, FixLabel, FixVerification};
 
 use super::command::check_relative_path;
-use super::fix::check_fix;
+use super::fix::{cap_untested, check_fix, is_test_file};
 use super::repro::read_only_tools;
 use super::workspace::{all_submodules, elsewhere, submodules};
 use super::{ExecutionEnv, Side};
 use crate::agents::claude_code::{AgentBackend, InvokeRequest, Usage};
 use crate::agents::contract::extract_last_fenced_block;
 use crate::text_edits::unified_diff;
-use crate::triage::signals::is_test_path;
 
 pub struct FixerOptions<'a> {
     pub backend: &'a dyn AgentBackend,
@@ -150,8 +147,7 @@ impl Session<'_> {
                     continue;
                 }
             };
-            let verification =
-                cap_untested(check_fix(env, finding, &patch, attempt, finding_gone)?);
+            let verification = cap_untested(check_fix(env, finding, &patch, attempt, finding_gone)?);
             let rejected = verification.label == FixLabel::Rejected;
             feedback = verification.failure().map(|check| {
                 format!(
@@ -254,21 +250,6 @@ fn verification_failure(run: &FixRun) -> Option<String> {
     ))
 }
 
-/// A model's fix counts as verified only when the test that reproduced
-/// the finding passes: passing existing tests show nothing broke, not that
-/// the bug is gone. Without a repro test the fix reaches `builds` at most,
-/// and only if the compile check passed: some test runners don't check types.
-fn cap_untested(mut verification: FixVerification) -> FixVerification {
-    let passed = |kind| {
-        let mut checks = verification.checks.iter();
-        checks.any(|check| check.kind == kind && check.status == FixCheckStatus::Passed)
-    };
-    if verification.label == FixLabel::Verified && !passed(FixCheckKind::ReproTest) {
-        verification.label = if passed(FixCheckKind::Builds) { FixLabel::Builds } else { FixLabel::Unchecked };
-    }
-    verification
-}
-
 fn git(checkout: &Path, args: &[&str]) -> anyhow::Result<String> {
     let output = elsewhere(Command::new("git"))
         .current_dir(checkout)
@@ -353,7 +334,7 @@ fn allowed_files<'a>(
     let mut others = 0;
     for path in files {
         check_relative_path(path).map_err(|err| format!("{path}: {err}"))?;
-        if is_test_path(path) {
+        if is_test_file(path) {
             return Err(format!(
                 "{path} is a test file; fix the code, not the tests"
             ));

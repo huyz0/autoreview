@@ -168,7 +168,7 @@ The result is a label:
 
 | Label | Meaning |
 | --- | --- |
-| `verified` | Checks 1 and 2 passed, at least one test run passed, and nothing failed |
+| `verified` | Checks 1 and 2 passed, at least one test run passed, and nothing failed. A model's patch also needs check 4 to pass |
 | `builds` | Checks 1 to 3 passed, but no test run shows that the bug is gone |
 | `unchecked` | Nothing failed, but the checks that ran don't show that the fix works. The others were skipped (no command for the language, a timeout, or it fails without the fix too) |
 | `rejected` | A check failed. The patch is not applied |
@@ -198,7 +198,8 @@ When a check fails, its output goes back to the model for another try, up
 to `execution.fix.fixRounds` more times (default 2). Each turned-down try
 is printed with the check it failed.
 
-A model's fix is labelled `verified` only when the reproduced test passes.
+A model's fix, whether the fixer or the reviewer wrote it, is labelled
+`verified` only when the reproduced test passes.
 Without one, passing tests show that nothing else broke, not that the bug
 is gone, so the fix stops at `builds`, or at `unchecked` if the compile
 check was skipped.
@@ -219,11 +220,15 @@ autoreview diff --base origin/main --execute repro,fix
 - Every tool patch (clippy, golangci-lint, an ast-grep rule's `fix:`) goes
   through the checks as it is. One that comes out `verified` is marked
   `safe-autofix`.
-- For findings with no patch, the fixer writes one, reproduced findings
-  first, then other correctness findings a test did not rule out. A fixer
-  patch that no check failed becomes the finding's suggestion.
-- Each stage handles at most `execution.fix.maxFixes` findings (default 3),
-  and model fixes stop at `--max-usd`.
+- Then come the bugs that a test showed (`repro`, or a probe that caught
+  one), and after them other correctness findings a test did not rule out.
+  If the reviewer suggested a patch, that is checked first. The fixer writes
+  one if there is none, if a check failed, or if the reviewer's patch changes
+  tests, which are never touched. A fixer patch that no check failed
+  becomes the finding's suggestion. If the fixer's patch fails too, the
+  reviewer's stays, with what its own checks showed.
+- Each of the two stages handles at most `execution.fix.maxFixes` findings
+  (default 3), and model fixes stop at `--max-usd`.
 
 Every checked finding gets `meta.fixVerification` in report.json (label,
 checks and rounds), a "fix …" line in the terminal and a **Checked fix**

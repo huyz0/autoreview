@@ -371,3 +371,28 @@ fn targets_are_agent_correctness_findings_by_severity_then_confidence() {
     assert_eq!(select_targets(&findings, 10, Severity::High), vec![2, 1]);
     assert_eq!(select_targets(&findings, 10, Severity::Info), vec![2, 1, 0, 3], "info findings are never tested");
 }
+
+#[test]
+fn proven_bugs_come_first_among_fixes_whoever_found_them() {
+    let with_status = |mut finding: Finding, status: ReproStatus| {
+        let reproduction = Reproduction { status, ..Reproduction::inconclusive("", 1) };
+        let value = serde_json::to_value(&reproduction).unwrap();
+        finding.meta = Some([(META_KEY.to_string(), value)].into_iter().collect());
+        finding
+    };
+    let mut probe = with_status(finding("a.go", Severity::Low, 0.9), ReproStatus::Reproduced);
+    probe.source.aspect = Some("probe".into());
+    let mut security = finding("a.go", Severity::High, 0.9);
+    security.source.aspect = Some("security".into());
+    let findings = vec![
+        finding("a.go", Severity::High, 0.5),
+        probe,
+        with_status(finding("a.go", Severity::High, 0.9), ReproStatus::NotReproduced),
+        with_status(finding("a.go", Severity::Medium, 0.9), ReproStatus::Reproduced),
+        with_status(finding("a.go", Severity::High, 0.9), ReproStatus::Inconclusive),
+        security,
+        finding("a.go", Severity::Low, 0.9),
+    ];
+    assert_eq!(select_fix_targets(&findings, 10, Severity::Medium), vec![3, 1, 4, 0]);
+    assert_eq!(select_fix_targets(&findings, 1, Severity::Medium), vec![3]);
+}

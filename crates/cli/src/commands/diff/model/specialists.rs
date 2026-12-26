@@ -1,12 +1,13 @@
 use std::time::Instant;
 
+use autoreview_core::execution::repro::META_KEY;
 use autoreview_core::{
     assign_fingerprints, collect_context, compile_skill, merge_context, render_context_block, run_specialist,
     to_finding, AgentBackend, InvokeRequest, SpecialistResult, SpecialistStatus,
 };
 use autoreview_schema::{
     AgentBackendKind, AgentFinding, AnalysisCoverageIssue, AutoreviewConfig, Finding,
-    FindingSource, FindingSourceKind, PatchSafety, SpecialistPlanEntry, Suggestion,
+    FindingSource, FindingSourceKind, PatchSafety, SpecialistPlanEntry, Suggestion, FIX_META_KEY,
 };
 
 use super::super::super::backend::{backend_available, backend_label, build_backend};
@@ -438,7 +439,10 @@ fn normalize_specialist_finding(
         backend: Some(tool.into()),
     };
     if let Some(meta) = &mut finding.meta {
-        meta.remove("rulePackId");
+        // Only autoreview itself may say these.
+        for key in ["rulePackId", META_KEY, FIX_META_KEY] {
+            meta.remove(key);
+        }
     }
     finding.confidence = finding.confidence.clamp(0.0, 1.0);
     let patch = finding
@@ -563,7 +567,7 @@ mod specialist_tests {
             "title": "Report", "message": "Fix the failing comparison",
             "location": {"path": "main.rs", "range":{"startLine": 1}, "side": "new", "snippet": "fn main() {}"},
             "suggestedPatch": "test patch",
-            "meta": {"rulePackId": "incorrect"}
+            "meta": {"rulePackId": "incorrect", "reproduction": {"status": "reproduced"}, "fixVerification": {}}
         })).unwrap();
         normalize_specialist_finding(&mut finding, "correctness", AgentBackendKind::Pi);
         assert!(matches!(finding.source.kind, FindingSourceKind::Agent));

@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::process::Command;
 
 use autoreview_schema::{
-    ExecutionConfig, FindingFingerprints, FindingSource, FindingSourceKind, Location,
+    ExecutionConfig, FindingFingerprints, FindingSource, FindingSourceKind, FixCheckKind, FixCheckStatus, Location,
     LocationRange, Severity, Side as LineSide,
 };
 

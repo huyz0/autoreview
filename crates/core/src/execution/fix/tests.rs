@@ -601,3 +601,47 @@ fn output_tail_keeps_the_end() {
     assert!(tail.starts_with("...") && tail.ends_with("error: here"));
     assert!(tail.len() <= DETAIL_BYTES + 3);
 }
+
+/// Without a test that showed the bug, passing tests only say that nothing
+/// else broke. A tool's fix needs no more than that.
+#[test]
+fn a_models_patch_is_not_verified_by_existing_tests_alone() {
+    let Some((_scratch, env)) = go_env(&[]) else {
+        return;
+    };
+    let mut finding = finding(false);
+    let verification = check_fix(&env, &finding, &patch_for(FIXED), 1, &mut gone).unwrap();
+    assert_eq!(verification.label, FixLabel::Builds, "{verification:#?}");
+    assert!(verification.passed(FixCheckKind::ExistingTests));
+    git(&env.head, &["checkout", "-q", "."]);
+    finding.source.kind = FindingSourceKind::Analyzer;
+    let verification = check_fix(&env, &finding, &patch_for(FIXED), 1, &mut gone).unwrap();
+    assert_eq!(verification.label, FixLabel::Verified, "{verification:#?}");
+}
+
+#[test]
+fn both_names_of_a_renamed_file_count_as_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    git(dir.path(), &["init", "-q"]);
+    let rename = |from: &str, to: &str| {
+        format!("diff --git a/{from} b/{to}\nsimilarity index 100%\nrename from {from}\nrename to {to}\n")
+    };
+    let edit = |path: &str| format!("--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-a\n+b\n");
+    let remove = "diff --git a/a_test.go b/a_test.go\ndeleted file mode 100644\n--- a/a_test.go\n+++ /dev/null\n@@ -1 +0,0 @@\n-a\n";
+    for (patch, expected) in [
+        (edit("clamp.go"), false),
+        (edit("clamp_test.go"), true),
+        (edit("src/tests.rs"), true),
+        (edit("test_clamp.py"), true),
+        (edit("conftest.py"), true),
+        (edit("tests/data/expected.json"), true),
+        (rename("clamp_test.go", "clamp_old.txt"), true),
+        (rename("clamp.go", "clamp_test.go"), true),
+        (rename("clamp.go", "limit.go"), false),
+        (remove.to_string(), true),
+        (edit("clamp.go") + &edit("clamp_test.go"), true),
+    ] {
+        assert_eq!(changes_tests(dir.path(), &patch).unwrap(), expected, "{patch}");
+    }
+    assert!(changes_tests(dir.path(), "@@ nonsense").is_err());
+}
