@@ -52,9 +52,6 @@ pub(super) fn finish(
             analyzer_warnings.push(warning);
         }
     }
-    let reported = findings.findings.iter_mut();
-    let suppressed = findings.suppressed.iter_mut().map(|suppressed| &mut suppressed.finding);
-    static_results.credential_redaction.withhold_patches(run.source_root, reported.chain(suppressed));
     if run.options.incremental {
         suppress_baseline(&history, &mut findings);
     }

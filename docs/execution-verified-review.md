@@ -245,8 +245,6 @@ autoreview diff --base origin/main --execute repro,fix
   the fixer is asked about at most as many findings. It also stops at
   `--max-usd`. Checking the reviewer's patches and trying a fix on another
   finding cost no model call and don't count.
-- A patch also shows the lines around the change. If there is a credential in
-  them, the report leaves the patch out and says so.
 
 Every checked finding gets `meta.fixVerification` in report.json (label,
 checks and rounds), a "fix …" line in the terminal and a **Checked fix**
