@@ -149,7 +149,14 @@ pub(super) fn is_committed_file(checkout: &Path, path: &str) -> bool {
 
 /// Whether `path` is a test's, by its name. A model never changes those.
 pub(super) fn is_test_file(path: &str) -> bool {
-    is_test_path(path) || is_test_source(path) || path.rsplit('/').next() == Some("conftest.py")
+    let name = path.rsplit('/').next().unwrap_or_default();
+    // Python and Ruby look for tests by this start of a name. Elsewhere it
+    // means nothing.
+    let plain = match name.strip_prefix("test_") {
+        Some(rest) if !name.ends_with(".py") && !name.ends_with(".rb") => format!("{}{rest}", &path[..path.len() - name.len()]),
+        _ => path.to_string(),
+    };
+    is_test_path(path) || is_test_source(&plain) || name == "conftest.py"
 }
 
 /// A patch applied to the scratch checkout, which can be taken back out

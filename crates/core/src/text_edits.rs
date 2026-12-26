@@ -40,9 +40,9 @@ pub fn apply_edits(content: &str, edits: &[TextEdit]) -> Option<String> {
 }
 
 const CONTEXT: usize = 3;
-/// Above this many changed lines on both sides, the middle is diffed as
-/// one block instead of line by line (the table would be too large).
-const MAX_LCS_CELLS: usize = 4_000_000;
+/// With more added and removed lines than this, the part that differs is
+/// replaced as one block (the search would take too much memory).
+const MAX_CHANGES: usize = 2_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Op {
@@ -51,8 +51,8 @@ enum Op {
     Insert,
 }
 
-/// The line-level edit script from `a` to `b`: a shortest one found by
-/// longest common subsequence over the part that differs.
+/// The line-level edit script from `a` to `b`: a shortest one, or all of the
+/// part that differs if that would take more than `MAX_CHANGES`.
 fn line_ops(a: &[&str], b: &[&str]) -> Vec<Op> {
     let prefix = a.iter().zip(b).take_while(|(x, y)| x == y).count();
     let suffix = a[prefix..]
@@ -63,45 +63,63 @@ fn line_ops(a: &[&str], b: &[&str]) -> Vec<Op> {
         .count();
     let (x, y) = (&a[prefix..a.len() - suffix], &b[prefix..b.len() - suffix]);
     let mut ops = vec![Op::Equal; prefix];
-    if (x.len() + 1) * (y.len() + 1) > MAX_LCS_CELLS {
-        ops.extend(std::iter::repeat_n(Op::Delete, x.len()));
-        ops.extend(std::iter::repeat_n(Op::Insert, y.len()));
-    } else {
-        ops.extend(lcs_ops(x, y));
+    let changed = shortest_ops(x, y).unwrap_or_else(|| [vec![Op::Delete; x.len()], vec![Op::Insert; y.len()]].concat());
+    // What replaces lines comes after them.
+    for run in changed.chunk_by(|left, right| (*left == Op::Equal) == (*right == Op::Equal)) {
+        for kind in [Op::Equal, Op::Delete, Op::Insert] {
+            ops.extend(run.iter().filter(|op| **op == kind));
+        }
     }
     ops.extend(std::iter::repeat_n(Op::Equal, suffix));
     ops
 }
 
-fn lcs_ops(x: &[&str], y: &[&str]) -> Vec<Op> {
-    let width = y.len() + 1;
-    // lengths[i * width + j]: LCS length of x[i..] and y[j..].
-    let mut lengths = vec![0u32; (x.len() + 1) * width];
-    for i in (0..x.len()).rev() {
-        for j in (0..y.len()).rev() {
-            lengths[i * width + j] = if x[i] == y[j] {
-                lengths[(i + 1) * width + j + 1] + 1
-            } else {
-                lengths[(i + 1) * width + j].max(lengths[i * width + j + 1])
-            };
+/// Myers' greedy algorithm: for each number of changes, how many lines of `x`
+/// can be used up on each diagonal, where a diagonal is how many more lines of
+/// `x` than of `y` that is, plus `origin`.
+fn shortest_ops(x: &[&str], y: &[&str]) -> Option<Vec<Op>> {
+    let limit = (x.len() + y.len()).min(MAX_CHANGES);
+    let origin = limit + 1;
+    // Whether the last change that leads to `diagonal` inserts a line, and how
+    // many lines of `x` were used up before it.
+    let last_change = |reached: &[usize], diagonal: usize, changes: usize| {
+        let (deleted, inserted) = (reached[diagonal - 1], reached[diagonal + 1]);
+        let inserts = diagonal == origin - changes || (diagonal != origin + changes && deleted < inserted);
+        (inserts, if inserts { inserted } else { deleted })
+    };
+    let mut reached = vec![0; 2 * limit + 3];
+    let mut earlier = Vec::new();
+    'search: loop {
+        let changes = earlier.len();
+        if changes > limit {
+            return None;
+        }
+        earlier.push(reached.clone());
+        for diagonal in (origin - changes..=origin + changes).step_by(2) {
+            let (inserts, before) = last_change(&reached, diagonal, changes);
+            let mut row = before + usize::from(!inserts);
+            let mut column = row + origin - diagonal;
+            while row < x.len() && column < y.len() && x[row] == y[column] {
+                (row, column) = (row + 1, column + 1);
+            }
+            reached[diagonal] = row;
+            if row >= x.len() && column >= y.len() {
+                break 'search;
+            }
         }
     }
-    let (mut i, mut j, mut ops) = (0, 0, Vec::with_capacity(x.len() + y.len()));
-    while i < x.len() || j < y.len() {
-        if i < x.len() && j < y.len() && x[i] == y[j] {
-            ops.push(Op::Equal);
-            (i, j) = (i + 1, j + 1);
-        } else if i < x.len()
-            && (j == y.len() || lengths[(i + 1) * width + j] >= lengths[i * width + j + 1])
-        {
-            ops.push(Op::Delete);
-            i += 1;
-        } else {
-            ops.push(Op::Insert);
-            j += 1;
-        }
+    let (mut ops, mut row, mut diagonal) = (Vec::new(), x.len(), x.len() + origin - y.len());
+    for (changes, reached) in earlier.iter().enumerate().skip(1).rev() {
+        let (inserts, before) = last_change(reached, diagonal, changes);
+        let (op, equal) = if inserts { (Op::Insert, row - before) } else { (Op::Delete, row - before - 1) };
+        ops.extend(std::iter::repeat_n(Op::Equal, equal));
+        ops.push(op);
+        row = before;
+        diagonal = if inserts { diagonal + 1 } else { diagonal - 1 };
     }
-    ops
+    ops.extend(std::iter::repeat_n(Op::Equal, row));
+    ops.reverse();
+    Some(ops)
 }
 
 /// Ranges of `ops` that make up each hunk: every change with up to
@@ -313,6 +331,50 @@ mod tests {
         assert_eq!(changed, 3, "{patch}");
         assert!(patch.contains("@@ -8,6 +8,7 @@\n"), "{patch}");
         assert_eq!(git_apply(&old, &patch), new);
+    }
+
+    #[test]
+    fn small_changes_far_apart_stay_small() {
+        let old: String = (0..20_000).map(|line| format!("line {}\n", line % 9_000)).collect();
+        let new = old.replacen("line 3\n", "line three\n", 1) + "end\n";
+        let new = new.replacen("line 8000\n", "", 1);
+        let patch = unified_diff("f.txt", &old, &new).unwrap();
+        assert_eq!(patch.lines().filter(|line| line.starts_with(['+', '-'])).count(), 2 + 4, "{patch}");
+        assert_eq!(git_apply(&old, &patch), new);
+        // Too many changes to look for the shortest way.
+        let other: String = (0..5_000).map(|line| format!("other {line}\n")).collect();
+        let patch = unified_diff("f.txt", &old, &other).unwrap();
+        assert_eq!(git_apply(&old, &patch), other);
+    }
+
+    #[test]
+    fn random_diffs_are_the_shortest() {
+        let mut state = 9u32;
+        let mut random = |below: usize| {
+            state = state.wrapping_mul(1_103_515_245).wrapping_add(12345);
+            (state >> 16) as usize % below
+        };
+        for _ in 0..3_000 {
+            let mut lines = |letters: usize| -> Vec<&str> { (0..random(12)).map(|_| ["a", "b", "c", "d"][random(letters)]).collect() };
+            let (x, y) = (lines(4), lines(3));
+            let ops = shortest_ops(&x, &y).unwrap();
+            let count = |kind: Op| ops.iter().filter(|op| **op == kind).count();
+            assert_eq!((count(Op::Equal) + count(Op::Delete), count(Op::Equal) + count(Op::Insert)), (x.len(), y.len()));
+            let (mut row, mut column) = (0, 0);
+            for op in &ops {
+                assert!(*op != Op::Equal || x[row] == y[column], "{x:?} {y:?} {ops:?}");
+                row += usize::from(*op != Op::Insert);
+                column += usize::from(*op != Op::Delete);
+            }
+            // The longest common part, by its definition.
+            let mut common = vec![vec![0; y.len() + 1]; x.len() + 1];
+            for (i, left) in x.iter().enumerate() {
+                for (j, right) in y.iter().enumerate() {
+                    common[i + 1][j + 1] = if left == right { common[i][j] + 1 } else { common[i][j + 1].max(common[i + 1][j]) };
+                }
+            }
+            assert_eq!(count(Op::Equal), common[x.len()][y.len()], "{x:?} {y:?} {ops:?}");
+        }
     }
 
     #[test]

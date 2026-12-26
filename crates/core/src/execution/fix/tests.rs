@@ -689,3 +689,13 @@ fn tests_only_prove_edits_of_the_findings_file() {
         assert!(outside_scope(dir.path(), "link.py", &edit("link.py")).unwrap().is_some());
     }
 }
+
+#[test]
+fn a_test_file_is_known_by_the_names_of_its_language() {
+    for path in ["a/test_clamp.py", "test_clamp.py", "conftest.py", "a/clamp_test.go", "test_clamp_test.go", "tests.rs", "tests/test_x.rs", "src/__tests__/test_x.js"] {
+        assert!(is_test_file(path), "{path}");
+    }
+    for path in ["test_clamp.go", "src/test_state.rs", "src/test_x.ts", "contest.py", "a/clamp.go"] {
+        assert!(!is_test_file(path), "{path}");
+    }
+}
