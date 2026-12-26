@@ -264,6 +264,8 @@ python3 benchmarks/corpus/shipped_review.py review --workdir ~/shipped-review/wo
 # Findings to judge by hand, without what the tests said about them.
 python3 benchmarks/corpus/shipped_review.py template --out ~/shipped-review/out/reviews.jsonl > labels.yaml
 python3 benchmarks/corpus/shipped_review.py score --out ~/shipped-review/out/reviews.jsonl --labels labels.yaml
+# After more reviews: only the new findings, in a file of their own. `score` takes --labels more than once.
+python3 benchmarks/corpus/shipped_review.py template --out ~/shipped-review/out/reviews.jsonl --labels labels.yaml > labels-2.yaml
 ```
 
 The shipped test is in neither commit, and bwrap hides `/tmp`, the clones, the

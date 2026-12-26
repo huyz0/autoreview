@@ -101,11 +101,15 @@ class NotStarted(Exception):
     """The model was never asked, as something before it failed."""
 
 
+def listed(args):
+    cases = yaml.safe_load(args.cases.read_text(encoding="utf-8"))["cases"]
+    return [case for case in cases if case["repo"] not in CANT_RUN and args.only in case["repo"]]
+
+
 def load_cases(args):
     """The cases of shipped-tests.yaml in random order, but first those that are half
     done, and last those that were abandoned so often that they may be the reason."""
-    cases = yaml.safe_load(args.cases.read_text(encoding="utf-8"))["cases"]
-    cases = [case for case in cases if case["repo"] not in CANT_RUN and args.only in case["repo"]]
+    cases = listed(args)
     random.Random(args.seed).shuffle(cases)
     rows = read(args.out)
     half = {row["commit"] for row in rows if "abandoned" not in row}
@@ -291,6 +295,14 @@ class Run:
                   "usd": calls_of(files_dir(self.args, case, direction))["usd"], "abandoned": text, "interrupted": self.interrupted})
 
 
+def print_missing(args):
+    """Names the cases without a result in both directions."""
+    ended = Counter(row["commit"] for row in reviewed(args))
+    missing = [f"{case['repo']} {case['commit'][:10]}" for case in listed(args) if ended[case["commit"]] < 2]
+    if missing:
+        print(f"NOT DONE: {len(missing)} of {len(listed(args))} cases have no result in both directions yet: {', '.join(missing)}")
+
+
 def end_children(pid):
     subprocess.run(["pkill", "-TERM", "-P", pid])
 
@@ -322,7 +334,7 @@ def review_all(args):
         pair.result()
     if run.stopped:
         print(f"stopped: {run.stopped}")
-    print("`score` lists what has no result yet")
+    print_missing(args)
     if run.broken:
         raise SystemExit(130 if run.interrupted else 3)
 
@@ -370,6 +382,8 @@ def facts(pair, known):
             f"{direction} confirmed without a run on the base": any(finding["base"] is None for finding in confirmed),
             f"{direction} refused by the judge": refused or any(kind == "dismissed" and "— judge:" in text for kind, text in row.get("probes", [])),
             f"{direction} error": "error" in row,
+            f"{direction} inconclusive": any(finding["status"] == "inconclusive" for finding in findings)
+            or any(kind == "inconclusive" for kind, _ in row.get("probes", [])),
             f"{direction} limit": bool(row.get("limits")),
             f"{direction} gap": bool(row.get("gaps")),
             f"{direction} unread": any(finding["verdict"] == "unread" for finding in findings),
@@ -430,8 +444,9 @@ def score(args):
             ("something is found", "bug finding", "control finding"),
             ("confirmed without a run on the base", "bug confirmed without a run on the base", "control confirmed without a run on the base"),
             ("a test failed on the change, but the judge refused it", "bug refused by the judge", "control refused by the judge"),
+            ("a test gave no clear result", "bug inconclusive", "control inconclusive"),
             ("a gap in what was checked", "bug gap", "control gap"),
-            ("a call of the model hit a limit of turns or time", "bug limit", "control limit"),
+            ("a call of the model hit a limit, mostly of turns", "bug limit", "control limit"),
             ("the review failed", "bug error", "control error")):
         print(f"{title}:\n  bug      {rate(cases, bug)}" + (f"\n  control  {rate(cases, control)}" if control else ""))
     table = Counter((found["bug confirmed"], found["control confirmed"]) for _, found in cases)
@@ -440,10 +455,7 @@ def score(args):
     unread = sum(found["bug unread"] or found["control unread"] for _, found in cases)
     if unread:
         print(f"NOT DONE: {unread} cases have findings that nobody has read, so the rows about the bug and about wrong findings are too low")
-    ended = {(row["repo"], row["commit"], row["direction"]) for row in rows}
-    lost = sorted({f"{row['repo']} {row['commit'][:10]}" for row in read(args.out) if (row["repo"], row["commit"], row["direction"]) not in ended})
-    if lost:
-        print(f"NOT DONE: {len(lost)} cases were started and have no result yet: {', '.join(lost)}")
+    print_missing(args)
     print(f"${spent(read(args.out)):.2f} reported, {sum(row.get('seconds', 0) for row in rows) / 60:.0f} minutes of reviews")
 
 
