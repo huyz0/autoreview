@@ -1,6 +1,7 @@
 pub mod apply;
 pub mod auth;
 pub mod backend;
+mod credentials;
 pub mod diff;
 mod diff_lines;
 pub(crate) mod execution_settings;

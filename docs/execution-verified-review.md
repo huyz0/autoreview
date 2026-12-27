@@ -212,6 +212,9 @@ none` and `--execute-untrusted`. Check 2 runs autoreview's static analyzers
 on the patched code outside the sandbox, as a normal `autoreview diff`
 would.
 
+A patch that shows a credential which the review found in a changed file is
+left out of the report, so it can't be applied from there.
+
 ## Asking for a fix (`autoreview fix`)
 
 `autoreview fix <id>` asks the configured model for a fix and runs the
