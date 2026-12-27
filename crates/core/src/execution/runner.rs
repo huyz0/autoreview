@@ -130,9 +130,11 @@ pub fn run_test(
         return Ok(TestRun { outcome: TestOutcome::TimedOut, exit_code: None, output, wall_ms, from_above: false });
     };
     let exit_code = status.code();
-    let outcome = match classify(language, exit_code, &trim_output(whole)) {
+    // Success depends on what every test did, also in the middle.
+    let judged = if exit_code == Some(0) { whole } else { trim_output(whole) };
+    let outcome = match classify(language, exit_code, &judged) {
         // It was skipped, or the code under test ended the process.
-        TestOutcome::Passed if lists_results && !pytest_passed(&output) => TestOutcome::NotRun,
+        TestOutcome::Passed if lists_results && !pytest_passed(&judged) => TestOutcome::NotRun,
         outcome => outcome,
     };
     Ok(TestRun { outcome, exit_code, output, wall_ms, from_above: false })
@@ -196,7 +198,9 @@ pub(super) const PYTEST_RESULTS: &str = "-rfEsxXp";
 fn pytest_passed(output: &str) -> bool {
     output.lines().map(without_colors).any(|line| {
         let words: Vec<&str> = line.trim_matches(['=', ' ']).split([' ', ',']).filter(|word| !word.is_empty()).collect();
-        line.starts_with("PASSED ") || words.windows(2).any(|pair| pair[0].parse::<u32>().is_ok() && pair[1] == "passed") && words.contains(&"in")
+        let number = |word: &str| word.parse::<u32>().is_ok();
+        let counts = words.first().is_some_and(|word| number(word)) && words.contains(&"in");
+        line.starts_with("PASSED ") || counts && words.windows(2).any(|pair| number(pair[0]) && pair[1] == "passed")
     })
 }
 
@@ -342,7 +346,9 @@ mod tests {
             (".                                                    [100%]\n1 passed in 0.01s", true),
             ("PASSED test_x.py::test_a", true),
             ("\u{1b}[32mPASSED\u{1b}[0m test_x.py::\u{1b}[1mtest_a\u{1b}[0m", true),
-            ("SKIPPED [1] test_x.py:3: the word PASSED", false),
+            ("====== 1 passed, 2 warnings in 0.01s ======", true),
+            ("1 skipped, 2 passed in 0.01s", true),
+            ("SKIPPED [1] test_x.py:3: PASSED or 1 passed in 3", false),
             ("XFAIL test_x.py::test_a", false),
             ("============ test session starts ============\n", false),
             ("", false),
