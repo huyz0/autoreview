@@ -21,7 +21,7 @@ use autoreview_schema::{
 };
 
 use crate::agents::claude_code::{AgentBackend, InvokeRequest, Usage};
-use crate::agents::contract::extract_last_fenced_block;
+use crate::agents::contract::read_verdict;
 
 mod evidence;
 
@@ -129,10 +129,8 @@ pub fn verify_finding(
         }
     };
 
-    let parsed = extract_last_fenced_block(&invoked.final_text)
-        .and_then(|block| serde_json::from_str::<VerdictJson>(block).ok());
-
-    match parsed {
+    let verdict: Option<VerdictJson> = read_verdict(&invoked.final_text);
+    match verdict {
         Some(verdict) => VerifyResult { keep: verdict.keep, reason: verdict.reason, completed: true, usage: invoked.usage, wall_ms: invoked.wall_ms },
         None => VerifyResult {
             keep: true,

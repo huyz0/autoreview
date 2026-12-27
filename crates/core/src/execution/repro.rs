@@ -21,7 +21,7 @@ use super::setup::build_base;
 use super::workspace::{place_test, PlaceMode};
 use super::{ExecutionEnv, Side};
 use crate::agents::claude_code::{AgentBackend, InvokeRequest, Usage, READ_ONLY_BASH_PREFIXES};
-use crate::agents::contract::extract_last_fenced_block;
+use crate::agents::contract::{extract_last_fenced_block, read_verdict};
 
 /// The `meta` key a finding's reproduction is stored under.
 pub const META_KEY: &str = "reproduction";
@@ -613,7 +613,7 @@ impl Session<'_> {
             deadline: self.options.deadline,
         };
         let text = self.invoke(request)?;
-        let verdict = extract_last_fenced_block(&text).and_then(|block| serde_json::from_str::<Verdict>(block).ok());
+        let verdict: Option<Verdict> = read_verdict(&text);
         Ok(match verdict {
             Some(Verdict { demonstrates: true, at_location: true, reason }) => (ReproStatus::Reproduced, reason),
             Some(Verdict { demonstrates: true, at_location: false, reason }) => (

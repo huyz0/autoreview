@@ -428,6 +428,26 @@ python3 benchmarks/corpus/shipped_review.py review --repro-only --workdir ~/ship
 python3 benchmarks/corpus/compare_repro.py --before ~/shipped-review/out/old-1/reviews.jsonl --after ~/shipped-review/out/new-1/reviews.jsonl
 ```
 
+Result of asking the test writer to follow the finding's input through the code
+before it writes the test (2026-12-27, the 53 cases, three runs without against two
+with it on the same findings, $18.92 with the first run's reviewers):
+
+| Findings on a bug | Without | With |
+| --- | ---: | ---: |
+| Reproduced | 126 of 147 (86%) | 87 of 98 (89%) |
+| The test passed on the bug | 11 of 147 (7%) | 4 of 98 (4%) |
+| The judge's answer couldn't be read | 3 of 147 (2%) | 3 of 98 (3%) |
+| Usage per review, without the reviewers | $0.026 | $0.029 |
+
+- The gain is within what other runs would change by chance. Two bugs that were
+  mostly missed, svg-pathdata 72ad8cf7 (0 of 3) and urllib3 a164d79c (1 of 3), were
+  reproduced in both runs with it.
+- The three findings reproduced on controls are the same with and without it, and
+  real, by Claude's reading; no person has checked them.
+- All six answers of the judge that couldn't be read said that the test shows the
+  bug, and had a quote or a backslash in the reason that wasn't escaped. These
+  count since then.
+
 `stand_in.py` needs no model and no credentials. A program in the place of
 `claude` reports the bug and "writes" the shipped test. That test is known to
 fail on the head and pass on the base, so any other result is a fault or a

@@ -1,4 +1,5 @@
 use autoreview_schema::AgentOutput;
+use serde::de::DeserializeOwned;
 use std::fmt;
 
 #[derive(Debug)]
@@ -60,6 +61,33 @@ pub fn extract_last_fenced_block(text: &str) -> Option<&str> {
     last_block
 }
 
+/// The verdict in the last fenced block of `text`: a JSON object that ends with a
+/// `reason`. A model often quotes code there without escaping it. What the verdict
+/// says stands before that, so such an answer counts too.
+pub(crate) fn read_verdict<T: DeserializeOwned>(text: &str) -> Option<T> {
+    let block = extract_last_fenced_block(text)?;
+    serde_json::from_str(block).ok().or_else(|| serde_json::from_str(&with_escaped_reason(block)?).ok())
+}
+
+fn with_escaped_reason(block: &str) -> Option<String> {
+    let (before, after) = block.split_once("\"reason\"")?;
+    let reason = after.trim_start().strip_prefix(':')?.trim_start().strip_prefix('"')?;
+    let reason = reason.trim_end().strip_suffix('}')?.trim_end().strip_suffix('"')?;
+    let fields: serde_json::Map<String, serde_json::Value> = serde_json::from_str(&format!("{before}\"reason\": \"\"}}")).ok()?;
+    // Neither fields after the reason nor a second verdict may get lost in it.
+    let is_lost = |(at, _): (usize, &str)| {
+        let Some((name, after)) = reason[at + 1..].split_once('"') else {
+            return false;
+        };
+        after.trim_start().starts_with(':') && (reason[..at].trim_end().ends_with(',') || fields.contains_key(name))
+    };
+    if reason.match_indices('"').any(is_lost) {
+        return None;
+    }
+    let reason = serde_json::to_string(&reason.replace("\\\"", "\"")).ok()?;
+    Some(format!("{before}\"reason\": {reason}}}"))
+}
+
 /// Parses an agent's final message against the `findings-json-v1` output
 /// contract: extract the last fenced block, deserialize as `AgentOutput`.
 /// The contract leaves out fields the caller sets itself (`source`,
@@ -89,6 +117,45 @@ pub fn parse_agent_output(text: &str) -> Result<AgentOutput, ContractError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_verdict_counts_whatever_its_reason_quotes() {
+        #[derive(Debug, PartialEq, serde::Deserialize)]
+        struct Verdict {
+            keep: bool,
+            #[serde(default)]
+            severity: Option<String>,
+            reason: String,
+        }
+        for (block, reason) in [
+            (r#"{"keep": true, "reason": "says \"a\""}"#, Some(r#"says "a""#)),
+            (r#"{"reason": "first", "keep": true}"#, Some("first")),
+            (r#"{"keep": true, "reason": "got "a", want "b""}"#, Some(r#"got "a", want "b""#)),
+            (r#"{"keep": true, "reason": "got "a" and \"b\": \u{200d}, \d"}"#, Some(r#"got "a" and "b": \u{200d}, \d"#)),
+            (r#"{"keep": true, "reason": "breaks before `b` in `a\u{200d}Ⓜb`, passing on base"}"#, Some(r#"breaks before `b` in `a\u{200d}Ⓜb`, passing on base"#)),
+            (r#"{"keep": true, "reason": "finding describes (["openid","","email",""]), while passing"}"#, Some(r#"finding describes (["openid","","email",""]), while passing"#)),
+            (r#"{"keep": true, "reason": "identical ("a:b:c:d"), so the same key"}"#, Some(r#"identical ("a:b:c:d"), so the same key"#)),
+            (r#"{"keep": true, "reason": "the expected `["a", "'‍😀"]` matches"}"#, Some(r#"the expected `["a", "'‍😀"]` matches"#)),
+            (r#"{"keep": true, "reason": "tool.Info.Required is ["location"], matching"}"#, Some(r#"tool.Info.Required is ["location"], matching"#)),
+            ("{\"keep\": true, \"reason\" : \"two\nlines\"\n}\n", Some("two\nlines")),
+            (r#"{"keep": true, "reason": "the "reason" is {"a": 1}"}"#, Some(r#"the "reason" is {"a": 1}"#)),
+            (r#"{"keep": true, "reason": "got "a"", "severity": "low"}"#, None),
+            (r#"{"reason": "got "a"", "keep": false}"#, None),
+            ("{\"keep\": true, \"reason\": \"a\"}\n\nWait, no:\n{\"keep\": false, \"reason\": \"b\"}", None),
+            (r#"{"keep": true, "reason": "a"} {"reason" : "b", "keep": false, "severity": "low"}"#, None),
+            (r#"{"keep": true, "reason": "a" /**/, "severity": "low", "keep": false, "x": "y"}"#, None),
+            (r#"{"keep": true, "reason": "é"é"ü"}"#, Some(r#"é"é"ü"#)),
+            (r#"{"keep": true, "reason": ""}"#, Some("")),
+            (r#"{"keep": true, "reason": """}"#, Some(r#"""#)),
+            (r#"{"reason": "got "a""}"#, None),
+            (r#"{"keep": tru, "reason": "a"}"#, None),
+            (r#"{"keep": true, "reason": "cut "off"#, None),
+        ] {
+            let verdict = read_verdict::<Verdict>(&format!("```json\n{block}\n```"));
+            let wanted = reason.map(|reason| Verdict { keep: true, severity: None, reason: reason.into() });
+            assert_eq!(verdict, wanted, "{block}");
+        }
+    }
 
     #[test]
     fn parses_a_well_formed_block() {
