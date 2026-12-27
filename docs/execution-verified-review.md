@@ -59,7 +59,7 @@ These aren't checked:
    crate where Cargo builds only the test files that Cargo.toml lists).
 2. autoreview places the test in a scratch checkout of the head commit and
    runs it with the language's test command. A build error or a name that
-   matched no test goes back to the model, up to `repairRounds` times.
+   matched no test, or a skipped test, goes back to the model, up to `repairRounds` times.
 3. A test that fails is run again until `flakeRuns` runs have all failed,
    then run on a scratch checkout of the merge base, where it must pass as
    often. One that passes there only sometimes is flaky, as it would turn
@@ -348,7 +348,7 @@ execution:
   sandbox: auto        # none: run tests directly (the review is already sandboxed)
   commands:            # replaces the built-in command for a language
     rust: "cargo test --offline --quiet {name}"
-    go: "go test {dir} -count=1{race} -run '^{name}$'"
+    go: "go test {dir} -v -count=1{race} -run '^{name}$'"
     python: "python -m pytest -q -p no:cacheprovider {file}::{name}"
     typescript: "npx --no-install vitest run {file} -t '{name}'"
     java: "mvn -q -o test -Dtest={name}"   # Java and Kotlin have no default
@@ -361,7 +361,8 @@ execution:
 ```
 
 A command must run the test every time, or a flaky test goes unnoticed. Some
-tools skip one that passed before: Go needs `-count=1`, Gradle `--rerun`.
+tools skip one that passed before: Go needs `-count=1`, Gradle `--rerun`. A
+test that skips itself doesn't count as passed. Go only says so with `-v`.
 
 Placeholders: `{file}` and `{dir}` are relative to the directory the
 command runs in, which is the nearest directory above the test file holding

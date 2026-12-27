@@ -95,7 +95,7 @@ pub enum RetryReason {
     NoCommand,
     /// The test file could not be written into the checkout.
     NotPlaced,
-    /// The command ran but no test matched the name.
+    /// The command ran, but no test did: none has the name, or it was skipped.
     NoTestMatched,
     /// The test did not build or load.
     BuildError,
@@ -360,7 +360,7 @@ fn try_on_base(env: &ExecutionEnv, test: &ReproTest) -> anyhow::Result<Option<Te
 fn no_test_advice(language: TestLanguage) -> &'static str {
     match language {
         TestLanguage::Rust => " Check that `name` is exactly that of the test, and that nothing leaves it out, such as `#[ignore]` or a feature that is off. If so, Cargo probably doesn't build the file: it belongs to no target (`autotests = false`, a `[[test]]` section in a crate of edition 2015, or a file in a directory below `tests/` that no target includes). Then append the test to a file of a target that is built, and not to one that the change adds.",
-        _ => " Check `name` matches the test exactly.",
+        _ => " Check that `name` is exactly that of the test, and that the test doesn't skip itself.",
     }
 }
 
@@ -536,7 +536,7 @@ impl Session<'_> {
                 result.reason = missing_tool(&head);
                 return Ok(Step::Done(result));
             }
-            TestOutcome::NotRun => (RetryReason::NoTestMatched, "No test matched the name", no_test_advice(language)),
+            TestOutcome::NotRun => (RetryReason::NoTestMatched, "No test ran", no_test_advice(language)),
             TestOutcome::BuildError => (RetryReason::BuildError, "The test did not build or load", ""),
         };
         if last {

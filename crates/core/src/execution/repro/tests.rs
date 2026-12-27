@@ -245,7 +245,7 @@ fn a_rust_test_that_cargo_does_not_build_is_asked_for_elsewhere() {
     let answer = format!("```json\n{json}\n```");
     let run = reproduce(&Scripted::new(&vec![answer; 9]), &env, &finding, "diff", &options());
     let reason = run.reproduction.reason;
-    assert!(reason.starts_with("No test matched the name after "), "{reason}");
+    assert!(reason.starts_with("No test ran after "), "{reason}");
 }
 
 /// Head always fails. A test that sometimes fails without the bug would turn

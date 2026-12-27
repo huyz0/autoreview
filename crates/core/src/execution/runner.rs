@@ -22,7 +22,7 @@ pub enum TestOutcome {
     Failed,
     /// The test or the code under it did not compile, import or load.
     BuildError,
-    /// The command succeeded but no test matched the name.
+    /// The command succeeded, but no test has the name, or it was skipped.
     NotRun,
     /// The test command's program is not installed (for example `npx` or
     /// `go`), so no test could run on either side.
@@ -105,6 +105,8 @@ pub fn run_test(
 ) -> anyhow::Result<TestRun> {
     let started = Instant::now();
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    // Even with `-q`, pytest says something if it gets to its end.
+    let talks = command.get_args().any(|arg| arg.to_string_lossy().contains("pytest"));
     let mut child = start(&mut command)?;
     let stdout = drain(child.stdout.take());
     let stderr = drain(child.stderr.take());
@@ -127,7 +129,8 @@ pub fn run_test(
         return Ok(TestRun { outcome: TestOutcome::TimedOut, exit_code: None, output, wall_ms, from_above: false });
     };
     let exit_code = status.code();
-    let outcome = classify(language, exit_code, &output);
+    let ended_early = talks && exit_code == Some(0) && output.trim().is_empty();
+    let outcome = if ended_early { TestOutcome::NotRun } else { classify(language, exit_code, &output) };
     Ok(TestRun { outcome, exit_code, output, wall_ms, from_above: false })
 }
 
@@ -141,8 +144,13 @@ pub fn classify(language: TestLanguage, exit_code: Option<i32>, output: &str) ->
     if exit_code == Some(0) {
         let none_ran = match language {
             TestLanguage::Rust => !rust_ran_some(output),
-            TestLanguage::Go => has(&["no tests to run", "[no test files]"]),
-            TestLanguage::Python => has(&["no tests ran", "collected 0 items"]),
+            // Only `go test -v` tells of a skipped test.
+            TestLanguage::Go => has(&["no tests to run", "[no test files]"]) || has(&["--- SKIP: "]) && !has(&["--- PASS: "]),
+            // A test that is expected to fail shows nothing either way.
+            TestLanguage::Python => {
+                has(&["no tests ran", "collected 0 items"])
+                    || has(&[" skipped", " xfailed", " xpassed", "OK (skipped=", "OK (expected failures="]) && !has(&[" passed"])
+            }
             TestLanguage::JavaScript | TestLanguage::TypeScript => {
                 has(&["No test files found", "No tests found"]) || !has(&[" passed"])
             }
@@ -272,6 +280,36 @@ mod tests {
             classify(TestLanguage::Go, Some(1), "# svc/cache\n./x_test.go:9:2: undefined: Foo\nFAIL\tsvc/cache [build failed]"),
             TestOutcome::BuildError
         );
+    }
+
+    #[test]
+    fn a_skipped_test_did_not_run() {
+        for (language, output, outcome) in [
+            (TestLanguage::Go, "=== RUN   TestX\n    x_test.go:3: no docker\n--- SKIP: TestX (0.00s)\nPASS\nok  \td\t0.003s", TestOutcome::NotRun),
+            (TestLanguage::Go, "=== RUN   TestX\n--- PASS: TestX (0.00s)\n    --- SKIP: TestX/a (0.00s)\nPASS\nok  \td\t0.003s", TestOutcome::Passed),
+            (TestLanguage::Python, "s                 [100%]\n1 skipped in 0.01s", TestOutcome::NotRun),
+            (TestLanguage::Python, "x                 [100%]\n1 xfailed in 0.01s", TestOutcome::NotRun),
+            (TestLanguage::Python, "X                 [100%]\n1 xpassed in 0.01s", TestOutcome::NotRun),
+            (TestLanguage::Python, ".s                [100%]\n1 passed, 1 skipped in 0.01s", TestOutcome::Passed),
+            (TestLanguage::Python, "Ran 1 test in 0.000s\n\nOK (skipped=1)", TestOutcome::NotRun),
+            (TestLanguage::Python, "Ran 1 test in 0.000s\n\nOK", TestOutcome::Passed),
+            (TestLanguage::Rust, "running 1 test\ni\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured", TestOutcome::NotRun),
+            (TestLanguage::TypeScript, " Test Files  1 skipped (1)\n      Tests  1 skipped (1)", TestOutcome::NotRun),
+        ] {
+            assert_eq!(classify(language, Some(0), output), outcome, "{output}");
+        }
+    }
+
+    /// `os._exit(0)` in the code under test ends pytest without a word.
+    #[cfg(unix)]
+    #[test]
+    fn a_silent_pytest_did_not_run() {
+        for (script, outcome) in [("true # pytest", TestOutcome::NotRun), ("echo 1 passed # pytest", TestOutcome::Passed), ("true", TestOutcome::Passed)] {
+            let mut command = Command::new("sh");
+            command.args(["-c", script]);
+            let run = run_test(command, TestLanguage::Python, Duration::from_secs(10), str::to_string).unwrap();
+            assert_eq!(run.outcome, outcome, "{script}");
+        }
     }
 
     #[test]

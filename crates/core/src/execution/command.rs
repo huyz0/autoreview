@@ -63,7 +63,8 @@ impl TestLanguage {
     fn default_template(self, jest: bool) -> Option<&'static str> {
         Some(match self {
             Self::Rust => "cargo test --offline --quiet {name}",
-            Self::Go => "go test {dir} -count=1{race} -run '^{name}$'",
+            // Without `-v`, a skipped test looks like one that passed.
+            Self::Go => "go test {dir} -v -count=1{race} -run '^{name}$'",
             Self::Python => "python -m pytest -q -p no:cacheprovider {file}::{name}",
             Self::JavaScript | Self::TypeScript => {
                 if jest {
@@ -435,7 +436,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(command.cwd, checkout.path().join("svc"));
-        assert_eq!(command.shell, "go test ./internal/cache -count=1 -run '^TestAutoreviewEviction$'");
+        assert_eq!(command.shell, "go test ./internal/cache -v -count=1 -run '^TestAutoreviewEviction$'");
         let raced = build_test_command(
             checkout.path(),
             "svc/internal/cache/lru_autoreview_test.go",
@@ -444,7 +445,7 @@ mod tests {
             &BTreeMap::new(),
         )
         .unwrap();
-        assert_eq!(raced.shell, "go test ./internal/cache -count=1 -race -run '^TestAutoreviewEviction$'");
+        assert_eq!(raced.shell, "go test ./internal/cache -v -count=1 -race -run '^TestAutoreviewEviction$'");
     }
 
     #[test]
