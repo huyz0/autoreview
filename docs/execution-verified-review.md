@@ -163,7 +163,8 @@ checks run in order, stopping at the first failure:
    the patch may not add a syntax error, nor leave one on a line it edits.
    Compilers accept more than the parser knows, so the other errors don't
    count, but then only a passed build or reproduced test can make the fix
-   `verified`.
+   `verified`. A build that leaves the file out, for example for another
+   system, shows nothing about it.
 2. **finding gone**: autoreview's static review runs again on the patched
    commit. The finding's rule must not fire within 3 lines of where it
    did, and no finding that the original report didn't have may sit on

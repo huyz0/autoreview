@@ -26,11 +26,18 @@ pub fn parses_cleanly(path: &Path, content: &str) -> Option<bool> {
 }
 
 /// Whether an edit from `before` (`None` for a new file) to `after` broke the
-/// syntax. The parser doesn't know all that compilers accept, so an error
-/// that was there before doesn't count. It is known by the text of the line
-/// it starts on: an edit of that very line must leave it without one.
+/// syntax. The parser doesn't know all that compilers accept, so in a file
+/// that it rejected before, only a new error counts. An old one is known by
+/// the text of the line it starts on: an edit of that very line must leave it
+/// without one.
 pub fn breaks_syntax(path: &Path, before: Option<&str>, after: &str) -> bool {
-    let mut known = before.and_then(|before| error_lines(path, before)).unwrap_or_default();
+    if parses_cleanly(path, after) != Some(false) {
+        return false;
+    }
+    let Some(before) = before.filter(|before| parses_cleanly(path, before) == Some(false)) else {
+        return true;
+    };
+    let mut known = error_lines(path, before).unwrap_or_default();
     error_lines(path, after).unwrap_or_default().into_iter().any(|line| match known.iter().position(|old| *old == line) {
         Some(at) => {
             known.swap_remove(at);
@@ -40,18 +47,19 @@ pub fn breaks_syntax(path: &Path, before: Option<&str>, after: &str) -> bool {
     })
 }
 
-/// The line that each syntax error starts on, once per error.
+/// The line that each syntax error starts on, once per error. The parser
+/// doesn't show a missing token that it keeps for itself, such as the end of a
+/// Python line. Then the smallest part around it counts.
 fn error_lines<'a>(path: &Path, content: &'a str) -> Option<Vec<&'a str>> {
     let tree = parser_for(language_for_path(path)?)?.parse(content, None)?;
     let lines: Vec<&str> = content.split('\n').map(str::trim).collect();
     let (mut found, mut open) = (Vec::new(), vec![tree.root_node()]);
     while let Some(node) = open.pop() {
-        if node.is_error() || node.is_missing() {
+        let inside: Vec<_> = node.children(&mut node.walk()).filter(|child| child.has_error()).collect();
+        if node.is_error() || node.is_missing() || (node.has_error() && inside.is_empty()) {
             found.push(lines.get(node.start_position().row).copied().unwrap_or_default());
         }
-        if node.has_error() {
-            open.extend(node.children(&mut node.walk()));
-        }
+        open.extend(inside);
     }
     Some(found)
 }
@@ -97,6 +105,10 @@ mod tests {
             ("a.go", Some(odd), &edit("var m", "\tvar m"), false),
             ("a.go", Some(odd), &edit("return 1", "return ((1"), true),
             ("a.go", Some(odd), &edit("1 }", "1"), true),
+            // Errors that the parser only shows on the part around them.
+            ("a.py", Some("def f(x):\n    return x\n"), "def f(x):\n    x += 1 return x\n", true),
+            ("a.go", Some(fine), "package main\n\nvar (\n\ta int b int\n)\n", true),
+            ("a.go", Some(odd), &edit("return 1 }\n", "return 1 }\n\nvar (\n\ta int b int\n)\n"), true),
             // Twice the same error is one more.
             ("a.go", Some(odd), &edit("var m = new(map[string]int{\"a\": 1})\n", "var m = new(map[string]int{\"a\": 1})\nvar m = new(map[string]int{\"a\": 1})\n"), true),
             // The bug is the syntax error, and it is still there.
