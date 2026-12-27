@@ -416,6 +416,18 @@ cases, the three runs with the new prompt above against three that replay them):
 - No correction led to a wrong finding, by Claude's reading; no person has checked
   the verdicts.
 
+To compare two versions of the stage that writes tests for the reviewers' findings, let
+both work on the same findings. Without `--probes-only`, `--replay` answers the
+reviewers from an earlier run, and only the later stages ask the model. Both replay
+the first run, so that their costs can be compared:
+
+```sh
+python3 benchmarks/corpus/shipped_review.py review --repro-only --workdir ~/shipped-review/work --out ~/shipped-review/out/first/reviews.jsonl --autoreview ./old
+python3 benchmarks/corpus/shipped_review.py review --repro-only --workdir ~/shipped-review/work --out ~/shipped-review/out/old-1/reviews.jsonl --hide ~/shipped-review/out --autoreview ./old --replay ~/shipped-review/out/first
+python3 benchmarks/corpus/shipped_review.py review --repro-only --workdir ~/shipped-review/work --out ~/shipped-review/out/new-1/reviews.jsonl --hide ~/shipped-review/out --autoreview ./new --replay ~/shipped-review/out/first
+python3 benchmarks/corpus/compare_repro.py --before ~/shipped-review/out/old-1/reviews.jsonl --after ~/shipped-review/out/new-1/reviews.jsonl
+```
+
 `stand_in.py` needs no model and no credentials. A program in the place of
 `claude` reports the bug and "writes" the shipped test. That test is known to
 fail on the head and pass on the base, so any other result is a fault or a
@@ -468,6 +480,39 @@ The run surfaced three bugs, now fixed: one-hunk patches 100 times the
 size of the change, 7 of 17 tries lost to unreadable JSON answers, and
 targets not sorted by distance. Mechanical fixes weren't measured, because
 golangci-lint and ast-grep weren't installed.
+
+`shipped_fixes.py` judges fixes without a person: it applies each one to the bug of
+a fix that shipped a test (see above) and runs that test, which neither the
+fixer nor the model that wrote its test has seen.
+
+```sh
+python3 benchmarks/corpus/shipped_review.py review --fixes --workdir ~/shipped-review/work --out ~/shipped-review/out/fixes/reviews.jsonl --hide ~/shipped-review/out --max-usd 20
+python3 benchmarks/corpus/shipped_fixes.py judge --workdir ~/shipped-review/work --out ~/shipped-review/out/fixes/reviews.jsonl --judged ~/shipped-review/out/fixes/judged.jsonl
+python3 benchmarks/corpus/shipped_fixes.py score --out ~/shipped-review/out/fixes/reviews.jsonl --judged ~/shipped-review/out/fixes/judged.jsonl
+```
+
+First run (2026-12-27, the 53 cases of all four languages without pytest's own,
+Claude Sonnet 5.5 and Haiku 5.5, $5.91 of reported usage, 25 min with 3 to 4 jobs):
+
+| Fixes | Pass the shipped test | Fail it |
+| --- | ---: | ---: |
+| `verified` | 36 | 1 |
+| `builds` | 1 | 1 |
+
+- 35 of the 53 bugs got a fix that passes. 27 of the 39 fixes restore the
+  developer's code exactly, as the reviewed change deletes it and so shows it. Of
+  the 12 others, 10 pass. On ordinary changes the rate is probably lower.
+- The `verified` fix that fails is incomplete: unicode-segmentation afe6c8e6 has the
+  bug in the iterators of both directions, and the finding named only one.
+  The other one, botocore 34d8a320, is right, but its shipped test needs a
+  helper that only the developer's fix has.
+- 11 findings of the real bug got no fix. In 6 the test didn't show the bug (4
+  passed on it, 2 were refused by the judge), 4 had a severity too low to be
+  tested, and 1 needed changes in files that the fixer must not touch. In 5
+  cases the model found nothing.
+- Fixes that break other tests: one was listed, for tests of anyio that also
+  fail now and then with the developer's fix.
+- Claude read these results; no person has checked them.
 
 ## Reproducing
 

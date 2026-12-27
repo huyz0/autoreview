@@ -33,8 +33,8 @@ def caught(row):
     return [finding for finding in row["findings"] if finding["aspect"] == "probe"]
 
 
-def shares(runs, commits, direction):
-    """For each commit the share of runs in which a probe became a finding."""
+def shares(runs, commits, direction, caught=caught):
+    """For each commit the share of runs in which something was caught."""
     return {commit: sum(bool(caught(run[commit, direction])) for run in runs) / len(runs) for commit in commits}
 
 
@@ -56,10 +56,10 @@ def interval(repositories, difference):
     return f" ({means[50]:+.0%} to {means[1949]:+.0%})"
 
 
-def print_group(name, commits, repositories, before, after):
+def print_group(name, commits, repositories, before, after, caught=caught):
     print(f"\n{name}, {len(commits)} cases")
     for direction in DIRECTIONS:
-        old, new = (shares(runs, commits, direction) for runs in (before, after))
+        old, new = (shares(runs, commits, direction, caught) for runs in (before, after))
         difference = {commit: new[commit] - old[commit] for commit in commits}
         print(f"  something caught on the {direction}: {mean(old.values()):.0%} before, {mean(new.values()):.0%} after, "
               f"{mean(difference.values()):+.0%}{interval(repositories, difference)}")
@@ -78,11 +78,15 @@ def print_runs(name, runs, commits):
             print(f"  on a control: {row['repo']} {row['commit'][:10]} {finding['path']}:{finding['line']} {finding['title']}")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def parse(description):
+    parser = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--before", type=Path, nargs="+", required=True, help="the --out of each run of the old version")
     parser.add_argument("--after", type=Path, nargs="+", required=True, help="the --out of each run of the new version")
-    args = parser.parse_args()
+    return parser.parse_args()
+
+
+def loaded(args):
+    """The runs before and after, and a row of each case that all of them reviewed in both directions."""
     before, after = ([load(path) for path in paths] for paths in (args.before, args.after))
     everywhere = set.intersection(*(set(run) for run in before + after))
     rows = {commit: before[0][commit, "bug"] for commit, direction in sorted(everywhere) if direction == "bug" and (commit, "control") in everywhere}
@@ -90,11 +94,20 @@ def main():
     print(f"{len(rows)} cases, {len(seen) - len(rows)} left out, as a run has no result for them")
     if not rows:
         raise SystemExit(1)
+    return before, after, rows
+
+
+def print_groups(before, after, rows, caught=caught):
     repositories = {commit: row["repo"] for commit, row in rows.items()}
-    print_group("all", list(rows), repositories, before, after)
+    print_group("all", list(rows), repositories, before, after, caught)
     for key in ("split", "language"):
         for value in sorted({row[key] for row in rows.values()}):
-            print_group(value, [commit for commit, row in rows.items() if row[key] == value], repositories, before, after)
+            print_group(value, [commit for commit, row in rows.items() if row[key] == value], repositories, before, after, caught)
+
+
+def main():
+    before, after, rows = loaded(parse(__doc__))
+    print_groups(before, after, rows)
     print_runs("before", before, rows)
     print_runs("after", after, rows)
 

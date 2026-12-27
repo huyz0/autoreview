@@ -188,9 +188,15 @@ def make_project(repo, record, target, project):
 def two_commits(repo, trees, project):
     """A repository in `project` with only the two trees of `repo`, one after the
     other. Returns both commits."""
-    ident = ["-c", "user.name=corpus", "-c", "user.email=corpus@example.invalid"]
-    base = git(repo, *ident, "commit-tree", trees[0], "-m", "Snapshot")
-    head = git(repo, *ident, "commit-tree", trees[1], "-p", base, "-m", "Update")
+    # The same commits each time, as the prompts name them.
+    who = {f"GIT_{role}_{key}": value for role in ("AUTHOR", "COMMITTER")
+           for key, value in (("NAME", "corpus"), ("EMAIL", "corpus@example.invalid"), ("DATE", "2026-01-01T00:00:00Z"))}
+
+    def commit(*args):
+        return run(["git", "commit-tree", *args], repo, {**os.environ, **who}).decode().strip()
+
+    base = commit(trees[0], "-m", "Snapshot")
+    head = commit(trees[1], "-p", base, "-m", "Update")
     project.mkdir()
     git(project, "init", "--quiet")
     reference = f"refs/corpus/{head}"
