@@ -21,7 +21,7 @@ use autoreview_schema::{
     Finding, FindingSourceKind, FixCheck, FixCheckKind, FixCheckStatus, FixLabel, FixTestScope, FixVerification,
 };
 
-use super::command::{ProjectCommand, TestCommand, TestLanguage, check_relative_path, language_for_path, project_command};
+use super::command::{CommandError, ProjectCommand, TestCommand, TestLanguage, check_relative_path, language_for_path, project_command};
 use super::repro::{ReproStatus, Reproduction};
 use super::runner::{TestOutcome, TestRun};
 use super::workspace::{elsewhere, place_test};
@@ -156,7 +156,10 @@ pub fn is_test_file(path: &str) -> bool {
         Some(rest) if !name.ends_with(".py") && !name.ends_with(".rb") => format!("{}{rest}", &path[..path.len() - name.len()]),
         _ => path.to_string(),
     };
-    is_test_path(path) || is_test_source(&plain) || name == "conftest.py"
+    // Cypress tests, and what Jest and Vitest load before the tests.
+    let web = is_source_path(path) && (name.contains(".cy.") || ["jest.setup.", "vitest.setup.", "setupTests."].iter().any(|start| name.starts_with(start)));
+    let go = path.split('/').any(|part| part == "testdata");
+    is_test_path(path) || is_test_source(&plain) || name == "conftest.py" || name.ends_with("_spec.rb") || web || go
 }
 
 /// A patch applied to the scratch checkout, which can be taken back out
@@ -278,7 +281,14 @@ fn build(env: &ExecutionEnv, patch_file: &Path, paths: &[String]) -> FixCheck {
         let detail = "no compile check for these files; set execution.fix.buildCommands";
         return check(FixCheckKind::Builds, FixCheckStatus::Skipped, None, detail);
     }
-    let built = projects(env, patch_file, &commands, FixCheckKind::Builds);
+    let mut built = projects(env, patch_file, &commands, FixCheckKind::Builds);
+    // The code of a language without a check could still be broken.
+    let lacks_check = |path: &String| matches!(project_command(checkout, path, ProjectCommand::Build, own), Ok(None) | Err(CommandError::UnknownLanguage(_)));
+    let unchecked: Vec<&str> = paths.iter().filter(|path| is_source_path(path) && lacks_check(path)).map(String::as_str).collect();
+    if built.status == FixCheckStatus::Passed && !unchecked.is_empty() {
+        built.status = FixCheckStatus::Skipped;
+        built.detail = format!("no compile check for {}", unchecked.join(", "));
+    }
     if env.without_submodules.is_some() {
         // The next checks there can need what a command of the project writes.
         let checkout = env.checkout(Side::Head);
@@ -631,6 +641,12 @@ fn run_ladder(
     let Some(paths) = paths else {
         return finish(checks);
     };
+    // A fix elsewhere can break the code with the finding, which uses it.
+    let mut covered = paths.clone();
+    let own = &finding.location.path;
+    if !covered.contains(own) && is_committed_file(checkout, own) {
+        covered.push(own.clone());
+    }
 
     let first = first(env);
     let head = || git(first.checkout(Side::Head), &["rev-parse", "HEAD"]).map(|output| output.stdout);
@@ -646,7 +662,7 @@ fn run_ladder(
         return finish(checks);
     }
 
-    let built = build(env, &patch_file, &paths);
+    let built = build(env, &patch_file, &covered);
     let stop = built.status == FixCheckStatus::Failed;
     checks.push(built);
     if stop {
@@ -660,7 +676,7 @@ fn run_ladder(
         return finish(checks);
     }
 
-    checks.push(existing_tests(env, &patch_file, &paths));
+    checks.push(existing_tests(env, &patch_file, &covered));
     let mut verification = FixVerification::from_checks(checks, rounds);
     // Other tests may not load the file, so nothing shows that it is valid.
     if unparsed && verification.label == FixLabel::Verified && ![FixCheckKind::Builds, FixCheckKind::ReproTest].iter().any(|kind| verification.passed(*kind)) {

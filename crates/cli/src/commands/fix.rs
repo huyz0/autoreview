@@ -101,6 +101,7 @@ pub fn run_fix(repo: &Path, finding_id: &str, options: FixOptions) -> anyhow::Re
     let runs = (env.config.flake_runs + 6) * if env.without_submodules.is_some() { 2 } else { 1 };
     let per_round = env.config.run_timeout_sec * u64::from(runs);
     let fixer = FixerOptions {
+        changed: &files,
         backend: backend.as_ref(),
         model: &model,
         max_turns: FIXER_TURNS,

@@ -148,6 +148,7 @@ pub(super) fn fix_findings(
     }
     let backend = build_backend(run.kind, review.config);
     let options = FixerOptions {
+        changed: &review.facts.files,
         backend: backend.as_ref(),
         model: &models.writer,
         max_turns: FIXER_TURNS,
