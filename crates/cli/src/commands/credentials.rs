@@ -34,7 +34,7 @@ impl Credentials {
                 let end = location.range.end_line.unwrap_or(0).max(location.range.start_line) as usize;
                 let is_primary = std::ptr::eq(location, &finding.location);
                 let is_yaml = location.path.ends_with(".yaml") || location.path.ends_with(".yml");
-                let end = if is_primary && is_yaml { end.max(end_of_yaml_value(source, start)) } else { end }.min(source.len());
+                let end = if is_primary && is_yaml && !is_from_gitleaks(finding) { end.max(end_of_yaml_value(source, start)) } else { end }.min(source.len());
                 for line in source.get(start..end).unwrap_or_default() {
                     let line = line.trim();
                     // A credential without quotes, as in YAML or a long string,
@@ -62,11 +62,8 @@ impl Credentials {
         } else {
             vec![line]
         };
-        let words = values.iter().flat_map(|value| value.split_whitespace()).map(|word| {
-            // `API_KEY=…`, but not the end of base64.
-            let value = word.split_once('=').map(|(_, value)| value).filter(|value| !value.trim_matches('=').is_empty() && !word.contains("://"));
-            value.unwrap_or(word).trim_end_matches([',', ';', '}', ']', ')'])
-        });
+        // `API_KEY=…`, or `user:…@` in a URL.
+        let words = values.iter().flat_map(|value| value.split(|c: char| c.is_whitespace() || ",;:@&=?(){}[]".contains(c)));
         self.keys.extend(words.filter(|word| is_key(word)).map(str::to_string));
     }
 
@@ -118,17 +115,21 @@ fn is_about_a_credential(finding: &AgentFinding) -> bool {
 /// Where a value in YAML ends that starts in the line `start`, as a finding
 /// only gives that line. The lines of a value stand deeper than its key.
 fn end_of_yaml_value(source: &[String], start: usize) -> usize {
-    let indent = |line: &str| line.len() - line.trim_start_matches([' ', '-']).len();
-    // `key: |`, with the text of the finding below it.
-    let is_block = |line: &str| {
-        let line = line.split(" #").next().unwrap_or_default().trim_end();
-        let line = line.trim_end_matches(|c: char| c == '+' || c == '-' || c.is_ascii_digit());
-        line.ends_with(": |") || line.ends_with(": >")
-    };
     let Some(first) = source.get(start) else { return 0 };
-    let above = source[..start].last().filter(|line| is_block(line));
-    let key = indent(above.unwrap_or(first));
-    start + 1 + source[start + 1..].iter().take_while(|line| line.trim().is_empty() || indent(line) > key).count()
+    let indent = |line: &str| line.len() - line.trim_start_matches([' ', '-']).len();
+    let is_deeper = |line: &str, than: usize| line.trim().is_empty() || indent(line) > than;
+    // The key is in the same line, or above: `key: |`, or only `key:`.
+    let above = source[..start].iter().rfind(|line| !line.trim().is_empty());
+    let opens_block = above.is_some_and(|line| {
+        let mark = line.split(" #").next().unwrap_or_default().split_whitespace().next_back().unwrap_or_default();
+        matches!(mark.trim_end_matches(|c: char| c == '+' || c == '-' || c.is_ascii_digit()), "|" | ">")
+    });
+    let has_key = first.contains(": ") && !first.trim_start().starts_with(['"', '\'']);
+    let key = if has_key && !opens_block { indent(first) } else {
+        let first = first.len() - first.trim_start().len();
+        source[..start].iter().rfind(|line| !is_deeper(line, first.saturating_sub(1))).map_or(0, |line| indent(line))
+    };
+    start + 1 + source[start + 1..].iter().take_while(|line| is_deeper(line, key)).count()
 }
 
 /// Whether `line` only names a module, also in a group of Go's imports.
@@ -252,8 +253,9 @@ mod tests {
             (format!("export API_KEY={key}"), vec![key]),
             (format!("- {{name: token, value: {key}}}"), vec![key]),
             (format!("\"Authorization\": \"Bearer {key}\", \"url\": \"@modelcontextprotocol/server-github\""), vec![key]),
-            ("password: cGFzc3dvcmQxMjM0NTY=".into(), vec!["cGFzc3dvcmQxMjM0NTY="]),
-            ("https://hooks.example.com/T0AB12CD3/aBcDeFgHiJkLm8".into(), vec!["https://hooks.example.com/T0AB12CD3/aBcDeFgHiJkLm8"]),
+            ("password: cGFzc3dvcmQxMjM0NTY=".into(), vec!["cGFzc3dvcmQxMjM0NTY"]),
+            ("https://hooks.example.com/T0AB12CD3/aBcDeFgHiJkLm8".into(), vec!["//hooks.example.com/T0AB12CD3/aBcDeFgHiJkLm8"]),
+            (format!("url: https://bot:{key}@example.com/a?b=c"), vec![key]),
             ("location=\"asia-northeast1\"".into(), vec![]),
             ("password: swordfish".into(), vec![]),
         ] {
@@ -388,8 +390,16 @@ stringData:
 
     '
   secret: >-2 # ours
-      swordfish
-     and swordfish
+      swordfish e
+     and swordfish f
+  api-key:  &key |
+
+      swordfish a
+      swordfish b
+  db-password:
+    "swordfish c
+
+    swordfish d"
   # The last key.
   mode: info
 "#),
