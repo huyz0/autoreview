@@ -95,7 +95,10 @@ fn a_patch_that_is_unclear_or_does_more_is_not_used() {
         assert!(error.contains(why), "{error}\n{patch}");
     }
     assert!(rebuilt("a_test.go", FILE, &edit.replace("a.go", "a_test.go")).unwrap_err().contains("not program code"));
-    assert!(rebuilt("a.go", FILE.trim_end(), &edit).unwrap_err().contains("must end with a newline"));
+    // Nothing says whether the last line should get a line ending.
+    let last = format!("{names}@@ -11 +11 @@\n--- end\n+-- End\n");
+    assert!(rebuilt("a.go", FILE.trim_end(), &last).is_err());
+    assert!(rebuilt("a.go", FILE.trim_end(), &edit).unwrap().ends_with("+\treturn 2\n }\n \n func B() int {\n"));
 }
 
 /// Git's own diffs of random files, with wrong numbers and in another order.

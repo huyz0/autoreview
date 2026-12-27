@@ -147,10 +147,9 @@ fn hunk_ranges(ops: &[Op]) -> Vec<std::ops::Range<usize>> {
 
 /// A unified diff from `old` to `new` for `path`, one hunk per group of
 /// nearby changes, with three lines of context. `None` when nothing
-/// changed or either side lacks a final newline (kept out rather than
-/// emitting `\ No newline` markers).
+/// changed or either side is empty (that would create or delete the file).
 pub fn unified_diff(path: &str, old: &str, new: &str) -> Option<String> {
-    if old == new || !old.ends_with('\n') || !new.ends_with('\n') {
+    if old == new || old.is_empty() || new.is_empty() {
         return None;
     }
     let a: Vec<&str> = old.split_inclusive('\n').collect();
@@ -188,6 +187,9 @@ pub fn unified_diff(path: &str, old: &str, new: &str) -> Option<String> {
             };
             patch.push(mark);
             patch.push_str(line);
+            if !line.ends_with('\n') {
+                patch.push_str("\n\\ No newline at end of file\n");
+            }
         }
     }
     Some(patch)
@@ -381,6 +383,27 @@ mod tests {
         }
     }
 
+    /// With and without a newline at the end, and with either line ending.
+    #[test]
+    fn git_makes_the_same_of_random_diffs() {
+        let mut state = 5u32;
+        let mut random = |below: usize| {
+            state = state.wrapping_mul(1_103_515_245).wrapping_add(12345);
+            (state >> 16) as usize % below
+        };
+        for _ in 0..150 {
+            let mut file = || {
+                let end = ["\n", "\r\n"][random(2)];
+                let lines: Vec<&str> = (0..=random(12)).map(|_| ["a", "", "-- b", "\\ c", "d"][random(5)]).collect();
+                lines.join(end) + if random(2) == 0 { "x" } else { end }
+            };
+            let (old, new) = (file(), file());
+            if let Some(patch) = unified_diff("f.txt", &old, &new) {
+                assert_eq!(git_apply(&old, &patch), new, "{patch}");
+            }
+        }
+    }
+
     #[test]
     fn interleaved_edits_apply_cleanly() {
         let old = "a\nb\nc\nd\ne\nf\ng\n";
@@ -419,7 +442,8 @@ mod tests {
         assert!(patch.ends_with("@@ -1,1 +1,2 @@\n a\n+b\n"), "{patch}");
         let patch = unified_diff("f", "b\n", "a\nb\n").unwrap();
         assert!(patch.ends_with("@@ -1,1 +1,2 @@\n+a\n b\n"), "{patch}");
-        assert_eq!(unified_diff("f", "a", "b"), None);
+        // That would create or delete the file.
+        assert_eq!((unified_diff("f", "", "b"), unified_diff("f", "a", "")), (None, None));
     }
 
     #[test]
