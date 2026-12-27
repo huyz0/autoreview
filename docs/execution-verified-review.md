@@ -188,7 +188,9 @@ checks run in order, stopping at the first failure:
    the second part applies to it.
 3. **builds**: each touched project's compile check passes (`cargo check
    --all-targets`, `go build` + `go vet` on the package, `python -m
-   compileall`, `tsc --noEmit`). If a check fails without the
+   compileall`, `tsc --noEmit`). The project of the finding's file counts as
+   touched. The check is skipped if some of the patched code has no compile
+   check, such as JavaScript. If a check fails without the
    fix too, it is skipped, and an error that the fix adds there goes unnoticed
    unless a test meets it. This doesn't excuse a package that the fix adds.
 4. **repro test**: for a finding that a test of `--execute repro` or
@@ -249,10 +251,11 @@ The fixer reads the code with the same read-only tools as the test writer
 and answers with exact replacements. It isn't shown the test that
 reproduced the finding, so it can't write code that only satisfies that
 test. (If that test fails with a fix, its output is sent back, and can quote
-it.) It may change the finding's file and at most one other committed file in
-the same directory, but no test file; other edits are sent back. A fix that
-changes the second file stops at `builds`. A finding in a test file gets no
-fix.
+it.) It may change the finding's file and at most 3 others: code in the same
+language that the reviewed change edited (nothing generated or vendored), and
+one other committed file in the finding's directory. It may change no test
+file; other edits are sent back. A fix that changes another file than the
+finding's stops at `builds`. A finding in a test file gets no fix.
 When a check fails, the fix and the check's output go back to the model for
 another try, up to `execution.fix.fixRounds` more times (default 2). Each
 turned-down try is printed with the check it failed. A patch that the finding

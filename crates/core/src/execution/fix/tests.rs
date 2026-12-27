@@ -308,6 +308,20 @@ fn python_imports_the_fixed_code_after_the_check() {
     assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "3");
 }
 
+#[test]
+fn code_that_no_command_compiles_is_not_said_to_build() {
+    let Some((scratch, env)) = go_env(&[("web/app.js", "let a = 1\n"), ("NOTES.md", "old\n")]) else {
+        return;
+    };
+    let patch_file = scratch.path().join("fix.patch");
+    std::fs::write(&patch_file, patch_for(FIXED)).unwrap();
+    let build = |paths: &[&str]| super::build(&env, &patch_file, &paths.iter().map(|path| path.to_string()).collect::<Vec<_>>());
+    assert_eq!(build(&["clamp.go", "NOTES.md"]).status, FixCheckStatus::Passed);
+    assert_eq!(build(&["clamp.go", "[id]/x.go"]).status, FixCheckStatus::Passed, "only the shell can't take it");
+    let mixed = build(&["clamp.go", "web/app.js"]);
+    assert!(mixed.status == FixCheckStatus::Skipped && mixed.detail.contains("web/app.js"), "{mixed:?}");
+}
+
 /// The later checks would otherwise run without the fix.
 #[test]
 fn a_command_that_changes_the_fixed_file_does_not_undo_the_fix() {
@@ -711,10 +725,10 @@ fn tests_only_prove_edits_of_the_findings_file() {
 
 #[test]
 fn a_test_file_is_known_by_the_names_of_its_language() {
-    for path in ["a/test_clamp.py", "test_clamp.py", "conftest.py", "a/clamp_test.go", "test_clamp_test.go", "tests.rs", "tests/test_x.rs", "src/__tests__/test_x.js"] {
+    for path in ["a/test_clamp.py", "test_clamp.py", "conftest.py", "a/clamp_test.go", "test_clamp_test.go", "tests.rs", "tests/test_x.rs", "src/__tests__/test_x.js", "spec/models/user_spec.rb", "e2e/login.cy.ts", "vitest.setup.ts", "src/setupTests.js", "a/testdata/b.go"] {
         assert!(is_test_file(path), "{path}");
     }
-    for path in ["test_clamp.go", "src/test_state.rs", "src/test_x.ts", "contest.py", "a/clamp.go"] {
+    for path in ["test_clamp.go", "src/test_state.rs", "src/test_x.ts", "contest.py", "a/clamp.go", "src/setup.ts", "src/app.setup.ts"] {
         assert!(!is_test_file(path), "{path}");
     }
 }
