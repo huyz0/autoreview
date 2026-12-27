@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
-use super::runner::{counts_passed, TestOutcome, TestRun};
+use super::runner::{counts_passed, TestRun};
 
 /// A language autoreview knows how to run one test for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -254,10 +254,10 @@ impl TestCommand {
         Some(Self { shell, cwd, from_above: None, ..self.clone() })
     }
 
-    /// The command to run after `run`, as it passed but may have been skipped.
+    /// The command to run after `run`, as it succeeded but may have been skipped.
     pub fn asks_for_skips(&self, run: &TestRun) -> Option<Self> {
         let shell = self.tells_skips.clone()?;
-        (run.outcome == TestOutcome::Passed && !counts_passed(self.language, &run.output)).then(|| Self { shell, tells_skips: None, ..self.clone() })
+        (run.exit_code == Some(0) && !counts_passed(self.language, &run.output)).then(|| Self { shell, tells_skips: None, ..self.clone() })
     }
 
     /// The command that `run` is the result of.
@@ -406,6 +406,7 @@ fn fill_in(template: &str, relative: &Path, name: &str, race: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::runner::TestOutcome;
 
     #[test]
     fn rejects_paths_that_leave_the_checkout_or_need_quoting() {

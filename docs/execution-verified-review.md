@@ -105,7 +105,7 @@ A probe becomes a finding only when all of these hold:
 1. It builds (after up to `repairRounds` repair rounds) and fails on head on
    every one of `flakeRuns` runs.
 2. It passes on the merge base on every one of `flakeRuns` runs. A probe
-   that can't run on base, because it needs code the change added, goes to
+   that can't run on base, because it needs code the change added or skips itself, goes to
    the judge without that check. A probe that times out there twice, or on a
    repeat run, is inconclusive.
 3. The judge model agrees the failure is a bug in the change, not a

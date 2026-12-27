@@ -290,7 +290,7 @@ fn write_prompt(finding: &Finding, diff: &str, language: TestLanguage, feedback:
 fn judge_prompt(finding: &Finding, test: &ReproTest, head: &SideResult, base: Option<&SideResult>) -> String {
     let base_line = match base {
         Some(base) => format!("On the base commit (before the change) the same test: {:?}.", base.outcome),
-        None => "The test was not run on the base commit (it needs code the change added).".to_string(),
+        None => "The test was not run on the base commit (it needs code the change added, or skips itself there).".to_string(),
     };
     format!(
         "A code review flagged this problem:\n- title: {}\n- message: {}\n- location: {}:{}\n- code at that location:\n{}\n\n\
@@ -374,7 +374,7 @@ pub(super) fn missing_tool(run: &TestRun) -> String {
 }
 
 /// Runs the test on base. `None` when base can't tell us anything: the
-/// test has no place there or needs code the change added. A
+/// test has no place there, needs code the change added, or skips itself. A
 /// timeout is not that. The first run may only have been a cold build, so
 /// it gets one more after the project is built; the result is
 /// `TimedOut` only if that one times out too.

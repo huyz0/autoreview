@@ -143,7 +143,8 @@ impl ExecutionEnv {
         let run = self.run_command_for(checkout, test, limit)?;
         if let Some(asks) = test.asks_for_skips(&run) {
             let told = self.run_command_for(checkout, &asks, limit)?;
-            if told.outcome == TestOutcome::Passed && was_skipped(test.language, &told.output) {
+            // Not its outcome: why a test was skipped can read as if a program is missing.
+            if told.exit_code == Some(0) && was_skipped(test.language, &told.output) {
                 return Ok(TestRun { outcome: TestOutcome::NotRun, ..told });
             }
         }
@@ -298,16 +299,18 @@ mod tests {
         let outcome = |name: &str| env.run(Side::Head, if name.starts_with("Test") { "clamp_test.go" } else { "test_x.py" }, name, false).unwrap().1.outcome;
         if tool("go") {
             go_module(&env.head, "package demo\n");
-            let tests = "package demo\n\nimport \"testing\"\n\nfunc TestSkips(t *testing.T) { t.Skip(\"no\") }\nfunc TestPasses(t *testing.T) { t.Log(\"sh: x: command not found\") }\n";
+            let tests = "package demo\n\nimport \"testing\"\n\nfunc TestSkips(t *testing.T) { t.Skip(\"no\") }\nfunc TestNeedsX(t *testing.T) { t.Skip(\"sh: 1: x: not found\") }\nfunc TestPasses(t *testing.T) { t.Log(\"sh: x: command not found\") }\n";
             std::fs::write(env.head.join("clamp_test.go"), tests).unwrap();
             assert_eq!(outcome("TestSkips"), TestOutcome::NotRun);
+            assert_eq!(outcome("TestNeedsX"), TestOutcome::NotRun);
             assert_eq!(outcome("TestPasses"), TestOutcome::Passed);
         }
         if std::process::Command::new("python").args(["-m", "pytest", "--version"]).output().is_ok_and(|output| output.status.success()) {
-            std::fs::write(env.head.join("test_x.py"), "import pytest\n\ndef test_skips(): pytest.skip('no')\n\ndef test_passes(): print('1 skipped')\n").unwrap();
+            std::fs::write(env.head.join("test_x.py"), "import pytest\n\ndef test_skips(): pytest.skip('no')\n\ndef test_needs_x(): pytest.skip('sh: 1: x: not found')\n\ndef test_passes(): print('1 skipped')\n").unwrap();
             for options in ["", "-ra -q", "-v", "-rN", "--no-summary"] {
                 std::fs::write(env.head.join("pytest.ini"), format!("[pytest]\naddopts = {options}\n")).unwrap();
                 assert_eq!(outcome("test_skips"), TestOutcome::NotRun, "{options}");
+                assert_eq!(outcome("test_needs_x"), TestOutcome::NotRun, "{options}");
                 assert_eq!(outcome("test_passes"), TestOutcome::Passed, "{options}");
             }
         }
