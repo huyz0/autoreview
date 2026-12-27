@@ -301,6 +301,9 @@ fn edits_keep_how_the_lines_of_a_file_end() {
         // Of both kinds: like the lines that go.
         ("a\r\nb\nc\n", "b\nc\n", "x\ny\n", "a\r\nx\ny\n"),
         ("a\nb\r\nc\n", "b\n", "x\ny\n", "a\nx\r\ny\r\nc\n"),
+        ("a\r\nb c\nd\n", "b", "x\ny", "a\r\nx\ny c\nd\n"),
+        ("a\nb c\r\nd\n", "c", "x\ny", "a\nb x\r\ny\r\nd\n"),
+        ("a\r\nb", "b", "x\ny", "a\r\nx\r\ny"),
         // The last line has no end, whether the model saw that or not.
         ("a\nb", "b", "x", "a\nx"),
         ("a\nb", "b\n", "x\ny\n", "a\nx\ny"),

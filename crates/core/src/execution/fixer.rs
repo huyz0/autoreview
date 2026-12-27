@@ -377,9 +377,9 @@ fn replace_once(content: &str, edit: &Edit) -> Result<String, String> {
             if unterminated && end == lines.len() && new.ends_with('\n') {
                 new.pop();
             }
-            let replaced = &content[from..to];
-            let like = if replaced.contains('\n') { replaced } else { content };
-            if like.split_inclusive('\n').next().is_some_and(|line| line.ends_with("\r\n")) {
+            // Like the line it starts in, or the first one if that has no end.
+            let mut ends = [&content[from..], content].into_iter().filter_map(|text| text.find('\n').map(|at| text[..at].ends_with('\r')));
+            if ends.next() == Some(true) {
                 new = new.replace('\n', "\r\n");
             }
             Ok(format!("{}{new}{}", &content[..from], &content[to..]))
