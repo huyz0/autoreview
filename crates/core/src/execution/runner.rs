@@ -183,8 +183,9 @@ pub fn classify(language: TestLanguage, exit_code: Option<i32>, output: &str) ->
     }
 }
 
-/// Whether the last line of pytest counts a test that passed, so that it can't
-/// have been skipped. Go counts none.
+/// Whether the last line of pytest counts a test that passed. It wasn't skipped
+/// then, though all its subtests can be: pytest counts it as passed all the
+/// same. Go counts none.
 pub(super) fn counts_passed(language: TestLanguage, output: &str) -> bool {
     language == TestLanguage::Python && output.lines().any(|line| pytest_count(line, &["passed"]))
 }
