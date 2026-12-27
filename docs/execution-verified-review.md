@@ -355,6 +355,9 @@ execution:
       python: "python -m pytest -q -p no:cacheprovider tests"
 ```
 
+A command must run the test every time, or a flaky test goes unnoticed. Some
+tools skip one that passed before: Go needs `-count=1`, Gradle `--rerun`.
+
 Placeholders: `{file}` and `{dir}` are relative to the directory the
 command runs in, which is the nearest directory above the test file holding
 the language's manifest (`Cargo.toml`, `go.mod`, `package.json`,
@@ -492,6 +495,7 @@ the repository, one for a probe that fails but has no location, one judge call
 per probe that fails on head only, and the test runs.
 
 Each tested finding costs one to `1 + repairRounds` writer calls, one judge
-call, and up to twice `flakeRuns` test runs (one more if base times out). The
+call, and up to twice `flakeRuns` test runs (one more if base times out, and
+at least one for each test that is sent back). The
 stage appears as `execution` in the report's per-stage costs and has its own
 time budget, so a slow specialist pass does not leave it without time.
