@@ -109,16 +109,143 @@ fn a_probe_that_fails_only_on_head_becomes_a_finding() {
 }
 
 #[test]
-fn a_probe_that_also_fails_on_base_is_dismissed_without_asking_the_judge() {
+fn a_probe_that_fails_on_base_too_is_dismissed_without_asking_the_judge_if_the_model_gives_up() {
     let Some((_scratch, env)) = go_env() else { return };
     let always = go_test("TestProbeDouble", "\tif got := Double(2); got != 5 {\n\t\tt.Fatalf(\"Double(2) = %d\", got)\n\t}");
     let mut wrong = probe("Double is wrong", "double_probe_test.go", "TestProbeDouble", &always, 12, "");
     // Nor where it is.
     wrong["location"] = serde_json::Value::Null;
-    let backend = scripted(&[plan(vec![wrong])]);
+    let backend = scripted(&[plan(vec![wrong]), rewrite(true, "")]);
     let run = run_on_change(&backend, &env, "", "");
     assert_eq!(run.results[0].outcome, ProbeOutcome::Dismissed, "{:?}", run.results);
-    assert!(run.findings.is_empty());
+    assert!(run.findings.is_empty() && run.gaps.is_empty(), "{:?}", run.gaps);
+}
+
+/// A test of `Double` that expects `want` for 2.
+fn double(want: u32) -> String {
+    go_test("TestProbeDouble", &format!("\tif got := Double(2); got != {want} {{\n\t\tt.Fatalf(\"Double(2) = %d, want {want}\", got)\n\t}}"))
+}
+
+/// A probe that expects 5, which neither version returns.
+fn wrong_double() -> serde_json::Value {
+    probe("Double(2) is not 5", "double_probe_test.go", "TestProbeDouble", &double(5), 12, "\treturn v * 3")
+}
+
+fn correction(code: &str) -> String {
+    format!("```json\n{}\n```", serde_json::json!({"skip": false, "title": "Double(2) is not 4", "risk": "It returns 6.", "code": code}))
+}
+
+#[test]
+fn a_probe_that_fails_on_base_too_is_corrected_once_after_the_others_ran() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let other = go_test("TestProbeClamp", "\tif Clamp(5, 5) != 5 {\n\t\tt.Fatal()\n\t}");
+    // It would not build on base.
+    std::fs::write(env.head.join("new.go"), "package demo\n\nfunc Triple(v int) int {\n\treturn v * 2\n}\n").unwrap();
+    let new = go_test("TestProbeDouble", "\tif Triple(2) != 6 {\n\t\tt.Fatal()\n\t}");
+    let cases = [
+        (double(4), true, ProbeOutcome::Caught, "corrected"),
+        (double(6), false, ProbeOutcome::Passed, "corrected"),
+        (double(7), false, ProbeOutcome::Dismissed, "so does the corrected test"),
+        (new, false, ProbeOutcome::Dismissed, "can't run on the base commit"),
+    ];
+    for (code, judged, outcome, reason) in cases {
+        let first = plan(vec![wrong_double(), probe("Other", "other_probe_test.go", "TestProbeClamp", &other, 5, "")]);
+        let mut answers = vec![first, judge(true), correction(&code)];
+        answers.extend(judged.then(|| judge(true)));
+        let backend = scripted(&answers);
+        let run = run_on_change(&backend, &env, "+++ b/clamp.go\n+\treturn v * 3\n", "Tidy up");
+        assert_eq!(run.results.iter().map(|result| result.outcome).collect::<Vec<_>>(), [outcome, ProbeOutcome::Caught], "{:?}", run.results);
+        assert!(run.results[0].reason.contains(reason), "{:?}", run.results);
+        assert!(run.gaps.is_empty(), "{:?}", run.gaps);
+        let prompts = backend.prompts.lock().unwrap();
+        assert_eq!(prompts.len(), answers.len());
+        for given in ["Tidy up", "+\treturn v * 3", "Double(2) is not 5", "Double(2) = 6, want 5", "Double(2) = 4, want 5"] {
+            assert!(prompts[2].contains(given), "{given}: {}", prompts[2]);
+        }
+        assert_eq!(run.findings.len(), 1 + usize::from(judged));
+        if judged {
+            // Both versions, so that the judge sees what was changed.
+            for given in ["want 4", "want 5", "Double(2) is not 4", "It returns 6."] {
+                assert!(prompts[3].contains(given), "{given}: {}", prompts[3]);
+            }
+            let finding = &run.findings[1];
+            assert_eq!(finding.title, "Double(2) is not 4");
+            let reproduction: Reproduction = serde_json::from_value(finding.meta.as_ref().unwrap()[META_KEY].clone()).unwrap();
+            assert!(reproduction.test.unwrap().code.contains("want 4"));
+            assert_eq!((reproduction.attempts, reproduction.retries), (2, vec![RetryReason::FailsOnBase]));
+        }
+    }
+}
+
+#[test]
+fn a_probe_that_fails_on_base_too_stays_dismissed_without_a_correction() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let skip = "```json\n{\"skip\": true, \"title\": null, \"code\": null}\n```".to_string();
+    // It never builds, and no more answer is there for the repair.
+    let broken = correction(&go_test("TestProbeDouble", "\tt.Fatal(Doublee(2))"));
+    // The last call fails, as there is no more answer.
+    for (answer, reason) in [(Some(broken), "shows nothing either: no more scripted responses"), (Some(skip), "commit"), (Some("no idea".to_string()), "did not match the contract"), (None, "no more scripted responses")] {
+        let backend = scripted(&[vec![plan(vec![wrong_double()])], answer.into_iter().collect()].concat());
+        let run = run_on_change(&backend, &env, "", "");
+        assert_eq!(run.results[0].outcome, ProbeOutcome::Dismissed, "{:?}", run.results);
+        assert!(run.results[0].reason.ends_with(reason), "{:?}", run.results);
+        assert!(run.gaps.is_empty(), "{:?}", run.gaps);
+    }
+}
+
+#[test]
+fn a_probe_appended_to_a_file_is_corrected_there() {
+    let Some((_scratch, env)) = go_env() else { return };
+    for checkout in [&env.head, &env.base] {
+        std::fs::write(checkout.join("double_probe_test.go"), go_test("TestExisting", "")).unwrap();
+    }
+    let body = |want: u32| double(want).split_once("import \"testing\"\n").unwrap().1.to_string();
+    let mut wrong = wrong_double();
+    (wrong["mode"], wrong["code"]) = ("append".into(), body(5).into());
+    let backend = scripted(&[plan(vec![wrong]), correction(&body(4)), judge(true)]);
+    let run = run_on_change(&backend, &env, "", "");
+    assert_eq!(run.results[0].outcome, ProbeOutcome::Caught, "{:?}", run.results);
+    assert!(backend.prompts.lock().unwrap()[1].contains("only the code to append"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_probe_that_fails_on_base_too_stays_dismissed_if_no_time_is_left() {
+    let scratch = tempfile::tempdir().unwrap();
+    let env = ExecutionEnv {
+        base: scratch.path().join("base"),
+        head: scratch.path().join("head"),
+        cache: scratch.path().join("cache"),
+        sandbox: crate::execution::SandboxKind::None,
+        config: ExecutionConfig {
+            flake_runs: 1,
+            commands: [("go".to_string(), "sleep 2; echo '--- FAIL: x'; exit 1".to_string())].into(),
+            ..Default::default()
+        },
+        copies: Default::default(),
+        without_submodules: None,
+        packages: Default::default(),
+        python: None,
+    };
+    for dir in [&env.base, &env.head, &env.cache] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    let backend = scripted(&[plan(vec![wrong_double()])]);
+    let change = Change { diff: "", diff_about: &|_, _| String::new(), intent: None };
+    let deadline = Some(Instant::now() + std::time::Duration::from_secs(2));
+    let run = run_probes(&backend, &env, &change, &ProbeOptions { deadline, ..options() });
+    assert_eq!(run.results[0].reason, "also fails on the base commit", "{:?}", run.results);
+    assert!(run.gaps.is_empty(), "{:?}", run.gaps);
+    assert_eq!(backend.prompts.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_corrected_probe_that_cannot_be_judged_is_a_gap() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let backend = scripted(&[plan(vec![wrong_double()]), correction(&double(4))]);
+    let run = run_on_change(&backend, &env, "", "");
+    assert_eq!(run.results[0].outcome, ProbeOutcome::Inconclusive, "{:?}", run.results);
+    assert!(run.gaps[0].contains("Double(2) is not 4") && run.gaps[0].contains("could not be judged"), "{:?}", run.gaps);
 }
 
 #[cfg(unix)]
