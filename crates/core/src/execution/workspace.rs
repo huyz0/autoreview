@@ -32,7 +32,8 @@ pub enum PlaceMode {
 /// and `git reset` would then reset the user's own repository. The user's
 /// settings can also name programs by a path in the checkout (`.githooks`),
 /// which would be reviewed code, so git starts none of these. Files keep
-/// the line endings they were committed with, also with `core.autocrlf`.
+/// the line endings they were committed with, also with `core.autocrlf`. How
+/// the user likes patches written and read must not decide about a fix either.
 pub fn elsewhere(mut command: Command) -> Command {
     for name in [
         "GIT_DIR",
@@ -60,7 +61,7 @@ fn checkout_settings(settings: Option<OsString>) -> OsString {
     if !settings.is_empty() {
         settings.push(" ");
     }
-    settings.push("'core.hooksPath=/dev/null' 'core.fsmonitor=false' 'core.autocrlf=false'");
+    settings.push("'core.hooksPath=/dev/null' 'core.fsmonitor=false' 'core.autocrlf=false' 'core.quotePath=false' 'diff.noprefix=false' 'apply.whitespace=nowarn'");
     settings
 }
 
