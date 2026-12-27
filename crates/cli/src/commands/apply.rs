@@ -12,8 +12,9 @@ use std::process::Command;
 
 use autoreview_core::execution::keep_test;
 use autoreview_core::execution::repro::{ReproStatus, Reproduction};
+use autoreview_core::execution::reviewer_patch::unclear_place;
 use autoreview_core::{breaks_syntax, parses_cleanly};
-use autoreview_schema::Finding;
+use autoreview_schema::{Finding, FindingSourceKind, FixCheckKind, FixVerification};
 
 use super::fix_check;
 use super::history::{find_finding_in_run_reports, find_finding_with_target, history_dir_for};
@@ -214,6 +215,16 @@ fn check_before_applying(
     Ok(verification.label != autoreview_schema::FixLabel::Rejected)
 }
 
+/// Why it isn't clear which place a patch changes. A model that wrote it can
+/// get line numbers wrong. One that was applied before has autoreview's own.
+fn unclear(repo_root: &Path, finding: &Finding, patch: &str) -> Option<String> {
+    let was_applied = FixVerification::of(finding).is_some_and(|checks| checks.passed(FixCheckKind::Applies));
+    if finding.source.kind != FindingSourceKind::Agent || was_applied {
+        return None;
+    }
+    unclear_place(repo_root, &finding.location.path, patch)
+}
+
 pub fn run_apply(repo_root: &Path, finding_id: &str, check: Option<CheckOptions>) -> anyhow::Result<()> {
     let history_dir = history_dir_for(repo_root);
     let finding = match find_finding_in_run_reports(&history_dir, finding_id)? {
@@ -240,6 +251,7 @@ pub fn run_apply(repo_root: &Path, finding_id: &str, check: Option<CheckOptions>
         return Ok(());
     };
 
+    let unclear = unclear(repo_root, &finding, patch);
     if let Some(options) = &check {
         if !check_before_applying(repo_root, &history_dir, &finding, patch, options)? {
             println!("The fix failed a check, so it was not applied.");
@@ -254,6 +266,9 @@ pub fn run_apply(repo_root: &Path, finding_id: &str, check: Option<CheckOptions>
                 finding.title, suggestion.description
             );
             println!("Review the change with `git diff` before committing.");
+            if let Some(why) = unclear {
+                println!("Note: only the patch's line numbers say where it belongs, and a model can get those wrong. Check that it changed the right place: {why}.");
+            }
             note_unparsed(&unparsed);
         }
         ApplyOutcome::FailedCheck { stderr } => {
@@ -498,6 +513,28 @@ mod tests {
         let outcome = apply_patch_to_repo(repo.path(), patch).unwrap();
         assert!(matches!(outcome, ApplyOutcome::Applied { .. }), "{outcome:?}");
         assert_eq!(std::fs::read(&file).unwrap(), b"package a\r\n\r\n// caf\xe9\r\n\r\nfunc g() {}\r\n");
+    }
+
+    /// Only a model's own line numbers can be wrong.
+    #[test]
+    fn says_when_a_model_did_not_say_clearly_where_its_patch_belongs() {
+        let repo = init_repo(&[("a.go", "a()\nb()\na()\n")]);
+        let patch = "--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-a()\n+c()\n";
+        let checked = |status: &str| serde_json::json!({"fixVerification": {"label": "unchecked", "checks": [{"kind": "applies", "status": status, "detail": ""}]}});
+        for (kind, meta, note) in [
+            ("agent", serde_json::json!({}), true),
+            ("agent", checked("skipped"), true),
+            ("agent", checked("passed"), false),
+            ("analyzer", serde_json::json!({}), false),
+        ] {
+            let finding = serde_json::from_value(serde_json::json!({
+                "id": "f1", "fingerprints": {"primary": "p"}, "source": {"kind": kind, "tool": "t"},
+                "category": "correctness", "severity": "low", "confidence": 1.0, "title": "t", "message": "m",
+                "location": {"path": "a.go", "range": {"startLine": 1}, "snippet": "", "side": "new"}, "meta": meta
+            }))
+            .unwrap();
+            assert_eq!(unclear(repo.path(), &finding, patch).is_some(), note, "{kind} {meta}");
+        }
     }
 
     #[test]

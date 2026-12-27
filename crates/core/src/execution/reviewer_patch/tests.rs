@@ -149,3 +149,20 @@ fn random_diffs_come_back_right_or_not_at_all() {
     }
     assert!((10..90).contains(&refused), "{refused}");
 }
+
+#[test]
+fn a_patch_that_fits_two_places_is_unclear() {
+    let dir = tempfile::tempdir().unwrap();
+    let patch = |old: &str| format!("--- a/a.go\n+++ b/a.go\n@@ -8,2 +8,2 @@\n {old}\n-\treturn 1\n+\treturn 2\n");
+    for content in [FILE.to_string(), FILE.replace('\n', "\r\n"), FILE.replace("func A", "func B")] {
+        std::fs::write(dir.path().join("a.go"), &content).unwrap();
+        let unclear = |patch: &str| unclear_place(dir.path(), "a.go", patch);
+        assert_eq!(unclear(&patch("func B() int {")).is_some(), !content.contains("func A"));
+        assert_eq!(unclear(&patch("func C() int {")), None);
+        let bare = "--- a/a.go\n+++ b/a.go\n@@ -8 +8 @@\n-\treturn 1\n+\treturn 2\n";
+        assert_eq!(unclear(bare).unwrap(), "the lines it replaces are in a.go 2 times: `return 1`");
+        assert_eq!(unclear("--- a/a.go\n+++ b/a.go\n@@ -0,0 +1 @@\n+x\n"), None);
+        assert_eq!(unclear("nonsense"), None);
+        assert_eq!(unclear_place(dir.path(), "b.go", bare), None);
+    }
+}

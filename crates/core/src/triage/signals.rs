@@ -87,8 +87,10 @@ pub(crate) fn is_test_path(path: &str) -> bool {
 pub fn is_test_source(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or_default();
     let named_so = name.starts_with("test_")
-        || matches!(name, "tests.rs" | "tests.py")
+        || matches!(name, "test.rs" | "tests.rs" | "tests.py")
         || name.ends_with("_test.rs")
+        || name.ends_with("_tests.rs")
+        || web_stem(path).is_some_and(|stem| matches!(stem, "test" | "tests") || stem.ends_with("-test") || stem.ends_with("_test"))
         || path.contains("__tests__/");
     is_source_path(path) && (named_so || is_test_path(path))
 }
@@ -108,14 +110,17 @@ fn extension_language(path: &str) -> Option<&'static str> {
 }
 
 fn is_web_test(path: &str) -> bool {
+    web_stem(path).is_some_and(|stem| stem.ends_with(".test") || stem.ends_with(".spec"))
+}
+
+/// The name of a JavaScript or TypeScript file without its extension.
+fn web_stem(path: &str) -> Option<&str> {
     let path = Path::new(path);
-    matches!(
+    let is_web = matches!(
         language_for_path(path),
         Some(Language::TypeScript | Language::Tsx | Language::JavaScript)
-    ) && path
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .is_some_and(|stem| stem.ends_with(".test") || stem.ends_with(".spec"))
+    );
+    path.file_stem().and_then(|stem| stem.to_str()).filter(|_| is_web)
 }
 
 fn build_globset(patterns: &[&str]) -> globset::GlobSet {
@@ -374,10 +379,11 @@ mod extension_tests {
             assert!(is_test_path(&format!("worker.spec.{extension}")));
         }
         assert!(!is_test_path("worker.spec.rs"));
-        for test in ["tests/a.py", "pkg/test_a.py", "a_test.go", "src/probe/tests.rs", "src/a_test.rs", "app/tests.py", "web/__tests__/a.tsx", "src/androidTest/java/ATest.java", "core/ATest.kt"] {
+        for test in ["tests/a.py", "pkg/test_a.py", "a_test.go", "src/probe/tests.rs", "src/a_test.rs", "app/tests.py", "web/__tests__/a.tsx", "src/androidTest/java/ATest.java", "core/ATest.kt",
+            "src/probe/test.rs", "src/a_tests.rs", "lib/test.js", "test.mjs", "lib/a-test.js", "lib/a_test.ts", "web/a-test.tsx"] {
             assert!(is_test_source(test), "{test}");
         }
-        for other in ["tests/snapshots/all.json", "tests/uv.lock", "tests/data.txt", "src/a.py", "src/contest.rs"] {
+        for other in ["tests/snapshots/all.json", "tests/uv.lock", "tests/data.txt", "src/a.py", "src/contest.rs", "src/latest.rs", "src/latest.js", "src/fastest.tsx", "src/test.css", "src/testing.js", "src/a-test.go", "load_test.kts", "src/test.java"] {
             assert!(!is_test_source(other), "{other}");
         }
     }
