@@ -12,8 +12,9 @@ use std::process::Command;
 
 use autoreview_core::execution::keep_test;
 use autoreview_core::execution::repro::{ReproStatus, Reproduction};
+use autoreview_core::execution::reviewer_patch::unclear_place;
 use autoreview_core::{breaks_syntax, parses_cleanly};
-use autoreview_schema::Finding;
+use autoreview_schema::{Finding, FindingSourceKind, FIX_META_KEY};
 
 use super::fix_check;
 use super::history::{find_finding_in_run_reports, find_finding_with_target, history_dir_for};
@@ -214,6 +215,17 @@ fn check_before_applying(
     Ok(verification.label != autoreview_schema::FixLabel::Rejected)
 }
 
+/// Why it isn't clear which place a patch changes. A model that wrote it can
+/// get line numbers wrong. One that was run has them from autoreview.
+fn unclear(repo_root: &Path, finding: &Finding, patch: &str) -> Option<String> {
+    let label = finding.meta.as_ref().and_then(|meta| meta.get(FIX_META_KEY)).and_then(|checks| checks["label"].as_str());
+    let was_run = label.is_some_and(|label| label != "unchecked");
+    if finding.source.kind != FindingSourceKind::Agent || was_run {
+        return None;
+    }
+    unclear_place(repo_root, &finding.location.path, patch)
+}
+
 pub fn run_apply(repo_root: &Path, finding_id: &str, check: Option<CheckOptions>) -> anyhow::Result<()> {
     let history_dir = history_dir_for(repo_root);
     let finding = match find_finding_in_run_reports(&history_dir, finding_id)? {
@@ -240,6 +252,7 @@ pub fn run_apply(repo_root: &Path, finding_id: &str, check: Option<CheckOptions>
         return Ok(());
     };
 
+    let unclear = unclear(repo_root, &finding, patch);
     if let Some(options) = &check {
         if !check_before_applying(repo_root, &history_dir, &finding, patch, options)? {
             println!("The fix failed a check, so it was not applied.");
@@ -254,6 +267,9 @@ pub fn run_apply(repo_root: &Path, finding_id: &str, check: Option<CheckOptions>
                 finding.title, suggestion.description
             );
             println!("Review the change with `git diff` before committing.");
+            if let Some(why) = unclear {
+                println!("Note: only the patch's line numbers say where it belongs, and a model can get those wrong. Check that it changed the right place: {why}.");
+            }
             note_unparsed(&unparsed);
         }
         ApplyOutcome::FailedCheck { stderr } => {
