@@ -215,11 +215,11 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --tests --locked -- -D warnings
 
-  # macOS is a supported target (the `keyring` dependency carries an
-  # explicit `apple-native-keyring-store` feature for the Keychain, and
-  # `auth::credential_store` has `#[cfg(unix)]` paths), but nothing was
-  # compiling it — a macOS-only break in credential storage, the most
-  # security-sensitive code here, would have shipped undetected.
+  # macOS is a supported target (it has a dependency of its own for the
+  # Keychain, `apple-native-keyring-store`, and `auth::credential_store` has
+  # `#[cfg(unix)]` paths), but nothing was compiling it — a macOS-only break
+  # in credential storage, the most security-sensitive code here, would have
+  # shipped undetected.
   #
   # Deliberately does NOT install Go/golangci-lint/ast-grep. Those exist on
   # the Linux job to get real coverage of the subprocess-backed analyzers;
@@ -254,10 +254,9 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked -- --test-threads=4
 
-  # Supply-chain gate. This project pulls in `keyring` (OS credential
-  # stores), clones third-party rule packs from arbitrary git URLs, and
-  # shells out to curl against real APIs — a known-vulnerable transitive
-  # dependency matters more here than in a pure library. Passes clean as of
+  # Supply-chain gate. This project pulls in OS credential stores, clones
+  # third-party rule packs from arbitrary git URLs, and shells out to curl
+  # against real APIs — a known-vulnerable transitive dependency matters more here than in a pure library. Passes clean as of
   # this commit (231 dependencies, 0 advisories), so it starts green rather
   # than landing pre-broken.
   #

@@ -27,7 +27,7 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use keyring::Entry;
+use keyring_core::{Entry, Error};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -206,9 +206,9 @@ impl CredentialStore {
             }
         }
 
-        match Entry::new(service, account).and_then(|e| e.get_password()) {
+        match os_entry(service, account).and_then(|e| e.get_password()) {
             Ok(secret) => return Ok(Some(secret)),
-            Err(keyring::Error::NoEntry) => {}
+            Err(Error::NoEntry) => {}
             Err(err) => self.warn_fallback_once(&err.to_string()),
         }
 
@@ -219,7 +219,7 @@ impl CredentialStore {
     /// down file only if the keyring itself isn't usable in this
     /// environment. Never writes to the env var tier — that's read-only.
     pub fn store(&self, service: &str, account: &str, secret: &str) -> anyhow::Result<StoredVia> {
-        match Entry::new(service, account).and_then(|e| e.set_password(secret)) {
+        match os_entry(service, account).and_then(|e| e.set_password(secret)) {
             Ok(()) => Ok(StoredVia::Keyring),
             Err(err) => {
                 self.warn_fallback_once(&err.to_string());
@@ -235,10 +235,26 @@ impl CredentialStore {
     /// error). Never touches an env-var override, since that's the
     /// caller's own shell environment, not something this store manages.
     pub fn delete(&self, service: &str, account: &str) -> anyhow::Result<()> {
-        let _ = Entry::new(service, account).and_then(|e| e.delete_credential());
+        let _ = os_entry(service, account).and_then(|e| e.delete_credential());
         self.delete_file(service)?;
         Ok(())
     }
+}
+
+/// The entry for a secret in the platform's own store. The stores, and the names
+/// they save an entry under, are those of the `keyring` crate, which earlier
+/// versions used, so what was saved with it is found.
+fn os_entry(service: &str, account: &str) -> keyring_core::Result<Entry> {
+    if keyring_core::get_default_store().is_none() {
+        #[cfg(target_os = "macos")]
+        let store = apple_native_keyring_store::keychain::Store::new()?;
+        #[cfg(target_os = "windows")]
+        let store = windows_native_keyring_store::Store::new()?;
+        #[cfg(all(unix, not(target_os = "macos")))]
+        let store = zbus_secret_service_keyring_store::Store::new()?;
+        keyring_core::set_default_store(store);
+    }
+    Entry::new(service, account)
 }
 
 #[cfg(test)]
@@ -370,7 +386,7 @@ mod tests {
     #[test]
     fn round_trips_through_the_real_os_keyring_when_one_is_available() {
         // Not injecting a fallback_dir here — this deliberately exercises
-        // `Entry::new`/`set_password`/`get_password`/`delete_credential`
+        // `os_entry`/`set_password`/`get_password`/`delete_credential`
         // against whatever real keyring backend this machine has (Secret
         // Service on Linux, Keychain on macOS). Best-effort: skipped
         // rather than failed if no backend is reachable in this
