@@ -86,8 +86,9 @@ fn a_file_without_tests_tells_if_any_can_run() {
     assert!(matches!(of(&env, "lib/app"), AnyTest::Elsewhere(_)));
     let AnyTest::Nowhere(reason) = of(&env, "tests/unit") else { panic!() };
     assert!(reason.contains("No module named pytest"), "{reason}");
-    std::fs::remove_file(env.head.join("pytest.py")).unwrap();
-    std::fs::remove_file(env.base.join("pytest.py")).unwrap();
+    for side in BOTH {
+        std::fs::rename(env.checkout(*side).join("pytest.py"), env.checkout(*side).join("other.py")).unwrap();
+    }
     std::fs::remove_dir_all(env.head.join("lib")).unwrap();
     // Only since the change.
     write(&env, BOTH, "tests/unit/conftest.py", "");
