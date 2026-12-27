@@ -148,15 +148,16 @@ above `high`, with the tags `probe-test` and `reproduced` and the test in
 so `--changed-lines` applies. Meta saw about 6% of such tests catch
 something; most probes pass, which costs a test run or two and nothing else.
 
-An answer that can't be read is asked for once more. The report's coverage says
-so (`probes_missing`) if no Python test can run in a directory, if the model
-gives no answer, if its answer or some of its probes can't be read, if the
-review's time runs out, or if a call of the model fails or the test hangs on
-base, so that it stays open whether a probe shows a bug. Otherwise a probe that
-never builds or runs, or hangs on the change without a better second version, is
-only printed as inconclusive. A probe that fails on base too says nothing about
-the change, so it isn't reported as missing if there is no time left to correct
-it or the correction fails or doesn't run. A repair can move a test to another
+An answer that can't be read is asked for once more, and so are single probes
+that lack something, such as their code. The report's coverage says so
+(`probes_missing`) if no Python test can run in a directory, if the model gives
+no answer, if its answer or some of its probes can't be read, if the review's
+time runs out, or if a call of the model fails or the test hangs on base, so
+that it stays open whether a probe shows a bug. Otherwise a probe that never
+builds or runs, or hangs on the change without a better second version, is only
+printed as inconclusive. A probe that fails on base too says nothing about the
+change, so it isn't reported as missing if there is no time left to correct it
+or the correction fails or doesn't run. A repair can move a test to another
 file, if the test runner doesn't pick up the first one.
 
 A probe without a location still runs; the writer is asked for the line only if

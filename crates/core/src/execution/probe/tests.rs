@@ -447,6 +447,13 @@ fn an_answer_that_cannot_be_read_is_asked_for_once_more() {
     assert_eq!(run.results[0].outcome, ProbeOutcome::Passed, "{:?}", run.results);
     assert!(run.gaps.is_empty(), "{:?}", run.gaps);
     assert!(backend.prompts.lock().unwrap()[1].contains(&broken));
+    // Also if the code is still missing then.
+    let whole = plan(vec![probe("Below", "below_test.go", "TestBelow", &below, 5, "")]);
+    let bare = whole.replacen("\"code\"", "\"no\"", 1);
+    let backend = scripted(&[broken, bare, whole]);
+    let run = run_on_change(&backend, &env, "", "");
+    assert_eq!(run.results[0].outcome, ProbeOutcome::Passed, "{:?}", run.results);
+    assert!(run.gaps.is_empty(), "{:?}", run.gaps);
 }
 
 #[test]
@@ -505,6 +512,7 @@ fn a_probe_without_a_location_is_asked_for_it_only_if_it_fails() {
             bare,
             without("TestPart", limit, serde_json::json!({"path": "clamp.go"})),
         ]),
+        "I can't complete it.".to_string(),
         format!("```json\n{found}\n```"),
         judge(true),
         "I can't tell.".to_string(),
@@ -518,8 +526,8 @@ fn a_probe_without_a_location_is_asked_for_it_only_if_it_fails() {
     let [finding] = run.findings.as_slice() else { panic!("{:?}", run.results) };
     assert_eq!((finding.location.path.as_str(), finding.location.range.start_line), ("clamp.go", 5));
     let prompts = backend.prompts.lock().unwrap();
-    assert!(prompts[1].contains("the diff") && prompts[1].contains("`TestBare`"), "{}", prompts[1]);
-    assert!(prompts[2].contains("the diff around clamp.go:5"), "{}", prompts[2]);
+    assert!(prompts[2].contains("the diff") && prompts[2].contains("`TestBare`"), "{}", prompts[2]);
+    assert!(prompts[3].contains("the diff around clamp.go:5"), "{}", prompts[3]);
 }
 
 #[test]
@@ -533,6 +541,33 @@ fn a_malformed_probe_beyond_the_limit_is_not_missing() {
         backend.responses.lock().unwrap().push(answer.clone());
         let run = run_probes(&backend, &env, &change, &ProbeOptions { max_probes, ..options() });
         assert_eq!((run.results.len(), run.gaps.len()), (1, gaps), "{:?}", run.gaps);
+    }
+    assert_eq!(backend.prompts.lock().unwrap().len(), 3);
+}
+
+#[test]
+fn a_probe_without_its_code_is_asked_for_once_more() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let test = |name: &str| probe(name, &format!("{}_test.go", name.to_lowercase()), name, &go_test(name, "\tif Clamp(1, 5) != 1 {\n\t\tt.Fatal()\n\t}"), 5, "");
+    let without = |name: &str| {
+        let mut probe = test(name);
+        probe.as_object_mut().unwrap().remove("code");
+        probe
+    };
+    let first = plan(vec![test("TestA"), without("TestB"), without("TestC")]);
+    for (second, ran, gap) in [
+        (Some(plan(vec![test("TestB"), test("TestC"), test("TestD")])), 3, None),
+        (Some(plan(vec![test("TestA"), test("TestB"), without("TestC")])), 2, Some("1 probe test(s) of the model could not be read: missing field `code`")),
+        (Some("no idea".to_string()), 1, Some("2 probe test(s) of the model could not be read: missing field `code`, and neither could the model's second answer: it has no JSON block")),
+        (None, 1, Some("and the model gave no second answer: no more scripted responses")),
+    ] {
+        let backend = scripted(&[vec![first.clone()], second.into_iter().collect()].concat());
+        let run = run_on_change(&backend, &env, "+++ b/clamp.go\n", "");
+        assert_eq!(run.results.iter().filter(|result| result.outcome == ProbeOutcome::Passed).count(), ran, "{:?}", run.results);
+        assert_eq!(run.gaps.len(), usize::from(gap.is_some()), "{:?}", run.gaps);
+        assert!(run.gaps.iter().all(|told| told.contains(gap.unwrap())), "{:?}", run.gaps);
+        let prompts = backend.prompts.lock().unwrap();
+        assert!(prompts[1].contains("\"name\":\"TestB\"") && prompts[1].contains("\"name\":\"TestC\"") && !prompts[1].contains("\"name\":\"TestA\""), "{}", prompts[1]);
     }
 }
 
