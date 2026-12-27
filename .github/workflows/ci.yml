@@ -95,9 +95,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     # A hung subprocess (golangci-lint/ast-grep) shouldn't consume a CI
-    # runner indefinitely — well above the ~2min this suite normally
-    # takes, so this is a backstop, not a tuned budget.
-    timeout-minutes: 30
+    # runner indefinitely — well above the ~20min this suite normally
+    # takes, and the 30 it takes on a slow runner without a cache, so this
+    # is a backstop, not a tuned budget.
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
