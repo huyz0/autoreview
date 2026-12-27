@@ -8,8 +8,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use autoreview_core::execution::fix::{check_fix, commit_all, output_tail};
+use autoreview_core::execution::fixer::reset;
 use autoreview_core::execution::packages::Packages;
 use autoreview_core::execution::python::Python;
+use autoreview_core::execution::repro::is_reproduced;
+use autoreview_core::execution::setup::Setups;
 use autoreview_core::execution::workspace::{elsewhere, submodules};
 use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
 use autoreview_schema::{
@@ -18,7 +21,7 @@ use autoreview_schema::{
 };
 
 use super::execution_settings::load_execution;
-use super::revision::{checkout_snapshot, checkout_to_run, git_path_value, merge_base, missing_submodules, Runnable};
+use super::revision::{checkout_snapshot, checkout_to_run, git_path_value, keep_common_submodules, merge_base, missing_submodules, Runnable};
 
 /// Lines away from the original finding that still count as "the same
 /// place" when the rule fires again after the fix moved code around.
@@ -95,7 +98,7 @@ pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
         println!("  [note] {note}");
     }
     let cache = tempfile::tempdir()?;
-    let mut env = environment(context.repo, checkout.path(), cache.path(), sandbox, config);
+    let mut env = environment(context.repo, &[checkout.path()], cache.path(), sandbox, config, &mut warn);
     let mut dirs = vec![checkout, cache];
     dirs.extend(add_without_submodules(&mut env, context.repo, &head)?);
     Ok(Scratch {
@@ -106,15 +109,53 @@ pub(crate) fn scratch(context: &CheckContext<'_>) -> anyhow::Result<Scratch> {
     })
 }
 
-/// Runs code of `repo` in `checkout`.
-fn environment(repo: &Path, checkout: &Path, cache: &Path, sandbox: SandboxKind, config: ExecutionConfig) -> ExecutionEnv {
-    let packages = installed_packages(repo, checkout, sandbox, &config);
-    let python = Python::new(repo, &[checkout])
-        .map_err(|err| eprintln!("  [warn] Python tests may import from your working tree: {err}"))
-        .ok();
+/// What tests can't have as they should, and why.
+pub(super) enum Lack {
+    Packages(String),
+    PythonImports(String),
+}
+
+pub(super) fn warn(lack: Lack) {
+    match lack {
+        Lack::Packages(why) => eprintln!("  [warn] npm packages are not available to tests: {why}"),
+        Lack::PythonImports(why) => eprintln!("  [warn] Python tests may import from your working tree: {why}"),
+    }
+}
+
+/// For running tests on the merge base and the head. What one of the two lacks,
+/// such as a submodule, the other goes without too, so the head alone tells
+/// more about a fix. The directories have to stay as long as the environment.
+pub(super) fn both_sides(
+    repo: &Path,
+    [merge_base, head]: [&str; 2],
+    sandbox: SandboxKind,
+    config: ExecutionConfig,
+    lacks: &mut dyn FnMut(Lack),
+) -> anyhow::Result<(ExecutionEnv, Vec<tempfile::TempDir>)> {
+    let base = checkout_to_run(repo, merge_base)?;
+    let head = checkout_to_run(repo, head)?;
+    keep_common_submodules(&base, &head)?;
+    let missing: BTreeSet<_> = base.missing.into_iter().chain(head.missing).collect();
+    if let Some(note) = missing_submodules(&Vec::from_iter(missing)) {
+        println!("  [note] {note}");
+    }
+    let cache = tempfile::tempdir()?;
+    let env = environment(repo, &[base.checkout.path(), head.checkout.path()], cache.path(), sandbox, config, lacks);
+    Ok((env, vec![base.checkout, head.checkout, cache]))
+}
+
+/// Runs code of `repo` in `checkouts`: the base and the head, or one for both.
+/// A lack is no reason to stop, as only some tests need what is missing.
+fn environment(repo: &Path, checkouts: &[&Path], cache: &Path, sandbox: SandboxKind, config: ExecutionConfig, lacks: &mut dyn FnMut(Lack)) -> ExecutionEnv {
+    let mut packages = Packages::default();
+    let mut link = |checkout: &&Path| packages.link(repo, checkout, sandbox, &config);
+    if let Err(err) = checkouts.iter().try_for_each(&mut link) {
+        lacks(Lack::Packages(format!("{err:#}")));
+    }
+    let python = Python::new(repo, checkouts).map_err(|err| lacks(Lack::PythonImports(format!("{err:#}")))).ok();
     ExecutionEnv {
-        base: checkout.to_path_buf(),
-        head: checkout.to_path_buf(),
+        base: checkouts[0].to_path_buf(),
+        head: checkouts[checkouts.len() - 1].to_path_buf(),
         cache: cache.to_path_buf(),
         sandbox,
         config,
@@ -133,22 +174,24 @@ pub(super) fn add_without_submodules(env: &mut ExecutionEnv, repo: &Path, head: 
         return Ok(None);
     }
     let checkout = checkout_snapshot(repo, head)?;
-    let without = environment(repo, checkout.path(), &env.cache, env.sandbox, env.config.clone());
+    let without = environment(repo, &[checkout.path()], &env.cache, env.sandbox, env.config.clone(), &mut warn);
     env.without_submodules = Some(Box::new(without));
     Ok(Some(checkout))
 }
 
-/// Links the npm packages of `repo`. Only JavaScript tests need them, so a
-/// failure is no reason to stop.
-fn installed_packages(repo: &Path, checkout: &Path, sandbox: SandboxKind, config: &ExecutionConfig) -> Packages {
-    let mut packages = Packages::default();
-    if let Err(err) = packages.link(repo, checkout, sandbox, config) {
-        eprintln!("  [warn] npm packages are not available to tests: {err:#}");
-    }
-    packages
-}
-
 impl Scratch {
+    /// Builds the tests of the project if one of them has to run for `finding`.
+    /// The first build can take longer than a run of a test may.
+    pub(crate) fn build_tests(&self, finding: &Finding) -> anyhow::Result<()> {
+        if !is_reproduced(finding) {
+            return Ok(());
+        }
+        println!("  preparing the project's tests...");
+        // A problem shows again when the test runs.
+        Setups::new(&self.env).problem(&self.env, &finding.location.path);
+        reset(&self.env, &self.head)
+    }
+
     /// Check 2 for `finding`: re-runs the static review on the patched
     /// checkout and compares it with `report_findings`.
     pub(crate) fn gone_check<'a>(
@@ -170,6 +213,7 @@ pub(crate) fn check(
     rounds: u32,
 ) -> anyhow::Result<FixVerification> {
     let scratch = scratch(context)?;
+    scratch.build_tests(finding)?;
     let mut gone = scratch.gone_check(finding, context.report_findings);
     check_fix(&scratch.env, finding, patch, rounds, &mut gone)
 }

@@ -107,7 +107,7 @@ def fix_targets(report, entry, slack, per_case):
 
 
 def model_fix(args, case, finding, config_home):
-    command = [args.autoreview, "fix", finding["id"]]
+    command = [args.autoreview, "fix", finding["id"], "--no-test"]
     if args.untrusted:
         command.append("--untrusted")
     started = time.monotonic()

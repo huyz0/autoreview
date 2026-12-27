@@ -3,11 +3,9 @@
 //! and only adds evidence to it; `probe` writes tests for the change's
 //! intent and reports the ones that fail as new findings.
 
-use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use autoreview_core::execution::packages::Packages;
-use autoreview_core::execution::python::Python;
 use autoreview_core::execution::probe::{self, ProbeOutcome};
 use autoreview_core::execution::repro::{self, Reproduction, ReproStatus};
 use autoreview_core::execution::setup::Setups;
@@ -15,16 +13,15 @@ use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
 use autoreview_core::{FileChange, Usage};
 use autoreview_schema::{AnalysisCoverageIssue, Finding, SandboxMode};
 
-use super::super::super::revision::{checkout_to_run, git_path_value, keep_common_submodules, merge_base, missing_submodules};
+use super::super::super::revision::{git_path_value, merge_base};
 use super::super::super::execution_settings::load_execution;
-use super::super::super::fix_check::add_without_submodules;
+use super::super::super::fix_check::{add_without_submodules, both_sides, Lack};
+use super::super::super::fix_test::WRITER_TURNS;
 use super::{build_backend, cheap_model_for, record_gap, ModelCosts, ModelRun};
 
 mod fixes;
 
 const STAGE: &str = "execution";
-/// Turns the test writer gets to read code before answering.
-const WRITER_TURNS: u32 = 12;
 
 /// Scratch checkouts, settings and the work to do for one run of the
 /// stage. The temp dirs are deleted when this is dropped.
@@ -190,39 +187,17 @@ fn prepare(
         record_gap(coverage, STAGE, reason, detail.into());
         return None;
     }
-    let dirs = (|| -> anyhow::Result<_> {
-        let base = checkout_to_run(repo, &merge_base(repo, base, head)?)?;
-        let head = checkout_to_run(repo, head)?;
-        keep_common_submodules(&base, &head)?;
-        let missing: BTreeSet<_> = base.missing.into_iter().chain(head.missing).collect();
-        if let Some(note) = missing_submodules(&Vec::from_iter(missing)) {
-            println!("  [note] {note}");
-        }
-        Ok([base.checkout, head.checkout, tempfile::tempdir()?])
-    })()
-    .map_err(|err| record_gap(coverage, STAGE, "checkout_failed", format!("{err:#}")))
-    .ok()?;
-    let mut packages = Packages::default();
-    let mut link = |checkout: &tempfile::TempDir| packages.link(repo, checkout.path(), sandbox, &config);
-    if let Err(err) = dirs[..2].iter().try_for_each(&mut link) {
-        record_gap(coverage, STAGE, "packages_unavailable", format!("{err:#}"));
+    let mut lacks = Vec::new();
+    let made = merge_base(repo, base, head).and_then(|base| both_sides(repo, [&base, head], sandbox, config, &mut |lack| lacks.push(lack)));
+    let (mut env, mut dirs) = made.map_err(|err| record_gap(coverage, STAGE, "checkout_failed", format!("{err:#}"))).ok()?;
+    for lack in lacks {
+        let (reason, why) = match lack {
+            Lack::Packages(why) => ("packages_unavailable", why),
+            Lack::PythonImports(why) => ("python_imports_unchanged", why),
+        };
+        record_gap(coverage, STAGE, reason, why);
     }
-    note_copied_packages(&packages, coverage);
-    let python = Python::new(repo, &[dirs[0].path(), dirs[1].path()])
-        .map_err(|err| record_gap(coverage, STAGE, "python_imports_unchanged", format!("{err:#}")))
-        .ok();
-    let mut env = ExecutionEnv {
-        base: dirs[0].path().to_path_buf(),
-        head: dirs[1].path().to_path_buf(),
-        cache: dirs[2].path().to_path_buf(),
-        sandbox,
-        config,
-        copies: Default::default(),
-        without_submodules: None,
-        packages,
-        python,
-    };
-    let mut dirs = Vec::from(dirs);
+    note_copied_packages(&env.packages, coverage);
     if review.options.execute.fix {
         let more = add_without_submodules(&mut env, repo, head);
         dirs.extend(more.map_err(|err| record_gap(coverage, STAGE, "checkout_failed", format!("{err:#}"))).ok()?);

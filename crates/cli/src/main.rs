@@ -43,7 +43,7 @@ enum Commands {
     Apply {
         finding_id: String,
         /// Instead of the patch, add the test that reproduced the finding
-        /// (`--execute repro` or `probe`) to the working tree as a regression test
+        /// (written by `--execute` or `autoreview fix`) to the working tree as a regression test
         #[arg(long, conflicts_with = "check")]
         keep_test: bool,
         /// Before writing the patch, run it in a scratch checkout of the
@@ -69,6 +69,11 @@ enum Commands {
         /// Write the fix to the working tree when no check failed
         #[arg(long)]
         apply: bool,
+        /// Don't write a test for a finding that has none, nor use one that
+        /// an earlier `fix` wrote. Without a test, a model's fix comes out as
+        /// `builds` at most
+        #[arg(long)]
+        no_test: bool,
         /// `auto` (default) builds and tests in bwrap or unshare; `none`
         /// runs them directly. Overrides `execution.sandbox`.
         #[arg(long, value_parser = ["auto", "none"])]
@@ -545,9 +550,10 @@ fn main() -> anyhow::Result<()> {
         Commands::Fix {
             finding_id,
             apply,
+            no_test,
             sandbox,
             untrusted,
-        } => commands::fix::run_fix(&repo, &finding_id, fix_options(apply, sandbox, untrusted))?,
+        } => commands::fix::run_fix(&repo, &finding_id, fix_options(apply, !no_test, sandbox, untrusted))?,
         Commands::Explain { finding_id } => run_explain(&repo, &finding_id)?,
         Commands::Report(args) => commands::report::run(&repo, args)?,
         Commands::Invariants(args) => commands::invariants::run(&repo, args)?,
@@ -563,9 +569,9 @@ fn main() -> anyhow::Result<()> {
 }
 
 /// `fix`'s options.
-fn fix_options(apply: bool, sandbox: Option<String>, untrusted: bool) -> commands::fix::FixOptions {
+fn fix_options(apply: bool, test: bool, sandbox: Option<String>, untrusted: bool) -> commands::fix::FixOptions {
     let sandbox = sandbox.as_deref().and_then(autoreview_schema::SandboxMode::parse);
-    commands::fix::FixOptions { sandbox, untrusted, apply }
+    commands::fix::FixOptions { sandbox, untrusted, apply, test }
 }
 
 /// `apply --check`'s options, or `None` without `--check`.

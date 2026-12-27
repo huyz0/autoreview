@@ -18,7 +18,8 @@ use autoreview_schema::{Finding, FindingSourceKind, FixCheckKind, FixVerificatio
 
 use super::fix::take_saved_fix;
 use super::fix_check;
-use super::history::{find_finding_in_run_reports, find_finding_with_target, history_dir_for};
+use super::fix_test::{note_failed_test, take_saved_test};
+use super::history::{find_finding_with_target, history_dir_for};
 
 fn patched_file_paths(
     repo_root: &Path,
@@ -213,6 +214,9 @@ fn check_before_applying(
     };
     let verification = fix_check::check(&context, finding, patch, 1)?;
     fix_check::print_verification(&verification);
+    if verification.failure().is_some_and(|check| check.kind == FixCheckKind::ReproTest) {
+        note_failed_test(&history_dir.join("runs").join(&run_id), &finding.id);
+    }
     Ok(verification.label != autoreview_schema::FixLabel::Rejected)
 }
 
@@ -230,7 +234,9 @@ pub fn run_apply(repo_root: &Path, finding_id: &str, check: Option<CheckOptions>
     let history_dir = history_dir_for(repo_root);
     let finding = match find_finding_with_target(&history_dir, finding_id, None)? {
         Some((mut finding, _, run_id)) => {
-            take_saved_fix(&history_dir.join("runs").join(run_id), &mut finding)?;
+            let run_dir = history_dir.join("runs").join(run_id);
+            take_saved_test(&run_dir, &mut finding)?;
+            take_saved_fix(&run_dir, &mut finding)?;
             finding
         }
         None => {
@@ -335,10 +341,11 @@ pub fn keep_reproduced_test(repo_root: &Path, finding: &Finding) -> anyhow::Resu
 
 pub fn run_keep_test(repo_root: &Path, finding_id: &str) -> anyhow::Result<()> {
     let history_dir = history_dir_for(repo_root);
-    let Some(finding) = find_finding_in_run_reports(&history_dir, finding_id)? else {
+    let Some((mut finding, _, run_id)) = find_finding_with_target(&history_dir, finding_id, None)? else {
         println!("No finding with id '{finding_id}' was found in this repo's recorded run reports at {}.", history_dir.display());
         std::process::exit(1);
     };
+    take_saved_test(&history_dir.join("runs").join(run_id), &mut finding)?;
     match keep_reproduced_test(repo_root, &finding)? {
         KeepOutcome::Kept {
             file,
@@ -353,7 +360,7 @@ pub fn run_keep_test(repo_root: &Path, finding_id: &str) -> anyhow::Result<()> {
             println!("Run it with: {command}");
         }
         KeepOutcome::NoTest => {
-            println!("Finding {finding_id} has no generated test. Run `autoreview diff --execute repro` to try to reproduce it.");
+            println!("Finding {finding_id} has no generated test. `autoreview fix {finding_id}` and `autoreview diff --execute repro` try to write one.");
             std::process::exit(1);
         }
         KeepOutcome::NotReproduced { status } => {

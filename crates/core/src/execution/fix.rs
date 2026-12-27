@@ -148,7 +148,7 @@ pub(super) fn is_committed_file(checkout: &Path, path: &str) -> bool {
 }
 
 /// Whether `path` is a test's, by its name. A model never changes those.
-pub(super) fn is_test_file(path: &str) -> bool {
+pub fn is_test_file(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or_default();
     // Python and Ruby look for tests by this start of a name. Elsewhere it
     // means nothing.
