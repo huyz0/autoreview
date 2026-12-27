@@ -147,7 +147,6 @@ pub(super) fn fix_findings(
         }
     }
     let backend = build_backend(run.kind, review.config);
-    let diff = run.diff();
     let options = FixerOptions {
         backend: backend.as_ref(),
         model: &models.writer,
@@ -192,6 +191,8 @@ pub(super) fn fix_findings(
                 continue;
             }
             left -= 1;
+            let place = &findings[index].location;
+            let diff = run.diff_about(&place.path, place.range.start_line);
             let result = fix_finding(env, &findings[index], &diff, &options, &mut gone(index));
             usage.add(&result.usage);
             let fixed = result.verification.as_ref().is_some_and(|verification| verification.label != FixLabel::Rejected);
