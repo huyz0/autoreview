@@ -217,9 +217,12 @@ it.) It may change the finding's file and at most one other committed file in
 the same directory, but no test file; other edits are sent back. A fix that
 changes the second file stops at `builds`. A finding in a test file gets no
 fix.
-When a check fails, its output goes back to the model for another try, up
-to `execution.fix.fixRounds` more times (default 2). Each turned-down try
-is printed with the check it failed.
+When a check fails, the fix and the check's output go back to the model for
+another try, up to `execution.fix.fixRounds` more times (default 2). Each
+turned-down try is printed with the check it failed. A patch that the finding
+already carries and that failed a check before is shown at the first try.
+Of a large diff, the model gets the part about the finding and as much of the
+other files as fits.
 
 A model's fix, whether the fixer or the reviewer wrote it, is labelled
 `verified` only when the reproduced test passes.

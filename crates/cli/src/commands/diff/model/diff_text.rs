@@ -107,10 +107,9 @@ fn number_diff_lines(diff: &str) -> String {
     out
 }
 
-/// The diff for a model that has no tools and is asked about `line` of
-/// `path`: all of it if it is small enough. Otherwise that file's part, cut
+/// The diff for a model that is asked about `line` of `path`: all of it if it is small enough. Otherwise that file's part, cut
 /// around the line if need be, and as much of the other files as fits.
-pub(super) fn diff_about(
+pub(in crate::commands) fn diff_about(
     repo_root: &Path,
     base_ref: &str,
     head_ref: &str,

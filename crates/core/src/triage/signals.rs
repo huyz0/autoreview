@@ -135,7 +135,8 @@ fn build_globset_owned(patterns: &[String]) -> globset::GlobSet {
     build_globset(&refs)
 }
 
-fn git_diff_numstat(
+/// The files that differ between `head_ref` and its merge base with `base_ref`.
+pub fn git_diff_numstat(
     repo_root: &str,
     base_ref: &str,
     head_ref: &str,

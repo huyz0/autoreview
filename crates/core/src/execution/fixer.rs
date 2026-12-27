@@ -1,7 +1,8 @@
 //! The fixer: a model writes a fix for a finding, and the check ladder
 //! (`fix::check_model_fix`) decides whether it is any good. A fix that fails a
 //! check goes back to the model with that check's output, up to
-//! `execution.fix.fixRounds` more times.
+//! `execution.fix.fixRounds` more times. So does a patch that the finding
+//! already carries and that failed one.
 //!
 //! The fixer works blind: it isn't shown the test that reproduced the
 //! finding, so it can't write code that only satisfies that test. (If that
@@ -10,12 +11,13 @@
 //! committed file in the same directory. A fix that needs the second file is
 //! never `verified`: the tests could depend on it.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use autoreview_schema::{Finding, FixCheck, FixLabel, FixVerification};
 
@@ -27,6 +29,9 @@ use super::{ExecutionEnv, Side};
 use crate::agents::claude_code::{AgentBackend, InvokeRequest, Usage};
 use crate::agents::contract::extract_last_fenced_block;
 use crate::text_edits::unified_diff;
+
+/// How much of an earlier fix the model gets to see.
+const MAX_SHOWN_CHARS: usize = 8_000;
 
 pub struct FixerOptions<'a> {
     pub backend: &'a dyn AgentBackend,
@@ -60,7 +65,7 @@ struct Draft {
     edits: Vec<Edit>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 struct Edit {
     file: String,
     old: String,
@@ -111,12 +116,15 @@ impl Session<'_> {
         let checkout = env.checkout(Side::Head);
         let commit = git(checkout, &["rev-parse", "HEAD"])?;
         let rounds = 1 + env.config.fix.fix_rounds;
-        let mut feedback: Option<String> = None;
+        // The model starts anew each time, so it is told what was tried last.
+        let mut tried = failed_suggestion(finding);
+        let mut unreadable: Option<String> = None;
         for attempt in 1..=rounds {
             run.attempts = attempt;
             reset(env, &commit)?;
+            let feedback: Vec<&str> = [&tried, &unreadable].into_iter().flatten().map(String::as_str).collect();
             let request = InvokeRequest {
-                prompt: fix_prompt(finding, diff, feedback.as_deref()),
+                prompt: fix_prompt(finding, diff, &feedback),
                 system_prompt: "You fix reported bugs with the smallest correct code change."
                     .into(),
                 allowed_tools: read_only_tools(),
@@ -131,13 +139,16 @@ impl Session<'_> {
                 Ok(draft) => draft,
                 Err(problem) => {
                     run.retries.push(format!("unreadable answer: {problem}"));
-                    feedback = Some(format!(
-                        "Your answer could not be read ({problem}). End with exactly one fenced ```json block \
-                         holding valid JSON: escape tabs, newlines and quotes inside strings."
+                    let answer = result.final_text.rfind("```json").map_or(result.final_text.as_str(), |at| &result.final_text[at..]);
+                    unreadable = Some(format!(
+                        "Your last answer could not be read ({problem}):\n<answer>\n{}\n</answer>\n\
+                         End with exactly one fenced ```json block holding valid JSON: escape tabs, newlines and quotes inside strings.",
+                        shorten(answer)
                     ));
                     continue;
                 }
             };
+            unreadable = None;
             if draft.skip {
                 run.reason = format!("no fix: {}", draft.reason);
                 return Ok(());
@@ -149,24 +160,14 @@ impl Session<'_> {
                         "unusable edits: {}",
                         problem.lines().next().unwrap_or_default()
                     ));
-                    feedback = Some(format!("The edits could not be used: {problem}"));
+                    let edits = serde_json::to_string_pretty(&draft.edits)?;
+                    tried = Some(format!("These edits:\n<edits>\n{}\n</edits>\ncould not be used: {}", shorten(&edits), shorten(&problem)));
                     continue;
                 }
             };
             let verification = check_model_fix(env, finding, &patch, attempt, finding_gone)?;
             let rejected = verification.label == FixLabel::Rejected;
-            feedback = verification.failure().map(|check| {
-                format!(
-                    "The fix failed the \"{}\" check{}:\n```\n{}\n```",
-                    check.kind.label(),
-                    check
-                        .command
-                        .as_deref()
-                        .map(|c| format!(" (`{c}`)"))
-                        .unwrap_or_default(),
-                    check.detail
-                )
-            });
+            tried = failed_patch(&patch, &verification);
             run.patch = Some(patch);
             run.verification = Some(verification);
             if !rejected {
@@ -183,6 +184,31 @@ impl Session<'_> {
             run.reason = format!("no usable fix after {rounds} attempt(s)");
         }
         Ok(())
+    }
+}
+
+/// What the model is told of the patch that the finding carries, if that was
+/// checked and turned down.
+fn failed_suggestion(finding: &Finding) -> Option<String> {
+    failed_patch(finding.suggestion.as_ref()?.patch.as_deref()?, &FixVerification::of(finding)?)
+}
+
+fn failed_patch(patch: &str, verification: &FixVerification) -> Option<String> {
+    let check = verification.failure()?;
+    let command = check.command.as_deref().map(|command| format!(" (`{command}`)")).unwrap_or_default();
+    Some(format!(
+        "This patch:\n<patch>\n{}\n</patch>\nfailed the \"{}\" check{command}:\n```\n{}\n```",
+        shorten(patch.trim_end()),
+        check.kind.label(),
+        check.detail
+    ))
+}
+
+/// The start of a text that is too long to show in a prompt.
+fn shorten(text: &str) -> Cow<'_, str> {
+    match text.char_indices().nth(MAX_SHOWN_CHARS) {
+        Some((end, _)) => format!("{}\n(cut here)", &text[..end]).into(),
+        None => text.into(),
     }
 }
 
@@ -389,7 +415,7 @@ fn replace_once(content: &str, edit: &Edit) -> Result<String, String> {
     }
 }
 
-fn fix_prompt(finding: &Finding, diff: &str, feedback: Option<&str>) -> String {
+fn fix_prompt(finding: &Finding, diff: &str, feedback: &[&str]) -> String {
     let mut prompt = format!(
         "A code review flagged a problem in this change. Fix it with the smallest correct code change.\n\n\
         Finding:\n- title: {}\n- severity: {:?}\n- message: {}\n- location: {}:{}\n- snippet:\n{}\n\n\
@@ -412,9 +438,9 @@ fn fix_prompt(finding: &Finding, diff: &str, feedback: Option<&str>) -> String {
         diff,
         finding.location.path,
     );
-    if let Some(feedback) = feedback {
-        prompt.push_str("\n\nYour previous fix was not accepted.\n");
-        prompt.push_str(feedback);
+    if !feedback.is_empty() {
+        prompt.push_str("\n\nAn earlier fix was not accepted. ");
+        prompt.push_str(&feedback.join("\n\n"));
         prompt.push_str("\nWrite a corrected fix (or skip) in the same format, starting again from the original files.");
     }
     prompt

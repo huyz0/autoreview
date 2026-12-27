@@ -264,11 +264,12 @@ fn reproduce(
         max_turns: WRITER_TURNS,
         deadline: Some(deadline),
     };
-    let diff = run.diff();
     for (done, &index) in targets.iter().enumerate() {
         if Instant::now() >= deadline || costs.at_limit_with(run.review.options.max_usd, usage) {
             return targets.len() - done;
         }
+        let place = &findings[index].location;
+        let diff = run.diff_about(&place.path, place.range.start_line);
         let result = repro::reproduce(backend.as_ref(), &prepared.env, &findings[index], &diff, &options);
         usage.add(&result.usage);
         let finding = &mut findings[index];
