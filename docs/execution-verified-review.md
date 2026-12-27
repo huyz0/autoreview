@@ -51,6 +51,17 @@ These aren't checked:
   which the model chooses. If pytest or the JavaScript test runner is missing
   there, the first test shows it.
 
+If a Python test doesn't load, two small files in the same directory show
+whether pytest itself starts there. If it stops at both for a clear reason, and
+also in every directory above, no test can run: `conftest.py` imports a package
+that is missing, or pytest stops at a setting. Then the model isn't asked to
+repair the test, and the finding or probe is `inconclusive` with pytest's
+reason. For probes, the report's coverage names the directory
+(`probes_missing`), and says if pytest starts there before the change. If a test
+may run in a directory above, or in another Python project of the repository,
+the model is told to put it elsewhere. Without pytest for the first directory,
+the others aren't tried.
+
 ## What happens per finding
 
 1. The writer model (the `standard` model) reads the code and returns a
@@ -134,10 +145,10 @@ so `--changed-lines` applies. Meta saw about 6% of such tests catch
 something; most probes pass, which costs a test run or two and nothing else.
 
 An answer that can't be read is asked for once more. The report's coverage says
-so (`probes_missing`) if the model gives no answer, if its answer or some of its
+so (`probes_missing`) if no Python test can run in a directory, if the model gives no answer, if its answer or some of its
 probes can't be read, if the review's time runs out, or if a call of the model
 fails or the test hangs on base, so that it stays open whether a probe shows a
-bug. A probe that never builds or runs, or hangs on the change, is only printed
+bug. Otherwise a probe that never builds or runs, or hangs on the change, is only printed
 as inconclusive. A probe that fails on base too says nothing about the change, so
 it isn't reported as missing if there is no time left to correct it or the
 correction fails or doesn't run. A repair can move a test to another file, if the test runner

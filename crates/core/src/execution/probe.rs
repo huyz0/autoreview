@@ -8,6 +8,7 @@
 //! catching tests (arXiv 2601.22832).
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use anyhow::Context as _;
@@ -15,7 +16,8 @@ use serde::{Deserialize, Deserializer};
 
 use autoreview_schema::{AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side as LineSide};
 
-use super::command::{check_relative_path, language_for_path};
+use super::any_test::{any_test, runs_on_base, AnyTest};
+use super::command::{check_relative_path, language_for_path, TestLanguage};
 use super::repro::{
     excerpt, language_guide, read_only_tools, run_on, run_on_base_repeatedly, side_result, ReproStatus, ReproTest, Reproduction, RetryReason,
     BASE_TIMED_OUT, META_KEY, REPRODUCED_TAG,
@@ -202,9 +204,9 @@ fn reread_prompt(answer: &str, problem: &str) -> String {
     )
 }
 
-fn repair_prompt(probe: &Probe, output: &str) -> String {
+fn repair_prompt(probe: &Probe, output: &str, advice: &str) -> String {
     format!(
-        "This test, written to check a code change, does not build, does not run or skips itself:\n```\n{}\n```\n\nFile `{}`, test name `{}` (keep the name). Output:\n```\n{output}\n```\n\n\
+        "This test, written to check a code change, does not build, does not run or skips itself:\n```\n{}\n```\n\nFile `{}`, test name `{}` (keep the name). Output:\n```\n{output}\n```{advice}\n\n\
         Fix the test so it builds and runs, still asserting the same intended behavior. Do not change non-test code. If the test runner doesn't pick up a file of that name or in that place, set \"file\" to a repo-relative path that it does pick up: a new one, named as the existing tests are, with the complete file as the code, or that of an existing test file, with the code to append. Otherwise leave \"file\" out. If it can't be fixed, set \"skip\": true.\n\
         End with exactly one fenced ```json block: {{\"skip\": false, \"file\": \"<only if it has to change>\", \"code\": \"<the complete corrected file, or code to append>\"}}",
         probe.code, probe.file, probe.name
@@ -316,6 +318,8 @@ struct Session<'a> {
     /// The test files that probes created so far, as they last ran, without
     /// those that `with_own_file` asked for. None is in the checkout now.
     created: HashMap<String, String>,
+    /// By directory, for those where a Python test didn't load.
+    any_test: HashMap<PathBuf, AnyTest>,
     gaps: Vec<String>,
 }
 
@@ -423,14 +427,25 @@ impl Session<'_> {
                 Ok(run) => run,
                 Err(err) => return Ok(Err(format!("{err:#}"))),
             };
+            let is_python = command.language == TestLanguage::Python && !self.env.config.commands.contains_key(command.language.key());
             test.command = command.that_ran(&head).shown(self.env.checkout(Side::Head));
-            if !matches!(head.outcome, TestOutcome::BuildError | TestOutcome::NotRun) {
+            // What a Python test prints can read as if pytest is missing.
+            let may_load = is_python && head.outcome == TestOutcome::MissingTool;
+            if !may_load && !matches!(head.outcome, TestOutcome::BuildError | TestOutcome::NotRun) {
                 return Ok(Ok((probe, test, head)));
+            }
+            let mut advice = String::new();
+            if head.outcome != TestOutcome::NotRun {
+                match self.any_test(&probe.file) {
+                    AnyTest::Runs => {}
+                    AnyTest::Elsewhere(reason) => advice = format!("\n\nNo test can run in the directory of that file: {reason}. Put the test in a new file in another directory, if it can check the same there."),
+                    AnyTest::Nowhere(reason) => return Ok(Err(format!("no test can run there: {reason}"))),
+                }
             }
             if round == self.env.config.repair_rounds {
                 return Ok(Err(format!("the test never built or ran: {:?}", head.outcome)));
             }
-            let text = self.ask_writer(repair_prompt(&probe, &excerpt(&head)), FOLLOW_UP_TURNS)?;
+            let text = self.ask_writer(repair_prompt(&probe, &excerpt(&head), &advice), FOLLOW_UP_TURNS)?;
             match Self::json::<Repair>(&text) {
                 Some(Repair { skip: false, file, code }) if !code.is_empty() => {
                     probe.code = code;
@@ -442,6 +457,23 @@ impl Session<'_> {
             }
         }
         Ok(Err("the test never built or ran".into()))
+    }
+
+    /// Whether any test can run in the directory of `file`, where one didn't
+    /// load. If not, that is a gap.
+    fn any_test(&mut self, file: &str) -> AnyTest {
+        let dir = Path::new(file).parent().unwrap_or(Path::new("")).to_path_buf();
+        if let Some(known) = self.any_test.get(&dir) {
+            return known.clone();
+        }
+        let found = any_test(self.env, file, self.options.deadline);
+        if let AnyTest::Nowhere(reason) = &found {
+            let place = if dir.as_os_str().is_empty() { "the repository's root".into() } else { format!("`{}`", dir.display()) };
+            let since = if runs_on_base(self.env, file, self.options.deadline) { "Since the change, no" } else { "No" };
+            self.gaps.push(format!("{since} Python test can run in {place}: `{}`", reason.replace('`', "'")));
+        }
+        self.any_test.insert(dir, found.clone());
+        found
     }
 
     /// Whether the time for the probes is used up.
@@ -690,7 +722,7 @@ pub fn run_probes(
     change: &Change<'_>,
     options: &ProbeOptions<'_>,
 ) -> ProbeRun {
-    let mut session = Session { backend, env, options, usage: Usage::default(), created: HashMap::new(), gaps: Vec::new() };
+    let mut session = Session { backend, env, options, usage: Usage::default(), created: HashMap::new(), any_test: HashMap::new(), gaps: Vec::new() };
     let mut run = ProbeRun {
         intent: String::new(),
         findings: Vec::new(),

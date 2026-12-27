@@ -541,3 +541,38 @@ fn guides_follow_the_changed_languages() {
     let guides = guides_for("+++ b/a.go\n+++ b/b.go\n+++ b/c.py\n+++ b/README.md\n");
     assert!(guides.contains("Go:") && guides.contains("Python:") && !guides.contains("Rust:"));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_python_probe_is_repaired_only_where_a_test_can_run() {
+    use crate::execution::any_test::tests::{python_env, write, BOTH};
+
+    let Some((_scratch, env)) = python_env() else { return };
+    let test = |name: &str, body: &str| format!("def {name}():\n    {body}\n");
+    let in_dir = |dir: &str, name: &str, body: &str| probe(name, &format!("{dir}/{name}.py"), name, &test(name, body), 1, "");
+    write(&env, BOTH, "ok/a.py", "");
+    write(&env, BOTH, "bad/conftest.py", "import no_such_package\n");
+    // The first can move to another directory, where one can run. The second
+    // only prints that a program is missing.
+    let moved = serde_json::json!({"skip": false, "file": "ok/test_a.py", "code": test("test_a", "pass")});
+    let fixed = serde_json::json!({"skip": false, "code": test("test_b", "pass")});
+    let backend = scripted(&[
+        plan(vec![in_dir("bad", "test_a", "pass"), in_dir("ok", "test_b", "raise OSError('sh: 1: x: command not found')")]),
+        format!("```json\n{moved}\n```"),
+        format!("```json\n{fixed}\n```"),
+    ]);
+    let run = run_on_change(&backend, &env, "", "");
+    assert_eq!(run.results.iter().map(|result| result.outcome).collect::<Vec<_>>(), [ProbeOutcome::Passed; 2], "{:?}", run.results);
+    assert!(run.gaps.is_empty(), "{:?}", run.gaps);
+    let prompts = backend.prompts.lock().unwrap();
+    assert!(prompts[1].contains("No test can run in the directory") && prompts[1].contains("no_such_package"), "{}", prompts[1]);
+    assert!(!prompts[2].contains("No test can run"), "{}", prompts[2]);
+    drop(prompts);
+    // No test at all: nothing is asked for, and one gap says so for both.
+    write(&env, BOTH, "pytest.ini", "[pytest]\naddopts = --no-such-option\n");
+    let backend = scripted(&[plan(vec![in_dir("ok", "test_a", "pass"), in_dir("ok", "test_b", "pass")])]);
+    let run = run_on_change(&backend, &env, "", "");
+    assert!(run.results.iter().all(|result| result.outcome == ProbeOutcome::Inconclusive && result.reason.contains("--no-such-option")), "{:?}", run.results);
+    let [gap] = run.gaps.as_slice() else { panic!("{:?}", run.gaps) };
+    assert!(gap.starts_with("No Python test can run in `ok`: `"), "{gap}");
+}

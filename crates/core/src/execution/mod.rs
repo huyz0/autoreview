@@ -4,6 +4,7 @@
 //! passes `--execute`; the test commands come from trusted config or the
 //! built-in defaults, never from the reviewed change.
 
+mod any_test;
 pub mod command;
 pub mod environment;
 pub mod fix;

@@ -127,12 +127,12 @@ jobs:
             tools/go-review-checks/testdata/librarycontracts/go.sum
 
       # `--execute` runs tests in bubblewrap when it works, and the tests of
-      # that sandbox skip without it. Ubuntu 24.04 blocks the user namespaces
-      # it needs unless this setting is off.
-      - name: Install bubblewrap
+      # that sandbox skip without it, as some do without pytest. Ubuntu 24.04
+      # blocks the user namespaces it needs unless this setting is off.
+      - name: Install bubblewrap and pytest
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q bubblewrap
+          sudo apt-get install -y -q bubblewrap python3-pytest
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           bwrap --ro-bind / / --dev /dev --unshare-net -- true
 
