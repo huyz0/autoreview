@@ -358,6 +358,13 @@ python3 benchmarks/corpus/shipped_review.py review --probes-only --workdir ~/shi
 python3 benchmarks/corpus/compare_probes.py --before ~/shipped-review/out/old-?/reviews.jsonl --after ~/shipped-review/out/new-?/reviews.jsonl
 ```
 
+If the versions differ only in what they do with the tests that the model wrote,
+add `--replay ~/shipped-review/out/old-1` for the new one. The model's first
+answer is then the one of that run, so what differs comes from the version and from
+later answers. (A review that ran out of time has a little more of it, as the
+first answer comes at once.) It shows nothing about changes of the prompt for that first
+answer, which the guides for each language belong to.
+
 Result of asking for inputs on which the code before and after the change differ
 (2026-12-27, 53 cases of all four languages without pytest's own, three runs of
 each version, both with #403, intervals of the difference drawn by repository):
@@ -381,9 +388,33 @@ each version, both with #403, intervals of the difference drawn by repository):
 - On 50 ordinary changes, one run each, before #403: something caught on 1 change
   without, on 5 with it. Of the 6 findings with it 4 are real defects, 1 is a
   real break that was probably wanted, and 1 is wrong.
-- Claude read these findings; no person has checked the verdicts. In every bug
-  case the old code is right, as the change undoes a fix, which favours this
-  prompt.
+- Claude read the findings on controls and ordinary changes, not each one on a
+  bug; no person has checked the verdicts. In every bug case the old code is
+  right, as the change undoes a fix, which favours this prompt.
+
+Result of correcting a probe that fails on base too (2026-12-27, the same 53
+cases, the three runs with the new prompt above against three that replay them):
+
+| A probe catches something | Without | With | Difference |
+| --- | ---: | ---: | ---: |
+| Bug, all 53 cases | 74% | 78% | +4 points (-1 to 9) |
+| Bug, the 35 training cases | 74% | 79% | +5 points (-2 to 12) |
+| Bug, the 18 validation cases | 74% | 76% | +2 points (0 to 6) |
+| Control, all 53 cases | 2% | 3% | +1 point (0 to 2) |
+| Reported usage per review | $0.061 | $0.065 | |
+
+- 11 probes on a bug had been dismissed as they failed on base too. Corrected, 8 of
+  them catch the bug, 7 of which add a catch to their review. Ten of the 11 only had
+  a mistake in their own setup. The interval includes 0, as the corrections are in
+  few repositories and other results change by chance.
+- The runs with it also have #404 to #408, which the others lack, so the table isn't
+  only the effect of the corrections. The 7 catches above are. The hint on Jest's
+  `expect`, which came with the corrections, isn't measured, as the replayed first
+  answers were written without it.
+- On controls 12 probes were corrected. 9 pass, and 3 show the true defects of
+  attrs ce89f5d1. In 50 ordinary changes 5 were corrected, and all pass.
+- No correction led to a wrong finding, by Claude's reading; no person has checked
+  the verdicts.
 
 `stand_in.py` needs no model and no credentials. A program in the place of
 `claude` reports the bug and "writes" the shipped test. That test is known to
