@@ -99,8 +99,8 @@ the others aren't tried.
 
 `meta.reproduction.retries` lists why each earlier attempt was sent back,
 in order: `no_answer` (no JSON block), `no_command` (no test command for
-that file and name), `not_placed`, `no_test_matched`, `build_error` or
-`fails_on_base`.
+that file and name), `not_placed`, `no_test_matched`, `build_error`,
+`fails_on_base` or, only for probes, `hangs_on_head`.
 
 Execution never removes a finding. A test that does not reproduce a finding
 may simply have tested the wrong path.
@@ -125,6 +125,9 @@ A probe becomes a finding only when all of these hold:
    because its own setup or expectation is wrong. The writer gets both outputs
    and may correct it once, and its title with it, after all probes have run.
    The new version has to meet all of these again, and has to run on base.
+   So does the second version of a probe that doesn't finish on head but passes
+   on base: the writer is asked for one that limits its own wait and then fails,
+   as a test that is stopped from outside can't say what is wrong.
 3. The judge model agrees the failure is a bug in the change, not a
    deliberate change of behavior or a wrong expectation. It gets the commit
    messages and the diff. Of a large diff it gets the part around the
@@ -135,7 +138,8 @@ A probe becomes a finding only when all of these hold:
    that couldn't run on base and failed before it got to what it checks,
    for example because there is no network, is no bug. If the probe was
    corrected, the judge also gets its first version, to see whether the new
-   one was only fitted to the old code.
+   one was only fitted to the old code, or whether the first one hung only
+   because of the test's own fake server or a longer wait that is meant.
 
 Probe findings come from tool `autoreview-execution` (aspect `probe`),
 category `correctness`, confidence 0.9, severity from the judge but never
@@ -145,14 +149,15 @@ so `--changed-lines` applies. Meta saw about 6% of such tests catch
 something; most probes pass, which costs a test run or two and nothing else.
 
 An answer that can't be read is asked for once more. The report's coverage says
-so (`probes_missing`) if no Python test can run in a directory, if the model gives no answer, if its answer or some of its
-probes can't be read, if the review's time runs out, or if a call of the model
-fails or the test hangs on base, so that it stays open whether a probe shows a
-bug. Otherwise a probe that never builds or runs, or hangs on the change, is only printed
-as inconclusive. A probe that fails on base too says nothing about the change, so
-it isn't reported as missing if there is no time left to correct it or the
-correction fails or doesn't run. A repair can move a test to another file, if the test runner
-doesn't pick up the first one.
+so (`probes_missing`) if no Python test can run in a directory, if the model
+gives no answer, if its answer or some of its probes can't be read, if the
+review's time runs out, or if a call of the model fails or the test hangs on
+base, so that it stays open whether a probe shows a bug. Otherwise a probe that
+never builds or runs, or hangs on the change without a better second version, is
+only printed as inconclusive. A probe that fails on base too says nothing about
+the change, so it isn't reported as missing if there is no time left to correct
+it or the correction fails or doesn't run. A repair can move a test to another
+file, if the test runner doesn't pick up the first one.
 
 A probe without a location still runs; the writer is asked for the line only if
 the probe fails on the change and not on base.
