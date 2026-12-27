@@ -208,8 +208,8 @@ would.
 A patch that shows a credential which the review found in a changed file is
 left out of the report, so it can't be applied from there.
 
-A model can get line numbers wrong. If the lines that a reviewer's patch
-replaces are in the file more than once, `apply` says so after applying it,
+A model can get line numbers wrong. If the lines that a reviewer's patch of
+one file replaces are in it more than once, `apply` says so after applying it,
 and you should look which place changed.
 
 ## Asking for a fix (`autoreview fix`)
