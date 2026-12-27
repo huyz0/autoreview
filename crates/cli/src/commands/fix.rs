@@ -2,15 +2,15 @@
 //! from a saved report, runs the fix check ladder on it in a scratch
 //! checkout of the reviewed head, and sends a failed check's output back
 //! for another try (`execution.fix.fixRounds`). The result is saved beside
-//! the report; `--apply` writes it to the working tree when no check
-//! failed.
+//! the report, where `autoreview apply` finds it; `--apply` writes it to the
+//! working tree at once when no check failed.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use autoreview_core::execution::fixer::{fix_finding, FixRun, FixerOptions};
 use autoreview_core::{git_diff_numstat, load_config};
-use autoreview_schema::{AgentBackendKind, AutoreviewConfig, FixLabel, ReviewReport, SandboxMode};
+use autoreview_schema::{AgentBackendKind, AutoreviewConfig, Finding, FixLabel, FixVerification, PatchSafety, ReviewReport, SandboxMode, Suggestion};
 
 use super::apply::{apply_patch_to_repo, note_unparsed, ApplyOutcome};
 use super::backend::{backend_available, backend_label, build_backend};
@@ -96,7 +96,48 @@ pub fn run_fix(repo: &Path, finding_id: &str, options: FixOptions) -> anyhow::Re
     match (&run.patch, usable && options.apply) {
         (Some(patch), true) => apply(repo, patch),
         _ if !usable => std::process::exit(1),
-        _ => Ok(()),
+        _ => {
+            println!("  Apply it with `autoreview apply {finding_id}`.");
+            Ok(())
+        }
+    }
+}
+
+/// The suggestion for a `patch` that the fixer wrote and no check turned down.
+pub(crate) fn written_by_fixer(patch: String) -> Suggestion {
+    Suggestion {
+        description: "Fix written by the model and checked by autoreview.".into(),
+        patch: Some(patch),
+        safety: PatchSafety::NeedsReview,
+    }
+}
+
+/// Gives `finding`, from the report in `run_dir`, the fix that `report_run`
+/// saved for it later. Not one that failed a check, or that less was shown
+/// about than about the patch that the finding has.
+pub(crate) fn take_saved_fix(run_dir: &Path, finding: &mut Finding) -> anyhow::Result<()> {
+    let file = |kind: &str| run_dir.join("fixes").join(format!("{}.{kind}", finding.id));
+    if !file("json").exists() {
+        return Ok(());
+    }
+    let verification: FixVerification = serde_json::from_slice(&std::fs::read(file("json"))?)?;
+    let patch = std::fs::read_to_string(file("patch"))?;
+    let has_patch = finding.suggestion.as_ref().is_some_and(|suggestion| suggestion.patch.is_some());
+    let earlier = FixVerification::of(finding).filter(|_| has_patch).map_or(FixLabel::Rejected, |earlier| earlier.label);
+    if verification.label != FixLabel::Rejected && strength(verification.label) >= strength(earlier) {
+        verification.attach(finding);
+        finding.suggestion = Some(written_by_fixer(patch));
+    }
+    Ok(())
+}
+
+/// How much was shown about a fix with this label.
+fn strength(label: FixLabel) -> u8 {
+    match label {
+        FixLabel::Rejected => 0,
+        FixLabel::Unchecked => 1,
+        FixLabel::Builds => 2,
+        FixLabel::Verified => 3,
     }
 }
 
@@ -149,6 +190,54 @@ fn apply(repo: &Path, patch: &str) -> anyhow::Result<()> {
         }
         ApplyOutcome::RejectedAfterParseFailure { path } => {
             anyhow::bail!("the fix would leave {path} unparsable in the working tree")
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_saved_fix_is_taken_unless_more_was_shown_about_the_patch_in_the_report() {
+        let checked = |label: &str| json!({"label": label, "checks": []});
+        let patch = |patch: serde_json::Value| json!({"description": "d", "patch": patch, "safety": "needs-review"});
+        for (suggestion, earlier, saved, taken) in [
+            (json!(null), None, Some("unchecked"), true),
+            (json!(null), None, Some("rejected"), false),
+            (json!(null), None, None, false),
+            (patch(json!("old")), None, Some("unchecked"), true),
+            (patch(json!("old")), None, Some("rejected"), false),
+            (patch(json!(null)), Some("verified"), Some("builds"), true),
+            (patch(json!("old")), Some("rejected"), Some("unchecked"), true),
+            (patch(json!("old")), Some("builds"), Some("builds"), true),
+            (patch(json!("old")), Some("builds"), Some("verified"), true),
+            (patch(json!("old")), Some("builds"), Some("unchecked"), false),
+            (patch(json!("old")), Some("verified"), Some("builds"), false),
+        ] {
+            let case = format!("{suggestion} {earlier:?} {saved:?}");
+            let mut finding: Finding = serde_json::from_value(json!({
+                "id": "f1", "fingerprints": {"primary": "p"}, "source": {"kind": "agent", "tool": "t"},
+                "category": "correctness", "severity": "high", "confidence": 1.0, "title": "t", "message": "m",
+                "location": {"path": "a.py", "range": {"startLine": 1}, "snippet": "", "side": "new"},
+                "suggestion": suggestion, "meta": earlier.map(|label| json!({"fixVerification": checked(label)}))
+            }))
+            .unwrap();
+            let before = serde_json::to_value(&finding).unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            if let Some(label) = saved {
+                let verification = serde_json::from_value(checked(label)).unwrap();
+                let run = FixRun { patch: Some("new".into()), verification: Some(verification), ..FixRun::default() };
+                report_run(&run, dir.path(), "f1").unwrap();
+            }
+            take_saved_fix(dir.path(), &mut finding).unwrap();
+            if taken {
+                assert_eq!(finding.suggestion.as_ref().unwrap().patch.as_deref(), Some("new"), "{case}");
+                assert_eq!(FixVerification::of(&finding).unwrap().label.as_str(), saved.unwrap(), "{case}");
+            } else {
+                assert_eq!(serde_json::to_value(&finding).unwrap(), before, "{case}");
+            }
         }
     }
 }

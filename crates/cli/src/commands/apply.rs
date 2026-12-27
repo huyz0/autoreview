@@ -16,6 +16,7 @@ use autoreview_core::execution::reviewer_patch::unclear_place;
 use autoreview_core::{breaks_syntax, parses_cleanly};
 use autoreview_schema::{Finding, FindingSourceKind, FixCheckKind, FixVerification};
 
+use super::fix::take_saved_fix;
 use super::fix_check;
 use super::history::{find_finding_in_run_reports, find_finding_with_target, history_dir_for};
 
@@ -227,8 +228,11 @@ fn unclear(repo_root: &Path, finding: &Finding, patch: &str) -> Option<String> {
 
 pub fn run_apply(repo_root: &Path, finding_id: &str, check: Option<CheckOptions>) -> anyhow::Result<()> {
     let history_dir = history_dir_for(repo_root);
-    let finding = match find_finding_in_run_reports(&history_dir, finding_id)? {
-        Some(f) => f,
+    let finding = match find_finding_with_target(&history_dir, finding_id, None)? {
+        Some((mut finding, _, run_id)) => {
+            take_saved_fix(&history_dir.join("runs").join(run_id), &mut finding)?;
+            finding
+        }
         None => {
             println!("No finding with id '{finding_id}' was found in this repo's recorded run reports at {}.", history_dir.display());
             println!("`apply` only works on a finding id printed by a previous `autoreview diff` run on this machine.");

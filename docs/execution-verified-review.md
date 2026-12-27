@@ -244,8 +244,11 @@ is gone, so the fix stops at `builds`, or at `unchecked` if the compile
 check was skipped.
 
 The patch and its checks are saved as `fixes/<id>.patch` and
-`fixes/<id>.json` in the report's run directory. The command exits 1 when
-there is no fix or every try was rejected.
+`fixes/<id>.json` in the report's run directory. The report itself doesn't
+change, but `autoreview apply <id>` applies this fix, without asking the model
+again, unless a check failed or the report has a patch about which more was
+shown, such as `verified` against `builds`. The command exits 1 when there is
+no fix or every try was rejected.
 
 ## Fixing during a review (`--execute fix`)
 
