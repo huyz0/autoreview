@@ -69,6 +69,12 @@ pub enum ApplyOutcome {
     RejectedAfterParseFailure { path: String },
 }
 
+/// `text` in any encoding that has ASCII, with `\n` at the end of its lines.
+fn unix_lines(text: &[u8]) -> Vec<u8> {
+    let ends_line = |at: usize| text[at] == b'\r' && text.get(at + 1) == Some(&b'\n');
+    (0..text.len()).filter(|at| !ends_line(*at)).map(|at| text[at]).collect()
+}
+
 pub fn apply_patch_to_repo(repo_root: &Path, patch: &str) -> anyhow::Result<ApplyOutcome> {
     let scratch = tempfile::tempdir()?;
     let patch_path = scratch.path().join("suggestion.patch");
@@ -112,7 +118,7 @@ pub fn apply_patch_to_repo(repo_root: &Path, patch: &str) -> anyhow::Result<Appl
         );
         let destination = work.join(path);
         std::fs::create_dir_all(destination.parent().unwrap())?;
-        std::fs::copy(source, destination)?;
+        std::fs::write(destination, std::fs::read(source)?)?;
     }
 
     let before: Vec<Option<String>> = paths.iter().map(|path| std::fs::read_to_string(work.join(path)).ok()).collect();
@@ -123,12 +129,11 @@ pub fn apply_patch_to_repo(repo_root: &Path, patch: &str) -> anyhow::Result<Appl
         // can give files other line endings than the patch has. They don't
         // matter to the syntax.
         let plain = scratch.path().join("plain.patch");
-        std::fs::write(&plain, patch.replace("\r\n", "\n"))?;
+        std::fs::write(&plain, unix_lines(patch.as_bytes()))?;
         for file in old_paths.iter().map(|path| work.join(path)) {
-            let Ok(content) = std::fs::read_to_string(&file) else { continue };
-            // The copy of a read-only file is read-only too.
-            std::fs::remove_file(&file)?;
-            std::fs::write(&file, content.replace("\r\n", "\n"))?;
+            if file.exists() {
+                std::fs::write(&file, unix_lines(&std::fs::read(&file)?))?;
+            }
         }
         trial = try_out(&plain)?;
     }
@@ -482,6 +487,17 @@ mod tests {
             assert!(matches!(outcome, ApplyOutcome::Applied { .. }), "{attributes}{autocrlf}: {outcome:?}");
             assert!(!repo.path().join("sub/a.go").exists() && repo.path().join("sub/b.go").exists());
         }
+    }
+
+    #[test]
+    fn a_patch_can_have_other_line_endings_than_a_file_that_is_not_utf8() {
+        let repo = init_repo(&[(".gitattributes", "*.go eol=crlf\n")]);
+        let file = repo.path().join("a.go");
+        std::fs::write(&file, b"package a\r\n\r\n// caf\xe9\r\n\r\nfunc f() {}\r\n").unwrap();
+        let patch = "--- a/a.go\n+++ b/a.go\n@@ -4,2 +4,2 @@\n \n-func f() {}\n+func g() {}\n";
+        let outcome = apply_patch_to_repo(repo.path(), patch).unwrap();
+        assert!(matches!(outcome, ApplyOutcome::Applied { .. }), "{outcome:?}");
+        assert_eq!(std::fs::read(&file).unwrap(), b"package a\r\n\r\n// caf\xe9\r\n\r\nfunc g() {}\r\n");
     }
 
     #[test]

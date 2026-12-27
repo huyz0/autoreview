@@ -233,7 +233,7 @@ pub(crate) fn added_lines(diff: &str) -> BTreeMap<String, BTreeSet<u32>> {
                 added.entry(path.clone()).or_default().insert(line);
             }
             line += 1;
-        } else if text.starts_with(' ') {
+        } else if text.starts_with(' ') || text.is_empty() {
             line += 1;
         }
     }
@@ -454,9 +454,9 @@ mod tests {
 
     #[test]
     fn reads_added_lines_from_a_zero_context_diff() {
-        let diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -4 +4,2 @@\n-x\n+y\n+z\n@@ -9,0 +11 @@\n+w\n";
+        let diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -4 +4,2 @@\n-x\n+y\n+z\n@@ -9,0 +11,3 @@\n+w\n\n+w\n";
         let added = added_lines(diff);
-        assert_eq!(added["a.go"], BTreeSet::from([4, 5, 11]));
+        assert_eq!(added["a.go"], BTreeSet::from([4, 5, 11, 13]));
     }
 
     /// Whatever settings the user has.
