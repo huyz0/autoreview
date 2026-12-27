@@ -8,6 +8,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use anyhow::Context;
 use autoreview_core::execution::fixer::{fix_finding, FixRun, FixerOptions};
 use autoreview_core::{git_diff_numstat, load_config};
 use autoreview_schema::{AgentBackendKind, AutoreviewConfig, Finding, FixLabel, FixVerification, PatchSafety, ReviewReport, SandboxMode, Suggestion};
@@ -97,10 +98,22 @@ pub fn run_fix(repo: &Path, finding_id: &str, options: FixOptions) -> anyhow::Re
         (Some(patch), true) => apply(repo, patch),
         _ if !usable => std::process::exit(1),
         _ => {
-            println!("  Apply it with `autoreview apply {finding_id}`.");
+            println!("  {}", how_to_apply(&run_dir, finding.clone(), run.patch.as_deref())?);
             Ok(())
         }
     }
+}
+
+/// What `apply` does now, for `finding` as it is in the report and the fixer's
+/// `patch`.
+fn how_to_apply(run_dir: &Path, mut finding: Finding, patch: Option<&str>) -> anyhow::Result<String> {
+    take_saved_fix(run_dir, &mut finding)?;
+    let id = &finding.id;
+    if finding.suggestion.as_ref().and_then(|suggestion| suggestion.patch.as_deref()) == patch {
+        return Ok(format!("Apply it with `autoreview apply {id}`."));
+    }
+    let label = FixVerification::of(&finding).map_or("", |earlier| earlier.label.as_str());
+    Ok(format!("`autoreview apply {id}` applies the patch in the report instead, as that one is {label}. Use `git apply` for this one."))
 }
 
 /// The suggestion for a `patch` that the fixer wrote and no check turned down.
@@ -120,8 +133,11 @@ pub(crate) fn take_saved_fix(run_dir: &Path, finding: &mut Finding) -> anyhow::R
     if !file("json").exists() {
         return Ok(());
     }
-    let verification: FixVerification = serde_json::from_slice(&std::fs::read(file("json"))?)?;
-    let patch = std::fs::read_to_string(file("patch"))?;
+    let read = |kind: &str| std::fs::read_to_string(file(kind)).with_context(|| format!("cannot read {}", file(kind).display()));
+    let verification = serde_json::from_str(&read("json")?).with_context(|| format!("cannot read {}", file("json").display()))?;
+    // Only the fixer's are saved there.
+    let verification = FixVerification { by_model: true, ..verification };
+    let patch = read("patch")?;
     let has_patch = finding.suggestion.as_ref().is_some_and(|suggestion| suggestion.patch.is_some());
     let earlier = FixVerification::of(finding).filter(|_| has_patch).map_or(FixLabel::Rejected, |earlier| earlier.label);
     if verification.label != FixLabel::Rejected && strength(verification.label) >= strength(earlier) {
@@ -163,10 +179,13 @@ fn report_run(run: &FixRun, run_dir: &Path, finding_id: &str) -> anyhow::Result<
     let fixes = run_dir.join("fixes");
     std::fs::create_dir_all(&fixes)?;
     let patch_path = fixes.join(format!("{finding_id}.patch"));
+    let checks_path = fixes.join(format!("{finding_id}.json"));
+    // What another patch passed is never beside this one, whatever stops this.
+    std::fs::write(&checks_path, "")?;
     std::fs::write(&patch_path, patch)?;
     if let Some(verification) = &run.verification {
         std::fs::write(
-            fixes.join(format!("{finding_id}.json")),
+            checks_path,
             serde_json::to_vec_pretty(verification)?,
         )?;
     }
@@ -231,10 +250,16 @@ mod tests {
                 let run = FixRun { patch: Some("new".into()), verification: Some(verification), ..FixRun::default() };
                 report_run(&run, dir.path(), "f1").unwrap();
             }
+            if saved.is_some_and(|label| label != "rejected") {
+                let how = how_to_apply(dir.path(), finding.clone(), Some("new")).unwrap();
+                let instead = format!("as that one is {}.", earlier.unwrap_or_default());
+                assert!(how.contains(if taken { "Apply it with `autoreview apply f1`" } else { &instead }), "{case}: {how}");
+            }
             take_saved_fix(dir.path(), &mut finding).unwrap();
             if taken {
                 assert_eq!(finding.suggestion.as_ref().unwrap().patch.as_deref(), Some("new"), "{case}");
-                assert_eq!(FixVerification::of(&finding).unwrap().label.as_str(), saved.unwrap(), "{case}");
+                let verification = FixVerification::of(&finding).unwrap();
+                assert_eq!((verification.label.as_str(), verification.by_model), (saved.unwrap(), true), "{case}");
             } else {
                 assert_eq!(serde_json::to_value(&finding).unwrap(), before, "{case}");
             }

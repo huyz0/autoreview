@@ -573,8 +573,8 @@ pub fn check_fix(
     rounds: u32,
     finding_gone: &mut dyn FnMut(&Path, &[String]) -> FixCheck,
 ) -> anyhow::Result<FixVerification> {
-    if finding.source.kind == FindingSourceKind::Agent {
-        // The patch of a model's finding is the model's too.
+    // The patch of a model's finding is the model's too.
+    if finding.source.kind == FindingSourceKind::Agent || FixVerification::of(finding).is_some_and(|earlier| earlier.by_model) {
         return check_model_fix(env, finding, patch, rounds, finding_gone);
     }
     run_ladder(env, finding, patch, rounds, None, finding_gone)
@@ -593,6 +593,7 @@ pub(super) fn check_model_fix(
     let outside = outside_scope(env.checkout(Side::Head), &finding.location.path, patch)?;
     let mut verification = run_ladder(env, finding, patch, rounds, outside.as_deref(), finding_gone)?;
     cap_untested(&mut verification, outside.is_none());
+    verification.by_model = true;
     Ok(verification)
 }
 
