@@ -50,7 +50,7 @@ impl SensitiveExcerpts {
                         "Source details omitted because this finding overlaps credential data."
                             .into();
                     if let Some(meta) = &mut finding.meta {
-                        meta.retain(|key, _| matches!(key.as_str(), "rulePackId" | "subcategory"));
+                        meta.retain(|key, _| matches!(key.as_str(), "rulePackId" | "subcategory" | "cwe"));
                     }
                     finding.tags = None;
                 }

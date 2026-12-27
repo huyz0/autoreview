@@ -12,6 +12,8 @@ use autoreview_core::{run_golangci_lint, ResolvedRulePack};
 use autoreview_langsupport::Language;
 use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, ArtifactChecksConfig};
 
+use super::credentials::Credentials;
+
 pub(super) struct ReviewInput<'a> {
     pub repo_root: &'a Path,
     pub source_root: &'a Path,
@@ -44,6 +46,7 @@ pub(super) struct Collected {
 pub(super) struct CredentialRedaction {
     framework: FrameworkReview,
     gitleaks: Option<gitleaks::Review>,
+    pub credentials: Credentials,
 }
 
 impl CredentialRedaction {
@@ -251,6 +254,7 @@ pub(super) fn collect(
             ),
         }
     }
+    let credentials = Credentials::reported_in(&findings, input.source_root);
     Collected {
         findings,
         warnings,
@@ -258,6 +262,7 @@ pub(super) fn collect(
         credential_redaction: CredentialRedaction {
             framework,
             gitleaks: gitleaks_redaction,
+            credentials,
         },
     }
 }
