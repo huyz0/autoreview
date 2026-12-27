@@ -118,7 +118,7 @@ pub(in crate::commands) fn diff_about(
     (path, line): (&str, u32),
 ) -> String {
     let Ok(whole) = review_diff(repo_root, base_ref, head_ref) else {
-        return format!("(The diff could not be read. Changed files:\n{})", file_list(files));
+        return format!("(The diff could not be read. Changed files:\n{})", short_file_list(files));
     };
     if whole.chars().count() <= MAX_INLINE_DIFF_CHARS {
         return number_diff_lines(&whole);
@@ -126,7 +126,7 @@ pub(in crate::commands) fn diff_about(
     let shown = part_about(&whole, path, line);
     format!(
         "{shown}\n(Only a part of the diff is shown, as it is too large. Tests or documents that are not shown may say more about what is meant to change. All changed files:\n{})",
-        file_list(files)
+        short_file_list(files)
     )
 }
 
@@ -252,9 +252,8 @@ fn in_quotes(path: &str) -> String {
     for c in path.chars() {
         match c {
             '"' | '\\' => out.extend(['\\', c]),
-            '\t' => out.push_str("\\t"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
+            // `\a` to `\r`, and the rest as a number.
+            '\u{7}'..='\r' => out.extend(['\\', b"abtnvfr"[c as usize - 7] as char]),
             c if c.is_ascii_control() => out.push_str(&format!("\\{:03o}", c as u32)),
             c => out.push(c),
         }
@@ -313,15 +312,20 @@ fn shorten(line: &str) -> Cow<'_, str> {
 }
 
 fn file_list(files: &[autoreview_core::FileChange]) -> String {
-    let mut lines: Vec<_> = files
+    files
         .iter()
-        .take(MAX_LISTED_FILES)
         .map(|f| format!("- {} (+{} -{})", f.path, f.additions, f.deletions))
-        .collect();
-    if files.len() > MAX_LISTED_FILES {
-        lines.push(format!("- and {} more", files.len() - MAX_LISTED_FILES));
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// `file_list` for a prompt that also shows the part that matters. Thousands
+/// of names would say little more.
+fn short_file_list(files: &[autoreview_core::FileChange]) -> String {
+    match files.get(..MAX_LISTED_FILES) {
+        Some(first) if first.len() < files.len() => format!("{}\n- and {} more", file_list(first), files.len() - first.len()),
+        _ => file_list(files),
     }
-    lines.join("\n")
 }
 
 pub(super) fn changed_file_context(files: &[autoreview_core::FileChange]) -> String {
@@ -379,8 +383,9 @@ mod about_tests {
         };
         git(&["init", "-q"]);
         git(&["commit", "-q", "--allow-empty", "-m", "base"]);
-        let names = ["a\"b.go", "a\\b.go", "a\tb.go", "a\nb.go", "a\rb.go", "a\u{1}b.go", "a\u{7f}b.go", "é\"b.go", "a b.go"];
-        for name in names {
+        let special = (1..=0x20).chain([b'"', b'\\', 0x7f]).map(|byte| format!("a{}b.go", byte as char));
+        let names: Vec<String> = special.chain(["é\"b.go".into()]).collect();
+        for name in &names {
             std::fs::write(repo.path().join(name), "x\n").unwrap();
         }
         git(&["add", "-A"]);
@@ -390,7 +395,7 @@ mod about_tests {
         git(&["commit", "-qm", "none"]);
         let deleted = super::review_diff(repo.path(), "HEAD~1", "HEAD").unwrap();
         for diff in [added, deleted] {
-            for name in names {
+            for name in &names {
                 assert_eq!(super::split_by_file(&diff).iter().filter(|part| super::is_about(part, name)).count(), 1, "{name:?} {diff}");
             }
         }
@@ -399,9 +404,13 @@ mod about_tests {
     #[test]
     fn a_long_list_of_files_is_cut() {
         let change = |at: usize| FileChange { path: format!("{at}.txt"), old_path: None, additions: 1, deletions: 0 };
-        let list = |count: usize| super::file_list(&(1..=count).map(change).collect::<Vec<_>>());
+        let files: Vec<_> = (1..=502).map(change).collect();
+        let list = |count: usize| super::short_file_list(&files[..count]);
         assert!(list(500).ends_with("- 500.txt (+1 -0)"));
         assert!(list(502).ends_with("- 500.txt (+1 -0)\n- and 2 more"));
+        assert!(list(3).ends_with("- 3.txt (+1 -0)"));
+        // A reviewer has nothing else to go by.
+        assert!(super::changed_file_context(&files).contains("- 502.txt"));
     }
 
     #[test]

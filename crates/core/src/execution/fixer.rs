@@ -144,7 +144,8 @@ impl Session<'_> {
                     unusable = Some(format!(
                         "Your last answer could not be read ({problem}):\n<answer>\n{}\n</answer>\n\
                          End with exactly one fenced ```json block holding valid JSON: escape tabs, newlines and quotes inside strings.",
-                        shorten(answer)
+                        shorten(answer),
+                        problem = shorten(&problem)
                     ));
                     continue;
                 }
