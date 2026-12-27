@@ -14,7 +14,7 @@ use serde::{Deserialize, Deserializer};
 
 use autoreview_schema::{AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side as LineSide};
 
-use super::command::language_for_path;
+use super::command::{check_relative_path, language_for_path};
 use super::repro::{
     excerpt, language_guide, read_only_tools, run_on, run_on_base, side_result, ReproStatus, ReproTest, Reproduction,
     BASE_TIMED_OUT, META_KEY, REPRODUCED_TAG,
@@ -172,7 +172,7 @@ fn reread_prompt(answer: &str, problem: &str) -> String {
 fn repair_prompt(probe: &Probe, output: &str) -> String {
     format!(
         "This test, written to check a code change, does not build or does not run:\n```\n{}\n```\n\nFile `{}`, test name `{}` (keep the name). Output:\n```\n{output}\n```\n\n\
-        Fix the test so it builds and runs, still asserting the same intended behavior. Do not change non-test code. If the test runner doesn't pick up a file of that name or in that place, set \"file\" to a new path that it does, as the existing tests are named, and write the complete file. Otherwise leave \"file\" out. If it can't be fixed, set \"skip\": true.\n\
+        Fix the test so it builds and runs, still asserting the same intended behavior. Do not change non-test code. If the test runner doesn't pick up a file of that name or in that place, set \"file\" to a repo-relative path that it does pick up: a new one, named as the existing tests are, with the complete file as the code, or that of an existing test file, with the code to append. Otherwise leave \"file\" out. If it can't be fixed, set \"skip\": true.\n\
         End with exactly one fenced ```json block: {{\"skip\": false, \"file\": \"<only if it has to change>\", \"code\": \"<the complete corrected file, or code to append>\"}}",
         probe.code, probe.file, probe.name
     )
@@ -309,6 +309,19 @@ impl Session<'_> {
         })
     }
 
+    /// Where a repair puts the test, if that is another file and one that a
+    /// test can be in.
+    fn new_place(&self, probe: &Probe, file: &str) -> Option<(String, PlaceMode)> {
+        let file = file.trim_start_matches("./");
+        let mode = match (self.env.head.join(file).exists(), self.env.base.join(file).exists()) {
+            (true, _) => PlaceMode::Append,
+            (false, false) => PlaceMode::Create,
+            // It could not be created there, and the test would not run on base.
+            (false, true) => return None,
+        };
+        (file != probe.file && check_relative_path(file).is_ok()).then(|| (file.to_string(), mode))
+    }
+
     /// Runs `probe` on head, repairing it while it doesn't build. Returns
     /// the test as it finally ran and the head run, or why it never ran.
     fn run_head(&mut self, probe: Probe) -> anyhow::Result<Result<(Probe, ReproTest, TestRun), String>> {
@@ -348,9 +361,8 @@ impl Session<'_> {
             match Self::json::<Repair>(&text) {
                 Some(Repair { skip: false, file, code }) if !code.is_empty() => {
                     probe.code = code;
-                    if let Some(file) = file.filter(|file| !file.is_empty() && *file != probe.file) {
-                        probe.file = file;
-                        probe.mode = Some(PlaceMode::Create);
+                    if let Some((file, mode)) = file.and_then(|file| self.new_place(&probe, &file)) {
+                        (probe.file, probe.mode) = (file, Some(mode));
                     }
                 }
                 _ => return Ok(Err("the model could not fix the test".into())),

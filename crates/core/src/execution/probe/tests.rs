@@ -310,23 +310,34 @@ fn an_answer_that_cannot_be_read_is_asked_for_once_more() {
 #[test]
 fn a_repair_can_move_a_probe_to_a_file_that_the_runner_picks_up() {
     let Some((_scratch, env)) = go_env() else { return };
-    let test = go_test("TestLimit", "\tif got := Clamp(5, 5); got != 5 {\n\t\tt.Fatal(got)\n\t}");
-    let moved = serde_json::json!({"file": "limit_test.go", "code": test});
-    for mode in ["create", "append"] {
-        // Go takes no tests from it.
-        std::fs::write(env.head.join("notes.go"), "package demo\n").unwrap();
-        let mut lost = probe("limit", if mode == "create" { "limit.go" } else { "notes.go" }, "TestLimit", &test, 5, "");
+    // Go takes no tests from it.
+    std::fs::write(env.head.join("notes.go"), "package demo\n").unwrap();
+    for checkout in [&env.head, &env.base] {
+        std::fs::write(checkout.join("old_test.go"), go_test("TestOld", "")).unwrap();
+    }
+    let function = "func TestLimit(t *testing.T) {\n\tif got := Clamp(5, 5); got != 5 {\n\t\tt.Fatal(got)\n\t}\n}\n";
+    let whole = format!("package demo\n\nimport \"testing\"\n\n{function}");
+    for (from, mode, to, code, placed) in [
+        ("limit.go", "create", "limit_test.go", whole.as_str(), ("limit_test.go", PlaceMode::Create)),
+        ("notes.go", "append", "./limit_test.go", whole.as_str(), ("limit_test.go", PlaceMode::Create)),
+        ("limit.go", "create", "old_test.go", function, ("old_test.go", PlaceMode::Append)),
+        // The test stays where it is, which is fine for a broken one.
+        ("limit_test.go", "create", "./limit_test.go", whole.as_str(), ("limit_test.go", PlaceMode::Create)),
+        ("limit_test.go", "create", "../limit_test.go", whole.as_str(), ("limit_test.go", PlaceMode::Create)),
+    ] {
+        let mut lost = probe("limit", from, "TestLimit", "package demo\n", 5, "");
         lost["mode"] = mode.into();
         if mode == "append" {
             lost["code"] = "// nothing yet".into();
         }
+        let moved = serde_json::json!({"file": to, "code": code});
         let backend = scripted(&[plan(vec![lost]), format!("```json\n{moved}\n```"), judge(true)]);
         let run = run_on_change(&backend, &env, "", "");
-        assert_eq!(run.results[0].outcome, ProbeOutcome::Caught, "{mode}: {:?}", run.results);
+        assert_eq!(run.results[0].outcome, ProbeOutcome::Caught, "{from} to {to}: {:?}", run.results);
         let reproduction: Reproduction =
             serde_json::from_value(run.findings[0].meta.as_ref().unwrap()[META_KEY].clone()).unwrap();
         let test = reproduction.test.unwrap();
-        assert_eq!((test.file.as_str(), test.mode), ("limit_test.go", PlaceMode::Create));
+        assert_eq!((test.file.as_str(), test.mode), placed);
         assert!(!env.head.join("limit_test.go").exists());
     }
 }
