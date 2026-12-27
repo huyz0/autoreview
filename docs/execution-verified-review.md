@@ -58,8 +58,13 @@ These aren't checked:
    existing one (Rust `#[cfg(test)]` modules, or a test file of a
    crate where Cargo builds only the test files that Cargo.toml lists).
 2. autoreview places the test in a scratch checkout of the head commit and
-   runs it with the language's test command. A build error or a name that
-   matched no test goes back to the model, up to `repairRounds` times.
+   runs it with the language's test command. A build error, a name that
+   matched no test, or a skipped test goes back to the model, up to
+   `repairRounds` times. For Go, and for Python if pytest counts no passed
+   test, a test that passes is run once more with options that tell whether
+   it was skipped. A Go test whose subtests all skip counts as skipped, a
+   Python one as passed, as pytest does. Where the output doesn't tell, for
+   example because it is very long, the test counts as passed.
 3. A test that fails is run again until `flakeRuns` runs have all failed,
    then run on a scratch checkout of the merge base, where it must pass as
    often. One that passes there only sometimes is flaky, as it would turn
@@ -67,7 +72,8 @@ These aren't checked:
    (usually its setup), so it goes back to the model too. A first base run
    that times out is tried once more, for Rust and Go after a build with the
    limit named above; a second timeout, or one of a later run, is
-   inconclusive.
+   inconclusive. A test that can't run there, because it needs code the
+   change added or skips itself, goes to the judge without that check.
 4. The judge model (the `cheap` model) decides whether the failure shows the
    finding's bug or something else, and whether the test runs the code at
    the finding's location. A test that shows the same bug in similar code
@@ -102,7 +108,7 @@ A probe becomes a finding only when all of these hold:
 1. It builds (after up to `repairRounds` repair rounds) and fails on head on
    every one of `flakeRuns` runs.
 2. It passes on the merge base on every one of `flakeRuns` runs. A probe
-   that can't run on base, because it needs code the change added, goes to
+   that can't run on base, because it needs code the change added or skips itself, goes to
    the judge without that check. A probe that times out there twice, or on a
    repeat run, is inconclusive.
 3. The judge model agrees the failure is a bug in the change, not a
@@ -362,6 +368,8 @@ execution:
 
 A command must run the test every time, or a flaky test goes unnoticed. Some
 tools skip one that passed before: Go needs `-count=1`, Gradle `--rerun`.
+With a command of your own for Go or Python, a test that skips itself counts
+as passed.
 
 Placeholders: `{file}` and `{dir}` are relative to the directory the
 command runs in, which is the nearest directory above the test file holding

@@ -27,6 +27,7 @@ use autoreview_schema::ExecutionConfig;
 
 pub use command::{build_test_command, project_command, ProjectCommand, check_relative_path, check_test_name, CommandError, TestCommand, TestLanguage};
 pub use runner::{classify, run_test, TestOutcome, TestRun};
+use runner::was_skipped;
 pub use sandbox::{detect as detect_sandbox, SandboxKind};
 pub use workspace::{keep_test, place_test, PlaceMode, PlacedTest};
 
@@ -140,6 +141,13 @@ impl ExecutionEnv {
     pub fn run_command(&self, checkout: &Path, test: &TestCommand) -> anyhow::Result<TestRun> {
         let limit = Duration::from_secs(self.config.run_timeout_sec);
         let run = self.run_command_for(checkout, test, limit)?;
+        if let Some(asks) = test.asks_for_skips(&run) {
+            let told = self.run_command_for(checkout, &asks, limit)?;
+            // Not its outcome: why a test was skipped can read as if a program is missing.
+            if told.exit_code == Some(0) && was_skipped(test.language, &told.output) {
+                return Ok(TestRun { outcome: TestOutcome::NotRun, ..told });
+            }
+        }
         // The second if the settings name the projects by paths from there.
         let is_lost = ["No test files found", "No projects were found"].iter().any(|text| run.output.contains(text));
         let Some(above) = test.above().filter(|_| is_lost) else {
@@ -271,7 +279,7 @@ mod tests {
         let nothing = "echo No test files found, exiting with code 1; exit 1";
         let run = |shell: &str, above: &str| {
             let from_above = Some((above.to_string(), env.head.clone()));
-            let test = TestCommand { language: TestLanguage::TypeScript, shell: shell.into(), cwd: env.head.clone(), dirs: Vec::new(), from_above };
+            let test = TestCommand { language: TestLanguage::TypeScript, shell: shell.into(), cwd: env.head.clone(), dirs: Vec::new(), from_above, tells_skips: None };
             env.run_command(&env.head, &test).unwrap()
         };
         assert_eq!(run(nothing, "echo ' Tests 1 passed'").outcome, TestOutcome::Passed);
@@ -282,6 +290,30 @@ mod tests {
         assert!(run(nothing, "exit 127").output.contains("No test files found"));
         assert!(!run(nothing, "exit 127").from_above);
         assert_eq!(run("echo ' Tests 1 failed'; exit 1", "echo ' Tests 1 passed'").outcome, TestOutcome::Failed);
+    }
+
+    #[test]
+    fn a_skipped_test_did_not_run() {
+        let scratch = tempfile::tempdir().unwrap();
+        let env = env(scratch.path(), detect_sandbox(), ExecutionConfig::default());
+        let outcome = |name: &str| env.run(Side::Head, if name.starts_with("Test") { "clamp_test.go" } else { "test_x.py" }, name, false).unwrap().1.outcome;
+        if tool("go") {
+            go_module(&env.head, "package demo\n");
+            let tests = "package demo\n\nimport \"testing\"\n\nfunc TestSkips(t *testing.T) { t.Skip(\"no\") }\nfunc TestNeedsX(t *testing.T) { t.Skip(\"sh: 1: x: not found\") }\nfunc TestPasses(t *testing.T) { t.Log(\"sh: x: command not found\") }\n";
+            std::fs::write(env.head.join("clamp_test.go"), tests).unwrap();
+            assert_eq!(outcome("TestSkips"), TestOutcome::NotRun);
+            assert_eq!(outcome("TestNeedsX"), TestOutcome::NotRun);
+            assert_eq!(outcome("TestPasses"), TestOutcome::Passed);
+        }
+        if std::process::Command::new("python").args(["-m", "pytest", "--version"]).output().is_ok_and(|output| output.status.success()) {
+            std::fs::write(env.head.join("test_x.py"), "import pytest\n\ndef test_skips(): pytest.skip('no')\n\ndef test_needs_x(): pytest.skip('sh: 1: x: not found')\n\ndef test_passes(): print('1 skipped')\n").unwrap();
+            for options in ["", "-ra -q", "-v", "-rN", "--no-summary"] {
+                std::fs::write(env.head.join("pytest.ini"), format!("[pytest]\naddopts = {options}\n")).unwrap();
+                assert_eq!(outcome("test_skips"), TestOutcome::NotRun, "{options}");
+                assert_eq!(outcome("test_needs_x"), TestOutcome::NotRun, "{options}");
+                assert_eq!(outcome("test_passes"), TestOutcome::Passed, "{options}");
+            }
+        }
     }
 
     fn rust_package(dir: &Path, lib: &str) {

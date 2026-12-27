@@ -22,7 +22,7 @@ pub enum TestOutcome {
     Failed,
     /// The test or the code under it did not compile, import or load.
     BuildError,
-    /// The command succeeded but no test matched the name.
+    /// The command succeeded, but no test has the name, or it was skipped.
     NotRun,
     /// The test command's program is not installed (for example `npx` or
     /// `go`), so no test could run on either side.
@@ -75,6 +75,8 @@ fn stop(child: &mut Child) {
     let _ = child.wait();
 }
 
+const OMITTED: &str = "bytes omitted ...]";
+
 fn trim_output(text: String) -> String {
     if text.len() <= OUTPUT_HEAD + OUTPUT_TAIL {
         return text;
@@ -88,7 +90,7 @@ fn trim_output(text: String) -> String {
         tail_start += 1;
     }
     format!(
-        "{}\n[... {} bytes omitted ...]\n{}",
+        "{}\n[... {} {OMITTED}\n{}",
         &text[..head_end],
         tail_start - head_end,
         &text[tail_start..]
@@ -179,6 +181,49 @@ pub fn classify(language: TestLanguage, exit_code: Option<i32>, output: &str) ->
     } else {
         TestOutcome::Failed
     }
+}
+
+/// Whether the last line of pytest counts a test that passed. It wasn't skipped
+/// then, though all its subtests can be: pytest counts it as passed all the
+/// same. Go counts none.
+pub(super) fn counts_passed(language: TestLanguage, output: &str) -> bool {
+    language == TestLanguage::Python && output.lines().any(|line| pytest_count(line, &["passed"]))
+}
+
+/// Whether `output` of a command that succeeded tells that the test did
+/// nothing: it, or every part of it, was skipped or expected to fail.
+pub(super) fn was_skipped(language: TestLanguage, output: &str) -> bool {
+    match language {
+        // The parts of a test have lines of their own, and may be cut out.
+        TestLanguage::Go => !output.contains(OMITTED) && go_skipped_all(output),
+        TestLanguage::Python => {
+            let any = |starts: &[&str], counts: &[&str]| {
+                output.lines().any(|line| starts.iter().any(|start| without_colors(line).starts_with(start)) || pytest_count(line, counts))
+            };
+            any(&["SKIPPED ", "XFAIL ", "XPASS "], &["skipped", "xfailed", "xpassed"]) && !any(&["PASSED "], &["passed"])
+        }
+        _ => false,
+    }
+}
+
+/// Whether `line` is as `=== 1 skipped, 2 passed in 0.01s ===`, with one of
+/// `results`. Plugins can leave out the end.
+fn pytest_count(line: &str, results: &[&str]) -> bool {
+    let line = without_colors(line);
+    let counts: Vec<&str> = line.trim_matches(['=', ' ']).split(", ").collect();
+    counts.iter().all(|count| count.split_once(' ').is_some_and(|(number, _)| number.parse::<u32>().is_ok()))
+        && counts.iter().any(|count| count.split(' ').nth(1).is_some_and(|result| results.contains(&result)))
+}
+
+/// Whether `go test -v` tells of tests that were skipped, and of none that did
+/// something: a test passes if all tests in it are skipped.
+fn go_skipped_all(output: &str) -> bool {
+    let named = |mark: &str| -> Vec<&str> {
+        output.lines().filter_map(|line| line.split_once(mark)?.1.split_once(" (")).map(|(name, _)| name).collect()
+    };
+    let (passed, skipped) = (named("--- PASS: "), named("--- SKIP: "));
+    let has_part = |name: &str| passed.iter().chain(&skipped).any(|part| part.strip_prefix(name).is_some_and(|rest| rest.starts_with('/')));
+    !skipped.is_empty() && passed.iter().all(|name| has_part(name))
 }
 
 /// The shell's "not found" for the command's program: exit status 127, or
@@ -272,6 +317,57 @@ mod tests {
             classify(TestLanguage::Go, Some(1), "# svc/cache\n./x_test.go:9:2: undefined: Foo\nFAIL\tsvc/cache [build failed]"),
             TestOutcome::BuildError
         );
+    }
+
+    #[test]
+    fn go_tells_if_a_test_was_skipped() {
+        let line = |mark: &str, name: &str| format!("=== RUN   {name}\n--- {mark}: {name} (0.00s)\n");
+        for (output, skipped) in [
+            (line("SKIP", "TestX"), true),
+            // What a test prints can stand before it.
+            ("no newline--- SKIP: TestX (0.00s)\n".into(), true),
+            (line("PASS", "TestX"), false),
+            (line("PASS", "TestX") + "    --- SKIP: TestX/a (0.00s)\n    --- PASS: TestX/b (0.00s)\n", false),
+            (line("PASS", "TestX") + "    --- SKIP: TestX/a (0.00s)\n    --- SKIP: TestX/b (0.00s)\n", true),
+            (line("PASS", "TestX") + "    --- SKIP: TestX/a (0.00s)\n\n[... 9 bytes omitted ...]\n", false),
+            (line("SKIP", "TestX") + &line("PASS", "TestXY"), false),
+            (String::new(), false),
+        ] {
+            assert_eq!(was_skipped(TestLanguage::Go, &output), skipped, "{output}");
+        }
+    }
+
+    #[test]
+    fn pytest_tells_if_a_test_was_skipped() {
+        for (output, skipped) in [
+            ("s [100%]\n==== short test summary info ====\nSKIPPED [1] test_x.py:3: 1 passed in 2", true),
+            ("\u{1b}[33mSKIPPED\u{1b}[0m [1] test_x.py:3: no", true),
+            ("XFAIL test_x.py::test_a", true),
+            ("XPASS test_x.py::test_a", true),
+            ("======= 1 skipped in 0.01s =======", true),
+            ("PASSED test_x.py::test_a[1]\nSKIPPED [1] test_x.py:3: no", false),
+            ("SKIPPED [1] test_x.py:3: no\n==== 1 passed, 1 skipped in 0.01s ====", false),
+            ("3 skipped rows, as they are empty\n1 passed in 0.01s", false),
+            // Plugins with a summary of their own.
+            ("Results (0.01s):\n        1 passed", false),
+            ("Results (0.01s):", false),
+            ("", false),
+        ] {
+            assert_eq!(was_skipped(TestLanguage::Python, output), skipped, "{output}");
+        }
+    }
+
+    #[test]
+    fn pytest_counts_passed_tests() {
+        for (line, counts) in [
+            ("1 passed in 0.01s", true),
+            ("\u{1b}[32m==== \u{1b}[32m\u{1b}[1m1 passed\u{1b}[0m, \u{1b}[33m1 warning\u{1b}[0m\u{1b}[32m in 0.01s ====\u{1b}[0m", true),
+            ("1 skipped in 0.01s", false),
+            ("SKIPPED [1] test_x.py:3: 1 passed in 2", false),
+            ("passed", false),
+        ] {
+            assert_eq!(counts_passed(TestLanguage::Python, line), counts, "{line}");
+        }
     }
 
     #[test]

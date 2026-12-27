@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
-use super::runner::TestRun;
+use super::runner::{counts_passed, TestRun};
 
 /// A language autoreview knows how to run one test for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -74,6 +74,18 @@ impl TestLanguage {
             }
             Self::Java | Self::Kotlin => return None,
         })
+    }
+
+    /// As the built-in command, but it tells which tests were skipped. That
+    /// takes options which make the output of a failed test harder to read.
+    /// `None` where the built-in command tells it.
+    fn skips_template(self) -> Option<&'static str> {
+        match self {
+            Self::Go => Some("go test {dir} -v -count=1{race} -run '^{name}$'"),
+            // Without `-q`, which a project's own settings can have too.
+            Self::Python => Some("python -m pytest -rpsxX -p no:cacheprovider {file}::{name}"),
+            _ => None,
+        }
     }
 }
 
@@ -160,7 +172,7 @@ pub fn project_command(
     let shell = template.replace("{dir}", &dir);
     // The project's comes first: this runs all its tests.
     let dirs = vec![project, file_path.parent().unwrap_or(file_path).to_path_buf()];
-    Ok(Some(TestCommand { language, shell, cwd, dirs, from_above: None }))
+    Ok(Some(TestCommand { language, shell, cwd, dirs, from_above: None, tells_skips: None }))
 }
 
 /// The test language for a source or test file, by extension.
@@ -220,6 +232,9 @@ pub struct TestCommand {
     /// The same test from a directory above, as `shell` and `cwd`, if the
     /// command finds no test file.
     pub from_above: Option<(String, PathBuf)>,
+    /// The same test, as `shell`, with an output that tells if it was
+    /// skipped, where that of `shell` can hide it.
+    pub tells_skips: Option<String>,
 }
 
 impl TestCommand {
@@ -237,6 +252,12 @@ impl TestCommand {
     pub(super) fn above(&self) -> Option<Self> {
         let (shell, cwd) = self.from_above.clone()?;
         Some(Self { shell, cwd, from_above: None, ..self.clone() })
+    }
+
+    /// The command to run after `run`, as it succeeded but may have been skipped.
+    pub fn asks_for_skips(&self, run: &TestRun) -> Option<Self> {
+        let shell = self.tells_skips.clone()?;
+        (run.exit_code == Some(0) && !counts_passed(self.language, &run.output)).then(|| Self { shell, tells_skips: None, ..self.clone() })
     }
 
     /// The command that `run` is the result of.
@@ -350,13 +371,16 @@ pub fn build_test_command(
     let is_vitest = own.is_none() && template.contains(" vitest ");
     let above = is_vitest.then(|| vitest_settings_above(checkout, &package)).flatten();
     let project = jest.unwrap_or(package);
-    let shell = |dir: &Path| fill_in(template, file_path.strip_prefix(dir).unwrap_or(file_path), name, race);
+    let fill = |template: &str, dir: &Path| fill_in(template, file_path.strip_prefix(dir).unwrap_or(file_path), name, race);
+    let shell = |dir: &Path| fill(template, dir);
+    let tells_skips = language.skips_template().filter(|_| own.is_none()).map(|template| fill(template, &project));
     Ok(TestCommand {
         language,
         shell: shell(&project),
         cwd: checkout.join(&project),
         dirs: vec![file_path.parent().unwrap_or(file_path).to_path_buf()],
         from_above: above.map(|dir| (shell(&dir), checkout.join(&dir))),
+        tells_skips,
     })
 }
 

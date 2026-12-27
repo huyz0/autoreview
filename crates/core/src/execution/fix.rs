@@ -495,7 +495,7 @@ fn repro_test(env: &ExecutionEnv, checkout: &Path, finding: &Finding) -> FixChec
                     FixCheckKind::ReproTest,
                     FixCheckStatus::Skipped,
                     Some(text),
-                    "the test filter matched no test",
+                    "the test did not run, or was skipped",
                 );
             }
             TestOutcome::MissingTool => {

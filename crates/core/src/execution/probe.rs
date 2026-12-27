@@ -171,7 +171,7 @@ fn reread_prompt(answer: &str, problem: &str) -> String {
 
 fn repair_prompt(probe: &Probe, output: &str) -> String {
     format!(
-        "This test, written to check a code change, does not build or does not run:\n```\n{}\n```\n\nFile `{}`, test name `{}` (keep the name). Output:\n```\n{output}\n```\n\n\
+        "This test, written to check a code change, does not build, does not run or skips itself:\n```\n{}\n```\n\nFile `{}`, test name `{}` (keep the name). Output:\n```\n{output}\n```\n\n\
         Fix the test so it builds and runs, still asserting the same intended behavior. Do not change non-test code. If the test runner doesn't pick up a file of that name or in that place, set \"file\" to a repo-relative path that it does pick up: a new one, named as the existing tests are, with the complete file as the code, or that of an existing test file, with the code to append. Otherwise leave \"file\" out. If it can't be fixed, set \"skip\": true.\n\
         End with exactly one fenced ```json block: {{\"skip\": false, \"file\": \"<only if it has to change>\", \"code\": \"<the complete corrected file, or code to append>\"}}",
         probe.code, probe.file, probe.name
@@ -207,7 +207,7 @@ fn judge_prompt(change: &Change<'_>, at: &ProbeLocation, intent: &str, probe: &P
     let stated = change.intent.unwrap_or("(nothing, there is no commit message)");
     let base_line = match base {
         Some(outcome) => format!("On the base commit, before the change, the same test: {outcome:?}."),
-        None => "The test could not run on the base commit (it needs code the change added), so nothing shows that it works at all. If the output shows that it failed before it got to the behavior it checks, for example because a network, a service or a file is missing or its own setup is wrong, answer no, even if the code looks wrong to you.".to_string(),
+        None => "The test could not run on the base commit (it needs code the change added, or skips itself there), so nothing shows that it works at all. If the output shows that it failed before it got to the behavior it checks, for example because a network, a service or a file is missing or its own setup is wrong, answer no, even if the code looks wrong to you.".to_string(),
     };
     format!(
         "A test was written to check a code change, and it fails on the changed code. Decide whether it shows a bug in the change.\n\n\
