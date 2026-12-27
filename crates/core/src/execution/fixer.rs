@@ -322,7 +322,7 @@ fn draft_patch(checkout: &Path, finding_path: &str, edits: &[Edit]) -> Result<St
         match unified_diff(path, &old, &new) {
             Some(diff) => patch.push_str(&diff),
             None if old == new => {}
-            None => return Err(format!("{path} must end with a newline")),
+            None => return Err(format!("{path} must not be empty")),
         }
     }
     if patch.is_empty() {
@@ -361,13 +361,31 @@ fn replace_once(content: &str, edit: &Edit) -> Result<String, String> {
     if edit.old.is_empty() {
         return Err("`old` is empty; copy the exact lines to replace".into());
     }
-    match content.matches(edit.old.as_str()).count() {
-        1 => Ok(content.replacen(edit.old.as_str(), &edit.new, 1)),
-        0 => Err(format!("`old` was not found:\n{}", edit.old)),
-        n => Err(format!(
-            "`old` occurs {n} times; include more lines so it is unique:\n{}",
-            edit.old
-        )),
+    // The model doesn't see how lines end, nor whether the last one does.
+    let unix = |text: &str| text.replace("\r\n", "\n");
+    let (mut lines, old, mut new) = (unix(content), unix(&edit.old), unix(&edit.new));
+    let unterminated = !lines.ends_with('\n');
+    if unterminated {
+        lines.push('\n');
+    }
+    match (lines.find(&old), lines.rfind(&old)) {
+        (Some(start), Some(last)) if start == last => {
+            let end = start + old.len();
+            // Each `\r\n` before a place moves it by one byte.
+            let place = |at: usize| at + content.match_indices("\r\n").enumerate().take_while(|(before, (found, _))| found - before < at).count();
+            let (from, to) = (place(start), place(end).min(content.len()));
+            if unterminated && end == lines.len() && new.ends_with('\n') {
+                new.pop();
+            }
+            let replaced = &content[from..to];
+            let like = if replaced.contains('\n') { replaced } else { content };
+            if like.split_inclusive('\n').next().is_some_and(|line| line.ends_with("\r\n")) {
+                new = new.replace('\n', "\r\n");
+            }
+            Ok(format!("{}{new}{}", &content[..from], &content[to..]))
+        }
+        (None, _) => Err(format!("`old` was not found:\n{}", edit.old)),
+        _ => Err(format!("`old` occurs more than once; include more lines so it is unique:\n{}", edit.old)),
     }
 }
 

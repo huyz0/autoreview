@@ -280,13 +280,75 @@ fn edits_must_match_exactly_once() {
     assert!(replace_once(content, &edit("f", "b\n")).is_ok());
     assert!(replace_once(content, &edit("f", "a\n"))
         .unwrap_err()
-        .contains("2 times"));
+        .contains("more than once"));
+    assert!(replace_once("a\na\na\n", &edit("f", "a\na\n")).unwrap_err().contains("more than once"), "the two overlap");
     assert!(replace_once(content, &edit("f", "c\n"))
         .unwrap_err()
         .contains("not found"));
     assert!(replace_once(content, &edit("f", ""))
         .unwrap_err()
         .contains("empty"));
+}
+
+#[test]
+fn edits_keep_how_the_lines_of_a_file_end() {
+    for (content, old, new, expected) in [
+        ("a\r\nb\r\nc\r\n", "a\nb\n", "x\ny\nz\n", "x\r\ny\r\nz\r\nc\r\n"),
+        ("a\r\nb\r\n", "b", "x\ny", "a\r\nx\r\ny\r\n"),
+        ("a\r\nb\r\n", "\nb", "", "a\r\n"),
+        ("a\r\nb\r\n", "a\r\n", "x\r\n", "x\r\nb\r\n"),
+        ("a\nb\n", "a\r\n", "x\r\n", "x\nb\n"),
+        // Of both kinds: like the lines that go.
+        ("a\r\nb\nc\n", "b\nc\n", "x\ny\n", "a\r\nx\ny\n"),
+        ("a\nb\r\nc\n", "b\n", "x\ny\n", "a\nx\r\ny\r\nc\n"),
+        // The last line has no end, whether the model saw that or not.
+        ("a\nb", "b", "x", "a\nx"),
+        ("a\nb", "b\n", "x\ny\n", "a\nx\ny"),
+        ("a\nb", "a\n", "x\n", "x\nb"),
+        ("a\nb", "b\n", "", "a\n"),
+        ("a\r\nb", "a\nb\n", "x\ny\n", "x\r\ny"),
+        ("é\r\nb\r\n", "é\nb", "ü\nc", "ü\r\nc\r\n"),
+    ] {
+        let edit = Edit { file: "f".into(), old: old.into(), new: new.into() };
+        assert_eq!(replace_once(content, &edit).as_deref(), Ok(expected), "{content:?} {old:?} {new:?}");
+    }
+}
+
+/// Every part of a file, replaced as if its lines ended in `\n`.
+#[test]
+fn edits_do_the_same_whatever_ends_a_line() {
+    let unix = "ab\n\nc\nab d\ne\n";
+    for new in ["", "x", "x\ny", "\n", "x\n"] {
+        for start in 0..unix.len() {
+            for end in start + 1..=unix.len() {
+                let edit = Edit { file: "f".into(), old: unix[start..end].into(), new: new.into() };
+                let windows = replace_once(&unix.replace('\n', "\r\n"), &edit);
+                match replace_once(unix, &edit) {
+                    Ok(expected) => {
+                        assert_eq!(expected, format!("{}{new}{}", &unix[..start], &unix[end..]));
+                        assert_eq!(windows, Ok(expected.replace('\n', "\r\n")), "{edit:?}");
+                    }
+                    Err(problem) => assert_eq!(windows, Err(problem)),
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_file_without_a_last_newline_can_be_fixed() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.go"), "package a\r\n\r\nvar x = 1").unwrap();
+    for args in [&["init", "-q"][..], &["config", "core.autocrlf", "false"], &["add", "."]] {
+        run_git(dir.path(), args);
+    }
+    let edits = [Edit { file: "a.go".into(), old: "var x = 1\n".into(), new: "var x = 2\nvar y = 3\n".into() }];
+    let patch = draft_patch(dir.path(), "a.go", &edits).unwrap();
+    std::fs::write(dir.path().join("fix.patch"), patch).unwrap();
+    run_git(dir.path(), &["apply", "fix.patch"]);
+    assert_eq!(std::fs::read_to_string(dir.path().join("a.go")).unwrap(), "package a\r\n\r\nvar x = 2\r\nvar y = 3");
+    let all = [Edit { file: "a.go".into(), old: "var x = 2\nvar y = 3".into(), new: String::new() }, Edit { file: "a.go".into(), old: "package a\n\n".into(), new: String::new() }];
+    assert_eq!(draft_patch(dir.path(), "a.go", &all), Err("a.go must not be empty".into()));
 }
 
 #[test]
