@@ -358,6 +358,11 @@ python3 benchmarks/corpus/shipped_review.py review --probes-only --workdir ~/shi
 python3 benchmarks/corpus/compare_probes.py --before ~/shipped-review/out/old-?/reviews.jsonl --after ~/shipped-review/out/new-?/reviews.jsonl
 ```
 
+If the versions differ only in what they do with the tests that the model wrote,
+add `--replay ~/shipped-review/out/old-1` for the new one. It starts with the
+same tests as that run, so what differs comes from the version and from later
+answers of the model.
+
 `stand_in.py` needs no model and no credentials. A program in the place of
 `claude` reports the bug and "writes" the shipped test. That test is known to
 fail on the head and pass on the base, so any other result is a fault or a
