@@ -63,7 +63,8 @@ pub struct ExecuteModes {
     pub repro: bool,
     /// Write tests for the change's intent and report the ones that fail.
     pub probe: bool,
-    /// Check tool patches and write checked model fixes for findings.
+    /// Check the patches that tools and the reviewer suggested, and write
+    /// checked model fixes for findings.
     pub fix: bool,
 }
 

@@ -31,7 +31,8 @@ pub enum PlaceMode {
 /// whatever repository autoreview was started for: a git hook sets these,
 /// and `git reset` would then reset the user's own repository. The user's
 /// settings can also name programs by a path in the checkout (`.githooks`),
-/// which would be reviewed code, so git starts none of these.
+/// which would be reviewed code, so git starts none of these. Files keep
+/// the line endings they were committed with, also with `core.autocrlf`.
 pub fn elsewhere(mut command: Command) -> Command {
     for name in [
         "GIT_DIR",
@@ -40,21 +41,26 @@ pub fn elsewhere(mut command: Command) -> Command {
         "GIT_INDEX_FILE",
         "GIT_OBJECT_DIRECTORY",
         "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        // Another meaning for the paths that git is given.
+        "GIT_LITERAL_PATHSPECS",
+        "GIT_GLOB_PATHSPECS",
+        "GIT_NOGLOB_PATHSPECS",
+        "GIT_ICASE_PATHSPECS",
     ] {
         command.env_remove(name);
     }
-    command.env("GIT_CONFIG_PARAMETERS", starting_no_program(std::env::var_os("GIT_CONFIG_PARAMETERS")));
+    command.env("GIT_CONFIG_PARAMETERS", checkout_settings(std::env::var_os("GIT_CONFIG_PARAMETERS")));
     command
 }
 
 /// `settings` as `git -c` hands them on, with more after them. git reads
 /// these last, so they win over all others.
-fn starting_no_program(settings: Option<OsString>) -> OsString {
+fn checkout_settings(settings: Option<OsString>) -> OsString {
     let mut settings = settings.unwrap_or_default();
     if !settings.is_empty() {
         settings.push(" ");
     }
-    settings.push("'core.hooksPath=/dev/null' 'core.fsmonitor=false'");
+    settings.push("'core.hooksPath=/dev/null' 'core.fsmonitor=false' 'core.autocrlf=false'");
     settings
 }
 
@@ -640,7 +646,9 @@ mod tests {
     #[test]
     fn git_works_elsewhere_than_in_the_repository_of_a_hook() {
         let git = elsewhere(Command::new("git"));
-        assert!(git.get_envs().any(|(name, value)| name == "GIT_DIR" && value.is_none()));
+        for left_out in ["GIT_DIR", "GIT_LITERAL_PATHSPECS"] {
+            assert!(git.get_envs().any(|(name, value)| name == left_out && value.is_none()), "{left_out}");
+        }
     }
 
     #[cfg(unix)]
@@ -668,7 +676,7 @@ mod tests {
             add(elsewhere(Command::new("git")));
             // From `git -c`, which started a hook that started autoreview.
             let mut git = Command::new("git");
-            git.env("GIT_CONFIG_PARAMETERS", starting_no_program(Some(format!("'{key}'='{value}'").into())));
+            git.env("GIT_CONFIG_PARAMETERS", checkout_settings(Some(format!("'{key}'='{value}'").into())));
             add(git);
             assert!(!started.exists(), "{key}");
             add(Command::new("git"));
