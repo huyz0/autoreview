@@ -52,6 +52,11 @@ pub(super) fn finish(
             analyzer_warnings.push(warning);
         }
     }
+    let suppressed = findings.suppressed.iter_mut().map(|suppressed| &mut suppressed.finding);
+    let withheld = static_results.credential_redaction.credentials.withhold_patches(findings.findings.iter_mut().chain(suppressed));
+    if withheld > 0 {
+        println!("  [note] {withheld} suggested patch(es) left out, as they show a credential");
+    }
     if run.options.incremental {
         suppress_baseline(&history, &mut findings);
     }
