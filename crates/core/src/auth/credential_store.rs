@@ -245,16 +245,24 @@ impl CredentialStore {
 /// they save an entry under, are those of the `keyring` crate, which earlier
 /// versions used, so what was saved with it is found.
 fn os_entry(service: &str, account: &str) -> keyring_core::Result<Entry> {
-    if keyring_core::get_default_store().is_none() {
-        #[cfg(target_os = "macos")]
-        let store = apple_native_keyring_store::keychain::Store::new()?;
-        #[cfg(target_os = "windows")]
-        let store = windows_native_keyring_store::Store::new()?;
-        #[cfg(all(unix, not(target_os = "macos")))]
-        let store = zbus_secret_service_keyring_store::Store::new()?;
-        keyring_core::set_default_store(store);
+    // Tried once per process: a Secret Service that doesn't start can take the
+    // bus two minutes to give up on.
+    static OPENED: OnceLock<keyring_core::Result<()>> = OnceLock::new();
+    match OPENED.get_or_init(open_os_store) {
+        Ok(()) => Entry::new(service, account),
+        Err(err) => Err(Error::NoStorageAccess(err.to_string().into())),
     }
-    Entry::new(service, account)
+}
+
+fn open_os_store() -> keyring_core::Result<()> {
+    #[cfg(target_os = "macos")]
+    let store = apple_native_keyring_store::keychain::Store::new()?;
+    #[cfg(target_os = "windows")]
+    let store = windows_native_keyring_store::Store::new()?;
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let store = zbus_secret_service_keyring_store::Store::new()?;
+    keyring_core::set_default_store(store);
+    Ok(())
 }
 
 #[cfg(test)]

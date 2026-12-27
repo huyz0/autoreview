@@ -256,9 +256,8 @@ jobs:
 
   # Supply-chain gate. This project pulls in OS credential stores, clones
   # third-party rule packs from arbitrary git URLs, and shells out to curl
-  # against real APIs — a known-vulnerable transitive dependency matters more here than in a pure library. Passes clean as of
-  # this commit (231 dependencies, 0 advisories), so it starts green rather
-  # than landing pre-broken.
+  # against real APIs — a known-vulnerable transitive dependency matters more
+  # here than in a pure library.
   #
   # If a future advisory has no fix available and is genuinely not
   # reachable from this codebase, `cargo audit --ignore RUSTSEC-XXXX-NNNN`
