@@ -359,8 +359,8 @@ python3 benchmarks/corpus/compare_probes.py --before ~/shipped-review/out/old-?/
 ```
 
 Result of asking for inputs on which the code before and after the change differ
-(2026-12-27, 53 cases of all four languages, three runs of each version, both
-with #403, intervals of the difference drawn by repository):
+(2026-12-27, 53 cases of all four languages without pytest's own, three runs of
+each version, both with #403, intervals of the difference drawn by repository):
 
 | A probe catches something | Without | With | Difference |
 | --- | ---: | ---: | ---: |
@@ -371,11 +371,13 @@ with #403, intervals of the difference drawn by repository):
 | Reported usage per review | $0.059 | $0.061 | |
 
 - An earlier measurement of the same prompt, before #403, had 59% against 68%.
-  Its three runs of the old version were 2 points apart from another three.
-- Of the 5 probes caught on controls with the new prompt, 3 show true defects of
-  the shipped fixes (attrs ce89f5d1, darling d8e65ceb). The other 2 report that
-  `FrozenError.msg` left the class, which is what that commit is for. The old
-  prompt had no such finding in these runs.
+  Two sets of three runs of the same old version differed by 2 points, so a
+  difference of that size is noise.
+- Of the 5 probes caught in 3 control reviews with the new prompt, 3 show true
+  defects of the shipped fixes (attrs ce89f5d1, darling d8e65ceb). The other 2
+  report that `FrozenError.msg` is no longer an attribute of the class. That is
+  a side effect of how attrs ce89f5d1 fixes its bug, and counted here as wanted.
+  The old prompt had no such finding in these runs.
 - On 50 ordinary changes, one run each, before #403: something caught on 1 change
   without, on 5 with it. Of the 6 findings with it 4 are real defects, 1 is a
   real break that was probably wanted, and 1 is wrong.
