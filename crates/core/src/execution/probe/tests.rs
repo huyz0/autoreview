@@ -447,6 +447,13 @@ fn an_answer_that_cannot_be_read_is_asked_for_once_more() {
     assert_eq!(run.results[0].outcome, ProbeOutcome::Passed, "{:?}", run.results);
     assert!(run.gaps.is_empty(), "{:?}", run.gaps);
     assert!(backend.prompts.lock().unwrap()[1].contains(&broken));
+    // Also if the code is still missing then.
+    let whole = plan(vec![probe("Below", "below_test.go", "TestBelow", &below, 5, "")]);
+    let bare = whole.replacen("\"code\"", "\"no\"", 1);
+    let backend = scripted(&[broken, bare, whole]);
+    let run = run_on_change(&backend, &env, "", "");
+    assert_eq!(run.results[0].outcome, ProbeOutcome::Passed, "{:?}", run.results);
+    assert!(run.gaps.is_empty(), "{:?}", run.gaps);
 }
 
 #[test]
@@ -505,6 +512,7 @@ fn a_probe_without_a_location_is_asked_for_it_only_if_it_fails() {
             bare,
             without("TestPart", limit, serde_json::json!({"path": "clamp.go"})),
         ]),
+        "I can't complete it.".to_string(),
         format!("```json\n{found}\n```"),
         judge(true),
         "I can't tell.".to_string(),
@@ -518,8 +526,8 @@ fn a_probe_without_a_location_is_asked_for_it_only_if_it_fails() {
     let [finding] = run.findings.as_slice() else { panic!("{:?}", run.results) };
     assert_eq!((finding.location.path.as_str(), finding.location.range.start_line), ("clamp.go", 5));
     let prompts = backend.prompts.lock().unwrap();
-    assert!(prompts[1].contains("the diff") && prompts[1].contains("`TestBare`"), "{}", prompts[1]);
-    assert!(prompts[2].contains("the diff around clamp.go:5"), "{}", prompts[2]);
+    assert!(prompts[2].contains("the diff") && prompts[2].contains("`TestBare`"), "{}", prompts[2]);
+    assert!(prompts[3].contains("the diff around clamp.go:5"), "{}", prompts[3]);
 }
 
 #[test]
@@ -533,6 +541,33 @@ fn a_malformed_probe_beyond_the_limit_is_not_missing() {
         backend.responses.lock().unwrap().push(answer.clone());
         let run = run_probes(&backend, &env, &change, &ProbeOptions { max_probes, ..options() });
         assert_eq!((run.results.len(), run.gaps.len()), (1, gaps), "{:?}", run.gaps);
+    }
+    assert_eq!(backend.prompts.lock().unwrap().len(), 3);
+}
+
+#[test]
+fn a_probe_without_its_code_is_asked_for_once_more() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let test = |name: &str| probe(name, &format!("{}_test.go", name.to_lowercase()), name, &go_test(name, "\tif Clamp(1, 5) != 1 {\n\t\tt.Fatal()\n\t}"), 5, "");
+    let without = |name: &str| {
+        let mut probe = test(name);
+        probe.as_object_mut().unwrap().remove("code");
+        probe
+    };
+    let first = plan(vec![test("TestA"), without("TestB"), without("TestC")]);
+    for (second, ran, gap) in [
+        (Some(plan(vec![test("TestB"), test("TestC"), test("TestD")])), 3, None),
+        (Some(plan(vec![test("TestA"), test("TestB"), without("TestC")])), 2, Some("1 probe test(s) of the model could not be read: missing field `code`")),
+        (Some("no idea".to_string()), 1, Some("2 probe test(s) of the model could not be read: missing field `code`, and neither could the model's second answer: it has no JSON block")),
+        (None, 1, Some("and the model gave no second answer: no more scripted responses")),
+    ] {
+        let backend = scripted(&[vec![first.clone()], second.into_iter().collect()].concat());
+        let run = run_on_change(&backend, &env, "+++ b/clamp.go\n", "");
+        assert_eq!(run.results.iter().filter(|result| result.outcome == ProbeOutcome::Passed).count(), ran, "{:?}", run.results);
+        assert_eq!(run.gaps.len(), usize::from(gap.is_some()), "{:?}", run.gaps);
+        assert!(run.gaps.iter().all(|told| told.contains(gap.unwrap())), "{:?}", run.gaps);
+        let prompts = backend.prompts.lock().unwrap();
+        assert!(prompts[1].contains("\"name\":\"TestB\"") && prompts[1].contains("\"name\":\"TestC\"") && !prompts[1].contains("\"name\":\"TestA\""), "{}", prompts[1]);
     }
 }
 
@@ -575,4 +610,116 @@ fn a_python_probe_is_repaired_only_where_a_test_can_run() {
     assert!(run.results.iter().all(|result| result.outcome == ProbeOutcome::Inconclusive && result.reason.contains("--no-such-option")), "{:?}", run.results);
     let [gap] = run.gaps.as_slice() else { panic!("{:?}", run.gaps) };
     assert!(gap.starts_with("No Python test can run in `ok`: `"), "{gap}");
+}
+
+/// Checkouts in which `wait()` returns 1 before the change and never after it,
+/// and a probe that calls it. `None` without pytest.
+#[cfg(unix)]
+fn hanging() -> Option<(tempfile::TempDir, ExecutionEnv, serde_json::Value)> {
+    use crate::execution::any_test::tests::{python_env, write};
+
+    let (scratch, mut env) = python_env()?;
+    env.config.run_timeout_sec = 5;
+    write(&env, &[Side::Base], "mod.py", "def wait():\n    return 1\n");
+    write(&env, &[Side::Head], "mod.py", "import time\n\ndef wait():\n    while True:\n        time.sleep(0.1)\n");
+    let code = "import mod\n\ndef test_wait():\n    assert mod.wait() == 1\n";
+    let probe = probe("wait() returns another value", "test_wait.py", "test_wait", code, 4, "    while True:");
+    Some((scratch, env, probe))
+}
+
+/// `test_wait` with a limit, which then expects `want`.
+#[cfg(unix)]
+fn limited(want: u32) -> String {
+    let code = format!(
+        "import threading\nimport mod\n\ndef test_wait():\n    got = []\n    thread = threading.Thread(target=lambda: got.append(mod.wait()), daemon=True)\n    thread.start()\n    thread.join(1)\n    assert got, 'wait() did not finish within 1 s'\n    assert got == [{want}]\n"
+    );
+    format!("```json\n{}\n```", serde_json::json!({"skip": false, "title": "wait() never returns", "risk": "A caller hangs.", "code": code}))
+}
+
+#[cfg(unix)]
+#[test]
+fn a_probe_that_hangs_only_on_the_change_gets_a_version_with_a_limit() {
+    let Some((_scratch, env, wait)) = hanging() else { return };
+    let other = probe("Other", "test_other.py", "test_other", "def test_other():\n    pass\n", 1, "");
+    let backend = scripted(&[plan(vec![wait, other]), limited(1), judge(true)]);
+    let run = run_on_change(&backend, &env, "+++ b/mod.py\n+    while True:\n", "Tidy up");
+    assert_eq!(run.results.iter().map(|result| result.outcome).collect::<Vec<_>>(), [ProbeOutcome::Caught, ProbeOutcome::Passed], "{:?}", run.results);
+    assert!(run.results[0].reason.ends_with("(corrected, as the first version didn't finish on the change)"), "{:?}", run.results);
+    assert!(run.gaps.is_empty(), "{:?}", run.gaps);
+    let prompts = backend.prompts.lock().unwrap();
+    // A third of the time for a run, as the usual 10 s is too long here.
+    for given in ["stopped after 5 s", "goes on after 1 s", "after 1 s at most", "Tidy up", "+    while True:", "assert mod.wait() == 1"] {
+        assert!(prompts[1].contains(given), "{given}: {}", prompts[1]);
+    }
+    for given in ["didn't finish on the changed code", "did not finish within 1 s", "assert mod.wait() == 1", "\"wait() never returns\""] {
+        assert!(prompts[2].contains(given), "{given}: {}", prompts[2]);
+    }
+    let finding = &run.findings[0];
+    assert_eq!(finding.title, "wait() never returns");
+    let reproduction: Reproduction = serde_json::from_value(finding.meta.as_ref().unwrap()[META_KEY].clone()).unwrap();
+    assert_eq!((reproduction.attempts, reproduction.retries), (2, vec![RetryReason::HangsOnHead]));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_probe_that_hangs_stays_inconclusive_without_a_better_version() {
+    let Some((_scratch, env, wait)) = hanging() else { return };
+    let skip = "```json\n{\"skip\": true}\n```".to_string();
+    // It uses something that only the change has.
+    std::fs::write(env.head.join("new.py"), "").unwrap();
+    let new = limited(1).replace("import threading", "import new\\nimport threading");
+    let same = format!("```json\n{}\n```", serde_json::json!({"skip": false, "code": wait["code"]}));
+    for (answer, reason) in [(skip, "passes on the base commit"), (limited(2), "fails on both"), (new, "nothing either: can't run on the base commit"), (same, "nothing either: head run ended TimedOut")] {
+        let backend = scripted(&[plan(vec![wait.clone()]), answer]);
+        let run = run_on_change(&backend, &env, "", "");
+        assert_eq!(run.results[0].outcome, ProbeOutcome::Inconclusive, "{:?}", run.results);
+        assert!(run.results[0].reason.ends_with(reason), "{:?}", run.results);
+        assert!(run.findings.is_empty() && run.gaps.is_empty(), "{:?}", run.gaps);
+    }
+    // That no better version came because a call failed is a gap, also if that
+    // was the call to repair it.
+    let broken = format!("```json\n{}\n```", serde_json::json!({"skip": false, "code": "import no_such_module\n\ndef test_wait():\n    pass\n"}));
+    for answers in [vec![], vec!["no idea".to_string()], vec![broken]] {
+        let backend = scripted(&[vec![plan(vec![wait.clone()])], answers].concat());
+        let run = run_on_change(&backend, &env, "", "");
+        assert_eq!(run.results[0].outcome, ProbeOutcome::Inconclusive, "{:?}", run.results);
+        let [gap] = run.gaps.as_slice() else { panic!("{:?}", run.gaps) };
+        assert!(gap.contains("was not finished: "), "{gap}");
+    }
+    // One that has no place before the change, as it appends to a new file,
+    // isn't written again, and one that hangs or fails there neither.
+    std::fs::write(env.head.join("test_new.py"), "import mod\n").unwrap();
+    let mut appended = wait.clone();
+    (appended["file"], appended["mode"], appended["code"]) = ("test_new.py".into(), "append".into(), "\ndef test_wait():\n    assert mod.wait() == 1\n".into());
+    let run = run_on_change(&scripted(&[plan(vec![appended])]), &env, "", "");
+    assert_eq!((run.results[0].outcome, run.results[0].reason.as_str()), (ProbeOutcome::Inconclusive, "head run ended TimedOut"));
+    assert!(run.gaps.is_empty(), "{:?}", run.gaps);
+    let slow = "import time\n\ndef wait():\n    time.sleep(60)\n";
+    for (base, code) in [(slow, wait["code"].as_str().unwrap()), ("", "import mod\n\ndef test_wait():\n    mod.wait()\n")] {
+        std::fs::write(env.base.join("mod.py"), base).unwrap();
+        let mut probe = wait.clone();
+        probe["code"] = code.into();
+        let run = run_on_change(&scripted(&[plan(vec![probe])]), &env, "", "");
+        assert_eq!((run.results[0].outcome, run.results[0].reason.as_str()), (ProbeOutcome::Inconclusive, "head run ended TimedOut"));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_probe_that_hangs_is_a_gap_if_no_time_is_left() {
+    let Some((_scratch, mut env, wait)) = hanging() else { return };
+    std::fs::write(env.head.join("slow"), "").unwrap();
+    env.config.run_timeout_sec = 6;
+    env.config.commands = [("python".to_string(), "if [ -e slow ]; then sleep 30; else sleep 4; fi".to_string())].into();
+    let backend = scripted(&[plan(vec![wait.clone()]), plan(vec![wait.clone(), wait])]);
+    let change = Change { diff: "", diff_about: &|_, _| String::new(), intent: None };
+    // It ends during the run on base, or already during the one on the change.
+    let run_until = |secs| run_probes(&backend, &env, &change, &ProbeOptions { deadline: Some(Instant::now() + std::time::Duration::from_secs(secs)), ..options() });
+    let run = run_until(2);
+    assert!(run.gaps[0].contains("time ran out before it ran on the base commit"), "{:?}", run.gaps);
+    let run = run_until(8);
+    assert_eq!(run.results[0].reason, "doesn't finish on the change, but passes on the base commit", "{:?}", run.results);
+    let [other, gap] = run.gaps.as_slice() else { panic!("{:?}", run.gaps) };
+    assert!(other.contains("before 1 of 2 probe tests ran"), "{other}");
+    assert!(gap.ends_with("it doesn't finish on the change, but passes on the base commit, and time ran out"), "{gap}");
 }

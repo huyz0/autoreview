@@ -136,6 +136,7 @@ jobs:
           sudo apt-get install -y -q bubblewrap python3-pytest
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           bwrap --ro-bind / / --dev /dev --unshare-net -- true
+          python -m pytest --version
 
       - name: Test Go type-evidence prototype
         working-directory: tools/go-error-evidence

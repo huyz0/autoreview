@@ -102,6 +102,8 @@ pub enum RetryReason {
     BuildError,
     /// The test failed on the commit before the change too.
     FailsOnBase,
+    /// The test didn't finish on the change, but before it.
+    HangsOnHead,
 }
 
 impl Reproduction {
@@ -349,7 +351,7 @@ pub(super) const BASE_TIMED_OUT: &str = "the test timed out on the commit before
 
 /// Runs the placed test on base once. `None` when it has no place there:
 /// it appends to a file, or belongs to a project, that is new.
-fn try_on_base(env: &ExecutionEnv, test: &ReproTest) -> anyhow::Result<Option<TestRun>> {
+pub(super) fn try_on_base(env: &ExecutionEnv, test: &ReproTest) -> anyhow::Result<Option<TestRun>> {
     let checkout = env.checkout(Side::Base);
     let Ok(_placed) = place_test(checkout, &test.file, &test.code, test.mode) else {
         return Ok(None);
