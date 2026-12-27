@@ -155,7 +155,8 @@ regression test, pass the finding's id:
 autoreview apply f-4ef61ae0720e6748 --keep-test
 ```
 
-This writes the test from `meta.reproduction` into the working tree, in
+This writes the test from `meta.reproduction`, or the one that `autoreview fix`
+wrote for the finding, into the working tree, in
 the file and mode the review used (a new file, or appended to an existing
 one), and prints the command that runs it. It refuses a test that did not
 reproduce, a new file that already exists, and paths through symbolic
@@ -190,8 +191,9 @@ checks run in order, stopping at the first failure:
    compileall`, `tsc --noEmit`). If a check fails without the
    fix too, it is skipped, and an error that the fix adds there goes unnoticed
    unless a test meets it. This doesn't excuse a package that the fix adds.
-4. **repro test**: for a finding that `--execute repro` reproduced, its
-   test now passes `flakeRuns` times.
+4. **repro test**: for a finding that a test of `--execute repro` or
+   `autoreview fix` reproduced, that test now passes `flakeRuns` times. The
+   first build of the tests may take `setupTimeoutSec`.
 5. **existing tests**: each touched package's tests pass (`cargo test` for
    the crate, `go test` for the package, pytest, or Vitest/Jest on the
    directory). If they also fail without the fix, they are skipped, not
@@ -229,6 +231,20 @@ autoreview fix f-4ef61ae0720e6748          # write the patch beside the report
 autoreview fix f-4ef61ae0720e6748 --apply  # and apply it when no check failed
 ```
 
+If no test has shown the finding yet, `fix` first writes one, as `--execute
+repro` does, but for a finding of any reviewer and any severity except
+info. A fix can then come out `verified`, not only `builds`. If the
+test doesn't reproduce the finding, `fix` says so and goes on without it. It
+writes none for a finding of a tool, as check 2 shows whether its rule still
+fires, nor for one that the review's own test did not reproduce, nor if the
+code before the change can't be checked out or no test can run there.
+
+A test that reproduced the finding is saved as `fixes/<id>.test.json` in
+the report's run directory. `apply --check`, `apply --keep-test` and
+the next `fix` use it. A test can ask for the wrong thing and then turns every
+right fix down. `--no-test` writes none and doesn't use a saved one, which also
+saves about two model calls. For `apply --check`, delete the file.
+
 The fixer reads the code with the same read-only tools as the test writer
 and answers with exact replacements. It isn't shown the test that
 reproduced the finding, so it can't write code that only satisfies that
@@ -254,7 +270,8 @@ The patch and its checks are saved as `fixes/<id>.patch` and
 `fixes/<id>.json` in the report's run directory. The report itself doesn't
 change, but `autoreview apply <id>` applies this fix, without asking the model
 again, unless a check failed or the report has a patch about which more was
-shown, such as `verified` against `builds`. The command exits 1 when there is
+shown, such as `verified` against `builds`. A later `autoreview fix` replaces
+both files if it comes to a patch, also to a rejected one. The command exits 1 when there is
 no fix or every try was rejected.
 
 ## Fixing during a review (`--execute fix`)

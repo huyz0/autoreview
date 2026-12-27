@@ -19,7 +19,7 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 
-use autoreview_schema::{Finding, FixCheck, FixLabel, FixVerification};
+use autoreview_schema::{Finding, FixCheck, FixCheckKind, FixLabel, FixVerification};
 
 use super::command::check_relative_path;
 use super::fix::{check_model_fix, is_committed_file, is_test_file};
@@ -52,6 +52,8 @@ pub struct FixRun {
     pub attempts: u32,
     /// Why each turned-down attempt was turned down, in order.
     pub retries: Vec<String>,
+    /// The finding's test turned an attempt down.
+    pub failed_test: bool,
     pub usage: Usage,
 }
 
@@ -168,6 +170,7 @@ impl Session<'_> {
             };
             let verification = check_model_fix(env, finding, &patch, attempt, finding_gone)?;
             let rejected = verification.label == FixLabel::Rejected;
+            run.failed_test |= verification.failure().is_some_and(|check| check.kind == FixCheckKind::ReproTest);
             failed = failed_patch(&patch, &verification);
             unusable = None;
             run.patch = Some(patch);

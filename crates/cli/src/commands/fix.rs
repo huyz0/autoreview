@@ -1,7 +1,8 @@
 //! `autoreview fix <id>`: asks the configured model for a fix to a finding
 //! from a saved report, runs the fix check ladder on it in a scratch
 //! checkout of the reviewed head, and sends a failed check's output back
-//! for another try (`execution.fix.fixRounds`). The result is saved beside
+//! for another try (`execution.fix.fixRounds`). If no test shows the finding
+//! yet, it first writes one. The result is saved beside
 //! the report, where `autoreview apply` finds it; `--apply` writes it to the
 //! working tree at once when no check failed.
 
@@ -16,8 +17,10 @@ use autoreview_schema::{AgentBackendKind, AutoreviewConfig, Finding, FixLabel, F
 use super::apply::{apply_patch_to_repo, note_unparsed, ApplyOutcome};
 use super::backend::{backend_available, backend_label, build_backend};
 use super::diff::diff_about;
-use super::fix_check::{print_verification, scratch, CheckContext};
+use super::fix_check::{both_sides, print_verification, scratch, warn, CheckContext};
+use super::fix_test::{needs_test, note_failed_test, take_saved_test, write_test, Models};
 use super::history::{find_finding_with_target, history_dir_for};
+use super::rules::cheap_model_for;
 
 /// Turns the fixer gets to read code before answering.
 const FIXER_TURNS: u32 = 16;
@@ -26,6 +29,8 @@ pub struct FixOptions {
     pub sandbox: Option<SandboxMode>,
     pub untrusted: bool,
     pub apply: bool,
+    /// Use a test that an earlier `fix` wrote, or write one if there is none.
+    pub test: bool,
 }
 
 /// The model the fixer uses: the standard-tier model, or the one model a
@@ -42,12 +47,15 @@ fn fixer_model(kind: AgentBackendKind, config: &AutoreviewConfig) -> String {
 
 pub fn run_fix(repo: &Path, finding_id: &str, options: FixOptions) -> anyhow::Result<()> {
     let history_dir = history_dir_for(repo);
-    let Some((finding, target, run_id)) = find_finding_with_target(&history_dir, finding_id, None)?
+    let Some((mut finding, target, run_id)) = find_finding_with_target(&history_dir, finding_id, None)?
     else {
         println!("No finding with id '{finding_id}' was found in this repo's recorded run reports at {}.", history_dir.display());
         std::process::exit(1);
     };
     let run_dir = history_dir.join("runs").join(&run_id);
+    if options.test {
+        take_saved_test(&run_dir, &mut finding)?;
+    }
     let report: ReviewReport =
         serde_json::from_slice(&std::fs::read(run_dir.join("report.json"))?)?;
     let config = load_config(&repo.join(".autoreview").join("config.yaml"))?;
@@ -75,12 +83,23 @@ pub fn run_fix(repo: &Path, finding_id: &str, options: FixOptions) -> anyhow::Re
     let diff = diff_about(repo, &scratch.merge_base, &scratch.head, &files, place);
     let env = &scratch.env;
     let model = fixer_model(kind, &config);
+    let backend = build_backend(kind, &config);
+    if options.test && needs_test(&finding) {
+        let commits = [scratch.merge_base.as_str(), &scratch.head];
+        match both_sides(repo, commits, env.sandbox, env.config.clone(), &mut warn) {
+            Ok((env, _dirs)) => {
+                let models = Models { writer: model.clone(), judge: cheap_model_for(kind, &config).to_string() };
+                write_test(&env, backend.as_ref(), &models, &diff, &run_dir, &mut finding)?;
+            }
+            Err(err) => println!("  [note] no test is written, as the code before the change can't be checked out: {err:#}"),
+        }
+    }
+    scratch.build_tests(&finding)?;
     let rounds = 1 + env.config.fix.fix_rounds;
     // The compile check, two commands for Go, and the existing tests can each
     // run twice, and all that again with submodules.
     let runs = (env.config.flake_runs + 6) * if env.without_submodules.is_some() { 2 } else { 1 };
     let per_round = env.config.run_timeout_sec * u64::from(runs);
-    let backend = build_backend(kind, &config);
     let fixer = FixerOptions {
         backend: backend.as_ref(),
         model: &model,
@@ -94,6 +113,9 @@ pub fn run_fix(repo: &Path, finding_id: &str, options: FixOptions) -> anyhow::Re
         .verification
         .as_ref()
         .is_some_and(|verification| verification.label != FixLabel::Rejected);
+    if options.test && run.failed_test && !usable {
+        note_failed_test(&run_dir, finding_id);
+    }
     match (&run.patch, usable && options.apply) {
         (Some(patch), true) => apply(repo, patch),
         _ if !usable => std::process::exit(1),

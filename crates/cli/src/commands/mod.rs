@@ -7,6 +7,7 @@ mod diff_lines;
 pub(crate) mod execution_settings;
 pub(crate) mod fix;
 pub(crate) mod fix_check;
+pub(crate) mod fix_test;
 pub mod doctor;
 pub mod explain;
 pub mod feedback;

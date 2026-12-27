@@ -123,7 +123,9 @@ finding's language has a toolchain on this machine.
 
 For a finding with no patch, `autoreview fix <id>` asks the configured
 model for one and runs the same checks, sending a failed check's output
-back for another try. `--apply` writes the fix when no check failed.
+back for another try. If no test has shown a reviewer's finding yet, it
+first tries to write one, which `--no-test` skips. `--apply` writes the fix
+when no check failed.
 Without it, the fix is saved, and `autoreview apply <id>` applies it later. A
 model's fix without a reproduced test stops at `builds`, or at
 `unchecked` if the compile check was skipped.
@@ -133,7 +135,8 @@ patches from tools, and the reviewer's for correctness findings, are checked, th
 fixes, and each finding shows `fix verified`, `fix builds` or `fix
 rejected`. Only `verified` tool patches are marked safe-autofix.
 
-For a finding with the `reproduced` tag (from `--execute`), `autoreview
+For a finding with the `reproduced` tag (from `--execute`), or for which
+`autoreview fix` wrote a test, `autoreview
 apply <id> --keep-test` adds the test that reproduced it to the working
 tree as a regression test instead of applying a patch.
 

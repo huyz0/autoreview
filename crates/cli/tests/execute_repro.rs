@@ -52,6 +52,8 @@ if "Write the smallest automated test" in prompt:
     if "litter" in prompt:
         write = 'os.WriteFile("gen.go", []byte("package demo\\n\\nconst unused = 2\\n"), 0o644)'
         body["code"] = test.replace('import "testing"', 'import (\n\t"os"\n\t"testing"\n)').replace(") {\n", ") {\n\t" + write + "\n", 1)
+    if "judge: no" in prompt:
+        body["code"] += "\n// judge: no\n"
     if "clamp.js" in prompt:
         test = 'import { clamp } from "@w/clamp";\nif (clamp(5, 5) !== 5) throw new Error(`clamp(5, 5) = ${clamp(5, 5)}, want 5`);\n'
         body |= {"file": "clamp_autoreview.test.js", "name": "clamp-at-the-limit", "code": test}
@@ -68,10 +70,12 @@ elif "You are testing a code change before it lands" in prompt:
 elif "Is this failure a real bug in the change" in prompt:
     body = {"bug": True, "severity": "high", "reason": "values equal to hi must be kept"}
 elif "Does this failure demonstrate" in prompt:
-    body = {"demonstrates": True, "at_location": True, "reason": "Clamp(5, 5) returned 4"}
+    body = {"demonstrates": "judge: no" not in prompt, "at_location": True, "reason": "Clamp(5, 5) returned 4"}
 elif "Fix it with the smallest correct code change" in prompt:
     asked = "fixer: good for probes" not in prompt or "title: Clamp lowers values equal" in prompt
     new = "if v > hi {\n\t\treturn hi" if "fixer: good" in prompt and asked else "if v >= hi {\n\t\treturn hi - 2"
+    if "fixer: good once" in prompt and 'failed the "' in prompt:
+        new = "if v > hi {\n\t\treturn unknown"
     body = {"skip": False, "reason": "keep hi", "edits": [{"file": "clamp.go", "old": "if v >= hi {\n\t\treturn hi - 1", "new": new}]}
     if "fixer: two files" in prompt and "title: Clamp lowers" not in prompt:
         body["edits"] = [{"file": "clamp.go", "old": "hi - 1", "new": "hi"}, {"file": "other.go", "old": "Other", "new": "Another"}]
@@ -387,6 +391,78 @@ fn a_fix_asked_for_later_can_be_applied() {
         assert!(output.status.success() && text.contains(&says), "{text}\n{}", String::from_utf8_lossy(&output.stderr));
     }
     assert!(source().contains("if v > hi {\n\t\treturn hi\n"), "{}", source());
+}
+
+/// A repository with a finding that the review wrote no test for, and its id.
+#[cfg(unix)]
+fn untested_finding(notes: &str) -> Option<(autoreview_test_support::TestRepo, String)> {
+    if !have("go") || !have("python3") {
+        return None;
+    }
+    let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", BASE)]);
+    repo.commit(&[("clamp.go", &format!("{HEAD}\n// {notes}\n"))], "clamp at the limit");
+    let (_, report) = review_repo(&repo, "standard", "probe", &["--execute-untrusted"]);
+    let finding = report["findings"].as_array().unwrap().iter().find(|finding| finding["category"] == "correctness").expect("a finding");
+    assert!(finding["meta"]["reproduction"].is_null(), "{finding}");
+    Some((repo, finding["id"].as_str().unwrap().to_string()))
+}
+
+/// For a finding that the review didn't test. `fix` keeps the test, so later
+/// commands come to the same label.
+#[cfg(unix)]
+#[test]
+fn a_fix_asked_for_gets_a_test_first() {
+    let Some((repo, id)) = untested_finding("fixer: good") else { return };
+    let id = id.as_str();
+    for (args, says, not) in [
+        (&["fix", id, "--untrusted", "--no-test"][..], "label: builds", "writing a test"),
+        (&["fix", id, "--untrusted"], "✓ reproduced: ", "label: builds"),
+        (&["fix", id, "--untrusted"], "label: verified", "writing a test"),
+        (&["apply", id, "--keep-test"], "Added test TestAutoreviewReproClamp to ", "no generated test"),
+        (&["apply", id, "--check", "--untrusted"], "label: verified", "label: builds"),
+    ] {
+        let output = autoreview(&repo, args);
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success() && text.contains(says) && !text.contains(not), "{args:?}: {text}\n{}", String::from_utf8_lossy(&output.stderr));
+    }
+    let test = Command::new("go").args(["test", "./..."]).current_dir(repo.path()).output().unwrap();
+    assert!(test.status.success(), "{}", String::from_utf8_lossy(&test.stdout));
+}
+
+/// Neither a test that shows something else nor one that asks for the wrong
+/// thing keeps the user from getting a fix.
+#[cfg(unix)]
+#[test]
+fn a_fix_is_there_without_a_good_test() {
+    let Some((repo, id)) = untested_finding("fixer: good once") else { return };
+    let id = id.as_str();
+    let run = |args: &[&str]| {
+        let output = autoreview(&repo, args);
+        (output.status.success(), String::from_utf8_lossy(&output.stdout).into_owned())
+    };
+    let (_, text) = run(&["fix", id, "--untrusted"]);
+    let saved = text.lines().find_map(|line| line.strip_prefix("  test: ")?.split(" (`").next()).unwrap_or_else(|| panic!("{text}"));
+    let mut test: Value = serde_json::from_slice(&std::fs::read(saved).unwrap()).unwrap();
+    let code = test["test"]["code"].as_str().unwrap();
+    test["test"]["code"] = code.replace("got != 5", "got != 6").into();
+    std::fs::write(saved, test.to_string()).unwrap();
+    let says = format!("If the test is wrong, delete {saved} and use `autoreview fix {id} --no-test`.");
+    let (done, text) = run(&["fix", id, "--untrusted"]);
+    assert!(!done && text.contains("turned down: repro test: ") && !text.contains("✗ repro test") && text.contains(&says), "{text}");
+    let (done, text) = run(&["fix", id, "--untrusted", "--no-test"]);
+    assert!(done && text.contains("label: builds"), "{text}");
+    let (done, text) = run(&["apply", id, "--check", "--untrusted"]);
+    assert!(!done && text.contains("label: rejected") && text.contains(&says), "{text}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_fix_goes_on_without_a_test_that_shows_something_else() {
+    let Some((repo, id)) = untested_finding("fixer: good, judge: no") else { return };
+    let id = id.as_str();
+    let output = autoreview(&repo, &["fix", id, "--untrusted"]);
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success() && text.contains("· not reproduced: ") && text.contains("label: builds"), "{text}");
 }
 
 #[cfg(unix)]
