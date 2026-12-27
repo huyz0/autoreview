@@ -109,57 +109,16 @@ fn a_probe_that_fails_only_on_head_becomes_a_finding() {
 }
 
 #[test]
-fn a_probe_that_fails_on_base_too_is_dismissed_without_asking_the_judge_if_the_model_gives_up() {
+fn a_probe_that_also_fails_on_base_is_dismissed_without_asking_the_judge() {
     let Some((_scratch, env)) = go_env() else { return };
     let always = go_test("TestProbeDouble", "\tif got := Double(2); got != 5 {\n\t\tt.Fatalf(\"Double(2) = %d\", got)\n\t}");
     let mut wrong = probe("Double is wrong", "double_probe_test.go", "TestProbeDouble", &always, 12, "");
     // Nor where it is.
     wrong["location"] = serde_json::Value::Null;
-    let backend = scripted(&[plan(vec![wrong]), rewrite(true, "")]);
+    let backend = scripted(&[plan(vec![wrong])]);
     let run = run_on_change(&backend, &env, "", "");
     assert_eq!(run.results[0].outcome, ProbeOutcome::Dismissed, "{:?}", run.results);
-    assert!(run.findings.is_empty() && run.gaps.is_empty(), "{:?}", run.gaps);
-}
-
-#[test]
-fn a_probe_that_fails_on_base_too_gets_a_second_version_and_no_third() {
-    let Some((_scratch, env)) = go_env() else { return };
-    let double = |want: u32| go_test("TestProbeDouble", &format!("\tif got := Double(2); got != {want} {{\n\t\tt.Fatalf(\"Double(2) = %d, want {want}\", got)\n\t}}"));
-    // What the second version expects, whether the judge is asked, and the end.
-    let cases = [(4, true, ProbeOutcome::Caught), (6, false, ProbeOutcome::Passed), (7, false, ProbeOutcome::Dismissed)];
-    for (want, judged, outcome) in cases {
-        let first = plan(vec![probe("Double is wrong", "double_probe_test.go", "TestProbeDouble", &double(5), 12, "\treturn v * 3")]);
-        let mut answers = vec![first, rewrite(false, &double(want))];
-        answers.extend(judged.then(|| judge(true)));
-        let backend = scripted(&answers);
-        let run = run_on_change(&backend, &env, "+++ b/clamp.go\n+\treturn v * 3\n", "Tidy up");
-        assert_eq!(run.results[0].outcome, outcome, "{:?}", run.results);
-        assert!(run.results[0].reason.contains("second version"), "{:?}", run.results);
-        assert!(run.gaps.is_empty(), "{:?}", run.gaps);
-        let prompts = backend.prompts.lock().unwrap();
-        assert_eq!(prompts.len(), answers.len());
-        for given in ["Tidy up", "+\treturn v * 3", "Double(2) = 6, want 5", "Double(2) = 4, want 5"] {
-            assert!(prompts[1].contains(given), "{given}: {}", prompts[1]);
-        }
-        assert_eq!(run.findings.len(), usize::from(judged));
-        if judged {
-            // Both versions, so that the judge sees what was changed.
-            assert!(prompts[2].contains("want 4") && prompts[2].contains("want 5"), "{}", prompts[2]);
-            let reproduction: Reproduction = serde_json::from_value(run.findings[0].meta.as_ref().unwrap()[META_KEY].clone()).unwrap();
-            assert!(reproduction.test.unwrap().code.contains("want 4"));
-            assert_eq!(reproduction.attempts, 2);
-        }
-    }
-}
-
-#[test]
-fn a_probe_whose_correction_cannot_be_read_is_a_gap() {
-    let Some((_scratch, env)) = go_env() else { return };
-    let wrong = go_test("TestProbeDouble", "\tt.Fatal(Double(2))");
-    let backend = scripted(&[plan(vec![probe("Double is wrong", "double_probe_test.go", "TestProbeDouble", &wrong, 12, "")]), "no idea".to_string()]);
-    let run = run_on_change(&backend, &env, "", "");
-    assert_eq!(run.results[0].outcome, ProbeOutcome::Inconclusive, "{:?}", run.results);
-    assert!(run.gaps[0].contains("fails on the base commit too"), "{:?}", run.gaps);
+    assert!(run.findings.is_empty());
 }
 
 #[cfg(unix)]

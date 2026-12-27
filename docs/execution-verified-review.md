@@ -110,10 +110,7 @@ A probe becomes a finding only when all of these hold:
 2. It passes on the merge base on every one of `flakeRuns` runs. A probe
    that can't run on base, because it needs code the change added or skips itself, goes to
    the judge without that check. A probe that times out there twice, or on a
-   repeat run, is inconclusive. One that fails there shows nothing yet, often
-   because its own setup or expectation is wrong. The writer gets both outputs
-   and may correct it once, for the same risk. The new version has to meet all
-   of these again.
+   repeat run, is inconclusive.
 3. The judge model agrees the failure is a bug in the change, not a
    deliberate change of behavior or a wrong expectation. It gets the commit
    messages and the diff. Of a large diff it gets the part around the
@@ -122,9 +119,7 @@ A probe becomes a finding only when all of these hold:
    take lines away. That the change removes the code behind a behavior is
    not taken as a sign that the author meant to end the behavior. A probe
    that couldn't run on base and failed before it got to what it checks,
-   for example because there is no network, is no bug. If the probe was
-   corrected, the judge also gets its first version, to see whether the new
-   one was only fitted to the old code.
+   for example because there is no network, is no bug.
 
 Probe findings come from tool `autoreview-execution` (aspect `probe`),
 category `correctness`, confidence 0.9, severity from the judge but never
@@ -510,9 +505,8 @@ config.
 A probe pass costs one planning call, one more if its answer can't be read, up
 to `repairRounds` repair calls per broken probe, one more call for a probe that
 appends to a file that isn't in the repository, one for a probe that fails but
-has no location, one for a probe that fails on base too, one judge call per probe
-that fails on head only, and the test runs. A corrected probe can need these
-calls again, but isn't corrected twice.
+has no location, one judge call per probe that fails on head only, and the test
+runs.
 
 Each tested finding costs one to `1 + repairRounds` writer calls, one judge
 call, and up to twice `flakeRuns` test runs (one more if base times out, and
