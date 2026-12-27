@@ -126,7 +126,7 @@ category `correctness`, confidence 0.9, severity from the judge but never
 above `high`, with the tags `probe-test` and `reproduced` and the test in
 `meta.reproduction`. They are placed and filtered like specialist findings,
 so `--changed-lines` applies. Meta saw about 6% of such tests catch
-something; most probes pass, which costs a test run and nothing else.
+something; most probes pass, which costs a test run or two and nothing else.
 
 An answer that can't be read is asked for once more. The report's coverage says
 so (`probes_missing`) if the model gives no answer, if its answer or some of its

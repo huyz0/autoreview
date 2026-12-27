@@ -116,11 +116,14 @@ pub fn apply_patch_to_repo(repo_root: &Path, patch: &str) -> anyhow::Result<Appl
     }
 
     let before: Vec<Option<String>> = paths.iter().map(|path| std::fs::read_to_string(work.join(path)).ok()).collect();
-    let trial = Command::new("git")
-        .args(["apply"])
-        .arg(&patch_path)
-        .current_dir(&work)
-        .output()?;
+    let try_out = |options: &[&str]| Command::new("git").arg("apply").args(options).arg(&patch_path).current_dir(&work).output();
+    let mut trial = try_out(&[])?;
+    if !trial.status.success() {
+        // The patch applies in the repository, whose settings and attributes
+        // can give files other line endings than the patch has. They don't
+        // matter to the syntax.
+        trial = try_out(&["--ignore-whitespace", "--whitespace=nowarn"])?;
+    }
     anyhow::ensure!(
         trial.status.success(),
         "patch validation failed: {}",
@@ -434,6 +437,35 @@ mod tests {
             let patch = autoreview_core::text_edits::unified_diff("odd.go", old, &old.replace("{}", body)).unwrap();
             let outcome = apply_patch_to_repo(repo.path(), &patch).unwrap();
             assert_eq!(matches!(&outcome, ApplyOutcome::Applied { unparsed } if unparsed == &["odd.go"]), applied, "{outcome:?}");
+        }
+    }
+
+    /// The copy for the syntax check is outside the repository, without them.
+    #[test]
+    fn a_patch_keeps_the_line_endings_that_the_repository_asks_for() {
+        for (attributes, autocrlf) in [("*.go eol=crlf\n", "false"), ("*.go eol=crlf filter=x\n", "false"), ("", "true"), ("", "false")] {
+            let repo = init_repo(&[("sub/.gitattributes", attributes), ("sub/a.go", "package a\n\nfunc f() {}\n")]);
+            let git = |args: &[&str]| assert!(Command::new("git").args(args).current_dir(repo.path()).status().unwrap().success());
+            git(&["config", "core.autocrlf", autocrlf]);
+            git(&["config", "apply.whitespace", "error"]);
+            // A program of the project, which isn't in the copy.
+            std::fs::write(repo.path().join("x"), "#!/bin/sh\ncat\n").unwrap();
+            for setting in [["filter.x.clean", "sh ./x"], ["filter.x.smudge", "sh ./x"], ["filter.x.required", "true"]] {
+                git(&["config", setting[0], setting[1]]);
+            }
+            std::fs::write(repo.path().join("sub/a.go"), "").unwrap();
+            git(&["checkout", "-q", "sub/a.go"]);
+            let content = || std::fs::read_to_string(repo.path().join("sub/a.go")).unwrap();
+            let old = "package a\n\nfunc f() {}\n";
+            let windows = content().contains('\r');
+            assert_eq!(windows, !attributes.is_empty() || autocrlf == "true");
+            let patch = autoreview_core::text_edits::unified_diff("sub/a.go", old, &old.replace("{}", "{ g() }")).unwrap();
+            let index = std::fs::read(repo.path().join(".git/index")).unwrap();
+            let outcome = apply_patch_to_repo(repo.path(), &patch).unwrap();
+            assert!(matches!(outcome, ApplyOutcome::Applied { .. }), "{attributes}{autocrlf}: {outcome:?}");
+            let new = old.replace("{}", "{ g() }");
+            assert_eq!(content(), if windows { new.replace('\n', "\r\n") } else { new });
+            assert_eq!(std::fs::read(repo.path().join(".git/index")).unwrap(), index);
         }
     }
 

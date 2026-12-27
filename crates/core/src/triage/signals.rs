@@ -211,9 +211,14 @@ fn git_added_lines(
 ) -> anyhow::Result<Vec<(String, String)>> {
     let output = Command::new("git")
         .args([
+            "-c",
+            "core.quotePath=false",
             "diff",
             "--no-ext-diff",
             "--no-textconv",
+            "--no-color",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
             "--unified=0",
             &format!("{base_ref}...{head_ref}"),
             "--",
@@ -233,6 +238,8 @@ fn added_lines_by_file(diff: &str) -> Vec<(String, String)> {
     let mut files: Vec<(String, String)> = Vec::new();
     for line in diff.lines() {
         if let Some(header) = line.strip_prefix("+++ ") {
+            // Git ends a name that has a space with a tab.
+            let header = header.trim_end_matches('\t');
             let path = header.strip_prefix("b/").unwrap_or(header);
             files.push((path.to_string(), String::new()));
         } else if let Some(added) = line.strip_prefix('+') {

@@ -188,6 +188,19 @@ fn a_real_fix_is_verified() {
     );
 }
 
+/// They say how the user wants to write code, not whether a fix works.
+#[test]
+fn gits_settings_for_whitespace_do_not_decide_about_a_fix() {
+    let (Some((_dir, env)), spaces) = (go_env(&[]), FIXED.replace("return hi\n", "return hi  \n")) else { return };
+    for setting in ["error-all", "fix"] {
+        git(&env.head, &["config", "apply.whitespace", setting]);
+        let verification = check_fix(&env, &finding(true), &patch_for(&spaces), 1, &mut gone).unwrap();
+        assert_eq!(verification.label, FixLabel::Verified, "{setting}: {verification:?}");
+        assert_eq!(std::fs::read_to_string(env.head.join("clamp.go")).unwrap(), spaces);
+        git(&env.head, &["checkout", "-q", "."]);
+    }
+}
+
 #[test]
 fn a_fix_that_does_not_compile_is_rejected_at_the_build() {
     let Some((_scratch, env)) = go_env(&[]) else {
