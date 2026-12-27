@@ -407,6 +407,10 @@ cases, the three runs with the new prompt above against three that replay them):
   them catch the bug, 7 of which add a catch to their review. Ten of the 11 only had
   a mistake in their own setup. The interval includes 0, as the corrections are in
   few repositories and other results change by chance.
+- The runs with it also have #404 to #408, which the others lack, so the table isn't
+  only the effect of the corrections. The 7 catches above are. The hint on Jest's
+  `expect`, which came with the corrections, isn't measured, as the replayed first
+  answers were written without it.
 - On controls 12 probes were corrected. 9 pass, and 3 show the true defects of
   attrs ce89f5d1. In 50 ordinary changes 5 were corrected, and all pass.
 - No correction led to a wrong finding, by Claude's reading; no person has checked
