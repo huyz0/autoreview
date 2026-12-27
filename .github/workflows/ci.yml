@@ -95,9 +95,10 @@ jobs:
   test:
     runs-on: ubuntu-latest
     # A hung subprocess (golangci-lint/ast-grep) shouldn't consume a CI
-    # runner indefinitely — well above the ~2min this suite normally
-    # takes, so this is a backstop, not a tuned budget.
-    timeout-minutes: 30
+    # runner indefinitely — well above the ~20min this suite normally
+    # takes, and the 30 it takes on a slow runner without a cache, so this
+    # is a backstop, not a tuned budget.
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -127,12 +128,12 @@ jobs:
             tools/go-review-checks/testdata/librarycontracts/go.sum
 
       # `--execute` runs tests in bubblewrap when it works, and the tests of
-      # that sandbox skip without it. Ubuntu 24.04 blocks the user namespaces
-      # it needs unless this setting is off.
-      - name: Install bubblewrap
+      # that sandbox skip without it, as some do without pytest. Ubuntu 24.04
+      # blocks the user namespaces it needs unless this setting is off.
+      - name: Install bubblewrap and pytest
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q bubblewrap
+          sudo apt-get install -y -q bubblewrap python3-pytest
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
           bwrap --ro-bind / / --dev /dev --unshare-net -- true
 
@@ -215,11 +216,11 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --tests --locked -- -D warnings
 
-  # macOS is a supported target (the `keyring` dependency carries an
-  # explicit `apple-native-keyring-store` feature for the Keychain, and
-  # `auth::credential_store` has `#[cfg(unix)]` paths), but nothing was
-  # compiling it — a macOS-only break in credential storage, the most
-  # security-sensitive code here, would have shipped undetected.
+  # macOS is a supported target (it has a dependency of its own for the
+  # Keychain, `apple-native-keyring-store`, and `auth::credential_store` has
+  # `#[cfg(unix)]` paths), but nothing was compiling it — a macOS-only break
+  # in credential storage, the most security-sensitive code here, would have
+  # shipped undetected.
   #
   # Deliberately does NOT install Go/golangci-lint/ast-grep. Those exist on
   # the Linux job to get real coverage of the subprocess-backed analyzers;
@@ -254,12 +255,10 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked -- --test-threads=4
 
-  # Supply-chain gate. This project pulls in `keyring` (OS credential
-  # stores), clones third-party rule packs from arbitrary git URLs, and
-  # shells out to curl against real APIs — a known-vulnerable transitive
-  # dependency matters more here than in a pure library. Passes clean as of
-  # this commit (231 dependencies, 0 advisories), so it starts green rather
-  # than landing pre-broken.
+  # Supply-chain gate. This project pulls in OS credential stores, clones
+  # third-party rule packs from arbitrary git URLs, and shells out to curl
+  # against real APIs — a known-vulnerable transitive dependency matters more
+  # here than in a pure library.
   #
   # If a future advisory has no fix available and is genuinely not
   # reachable from this codebase, `cargo audit --ignore RUSTSEC-XXXX-NNNN`

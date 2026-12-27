@@ -14,8 +14,9 @@ use serde::{Deserialize, Serialize};
 
 use autoreview_schema::{Finding, FindingSourceKind, Severity};
 
-use super::fix::is_test_file;
+use super::any_test::{any_test, AnyTest};
 use super::command::{language_for_path, TestLanguage};
+use super::fix::is_test_file;
 use super::runner::{TestOutcome, TestRun};
 use super::setup::build_base;
 use super::workspace::{place_test, PlaceMode};
@@ -522,6 +523,7 @@ impl Session<'_> {
         }
         let mut result = Reproduction::inconclusive(String::new(), attempt);
         result.head = Some(side_result(&head));
+        let file = test.file.clone();
         result.test = Some(test);
         let (retry, what, advice) = match head.outcome {
             TestOutcome::Failed | TestOutcome::Passed => {
@@ -542,11 +544,22 @@ impl Session<'_> {
             TestOutcome::NotRun => (RetryReason::NoTestMatched, "No test ran", no_test_advice(language)),
             TestOutcome::BuildError => (RetryReason::BuildError, "The test did not build or load", ""),
         };
+        let mut elsewhere = String::new();
+        if head.outcome == TestOutcome::BuildError {
+            match any_test(self.env, &file, self.options.deadline) {
+                AnyTest::Runs => {}
+                AnyTest::Elsewhere(reason) => elsewhere = format!(" No test can run in the directory of that file: {reason}. Put the test in another directory, if it can check the same there."),
+                AnyTest::Nowhere(reason) => {
+                    result.reason = format!("no test can run there: {reason}");
+                    return Ok(Step::Done(result));
+                }
+            }
+        }
         if last {
             result.reason = format!("{what} after {attempt} attempt(s)");
             return Ok(Step::Done(result));
         }
-        Ok(Step::Retry(retry, format!("{what}.{advice} Output:\n```\n{}\n```", excerpt(&head))))
+        Ok(Step::Retry(retry, format!("{what}.{advice}{elsewhere} Output:\n```\n{}\n```", excerpt(&head))))
     }
 
     /// A first failure on head: check it is stable, see what base does,

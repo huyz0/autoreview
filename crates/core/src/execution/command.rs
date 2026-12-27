@@ -49,7 +49,7 @@ impl TestLanguage {
     }
 
     /// Files that mark the directory a test command runs in.
-    fn manifests(self) -> &'static [&'static str] {
+    pub(super) fn manifests(self) -> &'static [&'static str] {
         match self {
             Self::Rust => &["Cargo.toml"],
             Self::Go => &["go.mod"],

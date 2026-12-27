@@ -452,3 +452,23 @@ fn proven_bugs_come_first_among_fixes_whoever_found_them() {
     assert_eq!(select_fix_targets(&findings, 10, Severity::Medium), vec![3, 1, 4, 0]);
     assert_eq!(select_fix_targets(&findings, 1, Severity::Medium), vec![3]);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_python_test_is_not_retried_where_none_can_run() {
+    use crate::execution::any_test::tests::{python_env, write, BOTH};
+
+    let Some((_scratch, env)) = python_env() else { return };
+    let draft = "```json\n{\"file\": \"bad/test_a.py\", \"mode\": \"create\", \"name\": \"test_a\", \"code\": \"def test_a(): pass\\n\"}\n```";
+    write(&env, BOTH, "bad/conftest.py", "import no_such_package\n");
+    // Another directory will do, so the model is told and asked again.
+    let backend = Scripted::new(&[draft.to_string(), draft.replace("bad/", "ok/")]);
+    let run = reproduce(&backend, &env, &finding("a.py", Severity::High, 0.7), "diff", &options());
+    assert_eq!(run.reproduction.status, ReproStatus::NotReproduced, "{:?}", run.reproduction);
+    assert!(backend.prompts.lock().unwrap()[1].contains("No test can run in the directory"));
+    write(&env, BOTH, "conftest.py", "import no_such_package\n");
+    let backend = Scripted::new(&[draft.to_string()]);
+    let run = reproduce(&backend, &env, &finding("a.py", Severity::High, 0.7), "diff", &options());
+    assert_eq!(run.reproduction.status, ReproStatus::Inconclusive);
+    assert!(run.reproduction.reason.starts_with("no test can run there: ModuleNotFoundError"), "{}", run.reproduction.reason);
+}
