@@ -75,7 +75,7 @@ RECORDER = f"#!{sys.executable} -I" + r'''
 import ctypes, json, os, subprocess, sys, time
 # Ends with autoreview, also if that is killed. The model's program ends with this one.
 ctypes.CDLL(None).prctl(1, 9)
-real, hidden, project, calls, stage = SETTINGS
+real, hidden, project, calls, stage, plan = SETTINGS
 if "--version" in sys.argv:
     sys.exit(subprocess.run([real, "--version"]).returncode)
 if stage and not sys.argv[sys.argv.index("--append-system-prompt") + 1].startswith(stage):
@@ -83,6 +83,17 @@ if stage and not sys.argv[sys.argv.index("--append-system-prompt") + 1].startswi
     nothing = "```json\n" + json.dumps({"findings": [], "keep": True, "reason": "not asked"}) + "\n```"
     print(json.dumps({"type": "result", "subtype": "success", "result": nothing, "total_cost_usd": 0.0, "usage": {}}))
     sys.exit(0)
+# The first call asks for the tests.
+if plan and not os.listdir(calls):
+    sys.stdin.read()
+    with open(plan, "rb") as saved:
+        answer, _, end = saved.read().rpartition(b'\n{"type": "exit", ')
+    with open(f"{calls}/{time.time_ns()}-{os.getpid()}.jsonl", "wb") as log:
+        log.write(answer + b'\n{"type": "exit", ' + end)
+    sys.stdout.buffer.write(answer)
+    sys.stdout.buffer.flush()
+    code = json.loads(b"{" + end)["code"]
+    sys.exit(code if code >= 0 else 128 - code)
 # A new version in the middle of the run could remove this one.
 os.environ["DISABLE_AUTOUPDATER"] = "1"
 command = ["bwrap", "--die-with-parent", "--unshare-pid", "--dev-bind", "/", "/", "--proc", "/proc"]
@@ -168,13 +179,29 @@ def calls_of(files):
 
 def hidden_dirs(args):
     """Where the fixes, their tests, earlier results and checkouts of other cases are."""
-    paths = {Path(path).resolve() for path in (tempfile.gettempdir(), "/tmp", args.workdir, args.out.resolve().parent, HERE.resolve().parents[1], *args.hide)}
+    paths = {Path(path).resolve() for path in (tempfile.gettempdir(), "/tmp", args.workdir, args.out.resolve().parent, HERE.resolve().parents[1], *args.hide, *filter(None, [args.replay]))}
     # One in another is hidden with it, and is not there any more to mount at.
     return sorted(str(path) for path in paths if not any(path != other and path.is_relative_to(other) for other in paths))
 
 
-def files_dir(args, case, direction):
-    return args.out.resolve().parent / "files" / f"{case['repo'].replace('/', '__')}-{case['commit'][:10]}-{direction}"
+def files_dir(args, case, direction, run=None):
+    return (run or args.out.resolve().parent) / "files" / f"{case['repo'].replace('/', '__')}-{case['commit'][:10]}-{direction}"
+
+
+def saved_plan(args, case, direction):
+    """The model's first answer in the run to replay. None if that run never asked it."""
+    if not args.replay:
+        return None
+    files = files_dir(args, case, direction, args.replay.resolve())
+    if not (files / "output.txt").is_file():
+        raise NotStarted(f"{files} holds no review that ended")
+    if failed := calls_of(files)["failed"]:
+        raise NotStarted(f"a call failed in the run to replay: {failed[0]}")
+    calls = sorted((files / "calls").glob("*.jsonl"))
+    # In a run with all stages others come first. An answer that can't be read is asked for again.
+    if calls and not calls_of(files)["limits"] and not any(b"probes" in path.read_bytes() for path in calls[:2]):
+        raise NotStarted(f"{calls[0]} has no answer with probes: was that run made with --probes-only?")
+    return str(calls[0]) if calls else None
 
 
 def spent(rows):
@@ -200,8 +227,11 @@ def review_direction(run, case, direction, lock):
     started = time.monotonic()
     result = {key: case[key] for key in ("repo", "language", "split", "commit")}
     result.update(direction=direction, usd=0.0)
+    if args.replay:
+        result["replayed"] = str(args.replay)
     files = files_dir(args, case, direction)
     shutil.rmtree(files, ignore_errors=True)
+    plan = saved_plan(args, case, direction)
     (files / "calls").mkdir(parents=True)
     with tempfile.TemporaryDirectory(dir=args.workdir, ignore_cleanup_errors=True) as scratch:
         project = Path(scratch).resolve() / "project"
@@ -221,7 +251,7 @@ def review_direction(run, case, direction, lock):
             raise NotStarted("brings its own settings for autoreview")
         if run.interrupted:
             raise Interrupted("interrupted while installing")
-        settings = (args.claude, hidden_dirs(args), str(project), str(files / "calls"), PROBE_STAGE if args.probes_only else None)
+        settings = (args.claude, hidden_dirs(args), str(project), str(files / "calls"), PROBE_STAGE if args.probes_only else None, plan)
         write_programs(project.parent / "bin", RECORDER.replace("SETTINGS", repr(settings)))
         # autoreview's own limits add up to three hours, if every test takes all of its time.
         report, output = review(args, project, commits, caches, ["--tier", "deep", "--execute", "probe" if args.probes_only else "repro,probe"], timeout=4 * 3600)
@@ -231,6 +261,8 @@ def review_direction(run, case, direction, lock):
     # A project that doesn't build gets no probes, which is a result.
     if not result["calls"] and not (args.probes_only and report and NO_PROBES in output):
         raise NotStarted(output[-1500:])
+    if args.replay and result["calls"] and not plan:
+        raise NotStarted("the run to replay never asked the model, so there was nothing to replay")
     # A case that causes one itself is tried again, and in the end listed as not done.
     if result["failed"]:
         raise Abandoned(result["failed"][0])
@@ -490,10 +522,15 @@ def main():
     parser.add_argument("--only", default="", help="only repositories with this in their name")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--probes-only", action="store_true", help="ask the model only for probes")
+    parser.add_argument("--replay", type=Path, help="with --probes-only: take the tests that the model wrote first from this directory of another run, to compare what is done with them; their cost counts again")
     parser.add_argument("--jobs", type=int, default=1, help="cases at the same time; tests have a time limit, so leave cores free")
     args = parser.parse_args()
     if args.step == "review" and not (args.workdir and shutil.which("bwrap")):
         parser.error("review needs --workdir and bubblewrap (bwrap)")
+    if args.replay and not args.probes_only:
+        parser.error("--replay needs --probes-only, as other calls would come first")
+    if args.replay and args.replay.resolve() == args.out.resolve().parent:
+        parser.error("--replay needs another run than --out, whose files are replaced")
     {"review": review_all, "template": template, "score": score}[args.step](args)
 
 

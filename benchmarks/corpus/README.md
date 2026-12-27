@@ -358,6 +358,13 @@ python3 benchmarks/corpus/shipped_review.py review --probes-only --workdir ~/shi
 python3 benchmarks/corpus/compare_probes.py --before ~/shipped-review/out/old-?/reviews.jsonl --after ~/shipped-review/out/new-?/reviews.jsonl
 ```
 
+If the versions differ only in what they do with the tests that the model wrote,
+add `--replay ~/shipped-review/out/old-1` for the new one. The model's first
+answer is then the one of that run, so what differs comes from the version and from
+later answers. (A review that ran out of time has a little more of it, as the
+first answer comes at once.) It shows nothing about changes of the prompt for that first
+answer, which the guides for each language belong to.
+
 Result of asking for inputs on which the code before and after the change differ
 (2026-12-27, 53 cases of all four languages without pytest's own, three runs of
 each version, both with #403, intervals of the difference drawn by repository):
@@ -381,9 +388,9 @@ each version, both with #403, intervals of the difference drawn by repository):
 - On 50 ordinary changes, one run each, before #403: something caught on 1 change
   without, on 5 with it. Of the 6 findings with it 4 are real defects, 1 is a
   real break that was probably wanted, and 1 is wrong.
-- Claude read these findings; no person has checked the verdicts. In every bug
-  case the old code is right, as the change undoes a fix, which favours this
-  prompt.
+- Claude read the findings on controls and ordinary changes, not each one on a
+  bug; no person has checked the verdicts. In every bug case the old code is
+  right, as the change undoes a fix, which favours this prompt.
 
 `stand_in.py` needs no model and no credentials. A program in the place of
 `claude` reports the bug and "writes" the shipped test. That test is known to
