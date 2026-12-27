@@ -53,6 +53,18 @@ pub fn rebuild(checkout: &Path, path: &str, patch: &str) -> Result<String, Strin
     unified_diff(path, &content, &after).ok_or_else(|| format!("{path} must not be empty"))
 }
 
+/// Why it isn't clear where `patch` belongs in `path`, if git can apply it to
+/// more than one place. Then only its line numbers say which one is meant.
+pub fn unclear_place(checkout: &Path, path: &str, patch: &str) -> Option<String> {
+    let content = std::fs::read_to_string(checkout.join(path)).ok()?;
+    let lines: Vec<&str> = content.lines().collect();
+    hunks(path, patch).ok()?.iter().find_map(|hunk| {
+        let old: Vec<&str> = hunk.old.iter().map(|line| line.trim_end_matches(['\r', '\n'])).collect();
+        let places = if old.is_empty() { 0 } else { lines.windows(old.len()).filter(|window| *window == old).count() };
+        (places > 1).then(|| format!("the lines it replaces are in {path} {places} times: {}", quote(&hunk.old.concat())))
+    })
+}
+
 /// The start of a text from the patch, short enough for one sentence.
 fn quote(text: &str) -> String {
     let first = text.trim().lines().next().unwrap_or_default().trim_end();
