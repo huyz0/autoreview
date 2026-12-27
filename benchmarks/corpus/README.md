@@ -392,6 +392,26 @@ each version, both with #403, intervals of the difference drawn by repository):
   bug; no person has checked the verdicts. In every bug case the old code is
   right, as the change undoes a fix, which favours this prompt.
 
+Result of correcting a probe that fails on base too (2026-12-27, the same 53
+cases, the three runs with the new prompt above against three that replay them):
+
+| A probe catches something | Without | With | Difference |
+| --- | ---: | ---: | ---: |
+| Bug, all 53 cases | 74% | 78% | +4 points (-1 to 9) |
+| Bug, the 35 training cases | 74% | 79% | +5 points (-2 to 12) |
+| Bug, the 18 validation cases | 74% | 76% | +2 points (0 to 6) |
+| Control, all 53 cases | 2% | 3% | +1 point (0 to 2) |
+| Reported usage per review | $0.061 | $0.065 | |
+
+- 11 probes on a bug had been dismissed as they failed on base too. Corrected, 8 of
+  them catch the bug, 7 of which add a catch to their review. Ten of the 11 only had
+  a mistake in their own setup. The interval includes 0, as the corrections are in
+  few repositories and other results change by chance.
+- On controls 12 probes were corrected. 9 pass, and 3 show the true defects of
+  attrs ce89f5d1. In 50 ordinary changes 5 were corrected, and all pass.
+- No correction led to a wrong finding, by Claude's reading; no person has checked
+  the verdicts.
+
 `stand_in.py` needs no model and no credentials. A program in the place of
 `claude` reports the bug and "writes" the shipped test. That test is known to
 fail on the head and pass on the base, so any other result is a fault or a
