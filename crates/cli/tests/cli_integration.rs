@@ -454,6 +454,10 @@ fn replay_excludes_unmodeled_keyed_cleanup() {
 
 #[test]
 fn no_patch_in_the_report_shows_a_credential() {
+    if !ast_grep_available() {
+        eprintln!("skipping: ast-grep not on PATH");
+        return;
+    }
     let key = format!("sk-ant-api03-{}xYz12_-AA", "Ab3dEf6hIj9kLm2n".repeat(5));
     let source = |call: &str| format!("import anthropic\n\nclient = anthropic.Anthropic(api_key=\"{key}\")\n{call}(1)\n");
     let repo = init_repo(&[("a.py", &source("run"))]);
