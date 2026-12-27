@@ -65,7 +65,8 @@ impl TestLanguage {
             Self::Rust => "cargo test --offline --quiet {name}",
             // Without `-v`, a skipped test looks like one that passed.
             Self::Go => "go test {dir} -v -count=1{race} -run '^{name}$'",
-            Self::Python => "python -m pytest -q -p no:cacheprovider {file}::{name}",
+            // `PYTEST_RESULTS` tells a skipped test from one that passed.
+            Self::Python => "python -m pytest -q -rfEsxXp -p no:cacheprovider {file}::{name}",
             Self::JavaScript | Self::TypeScript => {
                 if jest {
                     "npx --no-install jest {file} -t '{name}'"

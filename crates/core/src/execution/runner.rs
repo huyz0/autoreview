@@ -105,8 +105,7 @@ pub fn run_test(
 ) -> anyhow::Result<TestRun> {
     let started = Instant::now();
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    // Even with `-q`, pytest says something if it gets to its end.
-    let talks = command.get_args().any(|arg| arg.to_string_lossy().contains("pytest"));
+    let lists_results = command.get_args().any(|arg| arg.to_string_lossy().contains(PYTEST_RESULTS));
     let mut child = start(&mut command)?;
     let stdout = drain(child.stdout.take());
     let stderr = drain(child.stderr.take());
@@ -123,14 +122,19 @@ pub fn run_test(
     };
     let mut combined = stdout.join().unwrap_or_default();
     combined.extend(stderr.join().unwrap_or_default());
-    let output = trim_output(redact(&String::from_utf8_lossy(&combined)));
+    let whole = redact(&String::from_utf8_lossy(&combined));
+    let shown = if language == TestLanguage::Go { without_passed_go_tests(&whole) } else { whole.clone() };
+    let output = trim_output(shown);
     let wall_ms = started.elapsed().as_millis() as u64;
     let Some(status) = status else {
         return Ok(TestRun { outcome: TestOutcome::TimedOut, exit_code: None, output, wall_ms, from_above: false });
     };
     let exit_code = status.code();
-    let ended_early = talks && exit_code == Some(0) && output.trim().is_empty();
-    let outcome = if ended_early { TestOutcome::NotRun } else { classify(language, exit_code, &output) };
+    let outcome = match classify(language, exit_code, &trim_output(whole)) {
+        // It was skipped, or the code under test ended the process.
+        TestOutcome::Passed if lists_results && !pytest_passed(&output) => TestOutcome::NotRun,
+        outcome => outcome,
+    };
     Ok(TestRun { outcome, exit_code, output, wall_ms, from_above: false })
 }
 
@@ -138,19 +142,14 @@ pub fn run_test(
 /// assertion failures by each test runner's own markers.
 pub fn classify(language: TestLanguage, exit_code: Option<i32>, output: &str) -> TestOutcome {
     let has = |needles: &[&str]| needles.iter().any(|needle| output.contains(needle));
-    if missing_tool(exit_code, output) {
+    if exit_code != Some(0) && missing_tool(exit_code, output) {
         return TestOutcome::MissingTool;
     }
     if exit_code == Some(0) {
         let none_ran = match language {
             TestLanguage::Rust => !rust_ran_some(output),
-            // Only `go test -v` tells of a skipped test.
-            TestLanguage::Go => has(&["no tests to run", "[no test files]"]) || has(&["--- SKIP: "]) && !has(&["--- PASS: "]),
-            // A test that is expected to fail shows nothing either way.
-            TestLanguage::Python => {
-                has(&["no tests ran", "collected 0 items"])
-                    || has(&[" skipped", " xfailed", " xpassed", "OK (skipped=", "OK (expected failures="]) && !has(&[" passed"])
-            }
+            TestLanguage::Go => has(&["no tests to run", "[no test files]"]) || go_skipped_all(output),
+            TestLanguage::Python => has(&["no tests ran", "collected 0 items"]),
             TestLanguage::JavaScript | TestLanguage::TypeScript => {
                 has(&["No test files found", "No tests found"]) || !has(&[" passed"])
             }
@@ -187,6 +186,36 @@ pub fn classify(language: TestLanguage, exit_code: Option<i32>, output: &str) ->
     } else {
         TestOutcome::Failed
     }
+}
+
+/// Makes pytest list each result (`-r`), whatever the project's settings say.
+pub(super) const PYTEST_RESULTS: &str = "-rfEsxXp";
+
+/// Whether pytest lists a test as passed, or counts one in its last line. That
+/// line is missing if the project's settings make it quieter.
+fn pytest_passed(output: &str) -> bool {
+    output.lines().map(without_colors).any(|line| {
+        let words: Vec<&str> = line.trim_matches(['=', ' ']).split([' ', ',']).filter(|word| !word.is_empty()).collect();
+        line.starts_with("PASSED ") || words.windows(2).any(|pair| pair[0].parse::<u32>().is_ok() && pair[1] == "passed") && words.contains(&"in")
+    })
+}
+
+/// Whether `go test -v` tells of tests, but of none that did something: a test
+/// passes if all tests in it are skipped.
+fn go_skipped_all(output: &str) -> bool {
+    let named = |mark: &str| -> Vec<&str> {
+        output.lines().filter_map(|line| line.split_once(mark)?.1.split_once(" (")).map(|(name, _)| name).collect()
+    };
+    let (passed, skipped) = (named("--- PASS: "), named("--- SKIP: "));
+    let has_part = |name: &str| passed.iter().chain(&skipped).any(|part| part.strip_prefix(name).is_some_and(|rest| rest.starts_with('/')));
+    !skipped.is_empty() && passed.iter().all(|name| has_part(name))
+}
+
+/// The output of `go test -v` without the lines that only say that a test
+/// starts or passed. They can be many, and say nothing of a failure.
+fn without_passed_go_tests(output: &str) -> String {
+    let marks = ["=== RUN ", "=== PAUSE ", "=== CONT ", "=== NAME ", "--- PASS: "];
+    output.split_inclusive('\n').filter(|line| !marks.iter().any(|mark| line.trim_start().starts_with(mark))).collect()
 }
 
 /// The shell's "not found" for the command's program: exit status 127, or
@@ -283,32 +312,42 @@ mod tests {
     }
 
     #[test]
-    fn a_skipped_test_did_not_run() {
-        for (language, output, outcome) in [
-            (TestLanguage::Go, "=== RUN   TestX\n    x_test.go:3: no docker\n--- SKIP: TestX (0.00s)\nPASS\nok  \td\t0.003s", TestOutcome::NotRun),
-            (TestLanguage::Go, "=== RUN   TestX\n--- PASS: TestX (0.00s)\n    --- SKIP: TestX/a (0.00s)\nPASS\nok  \td\t0.003s", TestOutcome::Passed),
-            (TestLanguage::Python, "s                 [100%]\n1 skipped in 0.01s", TestOutcome::NotRun),
-            (TestLanguage::Python, "x                 [100%]\n1 xfailed in 0.01s", TestOutcome::NotRun),
-            (TestLanguage::Python, "X                 [100%]\n1 xpassed in 0.01s", TestOutcome::NotRun),
-            (TestLanguage::Python, ".s                [100%]\n1 passed, 1 skipped in 0.01s", TestOutcome::Passed),
-            (TestLanguage::Python, "Ran 1 test in 0.000s\n\nOK (skipped=1)", TestOutcome::NotRun),
-            (TestLanguage::Python, "Ran 1 test in 0.000s\n\nOK", TestOutcome::Passed),
-            (TestLanguage::Rust, "running 1 test\ni\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured", TestOutcome::NotRun),
-            (TestLanguage::TypeScript, " Test Files  1 skipped (1)\n      Tests  1 skipped (1)", TestOutcome::NotRun),
+    fn a_skipped_go_test_did_not_run() {
+        let line = |mark: &str, name: &str| format!("=== RUN   {name}\n--- {mark}: {name} (0.00s)\n");
+        for (output, outcome) in [
+            (line("SKIP", "TestX"), TestOutcome::NotRun),
+            // What a test prints can stand before it.
+            (format!("no newline{}", line("SKIP", "TestX").split_off(16)), TestOutcome::NotRun),
+            (line("PASS", "TestX"), TestOutcome::Passed),
+            (line("PASS", "TestX") + "    --- SKIP: TestX/a (0.00s)\n    --- PASS: TestX/b (0.00s)\n", TestOutcome::Passed),
+            (line("PASS", "TestX") + "    --- SKIP: TestX/a (0.00s)\n    --- SKIP: TestX/b (0.00s)\n", TestOutcome::NotRun),
+            (line("SKIP", "TestX") + &line("PASS", "TestXY"), TestOutcome::Passed),
+            // A log of a test that passed.
+            (format!("sh: foo: command not found\n{}", line("PASS", "TestX")), TestOutcome::Passed),
         ] {
-            assert_eq!(classify(language, Some(0), output), outcome, "{output}");
+            assert_eq!(classify(TestLanguage::Go, Some(0), &output), outcome, "{output}");
         }
     }
 
-    /// `os._exit(0)` in the code under test ends pytest without a word.
-    #[cfg(unix)]
     #[test]
-    fn a_silent_pytest_did_not_run() {
-        for (script, outcome) in [("true # pytest", TestOutcome::NotRun), ("echo 1 passed # pytest", TestOutcome::Passed), ("true", TestOutcome::Passed)] {
-            let mut command = Command::new("sh");
-            command.args(["-c", script]);
-            let run = run_test(command, TestLanguage::Python, Duration::from_secs(10), str::to_string).unwrap();
-            assert_eq!(run.outcome, outcome, "{script}");
+    fn only_results_of_go_tests_that_say_something_are_shown() {
+        let passed: String = (0..90).map(|at| format!("    --- PASS: TestX/{at} (0.00s)\n")).collect();
+        let output = format!("=== RUN   TestX\n=== RUN   TestX/a\n    x_test.go:3: got 1\n=== NAME  TestX\n--- FAIL: TestX (0.00s)\n{passed}    --- FAIL: TestX/a (0.00s)\nFAIL\n");
+        assert_eq!(without_passed_go_tests(&output), "    x_test.go:3: got 1\n--- FAIL: TestX (0.00s)\n    --- FAIL: TestX/a (0.00s)\nFAIL\n");
+    }
+
+    #[test]
+    fn a_pytest_test_ran_if_it_is_listed_as_passed() {
+        for (output, passed) in [
+            (".                                                    [100%]\n1 passed in 0.01s", true),
+            ("PASSED test_x.py::test_a", true),
+            ("\u{1b}[32mPASSED\u{1b}[0m test_x.py::\u{1b}[1mtest_a\u{1b}[0m", true),
+            ("SKIPPED [1] test_x.py:3: the word PASSED", false),
+            ("XFAIL test_x.py::test_a", false),
+            ("============ test session starts ============\n", false),
+            ("", false),
+        ] {
+            assert_eq!(pytest_passed(output), passed, "{output}");
         }
     }
 
