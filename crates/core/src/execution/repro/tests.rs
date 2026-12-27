@@ -330,6 +330,15 @@ fn a_passing_test_does_not_reproduce_and_leaves_the_finding_alone() {
 }
 
 #[test]
+fn a_judge_can_quote_code() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let backend = Scripted::new(&[draft(GOOD_TEST), verdict(true).replace("hi-1", "\"hi-1\"")]);
+    let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
+    assert_eq!(run.reproduction.status, ReproStatus::Reproduced);
+    assert_eq!(run.reproduction.reason, "the assertion shows \"hi-1\"");
+}
+
+#[test]
 fn a_judge_no_is_not_reproduced() {
     let Some((_scratch, env)) = go_env() else { return };
     let backend = Scripted::new(&[draft(GOOD_TEST), verdict(false)]);

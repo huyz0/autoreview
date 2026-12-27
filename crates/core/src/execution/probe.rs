@@ -24,7 +24,7 @@ use super::runner::{TestOutcome, TestRun};
 use super::workspace::PlaceMode;
 use super::{ExecutionEnv, Side};
 use crate::agents::claude_code::{AgentBackend, InvokeRequest, Usage};
-use crate::agents::contract::extract_last_fenced_block;
+use crate::agents::contract::{extract_last_fenced_block, read_verdict};
 
 /// The tool name probe findings carry.
 pub const TOOL: &str = "autoreview-execution";
@@ -536,7 +536,7 @@ impl Session<'_> {
         };
         let prompt = judge_prompt(change, &at, intent, probe, first, failure, base);
         let text = self.ask(JUDGE, prompt, self.options.judge_model, 1, Vec::new())?;
-        let judgement = Self::json(&text).context("the judge's answer did not match the contract")?;
+        let judgement = read_verdict(&text).context("the judge's answer did not match the contract")?;
         Ok((at, judgement))
     }
 
