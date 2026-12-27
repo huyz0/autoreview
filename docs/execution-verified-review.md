@@ -122,11 +122,13 @@ above `high`, with the tags `probe-test` and `reproduced` and the test in
 so `--changed-lines` applies. Meta saw about 6% of such tests catch
 something; most probes pass, which costs a test run and nothing else.
 
-The report's coverage says so (`probes_missing`) if the model gives no answer,
-if its answer or some of its probes can't be read, if the review's time runs
-out, or if a call of the model fails or the test hangs on base, so that it stays
-open whether a probe shows a bug. A probe that never builds or runs, or hangs
-on the change, is only printed as inconclusive.
+An answer that can't be read is asked for once more. The report's coverage says
+so (`probes_missing`) if the model gives no answer, if its answer or some of its
+probes can't be read, if the review's time runs out, or if a call of the model
+fails or the test hangs on base, so that it stays open whether a probe shows a
+bug. A probe that never builds or runs, or hangs on the change, is only printed
+as inconclusive. A repair can move a test to another file, if the test runner
+doesn't pick up the first one.
 
 A probe without a location still runs; the writer is asked for the line only if
 the probe fails on the change and not on base.
@@ -489,10 +491,11 @@ config.
 
 ## Cost
 
-A probe pass costs one planning call, up to `repairRounds` repair calls per
-broken probe, one more call for a probe that appends to a file that isn't in
-the repository, one for a probe that fails but has no location, one judge call
-per probe that fails on head only, and the test runs.
+A probe pass costs one planning call, one more if its answer can't be read, up
+to `repairRounds` repair calls per broken probe, one more call for a probe that
+appends to a file that isn't in the repository, one for a probe that fails but
+has no location, one judge call per probe that fails on head only, and the test
+runs.
 
 Each tested finding costs one to `1 + repairRounds` writer calls, one judge
 call, and up to twice `flakeRuns` test runs (one more if base times out, and
