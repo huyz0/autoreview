@@ -1,14 +1,33 @@
 use std::collections::HashMap;
 
-use autoreview_schema::{Finding, SuppressedFinding, SuppressedReason};
+use autoreview_schema::{Finding, FindingSourceKind, FixLabel, FixVerification, SuppressedFinding, SuppressedReason};
+
+use crate::execution::repro::{is_reproduced, rank};
 
 pub struct DedupeResult {
     pub findings: Vec<Finding>,
     pub suppressed: Vec<SuppressedFinding>,
 }
 
+/// Which of two duplicates is kept, first, and which is dropped. Between
+/// models, a proven fix and then a test that showed the bug say more than
+/// their confidence.
+fn choose(existing: Finding, finding: Finding) -> (Finding, Finding) {
+    let by_models = [&existing, &finding].iter().all(|finding| finding.source.kind == FindingSourceKind::Agent);
+    let proof = |finding: &Finding| {
+        let fixed = FixVerification::of(finding).is_some_and(|fix| fix.label == FixLabel::Verified);
+        by_models.then(|| (is_reproduced(finding) && fixed, is_reproduced(finding)))
+    };
+    let order = proof(&finding).cmp(&proof(&existing)).then(finding.confidence.total_cmp(&existing.confidence));
+    let (mut kept, dropped) = if order.is_gt() { (finding, existing) } else { (existing, finding) };
+    if by_models && is_reproduced(&kept) && rank(&dropped.severity) < rank(&kept.severity) {
+        kept.severity = dropped.severity;
+    }
+    (kept, dropped)
+}
+
 /// Exact-fingerprint dedupe: when two findings share a primary fingerprint,
-/// keep the higher-confidence one (analyzers are always 1.0, so this favors
+/// keep the one that `choose` picks, mostly the higher-confidence one (analyzers are always 1.0, so this favors
 /// analyzer/learned-rule findings over an agent re-reporting the same code).
 /// Fuzzy (cross-tool, near-miss) dedupe is `dedupe_fuzzy`, a separate pass.
 pub fn dedupe_exact(findings: Vec<Finding>) -> DedupeResult {
@@ -22,11 +41,7 @@ pub fn dedupe_exact(findings: Vec<Finding>) -> DedupeResult {
                 by_fingerprint.insert(key, finding);
             }
             Some(existing) => {
-                let (kept, dropped) = if existing.confidence >= finding.confidence {
-                    (existing, finding)
-                } else {
-                    (finding, existing)
-                };
+                let (kept, dropped) = choose(existing, finding);
                 suppressed.push(SuppressedFinding {
                     finding: dropped,
                     reason: SuppressedReason::Duplicate,
@@ -103,18 +118,12 @@ pub fn dedupe_fuzzy(
     'outer: for finding in sorted {
         for existing in kept.iter_mut() {
             if fuzzy_match(existing, &finding, line_window, title_threshold) {
-                if finding.confidence > existing.confidence {
-                    let dropped = std::mem::replace(existing, finding);
-                    suppressed.push(SuppressedFinding {
-                        finding: dropped,
-                        reason: SuppressedReason::Duplicate,
-                    });
-                } else {
-                    suppressed.push(SuppressedFinding {
-                        finding,
-                        reason: SuppressedReason::Duplicate,
-                    });
-                }
+                let (keep, dropped) = choose(existing.clone(), finding);
+                *existing = keep;
+                suppressed.push(SuppressedFinding {
+                    finding: dropped,
+                    reason: SuppressedReason::Duplicate,
+                });
                 continue 'outer;
             }
         }
@@ -157,7 +166,7 @@ fn identified_by_same_analyzer(left: &Finding, right: &Finding) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use autoreview_schema::{FindingSource, FindingSourceKind, Location, LocationRange, Side};
+    use autoreview_schema::{FindingSource, Location, LocationRange, Severity, Side};
 
     fn make_finding(fingerprint: &str, confidence: f64, kind: FindingSourceKind) -> Finding {
         Finding {
@@ -220,6 +229,47 @@ mod tests {
             result.suppressed[0].finding.source.kind,
             FindingSourceKind::Agent
         );
+    }
+
+    #[test]
+    fn between_models_proof_comes_before_confidence() {
+        let with = |confidence, test: &str, label: &str, severity| {
+            let mut finding = make_finding("fp1", confidence, FindingSourceKind::Agent);
+            finding.severity = severity;
+            finding.meta = serde_json::from_value(serde_json::json!({
+                "reproduction": {"status": test, "reason": "", "attempts": 1},
+                "fixVerification": {"label": label, "checks": [], "rounds": 1}
+            }))
+            .unwrap();
+            finding
+        };
+        let fixed = with(0.9, "reproduced", "verified", Severity::Low);
+        let shown = with(0.95, "reproduced", "builds", Severity::Low);
+        let builds = with(0.97, "not_reproduced", "verified", Severity::High);
+        let plain = make_finding("fp1", 0.96, FindingSourceKind::Agent);
+        let tool = make_finding("fp1", 1.0, FindingSourceKind::Analyzer);
+        // Best first. A test keeps the worst severity.
+        for (order, severity) in [
+            (vec![&fixed, &shown, &builds], Severity::High),
+            (vec![&fixed, &shown], Severity::Low),
+            (vec![&fixed, &plain], Severity::High),
+            (vec![&shown, &builds, &plain], Severity::High),
+            (vec![&builds, &plain], Severity::High),
+            (vec![&tool, &fixed], Severity::High),
+        ] {
+            let mut findings: Vec<Finding> = order.iter().map(|&finding| finding.clone()).collect();
+            for turn in 0..findings.len() * 2 {
+                findings.rotate_left(1);
+                if turn == findings.len() {
+                    findings.reverse();
+                }
+                for result in [dedupe_exact(findings.clone()), dedupe_fuzzy(findings.clone(), 3, 0.55)] {
+                    let finding = &result.findings[0];
+                    assert_eq!((result.findings.len(), finding.confidence), (1, order[0].confidence));
+                    assert_eq!((finding.severity, &finding.meta), (severity, &order[0].meta));
+                }
+            }
+        }
     }
 
     #[test]

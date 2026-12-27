@@ -455,11 +455,8 @@ fn print_findings(findings: &[Finding]) {
             println!("    {line}");
         }
         if let Some(verification) = autoreview_schema::FixVerification::of(finding) {
-            let apply = if verification.label == autoreview_schema::FixLabel::Rejected {
-                String::new()
-            } else {
-                format!(" (`autoreview apply {}`)", finding.id)
-            };
+            let offered = verification.failure().is_none() && verification.passed(autoreview_schema::FixCheckKind::Applies);
+            let apply = if offered { format!(" (`autoreview apply {}`)", finding.id) } else { String::new() };
             println!("    fix {}{apply}", verification.summary());
         }
     }

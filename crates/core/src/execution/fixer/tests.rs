@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::process::Command;
 
 use autoreview_schema::{
-    ExecutionConfig, FindingFingerprints, FindingSource, FindingSourceKind, Location,
+    ExecutionConfig, FindingFingerprints, FindingSource, FindingSourceKind, FixCheckKind, FixCheckStatus, Location,
     LocationRange, Severity, Side as LineSide,
 };
 
@@ -239,7 +239,14 @@ fn edit(file: &str, old: &str) -> Edit {
 
 #[test]
 fn the_fixer_may_not_touch_tests_or_other_directories() {
-    let allowed = |files: &[&str]| allowed_files("pkg/clamp.go", files.iter().copied());
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("pkg")).unwrap();
+    for name in ["clamp.go", "limits.go", "a.go", "b.go"] {
+        std::fs::write(dir.path().join("pkg").join(name), "").unwrap();
+    }
+    run_git(dir.path(), &["init", "-q"]);
+    run_git(dir.path(), &["add", "."]);
+    let allowed = |files: &[&str]| allowed_files(dir.path(), "pkg/clamp.go", files.iter().copied());
     assert!(allowed(&["pkg/clamp.go", "pkg/limits.go"]).is_ok());
     assert!(allowed(&["pkg/clamp_test.go"])
         .unwrap_err()
@@ -251,6 +258,20 @@ fn the_fixer_may_not_touch_tests_or_other_directories() {
         .unwrap_err()
         .contains("only one file"));
     assert!(allowed(&["../etc/passwd"]).is_err());
+    assert!(allowed(&["pkg/new.go"]).unwrap_err().contains("not a committed file"));
+}
+
+#[test]
+fn a_finding_in_a_test_file_costs_no_model_call() {
+    let Some((_scratch, env)) = go_env() else {
+        return;
+    };
+    let backend = Scripted::new(&[]);
+    let mut finding = finding();
+    finding.location.path = "clamp_test.go".into();
+    let run = fix_finding(&env, &finding, "diff", &options(&backend), &mut gone);
+    assert!(run.reason.contains("is a test file"), "{}", run.reason);
+    assert!(backend.prompts.borrow().is_empty() && run.patch.is_none());
 }
 
 #[test]
