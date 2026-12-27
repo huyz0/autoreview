@@ -207,9 +207,9 @@ fn a_retry_is_told_of_the_last_fix_and_of_an_unreadable_answer() {
     assert_eq!((run.attempts, run.verification.expect("checked").label), (5, FixLabel::Builds));
     let prompts = backend.prompts.borrow();
     for (prompt, told, not_told) in [
-        (2, &["+\treturn w\n", "undefined: w", "could not be read (invalid JSON", "<answer>\n```json\n{\"skip\"", "é\n(cut here)"][..], &["I think"][..]),
+        (2, &["+\treturn w\n", "undefined: w", "could not be read (invalid JSON", "<answer>\n```json\n{\"skip\"", "é\n(a part is left out here)\né", "é\" oops}"][..], &["I think"][..]),
         (3, &["+\treturn w\n", "undefined: w", "could not be read (no ```json block)", "Sorry, what?"], &["oops", "ééé"]),
-        (4, &["return elsewhere", "could not be used: clamp.go: `old` was not found"], &["+\\treturn w", "undefined: w", "Sorry"]),
+        (4, &["+\treturn w\n", "undefined: w", "return elsewhere", "could not be used: clamp.go: `old` was not found"], &["Sorry"]),
     ] {
         for text in told {
             assert!(prompts[prompt].contains(text), "{text}: {}", prompts[prompt]);
@@ -217,7 +217,7 @@ fn a_retry_is_told_of_the_last_fix_and_of_an_unreadable_answer() {
         for text in not_told {
             assert!(!prompts[prompt].contains(text), "{text}: {}", prompts[prompt]);
         }
-        assert!(prompts[prompt].len() < 25_000);
+        assert!(prompts[prompt].len() < 25_000, "{}", prompts[prompt].len());
     }
 }
 

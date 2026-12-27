@@ -7,6 +7,7 @@ use std::path::Path;
 use std::process::Command;
 
 const MAX_INLINE_DIFF_CHARS: usize = 20_000;
+const MAX_LISTED_FILES: usize = 500;
 const LEFT_OUT: &str = "(lines left out)\n";
 
 /// The diff text handed to specialists: inline if small enough, otherwise
@@ -228,9 +229,14 @@ fn is_test(part: &str) -> bool {
         .any(autoreview_core::is_test_source)
 }
 
-/// Whether a file's part of a diff is about `path`, by its header. A name
-/// that git writes in quotes is not recognised.
+/// Whether a file's part of a diff is about `path`, by its header.
 fn is_about(part: &str, path: &str) -> bool {
+    let quoted = in_quotes(path);
+    if quoted != path {
+        // Git writes such a name in quotes, the `b/` as well.
+        let starts = ["+++ \"b/", "--- \"a/", "rename to \"", "copy to \""];
+        return header(part).any(|line| starts.iter().any(|start| line.strip_prefix(start).and_then(|rest| rest.strip_suffix('"')) == Some(&quoted)));
+    }
     let whole = format!("diff --git a/{path} b/{path}");
     let deleted = format!("--- a/{path}");
     let names = ["+++ b/", "rename to ", "copy to "];
@@ -238,6 +244,22 @@ fn is_about(part: &str, path: &str) -> bool {
     header.contains(&whole.as_str())
         || header.contains(&deleted.as_str()) && header.contains(&"+++ /dev/null")
         || header.iter().any(|line| names.iter().any(|name| line.strip_prefix(name) == Some(path)))
+}
+
+/// What git writes for `path` between quotes, if it needs any.
+fn in_quotes(path: &str) -> String {
+    let mut out = String::new();
+    for c in path.chars() {
+        match c {
+            '"' | '\\' => out.extend(['\\', c]),
+            '\t' => out.push_str("\\t"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            c if c.is_ascii_control() => out.push_str(&format!("\\{:03o}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// The lines of one file's numbered diff that are nearest to `line` of the
@@ -291,11 +313,15 @@ fn shorten(line: &str) -> Cow<'_, str> {
 }
 
 fn file_list(files: &[autoreview_core::FileChange]) -> String {
-    files
+    let mut lines: Vec<_> = files
         .iter()
+        .take(MAX_LISTED_FILES)
         .map(|f| format!("- {} (+{} -{})", f.path, f.additions, f.deletions))
-        .collect::<Vec<_>>()
-        .join("\n")
+        .collect();
+    if files.len() > MAX_LISTED_FILES {
+        lines.push(format!("- and {} more", files.len() - MAX_LISTED_FILES));
+    }
+    lines.join("\n")
 }
 
 pub(super) fn changed_file_context(files: &[autoreview_core::FileChange]) -> String {
@@ -341,6 +367,41 @@ mod about_tests {
         };
         let files = [change("big.txt", None), change("new.txt", Some("old.txt")), change("test.txt", None)];
         places.map(|place| super::diff_about(repo.path(), "HEAD~1", "HEAD", &files, place))
+    }
+
+    /// Git's own quotes, for all that needs them.
+    #[test]
+    fn a_name_that_git_quotes_is_known() {
+        let repo = tempfile::tempdir().unwrap();
+        let git = |args: &[&str]| {
+            let output = Command::new("git").args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"]).args(args).current_dir(repo.path()).output().unwrap();
+            assert!(output.status.success());
+        };
+        git(&["init", "-q"]);
+        git(&["commit", "-q", "--allow-empty", "-m", "base"]);
+        let names = ["a\"b.go", "a\\b.go", "a\tb.go", "a\nb.go", "a\rb.go", "a\u{1}b.go", "a\u{7f}b.go", "é\"b.go", "a b.go"];
+        for name in names {
+            std::fs::write(repo.path().join(name), "x\n").unwrap();
+        }
+        git(&["add", "-A"]);
+        git(&["commit", "-qm", "head"]);
+        let added = super::review_diff(repo.path(), "HEAD~1", "HEAD").unwrap();
+        git(&["rm", "-q", "--", "a*", "é*"]);
+        git(&["commit", "-qm", "none"]);
+        let deleted = super::review_diff(repo.path(), "HEAD~1", "HEAD").unwrap();
+        for diff in [added, deleted] {
+            for name in names {
+                assert_eq!(super::split_by_file(&diff).iter().filter(|part| super::is_about(part, name)).count(), 1, "{name:?} {diff}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_long_list_of_files_is_cut() {
+        let change = |at: usize| FileChange { path: format!("{at}.txt"), old_path: None, additions: 1, deletions: 0 };
+        let list = |count: usize| super::file_list(&(1..=count).map(change).collect::<Vec<_>>());
+        assert!(list(500).ends_with("- 500.txt (+1 -0)"));
+        assert!(list(502).ends_with("- 500.txt (+1 -0)\n- and 2 more"));
     }
 
     #[test]

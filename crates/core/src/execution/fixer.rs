@@ -116,13 +116,14 @@ impl Session<'_> {
         let checkout = env.checkout(Side::Head);
         let commit = git(checkout, &["rev-parse", "HEAD"])?;
         let rounds = 1 + env.config.fix.fix_rounds;
-        // The model starts anew each time, so it is told what was tried last.
-        let mut tried = failed_suggestion(finding);
-        let mut unreadable: Option<String> = None;
+        // The model starts anew each time, so it is told of the last patch that
+        // failed a check, and of an answer since then that gave no patch.
+        let mut failed = failed_suggestion(finding);
+        let mut unusable: Option<String> = None;
         for attempt in 1..=rounds {
             run.attempts = attempt;
             reset(env, &commit)?;
-            let feedback: Vec<&str> = [&tried, &unreadable].into_iter().flatten().map(String::as_str).collect();
+            let feedback: Vec<&str> = [&failed, &unusable].into_iter().flatten().map(String::as_str).collect();
             let request = InvokeRequest {
                 prompt: fix_prompt(finding, diff, &feedback),
                 system_prompt: "You fix reported bugs with the smallest correct code change."
@@ -140,7 +141,7 @@ impl Session<'_> {
                 Err(problem) => {
                     run.retries.push(format!("unreadable answer: {problem}"));
                     let answer = result.final_text.rfind("```json").map_or(result.final_text.as_str(), |at| &result.final_text[at..]);
-                    unreadable = Some(format!(
+                    unusable = Some(format!(
                         "Your last answer could not be read ({problem}):\n<answer>\n{}\n</answer>\n\
                          End with exactly one fenced ```json block holding valid JSON: escape tabs, newlines and quotes inside strings.",
                         shorten(answer)
@@ -148,7 +149,6 @@ impl Session<'_> {
                     continue;
                 }
             };
-            unreadable = None;
             if draft.skip {
                 run.reason = format!("no fix: {}", draft.reason);
                 return Ok(());
@@ -161,13 +161,14 @@ impl Session<'_> {
                         problem.lines().next().unwrap_or_default()
                     ));
                     let edits = serde_json::to_string_pretty(&draft.edits)?;
-                    tried = Some(format!("These edits:\n<edits>\n{}\n</edits>\ncould not be used: {}", shorten(&edits), shorten(&problem)));
+                    unusable = Some(format!("The edits of your last answer:\n<edits>\n{}\n</edits>\ncould not be used: {}", shorten(&edits), shorten(&problem)));
                     continue;
                 }
             };
             let verification = check_model_fix(env, finding, &patch, attempt, finding_gone)?;
             let rejected = verification.label == FixLabel::Rejected;
-            tried = failed_patch(&patch, &verification);
+            failed = failed_patch(&patch, &verification);
+            unusable = None;
             run.patch = Some(patch);
             run.verification = Some(verification);
             if !rejected {
@@ -204,12 +205,15 @@ fn failed_patch(patch: &str, verification: &FixVerification) -> Option<String> {
     ))
 }
 
-/// The start of a text that is too long to show in a prompt.
+/// The start and the end of a text that is too long to show in a prompt.
 fn shorten(text: &str) -> Cow<'_, str> {
-    match text.char_indices().nth(MAX_SHOWN_CHARS) {
-        Some((end, _)) => format!("{}\n(cut here)", &text[..end]).into(),
-        None => text.into(),
+    let half = MAX_SHOWN_CHARS / 2;
+    if text.chars().count() <= MAX_SHOWN_CHARS {
+        return text.into();
     }
+    let start: String = text.chars().take(half).collect();
+    let end = text.char_indices().rev().nth(half - 1).map_or(0, |(at, _)| at);
+    format!("{start}\n(a part is left out here)\n{}", &text[end..]).into()
 }
 
 /// Reads the fixer's JSON answer. Models often put raw tabs or newlines
