@@ -116,13 +116,21 @@ pub fn apply_patch_to_repo(repo_root: &Path, patch: &str) -> anyhow::Result<Appl
     }
 
     let before: Vec<Option<String>> = paths.iter().map(|path| std::fs::read_to_string(work.join(path)).ok()).collect();
-    let try_out = |options: &[&str]| Command::new("git").arg("apply").args(options).arg(&patch_path).current_dir(&work).output();
-    let mut trial = try_out(&[])?;
+    let try_out = |patch: &Path| Command::new("git").arg("apply").arg(patch).current_dir(&work).output();
+    let mut trial = try_out(&patch_path)?;
     if !trial.status.success() {
         // The patch applies in the repository, whose settings and attributes
         // can give files other line endings than the patch has. They don't
         // matter to the syntax.
-        trial = try_out(&["--ignore-whitespace", "--whitespace=nowarn"])?;
+        let plain = scratch.path().join("plain.patch");
+        std::fs::write(&plain, patch.replace("\r\n", "\n"))?;
+        for file in old_paths.iter().map(|path| work.join(path)) {
+            let Ok(content) = std::fs::read_to_string(&file) else { continue };
+            // The copy of a read-only file is read-only too.
+            std::fs::remove_file(&file)?;
+            std::fs::write(&file, content.replace("\r\n", "\n"))?;
+        }
+        trial = try_out(&plain)?;
     }
     anyhow::ensure!(
         trial.status.success(),
@@ -466,6 +474,13 @@ mod tests {
             let new = old.replace("{}", "{ g() }");
             assert_eq!(content(), if windows { new.replace('\n', "\r\n") } else { new });
             assert_eq!(std::fs::read(repo.path().join(".git/index")).unwrap(), index);
+
+            git(&["checkout", "-q", "sub/a.go"]);
+            let moved = patch.replace("+++ b/sub/a.go", "+++ b/sub/b.go").replace("--- a/sub/a.go", "similarity index 50%\nrename from sub/a.go\nrename to sub/b.go\n--- a/sub/a.go");
+            let moved = format!("diff --git a/sub/a.go b/sub/b.go\n{}", &moved[moved.find("similarity").unwrap()..]);
+            let outcome = apply_patch_to_repo(repo.path(), &moved).unwrap();
+            assert!(matches!(outcome, ApplyOutcome::Applied { .. }), "{attributes}{autocrlf}: {outcome:?}");
+            assert!(!repo.path().join("sub/a.go").exists() && repo.path().join("sub/b.go").exists());
         }
     }
 

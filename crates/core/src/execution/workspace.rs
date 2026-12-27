@@ -61,7 +61,7 @@ fn checkout_settings(settings: Option<OsString>) -> OsString {
     if !settings.is_empty() {
         settings.push(" ");
     }
-    settings.push("'core.hooksPath=/dev/null' 'core.fsmonitor=false' 'core.autocrlf=false' 'core.quotePath=false' 'diff.noprefix=false' 'apply.whitespace=nowarn' 'apply.ignoreWhitespace=no'");
+    settings.push("'core.hooksPath=/dev/null' 'core.fsmonitor=false' 'core.autocrlf=false' 'core.quotePath=false' 'diff.noprefix=false' 'apply.whitespace=nowarn'");
     settings
 }
 
