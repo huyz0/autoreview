@@ -1,9 +1,9 @@
 //! Phase 2 of execution-verified review: probe tests. The model infers
 //! what a change is for, names a few ways it could be wrong, and writes a
 //! test for each that asserts the intended behavior. A probe becomes a
-//! finding only if it fails on head every time, did not already fail on
-//! base, and a judge agrees the failure is a bug rather than an intended
-//! change of behavior. This follows Meta's intent-aware just-in-time
+//! finding only if it fails on head every time, passes on base every
+//! time (if it can run there), and a judge agrees the failure is a bug
+//! rather than an intended change of behavior. This follows Meta's intent-aware just-in-time
 //! catching tests (arXiv 2601.22832).
 
 use std::collections::HashMap;
@@ -16,7 +16,7 @@ use autoreview_schema::{AgentFinding, FindingSource, FindingSourceKind, Location
 
 use super::command::{check_relative_path, language_for_path};
 use super::repro::{
-    excerpt, language_guide, read_only_tools, run_on, run_on_base, side_result, ReproStatus, ReproTest, Reproduction,
+    excerpt, language_guide, read_only_tools, run_on, run_on_base_repeatedly, side_result, ReproStatus, ReproTest, Reproduction,
     BASE_TIMED_OUT, META_KEY, REPRODUCED_TAG,
 };
 use super::runner::{TestOutcome, TestRun};
@@ -435,7 +435,10 @@ impl Session<'_> {
                 return Ok((result(ProbeOutcome::Dismissed, format!("flaky: a repeat run ended {:?}", again.outcome)), None));
             }
         }
-        let base = run_on_base(self.env, &test)?;
+        let base = match run_on_base_repeatedly(self.env, &test)? {
+            Ok(base) => base,
+            Err(unstable) => return Ok((result(ProbeOutcome::Dismissed, unstable), None)),
+        };
         if base.as_ref().is_some_and(|run| run.outcome == TestOutcome::TimedOut) {
             anyhow::bail!("it fails on the change, but {BASE_TIMED_OUT}");
         }

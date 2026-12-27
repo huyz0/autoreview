@@ -13,7 +13,7 @@ use autoreview_core::execution::fixer::{fix_finding, FixRun, FixerOptions};
 use autoreview_core::load_config;
 use autoreview_schema::{AgentBackendKind, AutoreviewConfig, FixLabel, ReviewReport, SandboxMode};
 
-use super::apply::{apply_patch_to_repo, ApplyOutcome};
+use super::apply::{apply_patch_to_repo, note_unparsed, ApplyOutcome};
 use super::backend::{backend_available, backend_label, build_backend};
 use super::fix_check::{print_verification, scratch, CheckContext};
 use super::history::{find_finding_with_target, history_dir_for};
@@ -145,8 +145,9 @@ fn report_run(run: &FixRun, run_dir: &Path, finding_id: &str) -> anyhow::Result<
 
 fn apply(repo: &Path, patch: &str) -> anyhow::Result<()> {
     match apply_patch_to_repo(repo, patch)? {
-        ApplyOutcome::Applied => {
+        ApplyOutcome::Applied { unparsed } => {
             println!("Applied the fix. Review it with `git diff` before committing.");
+            note_unparsed(&unparsed);
             Ok(())
         }
         ApplyOutcome::FailedCheck { stderr }

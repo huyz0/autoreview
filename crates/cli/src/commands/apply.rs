@@ -4,15 +4,15 @@
 //! the patch against the current tree before it's ever actually applied,
 //! and — the tree-sitter re-parse validation previously deferred at M2 time
 //! — supported source files must still parse after applying the patch in
-//! a scratch directory. The actual checkout is written only after both
-//! checks pass.
+//! a scratch directory, or have no more syntax errors than before. The actual
+//! checkout is written only after both checks pass.
 
 use std::path::{Component, Path};
 use std::process::Command;
 
 use autoreview_core::execution::keep_test;
 use autoreview_core::execution::repro::{ReproStatus, Reproduction};
-use autoreview_core::parses_cleanly;
+use autoreview_core::{breaks_syntax, parses_cleanly};
 use autoreview_schema::Finding;
 
 use super::fix_check;
@@ -62,7 +62,8 @@ fn patched_file_paths(
 /// CLI-output plumbing around it.
 #[derive(Debug)]
 pub enum ApplyOutcome {
-    Applied,
+    /// `unparsed`: files that the parser rejects, as it did before.
+    Applied { unparsed: Vec<String> },
     FailedCheck { stderr: String },
     ApplyFailedAfterCheckPassed { stderr: String },
     RejectedAfterParseFailure { path: String },
@@ -114,6 +115,7 @@ pub fn apply_patch_to_repo(repo_root: &Path, patch: &str) -> anyhow::Result<Appl
         std::fs::copy(source, destination)?;
     }
 
+    let before: Vec<Option<String>> = paths.iter().map(|path| std::fs::read_to_string(work.join(path)).ok()).collect();
     let trial = Command::new("git")
         .args(["apply"])
         .arg(&patch_path)
@@ -124,7 +126,8 @@ pub fn apply_patch_to_repo(repo_root: &Path, patch: &str) -> anyhow::Result<Appl
         "patch validation failed: {}",
         String::from_utf8_lossy(&trial.stderr)
     );
-    for path in paths {
+    let mut unparsed = Vec::new();
+    for (path, before) in paths.into_iter().zip(before) {
         let file = work.join(&path);
         if file
             .symlink_metadata()
@@ -133,8 +136,11 @@ pub fn apply_patch_to_repo(repo_root: &Path, patch: &str) -> anyhow::Result<Appl
             let Ok(content) = std::fs::read_to_string(&file) else {
                 continue;
             };
-            if parses_cleanly(&file, &content) == Some(false) {
+            if breaks_syntax(&file, before.as_deref(), &content) {
                 return Ok(ApplyOutcome::RejectedAfterParseFailure { path });
+            }
+            if parses_cleanly(&file, &content) == Some(false) {
+                unparsed.push(path);
             }
         }
     }
@@ -145,11 +151,18 @@ pub fn apply_patch_to_repo(repo_root: &Path, patch: &str) -> anyhow::Result<Appl
         .current_dir(repo_root)
         .output()?;
     if apply.status.success() {
-        Ok(ApplyOutcome::Applied)
+        Ok(ApplyOutcome::Applied { unparsed })
     } else {
         Ok(ApplyOutcome::ApplyFailedAfterCheckPassed {
             stderr: String::from_utf8_lossy(&apply.stderr).trim().to_string(),
         })
+    }
+}
+
+/// Says for which files the syntax check couldn't tell much.
+pub fn note_unparsed(paths: &[String]) {
+    for path in paths {
+        println!("Note: autoreview's parser rejects {path}, as it did before the patch, so its syntax wasn't fully checked. Build it before committing.");
     }
 }
 
@@ -219,12 +232,13 @@ pub fn run_apply(repo_root: &Path, finding_id: &str, check: Option<CheckOptions>
     }
 
     match apply_patch_to_repo(repo_root, patch)? {
-        ApplyOutcome::Applied => {
+        ApplyOutcome::Applied { unparsed } => {
             println!(
                 "Applied patch for finding {finding_id} ({}): {}",
                 finding.title, suggestion.description
             );
             println!("Review the change with `git diff` before committing.");
+            note_unparsed(&unparsed);
         }
         ApplyOutcome::FailedCheck { stderr } => {
             println!("Patch for finding {finding_id} failed the sanity check (`git apply --check`) — not applying.");
@@ -411,13 +425,25 @@ mod tests {
         assert!(!repo.path().join("clamp_repro_test.go").exists());
     }
 
+    /// The parser doesn't know all that compilers accept.
+    #[test]
+    fn a_file_that_the_parser_rejected_before_can_be_patched() {
+        let old = "package main\n\nfunc main() {}\n\nvar m = new(map[string]int{\"a\": 1})\n";
+        for (body, applied) in [("{ main() }", true), ("{ ( }", false)] {
+            let repo = init_repo(&[("odd.go", old)]);
+            let patch = autoreview_core::text_edits::unified_diff("odd.go", old, &old.replace("{}", body)).unwrap();
+            let outcome = apply_patch_to_repo(repo.path(), &patch).unwrap();
+            assert_eq!(matches!(&outcome, ApplyOutcome::Applied { unparsed } if unparsed == &["odd.go"]), applied, "{outcome:?}");
+        }
+    }
+
     #[test]
     fn applies_a_clean_patch_to_the_working_tree() {
         let repo = init_repo(&[("main.go", "package main\n\nfunc main() {}\n")]);
         let patch = make_patch("", " println(\"hi\") ");
         let outcome = apply_patch_to_repo(repo.path(), &patch).unwrap();
         assert!(
-            matches!(outcome, ApplyOutcome::Applied),
+            matches!(outcome, ApplyOutcome::Applied { .. }),
             "expected Applied, got {outcome:?}"
         );
         let content = std::fs::read_to_string(repo.path().join("main.go")).unwrap();

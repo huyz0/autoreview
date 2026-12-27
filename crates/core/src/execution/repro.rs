@@ -387,6 +387,27 @@ pub(super) fn run_on_base(env: &ExecutionEnv, test: &ReproTest) -> anyhow::Resul
     Ok(run.filter(|run| matches!(run.outcome, TestOutcome::Passed | TestOutcome::Failed | TestOutcome::TimedOut)))
 }
 
+/// `run_on_base`, but a pass only counts if it lasts for `flakeRuns` runs, as
+/// a failure on head must: a test that also fails now and then without the
+/// bug shows nothing, and later turns down a correct fix. `Err` says how it
+/// was unstable. A repeat run that times out leaves it open, like a first one.
+pub(super) fn run_on_base_repeatedly(env: &ExecutionEnv, test: &ReproTest) -> anyhow::Result<Result<Option<TestRun>, String>> {
+    let first = run_on_base(env, test)?;
+    if first.as_ref().is_none_or(|run| run.outcome != TestOutcome::Passed) {
+        return Ok(Ok(first));
+    }
+    for _ in 1..env.config.flake_runs {
+        let again = run_on(env, Side::Base, test)?;
+        if again.outcome == TestOutcome::TimedOut {
+            return Ok(Ok(Some(again)));
+        }
+        if again.outcome != TestOutcome::Passed {
+            return Ok(Err(format!("flaky: a repeat run before the change ended {:?}", again.outcome)));
+        }
+    }
+    Ok(Ok(first))
+}
+
 /// Tries to reproduce `finding` with a test. Never fails: every problem
 /// becomes an inconclusive reproduction.
 pub fn reproduce(
@@ -538,7 +559,14 @@ impl Session<'_> {
                 return Ok(Step::Done(result));
             }
         }
-        let base = run_on_base(self.env, &test)?;
+        let base = match run_on_base_repeatedly(self.env, &test)? {
+            Ok(base) => base,
+            Err(unstable) => {
+                result.reason = unstable;
+                result.test = Some(test);
+                return Ok(Step::Done(result));
+            }
+        };
         if let Some(base) = base.as_ref().filter(|run| run.outcome == TestOutcome::TimedOut) {
             result.base = Some(side_result(base));
             result.reason = BASE_TIMED_OUT.into();

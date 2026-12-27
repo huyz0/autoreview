@@ -26,7 +26,7 @@ use super::repro::{ReproStatus, Reproduction};
 use super::runner::{TestOutcome, TestRun};
 use super::workspace::{elsewhere, place_test};
 use super::{ExecutionEnv, Side};
-use crate::patch_check::parses_cleanly;
+use crate::patch_check::{breaks_syntax, parses_cleanly};
 use crate::triage::signals::{is_source_path, is_test_path, is_test_source};
 
 /// Output kept in a check's detail: the end, where errors land.
@@ -192,7 +192,8 @@ impl Applied<'_> {
     }
 }
 
-/// Check 1. Applies the patch to `checkout` and re-parses what it changed.
+/// Check 1. Applies the patch to `checkout` and re-parses what it changed. A
+/// syntax error that was there before doesn't count.
 /// On success the patch stays applied and the changed paths are returned.
 fn apply(checkout: &Path, patch_file: &Path) -> (FixCheck, Option<Vec<String>>) {
     let failed = |detail: String| {
@@ -214,6 +215,7 @@ fn apply(checkout: &Path, patch_file: &Path) -> (FixCheck, Option<Vec<String>>) 
         Ok(output) => return failed(output_tail(&String::from_utf8_lossy(&output.stderr))),
         Err(err) => return failed(format!("{err:#}")),
     }
+    let before: Vec<Option<String>> = paths.iter().map(|path| std::fs::read_to_string(checkout.join(path)).ok()).collect();
     if let Err(err) = (Applied {
         checkout,
         patch_file,
@@ -222,13 +224,13 @@ fn apply(checkout: &Path, patch_file: &Path) -> (FixCheck, Option<Vec<String>>) 
     {
         return failed(format!("{err:#}"));
     }
-    for path in &paths {
+    for (path, before) in paths.iter().zip(before) {
         let file = checkout.join(path);
         let Ok(content) = std::fs::read_to_string(&file) else {
             continue;
         };
-        if parses_cleanly(&file, &content) == Some(false) {
-            return failed(format!("{path} no longer parses"));
+        if breaks_syntax(&file, before.as_deref(), &content) {
+            return failed(format!("{path} has a new syntax error"));
         }
     }
     let detail = format!("changes {}", paths.join(", "));
@@ -615,6 +617,15 @@ fn run_ladder(
     if let Some(why) = outside.filter(|_| paths.is_some()) {
         applied.detail += &format!("; passing tests don't count for this patch: {why}");
     }
+    let checkout = env.checkout(Side::Head);
+    let unparsed = paths.iter().flatten().find(|path| {
+        let file = checkout.join(path);
+        std::fs::read_to_string(&file).is_ok_and(|content| parses_cleanly(&file, &content) == Some(false))
+    });
+    let unparsed = unparsed.is_some_and(|path| {
+        applied.detail += &format!("; autoreview's parser rejects {path}, as it did before the patch");
+        true
+    });
     checks.push(applied);
     let Some(paths) = paths else {
         return finish(checks);
@@ -649,7 +660,12 @@ fn run_ladder(
     }
 
     checks.push(existing_tests(env, &patch_file, &paths));
-    finish(checks)
+    let mut verification = FixVerification::from_checks(checks, rounds);
+    // Other tests may not load the file, so nothing shows that it is valid.
+    if unparsed && verification.label == FixLabel::Verified && ![FixCheckKind::Builds, FixCheckKind::ReproTest].iter().any(|kind| verification.passed(*kind)) {
+        verification.label = FixLabel::Unchecked;
+    }
+    Ok(verification)
 }
 
 #[cfg(test)]
