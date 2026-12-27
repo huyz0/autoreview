@@ -20,9 +20,9 @@ use autoreview_core::execution::{ExecutionEnv, Side};
 use autoreview_core::Usage;
 use autoreview_schema::{
     Finding, FindingSourceKind, FixCheck, FixLabel, FixVerification, PatchSafety, Severity,
-    Suggestion,
 };
 
+use super::super::super::super::fix::written_by_fixer;
 use super::super::super::super::fix_check::finding_gone;
 use super::super::super::super::revision::{git_path_value, merge_base};
 use super::super::{build_backend, ModelCosts, ModelRun};
@@ -279,13 +279,7 @@ fn record(finding: &mut Finding, verification: &FixVerification, patch: Option<S
     verification.attach(finding);
     let from_model = finding.source.kind == FindingSourceKind::Agent;
     match (patch, &mut finding.suggestion) {
-        (Some(patch), _) if usable => {
-            finding.suggestion = Some(Suggestion {
-                description: "Fix written by the model and checked by autoreview.".into(),
-                patch: Some(patch),
-                safety: PatchSafety::NeedsReview,
-            });
-        }
+        (Some(patch), _) if usable => finding.suggestion = Some(written_by_fixer(patch)),
         (None, Some(suggestion)) if verification.label == FixLabel::Verified && !from_model => {
             suggestion.safety = PatchSafety::SafeAutofix;
         }

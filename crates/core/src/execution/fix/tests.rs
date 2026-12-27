@@ -623,13 +623,19 @@ fn a_models_patch_is_not_verified_by_existing_tests_alone() {
         return;
     };
     let mut finding = finding(false);
-    let verification = check_fix(&env, &finding, &patch_for(FIXED), 1, &mut gone).unwrap();
-    assert_eq!(verification.label, FixLabel::Builds, "{verification:#?}");
-    assert!(verification.passed(FixCheckKind::ExistingTests));
+    let by_model = check_fix(&env, &finding, &patch_for(FIXED), 1, &mut gone).unwrap();
+    assert_eq!(by_model.label, FixLabel::Builds, "{by_model:#?}");
+    assert!(by_model.passed(FixCheckKind::ExistingTests) && by_model.by_model);
     git(&env.head, &["checkout", "-q", "."]);
     finding.source.kind = FindingSourceKind::Analyzer;
     let verification = check_fix(&env, &finding, &patch_for(FIXED), 1, &mut gone).unwrap();
     assert_eq!(verification.label, FixLabel::Verified, "{verification:#?}");
+    assert!(!verification.by_model);
+    // A model wrote a fix for what the tool found.
+    git(&env.head, &["checkout", "-q", "."]);
+    by_model.attach(&mut finding);
+    let again = check_fix(&env, &finding, &patch_for(FIXED), 1, &mut gone).unwrap();
+    assert_eq!(again, by_model);
 }
 
 /// Such a patch could make any test pass, whatever the code does. That it

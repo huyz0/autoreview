@@ -150,14 +150,25 @@ fn review_with(tier: &str, mode: &str, extra: &[&str]) -> Option<(String, Value,
 /// Reviews the last commit of `repo` with the fake model.
 #[cfg(unix)]
 fn review_repo(repo: &autoreview_test_support::TestRepo, tier: &str, mode: &str, extra: &[&str]) -> (String, Value) {
+    let report = repo.path().join("report.json");
+    let args = ["diff", "--base", "HEAD~1", "--tier", tier, "--aspects", "correctness", "--execute", mode, "--report-json", report.to_str().unwrap()];
+    let output = autoreview(repo, &[&args, extra].concat());
+    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
+    assert!(report.exists(), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
+    let report: Value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
+    (stdout, report)
+}
+
+/// Runs autoreview in `repo` with the fake model.
+#[cfg(unix)]
+fn autoreview(repo: &autoreview_test_support::TestRepo, args: &[&str]) -> std::process::Output {
     let bin = tempfile::tempdir().unwrap();
     fake_claude(bin.path());
     let config_home = tempfile::tempdir().unwrap();
     // Activated, if there is one.
     let environment = repo.path().join("env");
     let path = format!("{}:{}/bin:{}", bin.path().display(), environment.display(), std::env::var("PATH").unwrap_or_default());
-    let report = repo.path().join("report.json");
-    let output = Command::cargo_bin("autoreview")
+    Command::cargo_bin("autoreview")
         .unwrap()
         .current_dir(repo.path())
         .env("PATH", path)
@@ -165,17 +176,9 @@ fn review_repo(repo: &autoreview_test_support::TestRepo, tier: &str, mode: &str,
         .env("XDG_CONFIG_HOME", config_home.path())
         // The checkouts keep the line endings of the commit all the same.
         .env("GIT_CONFIG_PARAMETERS", "'core.autocrlf=true'")
-        .args(["diff", "--base", "HEAD~1", "--tier", tier, "--aspects", "correctness"])
-        .args(["--execute", mode])
-        .args(extra)
-        .arg("--report-json")
-        .arg(&report)
+        .args(args)
         .output()
-        .unwrap();
-    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-    assert!(report.exists(), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
-    let report: Value = serde_json::from_slice(&std::fs::read(&report).unwrap()).unwrap();
-    (stdout, report)
+        .unwrap()
 }
 
 /// The packages installed in the user's repository are used, but the
@@ -358,6 +361,32 @@ fn review_and_fix(mode: &str, notes: &str, tool: &str) -> Option<(String, Value)
     let findings = report["findings"].as_array().unwrap();
     let finding = findings.iter().find(|finding| finding["source"]["tool"] == tool).unwrap_or_else(|| panic!("{stdout}\n{report}"));
     Some((stdout, finding.clone()))
+}
+
+/// `apply` finds the fix beside the report and needs no model.
+#[cfg(unix)]
+#[test]
+fn a_fix_asked_for_later_can_be_applied() {
+    if !have("go") || !have("python3") {
+        return;
+    }
+    let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", BASE)]);
+    repo.commit(&[("clamp.go", &format!("{HEAD}\n// reviewer: wrong, fixer: good\n"))], "clamp at the limit");
+    let (_, report) = review_repo(&repo, "standard", "repro", &["--execute-untrusted"]);
+    let finding = report["findings"].as_array().unwrap().iter().find(|finding| finding["meta"]["reproduction"].is_object()).expect("a finding");
+    assert!(finding["suggestion"]["patch"].as_str().unwrap().contains("hi - 3"), "{finding}");
+    let id = finding["id"].as_str().unwrap();
+    let source = || std::fs::read_to_string(repo.path().join("clamp.go")).unwrap().replace('\r', "");
+    for (args, says) in [
+        (&["fix", id, "--untrusted"][..], format!("Apply it with `autoreview apply {id}`.")),
+        (&["apply", id, "--check", "--untrusted"], "label: verified".to_string()),
+    ] {
+        assert!(source().contains("v >= hi"));
+        let output = autoreview(&repo, args);
+        let text = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success() && text.contains(&says), "{text}\n{}", String::from_utf8_lossy(&output.stderr));
+    }
+    assert!(source().contains("if v > hi {\n\t\treturn hi\n"), "{}", source());
 }
 
 #[cfg(unix)]

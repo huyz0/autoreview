@@ -123,7 +123,8 @@ finding's language has a toolchain on this machine.
 
 For a finding with no patch, `autoreview fix <id>` asks the configured
 model for one and runs the same checks, sending a failed check's output
-back for another try. `--apply` writes the fix when no check failed. A
+back for another try. `--apply` writes the fix when no check failed.
+Without it, the fix is saved, and `autoreview apply <id>` applies it later. A
 model's fix without a reproduced test stops at `builds`, or at
 `unchecked` if the compile check was skipped.
 
