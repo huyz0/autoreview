@@ -50,7 +50,7 @@ pub fn rebuild(checkout: &Path, path: &str, patch: &str) -> Result<String, Strin
     if after == content {
         return Err("it changes nothing".into());
     }
-    unified_diff(path, &content, &after).ok_or_else(|| format!("{path} must end with a newline"))
+    unified_diff(path, &content, &after).ok_or_else(|| format!("{path} must not be empty"))
 }
 
 /// The start of a text from the patch, short enough for one sentence.
@@ -109,7 +109,7 @@ fn hunks(path: &str, patch: &str) -> Result<Vec<Hunk>, String> {
             }
             let (mark, text) = line.split_at_checked(1).unwrap_or(("", line));
             if mark == "\\" || !line.ends_with('\n') {
-                // Either wrong or about a file that can't be fixed yet.
+                // Often wrong, and then it isn't clear what should end the file.
                 return Err(format!("it says that a line of {path} has no line ending"));
             }
             if !matches!(mark, " " | "-" | "+") {

@@ -95,7 +95,7 @@ pub enum RetryReason {
     NoCommand,
     /// The test file could not be written into the checkout.
     NotPlaced,
-    /// The command ran but no test matched the name.
+    /// The command ran, but no test did: none has the name, or it was skipped.
     NoTestMatched,
     /// The test did not build or load.
     BuildError,
@@ -290,7 +290,7 @@ fn write_prompt(finding: &Finding, diff: &str, language: TestLanguage, feedback:
 fn judge_prompt(finding: &Finding, test: &ReproTest, head: &SideResult, base: Option<&SideResult>) -> String {
     let base_line = match base {
         Some(base) => format!("On the base commit (before the change) the same test: {:?}.", base.outcome),
-        None => "The test was not run on the base commit (it needs code the change added).".to_string(),
+        None => "The test was not run on the base commit (it needs code the change added, or skips itself there).".to_string(),
     };
     format!(
         "A code review flagged this problem:\n- title: {}\n- message: {}\n- location: {}:{}\n- code at that location:\n{}\n\n\
@@ -360,7 +360,7 @@ fn try_on_base(env: &ExecutionEnv, test: &ReproTest) -> anyhow::Result<Option<Te
 fn no_test_advice(language: TestLanguage) -> &'static str {
     match language {
         TestLanguage::Rust => " Check that `name` is exactly that of the test, and that nothing leaves it out, such as `#[ignore]` or a feature that is off. If so, Cargo probably doesn't build the file: it belongs to no target (`autotests = false`, a `[[test]]` section in a crate of edition 2015, or a file in a directory below `tests/` that no target includes). Then append the test to a file of a target that is built, and not to one that the change adds.",
-        _ => " Check `name` matches the test exactly.",
+        _ => " Check that `name` is exactly that of the test, and that the test doesn't skip itself.",
     }
 }
 
@@ -374,7 +374,7 @@ pub(super) fn missing_tool(run: &TestRun) -> String {
 }
 
 /// Runs the test on base. `None` when base can't tell us anything: the
-/// test has no place there or needs code the change added. A
+/// test has no place there, needs code the change added, or skips itself. A
 /// timeout is not that. The first run may only have been a cold build, so
 /// it gets one more after the project is built; the result is
 /// `TimedOut` only if that one times out too.
@@ -385,6 +385,27 @@ pub(super) fn run_on_base(env: &ExecutionEnv, test: &ReproTest) -> anyhow::Resul
         run = try_on_base(env, test)?;
     }
     Ok(run.filter(|run| matches!(run.outcome, TestOutcome::Passed | TestOutcome::Failed | TestOutcome::TimedOut)))
+}
+
+/// `run_on_base`, but a pass only counts if it lasts for `flakeRuns` runs, as
+/// a failure on head must: a test that also fails now and then without the
+/// bug shows nothing, and later turns down a correct fix. `Err` says how it
+/// was unstable. A repeat run that times out leaves it open, like a first one.
+pub(super) fn run_on_base_repeatedly(env: &ExecutionEnv, test: &ReproTest) -> anyhow::Result<Result<Option<TestRun>, String>> {
+    let first = run_on_base(env, test)?;
+    if first.as_ref().is_none_or(|run| run.outcome != TestOutcome::Passed) {
+        return Ok(Ok(first));
+    }
+    for _ in 1..env.config.flake_runs {
+        let again = run_on(env, Side::Base, test)?;
+        if again.outcome == TestOutcome::TimedOut {
+            return Ok(Ok(Some(again)));
+        }
+        if again.outcome != TestOutcome::Passed {
+            return Ok(Err(format!("flaky: a repeat run before the change ended {:?}", again.outcome)));
+        }
+    }
+    Ok(Ok(first))
 }
 
 /// Tries to reproduce `finding` with a test. Never fails: every problem
@@ -515,7 +536,7 @@ impl Session<'_> {
                 result.reason = missing_tool(&head);
                 return Ok(Step::Done(result));
             }
-            TestOutcome::NotRun => (RetryReason::NoTestMatched, "No test matched the name", no_test_advice(language)),
+            TestOutcome::NotRun => (RetryReason::NoTestMatched, "No test ran", no_test_advice(language)),
             TestOutcome::BuildError => (RetryReason::BuildError, "The test did not build or load", ""),
         };
         if last {
@@ -538,7 +559,14 @@ impl Session<'_> {
                 return Ok(Step::Done(result));
             }
         }
-        let base = run_on_base(self.env, &test)?;
+        let base = match run_on_base_repeatedly(self.env, &test)? {
+            Ok(base) => base,
+            Err(unstable) => {
+                result.reason = unstable;
+                result.test = Some(test);
+                return Ok(Step::Done(result));
+            }
+        };
         if let Some(base) = base.as_ref().filter(|run| run.outcome == TestOutcome::TimedOut) {
             result.base = Some(side_result(base));
             result.reason = BASE_TIMED_OUT.into();

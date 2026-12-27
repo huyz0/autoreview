@@ -27,6 +27,7 @@ use autoreview_schema::{
 use super::diff_lines::ChangedLines;
 use super::revision::{checkout_snapshot, resolve_commit};
 
+pub(super) use model::diff_about;
 pub(crate) use results::move_shadow_rule_file;
 
 pub struct DiffCommandOptions {

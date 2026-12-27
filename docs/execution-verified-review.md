@@ -58,14 +58,22 @@ These aren't checked:
    existing one (Rust `#[cfg(test)]` modules, or a test file of a
    crate where Cargo builds only the test files that Cargo.toml lists).
 2. autoreview places the test in a scratch checkout of the head commit and
-   runs it with the language's test command. A build error or a name that
-   matched no test goes back to the model, up to `repairRounds` times.
+   runs it with the language's test command. A build error, a name that
+   matched no test, or a skipped test goes back to the model, up to
+   `repairRounds` times. For Go, and for Python if pytest counts no passed
+   test, a test that passes is run once more with options that tell whether
+   it was skipped. A Go test whose subtests all skip counts as skipped, a
+   Python one as passed, as pytest does. Where the output doesn't tell, for
+   example because it is very long, the test counts as passed.
 3. A test that fails is run again until `flakeRuns` runs have all failed,
-   then run once on a scratch checkout of the merge base. A test that also
-   fails there trips on something else (usually its setup), so it goes back
-   to the model too. A base run that times out is tried once more, for Rust
-   and Go after a build with the limit named above; a second timeout is
-   inconclusive.
+   then run on a scratch checkout of the merge base, where it must pass as
+   often. One that passes there only sometimes is flaky, as it would turn
+   down a correct fix. A test that also fails there trips on something else
+   (usually its setup), so it goes back to the model too. A first base run
+   that times out is tried once more, for Rust and Go after a build with the
+   limit named above; a second timeout, or one of a later run, is
+   inconclusive. A test that can't run there, because it needs code the
+   change added or skips itself, goes to the judge without that check.
 4. The judge model (the `cheap` model) decides whether the failure shows the
    finding's bug or something else, and whether the test runs the code at
    the finding's location. A test that shows the same bug in similar code
@@ -99,9 +107,10 @@ A probe becomes a finding only when all of these hold:
 
 1. It builds (after up to `repairRounds` repair rounds) and fails on head on
    every one of `flakeRuns` runs.
-2. It does not also fail on the merge base. A probe that can't run on base,
-   because it needs code the change added, goes to the judge without that
-   check. A probe that times out there twice is inconclusive.
+2. It passes on the merge base on every one of `flakeRuns` runs. A probe
+   that can't run on base, because it needs code the change added or skips itself, goes to
+   the judge without that check. A probe that times out there twice, or on a
+   repeat run, is inconclusive.
 3. The judge model agrees the failure is a bug in the change, not a
    deliberate change of behavior or a wrong expectation. It gets the commit
    messages and the diff. Of a large diff it gets the part around the
@@ -117,7 +126,7 @@ category `correctness`, confidence 0.9, severity from the judge but never
 above `high`, with the tags `probe-test` and `reproduced` and the test in
 `meta.reproduction`. They are placed and filtered like specialist findings,
 so `--changed-lines` applies. Meta saw about 6% of such tests catch
-something; most probes pass, which costs a test run and nothing else.
+something; most probes pass, which costs a test run or two and nothing else.
 
 An answer that can't be read is asked for once more. The report's coverage says
 so (`probes_missing`) if the model gives no answer, if its answer or some of its
@@ -158,7 +167,12 @@ The patch goes into a scratch checkout of the reviewed head, and these
 checks run in order, stopping at the first failure:
 
 1. **applies**: `git apply` accepts the patch and every changed file still
-   parses.
+   parses. If autoreview's parser already rejected a file before the patch,
+   the patch may not add a syntax error, nor leave one on a line it edits.
+   Compilers accept more than the parser knows, so the other errors don't
+   count, but then only a passed build or reproduced test can make the fix
+   `verified`. A build that leaves the file out, for example for another
+   system, shows nothing about it.
 2. **finding gone**: autoreview's static review runs again on the patched
    commit. The finding's rule must not fire within 3 lines of where it
    did, and no finding that the original report didn't have may sit on
@@ -209,9 +223,12 @@ it.) It may change the finding's file and at most one other committed file in
 the same directory, but no test file; other edits are sent back. A fix that
 changes the second file stops at `builds`. A finding in a test file gets no
 fix.
-When a check fails, its output goes back to the model for another try, up
-to `execution.fix.fixRounds` more times (default 2). Each turned-down try
-is printed with the check it failed.
+When a check fails, the fix and the check's output go back to the model for
+another try, up to `execution.fix.fixRounds` more times (default 2). Each
+turned-down try is printed with the check it failed. A patch that the finding
+already carries and that failed a check before is shown at the first try.
+Of a large diff, the model gets the part about the finding and as much of the
+other files as fits.
 
 A model's fix, whether the fixer or the reviewer wrote it, is labelled
 `verified` only when the reproduced test passes.
@@ -329,7 +346,7 @@ execution:
   probeTiers: [deep]   # triage tiers that get probe tests
   runTimeoutSec: 120   # per test run, build included
   setupTimeoutSec: 900 # for the builds before the first test (Rust and Go)
-  flakeRuns: 3         # head runs that must all fail
+  flakeRuns: 3         # head runs that must all fail, and base runs that must all pass
   repairRounds: 3      # rounds to fix a test that does not build
   network: false
   readablePaths: []    # more paths below the home directory or /run tests may read, e.g. ~/.config/pip
@@ -348,6 +365,11 @@ execution:
     testCommands:      # replaces the built-in package tests for a language
       python: "python -m pytest -q -p no:cacheprovider tests"
 ```
+
+A command must run the test every time, or a flaky test goes unnoticed. Some
+tools skip one that passed before: Go needs `-count=1`, Gradle `--rerun`.
+With a command of your own for Go or Python, a test that skips itself counts
+as passed.
 
 Placeholders: `{file}` and `{dir}` are relative to the directory the
 command runs in, which is the nearest directory above the test file holding
@@ -487,6 +509,7 @@ has no location, one judge call per probe that fails on head only, and the test
 runs.
 
 Each tested finding costs one to `1 + repairRounds` writer calls, one judge
-call, and up to `flakeRuns + 1` test runs (one more if base times out). The
+call, and up to twice `flakeRuns` test runs (one more if base times out, and
+at least one for each test that is sent back). The
 stage appears as `execution` in the report's per-stage costs and has its own
 time budget, so a slow specialist pass does not leave it without time.

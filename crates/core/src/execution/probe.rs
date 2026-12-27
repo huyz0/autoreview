@@ -1,9 +1,9 @@
 //! Phase 2 of execution-verified review: probe tests. The model infers
 //! what a change is for, names a few ways it could be wrong, and writes a
 //! test for each that asserts the intended behavior. A probe becomes a
-//! finding only if it fails on head every time, did not already fail on
-//! base, and a judge agrees the failure is a bug rather than an intended
-//! change of behavior. This follows Meta's intent-aware just-in-time
+//! finding only if it fails on head every time, passes on base every
+//! time (if it can run there), and a judge agrees the failure is a bug
+//! rather than an intended change of behavior. This follows Meta's intent-aware just-in-time
 //! catching tests (arXiv 2601.22832).
 
 use std::collections::HashMap;
@@ -16,7 +16,7 @@ use autoreview_schema::{AgentFinding, FindingSource, FindingSourceKind, Location
 
 use super::command::{check_relative_path, language_for_path};
 use super::repro::{
-    excerpt, language_guide, read_only_tools, run_on, run_on_base, side_result, ReproStatus, ReproTest, Reproduction,
+    excerpt, language_guide, read_only_tools, run_on, run_on_base_repeatedly, side_result, ReproStatus, ReproTest, Reproduction,
     BASE_TIMED_OUT, META_KEY, REPRODUCED_TAG,
 };
 use super::runner::{TestOutcome, TestRun};
@@ -176,7 +176,7 @@ fn reread_prompt(answer: &str, problem: &str) -> String {
 
 fn repair_prompt(probe: &Probe, output: &str) -> String {
     format!(
-        "This test, written to check a code change, does not build or does not run:\n```\n{}\n```\n\nFile `{}`, test name `{}` (keep the name). Output:\n```\n{output}\n```\n\n\
+        "This test, written to check a code change, does not build, does not run or skips itself:\n```\n{}\n```\n\nFile `{}`, test name `{}` (keep the name). Output:\n```\n{output}\n```\n\n\
         Fix the test so it builds and runs, still asserting the same intended behavior. Do not change non-test code. If the test runner doesn't pick up a file of that name or in that place, set \"file\" to a repo-relative path that it does pick up: a new one, named as the existing tests are, with the complete file as the code, or that of an existing test file, with the code to append. Otherwise leave \"file\" out. If it can't be fixed, set \"skip\": true.\n\
         End with exactly one fenced ```json block: {{\"skip\": false, \"file\": \"<only if it has to change>\", \"code\": \"<the complete corrected file, or code to append>\"}}",
         probe.code, probe.file, probe.name
@@ -212,7 +212,7 @@ fn judge_prompt(change: &Change<'_>, at: &ProbeLocation, intent: &str, probe: &P
     let stated = change.intent.unwrap_or("(nothing, there is no commit message)");
     let base_line = match base {
         Some(outcome) => format!("On the base commit, before the change, the same test: {outcome:?}."),
-        None => "The test could not run on the base commit (it needs code the change added), so nothing shows that it works at all. If the output shows that it failed before it got to the behavior it checks, for example because a network, a service or a file is missing or its own setup is wrong, answer no, even if the code looks wrong to you.".to_string(),
+        None => "The test could not run on the base commit (it needs code the change added, or skips itself there), so nothing shows that it works at all. If the output shows that it failed before it got to the behavior it checks, for example because a network, a service or a file is missing or its own setup is wrong, answer no, even if the code looks wrong to you.".to_string(),
     };
     format!(
         "A test was written to check a code change, and it fails on the changed code. Decide whether it shows a bug in the change.\n\n\
@@ -440,7 +440,10 @@ impl Session<'_> {
                 return Ok((result(ProbeOutcome::Dismissed, format!("flaky: a repeat run ended {:?}", again.outcome)), None));
             }
         }
-        let base = run_on_base(self.env, &test)?;
+        let base = match run_on_base_repeatedly(self.env, &test)? {
+            Ok(base) => base,
+            Err(unstable) => return Ok((result(ProbeOutcome::Dismissed, unstable), None)),
+        };
         if base.as_ref().is_some_and(|run| run.outcome == TestOutcome::TimedOut) {
             anyhow::bail!("it fails on the change, but {BASE_TIMED_OUT}");
         }

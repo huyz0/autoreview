@@ -86,7 +86,7 @@ pub use auth::{
 };
 pub use config::load_config;
 pub use context::{collect_context, collect_external_context, merge_context, render_context_block, ContextItem};
-pub use patch_check::parses_cleanly;
+pub use patch_check::{breaks_syntax, parses_cleanly};
 pub use report::*;
 pub use rule_factory::bench::{
     run_bench, BenchReport, BenchVerdict, FpSmokeResult, SelfTestResult,

@@ -183,11 +183,68 @@ fn a_fix_that_fails_the_build_is_repaired_with_the_build_output() {
         prompts[1]
     );
     assert!(prompts[1].contains("undefined: w"), "{}", prompts[1]);
+    assert!(prompts[1].contains("\n-\treturn v\n+\treturn w\n"), "it sees its own fix: {}", prompts[1]);
+    assert!(!prompts[0].contains("An earlier fix"), "{}", prompts[0]);
     assert_eq!(
         std::fs::read_to_string(env.head.join("clamp.go")).unwrap(),
         CLAMP,
         "the scratch checkout is put back"
     );
+}
+
+/// The model starts anew each time, so an answer that can't be read must not
+/// make it forget why the fix before was turned down.
+#[test]
+fn a_retry_is_told_of_the_last_fix_and_of_an_unreadable_answer() {
+    let Some((_scratch, mut env)) = go_env() else {
+        return;
+    };
+    env.config.fix.fix_rounds = 4;
+    let elsewhere = NO_BUILD.replace("return v", "return elsewhere");
+    let long = format!("I think.\n```json\n{{\"skip\": false, \"reason\": \"{}\" oops}}\n```", "é".repeat(9_000));
+    let backend = Scripted::new(&[&answer(NO_BUILD), &long, "Sorry, what?", &answer(&elsewhere), &answer(GOOD)]);
+    let run = fix_finding(&env, &finding(), "diff", &options(&backend), &mut gone);
+    assert_eq!((run.attempts, run.verification.expect("checked").label), (5, FixLabel::Builds));
+    let prompts = backend.prompts.borrow();
+    for (prompt, told, not_told) in [
+        (2, &["+\treturn w\n", "undefined: w", "could not be read (invalid JSON", "<answer>\n```json\n{\"skip\"", "é\n(a part is left out here)\né", "é\" oops}"][..], &["I think"][..]),
+        (3, &["+\treturn w\n", "undefined: w", "could not be read (no ```json block)", "Sorry, what?"], &["oops", "ééé"]),
+        (4, &["+\treturn w\n", "undefined: w", "return elsewhere", "could not be used: clamp.go: `old` was not found"], &["Sorry"]),
+    ] {
+        for text in told {
+            assert!(prompts[prompt].contains(text), "{text}: {}", prompts[prompt]);
+        }
+        for text in not_told {
+            assert!(!prompts[prompt].contains(text), "{text}: {}", prompts[prompt]);
+        }
+        assert!(prompts[prompt].len() < 25_000, "{}", prompts[prompt].len());
+    }
+}
+
+/// The reviewer's own patch, that the checks turned down.
+#[test]
+fn the_first_try_is_told_of_a_patch_that_failed_before() {
+    let Some((_scratch, env)) = go_env() else {
+        return;
+    };
+    let mut finding = finding();
+    finding.suggestion = Some(autoreview_schema::Suggestion {
+        description: "d".into(),
+        patch: Some("--- a/clamp.go\n+++ b/clamp.go\n@@ -1 +1 @@\n-a\n+b\n".into()),
+        safety: autoreview_schema::PatchSafety::NeedsReview,
+    });
+    let prompt = |finding: &Finding| {
+        let backend = Scripted::new(&[&answer(GOOD)]);
+        fix_finding(&env, finding, "diff", &options(&backend), &mut gone);
+        backend.prompts.take().remove(0)
+    };
+    let check = |status| FixCheck { kind: FixCheckKind::ReproTest, status, command: Some("go test".into()), detail: "want 3".into() };
+    for (status, told) in [(FixCheckStatus::Failed, true), (FixCheckStatus::Skipped, false)] {
+        FixVerification::from_checks(vec![check(status)], 1).attach(&mut finding);
+        let prompt = prompt(&finding);
+        assert_eq!(prompt.contains("@@ -1 +1 @@\n-a\n+b\n</patch>\nfailed the \"repro test\" check (`go test`):\n```\nwant 3"), told, "{prompt}");
+        assert_eq!(prompt.contains("An earlier fix"), told);
+    }
 }
 
 /// Vitest, for one, runs TypeScript without checking its types.
@@ -280,13 +337,78 @@ fn edits_must_match_exactly_once() {
     assert!(replace_once(content, &edit("f", "b\n")).is_ok());
     assert!(replace_once(content, &edit("f", "a\n"))
         .unwrap_err()
-        .contains("2 times"));
+        .contains("more than once"));
+    assert!(replace_once("a\na\na\n", &edit("f", "a\na\n")).unwrap_err().contains("more than once"), "the two overlap");
     assert!(replace_once(content, &edit("f", "c\n"))
         .unwrap_err()
         .contains("not found"));
     assert!(replace_once(content, &edit("f", ""))
         .unwrap_err()
         .contains("empty"));
+}
+
+#[test]
+fn edits_keep_how_the_lines_of_a_file_end() {
+    for (content, old, new, expected) in [
+        ("a\r\nb\r\nc\r\n", "a\nb\n", "x\ny\nz\n", "x\r\ny\r\nz\r\nc\r\n"),
+        ("a\r\nb\r\n", "b", "x\ny", "a\r\nx\r\ny\r\n"),
+        ("a\r\nb\r\n", "\nb", "", "a\r\n"),
+        ("a\r\nb\r\n", "a\r\n", "x\r\n", "x\r\nb\r\n"),
+        ("a\nb\n", "a\r\n", "x\r\n", "x\nb\n"),
+        // Of both kinds: like the lines that go.
+        ("a\r\nb\nc\n", "b\nc\n", "x\ny\n", "a\r\nx\ny\n"),
+        ("a\nb\r\nc\n", "b\n", "x\ny\n", "a\nx\r\ny\r\nc\n"),
+        ("a\r\nb c\nd\n", "b", "x\ny", "a\r\nx\ny c\nd\n"),
+        ("a\nb c\r\nd\n", "c", "x\ny", "a\nb x\r\ny\r\nd\n"),
+        ("a\r\nb", "b", "x\ny", "a\r\nx\r\ny"),
+        // The last line has no end, whether the model saw that or not.
+        ("a\nb", "b", "x", "a\nx"),
+        ("a\nb", "b\n", "x\ny\n", "a\nx\ny"),
+        ("a\nb", "a\n", "x\n", "x\nb"),
+        ("a\nb", "b\n", "", "a\n"),
+        ("a\r\nb", "a\nb\n", "x\ny\n", "x\r\ny"),
+        ("é\r\nb\r\n", "é\nb", "ü\nc", "ü\r\nc\r\n"),
+    ] {
+        let edit = Edit { file: "f".into(), old: old.into(), new: new.into() };
+        assert_eq!(replace_once(content, &edit).as_deref(), Ok(expected), "{content:?} {old:?} {new:?}");
+    }
+}
+
+/// Every part of a file, replaced as if its lines ended in `\n`.
+#[test]
+fn edits_do_the_same_whatever_ends_a_line() {
+    let unix = "ab\n\nc\nab d\ne\n";
+    for new in ["", "x", "x\ny", "\n", "x\n"] {
+        for start in 0..unix.len() {
+            for end in start + 1..=unix.len() {
+                let edit = Edit { file: "f".into(), old: unix[start..end].into(), new: new.into() };
+                let windows = replace_once(&unix.replace('\n', "\r\n"), &edit);
+                match replace_once(unix, &edit) {
+                    Ok(expected) => {
+                        assert_eq!(expected, format!("{}{new}{}", &unix[..start], &unix[end..]));
+                        assert_eq!(windows, Ok(expected.replace('\n', "\r\n")), "{edit:?}");
+                    }
+                    Err(problem) => assert_eq!(windows, Err(problem)),
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_file_without_a_last_newline_can_be_fixed() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.go"), "package a\r\n\r\nvar x = 1").unwrap();
+    for args in [&["init", "-q"][..], &["config", "core.autocrlf", "false"], &["add", "."]] {
+        run_git(dir.path(), args);
+    }
+    let edits = [Edit { file: "a.go".into(), old: "var x = 1\n".into(), new: "var x = 2\nvar y = 3\n".into() }];
+    let patch = draft_patch(dir.path(), "a.go", &edits).unwrap();
+    std::fs::write(dir.path().join("fix.patch"), patch).unwrap();
+    run_git(dir.path(), &["apply", "fix.patch"]);
+    assert_eq!(std::fs::read_to_string(dir.path().join("a.go")).unwrap(), "package a\r\n\r\nvar x = 2\r\nvar y = 3");
+    let all = [Edit { file: "a.go".into(), old: "var x = 2\nvar y = 3".into(), new: String::new() }, Edit { file: "a.go".into(), old: "package a\n\n".into(), new: String::new() }];
+    assert_eq!(draft_patch(dir.path(), "a.go", &all), Err("a.go must not be empty".into()));
 }
 
 #[test]

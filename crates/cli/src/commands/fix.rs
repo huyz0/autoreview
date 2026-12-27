@@ -6,15 +6,15 @@
 //! failed.
 
 use std::path::Path;
-use std::process::Command;
 use std::time::{Duration, Instant};
 
 use autoreview_core::execution::fixer::{fix_finding, FixRun, FixerOptions};
-use autoreview_core::load_config;
+use autoreview_core::{git_diff_numstat, load_config};
 use autoreview_schema::{AgentBackendKind, AutoreviewConfig, FixLabel, ReviewReport, SandboxMode};
 
-use super::apply::{apply_patch_to_repo, ApplyOutcome};
+use super::apply::{apply_patch_to_repo, note_unparsed, ApplyOutcome};
 use super::backend::{backend_available, backend_label, build_backend};
+use super::diff::diff_about;
 use super::fix_check::{print_verification, scratch, CheckContext};
 use super::history::{find_finding_with_target, history_dir_for};
 
@@ -37,19 +37,6 @@ fn fixer_model(kind: AgentBackendKind, config: &AutoreviewConfig) -> String {
             config.budgets.models.standard.clone()
         }
     }
-}
-
-fn reviewed_diff(repo: &Path, merge_base: &str, head: &str) -> anyhow::Result<String> {
-    let output = Command::new("git")
-        .current_dir(repo)
-        .args(["diff", "--no-color", "--no-ext-diff", merge_base, head])
-        .output()?;
-    anyhow::ensure!(
-        output.status.success(),
-        "git diff failed: {}",
-        String::from_utf8_lossy(&output.stderr).trim()
-    );
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 pub fn run_fix(repo: &Path, finding_id: &str, options: FixOptions) -> anyhow::Result<()> {
@@ -81,7 +68,10 @@ pub fn run_fix(repo: &Path, finding_id: &str, options: FixOptions) -> anyhow::Re
         finding.title
     );
     let scratch = scratch(&context)?;
-    let diff = reviewed_diff(repo, &scratch.merge_base, &scratch.head)?;
+    let root = repo.to_string_lossy();
+    let files = git_diff_numstat(&root, &scratch.merge_base, &scratch.head)?;
+    let place = (finding.location.path.as_str(), finding.location.range.start_line);
+    let diff = diff_about(repo, &scratch.merge_base, &scratch.head, &files, place);
     let env = &scratch.env;
     let model = fixer_model(kind, &config);
     let rounds = 1 + env.config.fix.fix_rounds;
@@ -145,8 +135,9 @@ fn report_run(run: &FixRun, run_dir: &Path, finding_id: &str) -> anyhow::Result<
 
 fn apply(repo: &Path, patch: &str) -> anyhow::Result<()> {
     match apply_patch_to_repo(repo, patch)? {
-        ApplyOutcome::Applied => {
+        ApplyOutcome::Applied { unparsed } => {
             println!("Applied the fix. Review it with `git diff` before committing.");
+            note_unparsed(&unparsed);
             Ok(())
         }
         ApplyOutcome::FailedCheck { stderr }

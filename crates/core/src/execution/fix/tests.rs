@@ -188,6 +188,19 @@ fn a_real_fix_is_verified() {
     );
 }
 
+/// They say how the user wants to write code, not whether a fix works.
+#[test]
+fn gits_settings_for_whitespace_do_not_decide_about_a_fix() {
+    let (Some((_dir, env)), spaces) = (go_env(&[]), FIXED.replace("return hi\n", "return hi  \n")) else { return };
+    for setting in ["error-all", "fix"] {
+        git(&env.head, &["config", "apply.whitespace", setting]);
+        let verification = check_fix(&env, &finding(true), &patch_for(&spaces), 1, &mut gone).unwrap();
+        assert_eq!(verification.label, FixLabel::Verified, "{setting}: {verification:?}");
+        assert_eq!(std::fs::read_to_string(env.head.join("clamp.go")).unwrap(), spaces);
+        git(&env.head, &["checkout", "-q", "."]);
+    }
+}
+
 #[test]
 fn a_fix_that_does_not_compile_is_rejected_at_the_build() {
     let Some((_scratch, env)) = go_env(&[]) else {
@@ -697,5 +710,40 @@ fn a_test_file_is_known_by_the_names_of_its_language() {
     }
     for path in ["test_clamp.go", "src/test_state.rs", "src/test_x.ts", "contest.py", "a/clamp.go"] {
         assert!(!is_test_file(path), "{path}");
+    }
+}
+
+/// Compilers accept more than the parser knows.
+#[test]
+fn a_file_that_the_parser_rejects_can_be_fixed() {
+    let odd = "package demo\n\nfunc Odd() *map[string]int { return new(map[string]int{\"a\": 1}) }\n\nfunc Value() int { return 1 }\n";
+    let Some((_scratch, mut env)) = go_env(&[("odd.go", odd)]) else {
+        return;
+    };
+    assert_eq!(crate::patch_check::parses_cleanly(Path::new("odd.go"), odd), Some(false), "take another example");
+    // As if the project could be built with an old Go.
+    env.config.fix.build_commands = [("go".to_string(), "! grep -n BROKEN odd.go".to_string())].into();
+    env.config.fix.test_commands = [("go".to_string(), "echo ok".to_string())].into();
+    let patch = |new: &str| crate::text_edits::unified_diff("odd.go", odd, &odd.replace("return 1 ", new)).unwrap();
+    let label = |patch: &str| {
+        git(&env.head, &["checkout", "-q", "."]);
+        check_fix(&env, &finding(false), patch, 1, &mut gone).unwrap()
+    };
+    let fixed = label(&patch("return 2 "));
+    assert_eq!(fixed.label, FixLabel::Builds);
+    assert!(fixed.checks[0].detail.contains("rejects odd.go, as it did before"), "{fixed:#?}");
+    for (broken, by) in [("return BROKEN ", FixCheckKind::Builds), ("return ((( ", FixCheckKind::Applies)] {
+        let broken = label(&patch(broken));
+        assert_eq!(broken.failure().unwrap().kind, by, "{broken:#?}");
+    }
+    // A tool's patch is verified by other tests, but they may not load a file
+    // that nothing could read.
+    for (build, expected) in [("true", FixLabel::Verified), ("false", FixLabel::Unchecked)] {
+        env.config.fix.build_commands.insert("go".into(), build.into());
+        git(&env.head, &["checkout", "-q", "."]);
+        let mut by_tool = finding(false);
+        by_tool.source.kind = FindingSourceKind::Analyzer;
+        let checked = check_fix(&env, &by_tool, &patch("return 2 "), 1, &mut gone).unwrap();
+        assert_eq!(checked.label, expected, "{checked:#?}");
     }
 }

@@ -25,6 +25,45 @@ pub fn parses_cleanly(path: &Path, content: &str) -> Option<bool> {
     Some(!tree.root_node().has_error())
 }
 
+/// Whether an edit from `before` (`None` for a new file) to `after` broke the
+/// syntax. The parser doesn't know all that compilers accept, so in a file
+/// that it rejected before, only a new error counts. An old one is known by
+/// the text of the line it starts on: an edit of that very line must leave it
+/// without one.
+pub fn breaks_syntax(path: &Path, before: Option<&str>, after: &str) -> bool {
+    if parses_cleanly(path, after) != Some(false) {
+        return false;
+    }
+    let Some(before) = before.filter(|before| parses_cleanly(path, before) == Some(false)) else {
+        return true;
+    };
+    let mut known = error_lines(path, before).unwrap_or_default();
+    error_lines(path, after).unwrap_or_default().into_iter().any(|line| match known.iter().position(|old| *old == line) {
+        Some(at) => {
+            known.swap_remove(at);
+            false
+        }
+        None => true,
+    })
+}
+
+/// The line that each syntax error starts on, once per error. The parser
+/// doesn't show a missing token that it keeps for itself, such as the end of a
+/// Python line. Then the smallest part around it counts.
+fn error_lines<'a>(path: &Path, content: &'a str) -> Option<Vec<&'a str>> {
+    let tree = parser_for(language_for_path(path)?)?.parse(content, None)?;
+    let lines: Vec<&str> = content.split('\n').map(str::trim).collect();
+    let (mut found, mut open) = (Vec::new(), vec![tree.root_node()]);
+    while let Some(node) = open.pop() {
+        let inside: Vec<_> = node.children(&mut node.walk()).filter(|child| child.has_error()).collect();
+        if node.is_error() || node.is_missing() || (node.has_error() && inside.is_empty()) {
+            found.push(lines.get(node.start_position().row).copied().unwrap_or_default());
+        }
+        open.extend(inside);
+    }
+    Some(found)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -46,6 +85,40 @@ mod tests {
             parses_cleanly(&PathBuf::from("main.go"), content),
             Some(false)
         );
+    }
+
+    #[test]
+    fn an_edit_breaks_syntax_only_with_a_new_error() {
+        let (fine, broken) = ("package main\n", "package main\nfunc {\n");
+        // Valid in Go 1.26, which the parser doesn't know.
+        let odd = "package main\n\nvar m = new(map[string]int{\"a\": 1})\n\nfunc f() int { return 1 }\n";
+        assert_eq!(parses_cleanly(Path::new("a.go"), odd), Some(false), "take another example");
+        let edit = |old: &str, new: &str| odd.replace(old, new);
+        for (path, before, after, expected) in [
+            ("a.go", Some(fine), broken, true),
+            ("a.go", None, broken, true),
+            ("a.go", Some(broken), broken, false),
+            ("a.go", Some(broken), fine, false),
+            ("a.go", Some(fine), fine, false),
+            ("a.go", Some(odd), &edit("return 1", "return 2"), false),
+            ("a.go", Some(odd), &edit("package main\n", "package main\n\n// Moved down.\n"), false),
+            ("a.go", Some(odd), &edit("var m", "\tvar m"), false),
+            ("a.go", Some(odd), &edit("return 1", "return ((1"), true),
+            ("a.go", Some(odd), &edit("1 }", "1"), true),
+            // Errors that the parser only shows on the part around them.
+            ("a.py", Some("def f(x):\n    return x\n"), "def f(x):\n    x += 1 return x\n", true),
+            ("a.go", Some(fine), "package main\n\nvar (\n\ta int b int\n)\n", true),
+            ("a.go", Some(odd), &edit("return 1 }\n", "return 1 }\n\nvar (\n\ta int b int\n)\n"), true),
+            // Twice the same error is one more.
+            ("a.go", Some(odd), &edit("var m = new(map[string]int{\"a\": 1})\n", "var m = new(map[string]int{\"a\": 1})\nvar m = new(map[string]int{\"a\": 1})\n"), true),
+            // The bug is the syntax error, and it is still there.
+            ("a.py", Some("def f():\n    return (1\n"), "def f():\n    return ((1\n", true),
+            ("a.js", Some("function f() {\n  return (1;\n}\n"), "function f() {\n  return ((1;\n}\n", true),
+            ("a.py", Some("def f():\n    return (1\n"), "def f():\n    return (1)\n", false),
+            ("a.txt", Some(fine), broken, false),
+        ] {
+            assert_eq!(breaks_syntax(Path::new(path), before, after), expected, "{path} {before:?} {after:?}");
+        }
     }
 
     #[test]

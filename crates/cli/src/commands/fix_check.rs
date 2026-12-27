@@ -206,6 +206,11 @@ fn snapshot_git(dir: &Path, args: &[&str]) -> anyhow::Result<String> {
     Ok(String::from_utf8(output.stdout)?.trim().to_string())
 }
 
+/// The fix, which `finding_gone` committed.
+fn diff_of_fix(patched: &Path) -> anyhow::Result<String> {
+    snapshot_git(patched, &["diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "HEAD~1", "HEAD"])
+}
+
 /// New-side line numbers each file gained in `HEAD~1..HEAD`.
 pub(crate) fn added_lines(diff: &str) -> BTreeMap<String, BTreeSet<u32>> {
     let mut added: BTreeMap<String, BTreeSet<u32>> = BTreeMap::new();
@@ -213,7 +218,8 @@ pub(crate) fn added_lines(diff: &str) -> BTreeMap<String, BTreeSet<u32>> {
     let mut line = 0u32;
     for text in diff.lines() {
         if let Some(rest) = text.strip_prefix("+++ ") {
-            path = rest.strip_prefix("b/").map(str::to_string);
+            // Git ends a name that has a space with a tab.
+            path = rest.trim_end_matches('\t').strip_prefix("b/").map(str::to_string);
         } else if let Some(hunk) = text.strip_prefix("@@ ") {
             // @@ -a,b +c,d @@
             line = hunk
@@ -227,7 +233,7 @@ pub(crate) fn added_lines(diff: &str) -> BTreeMap<String, BTreeSet<u32>> {
                 added.entry(path.clone()).or_default().insert(line);
             }
             line += 1;
-        } else if text.starts_with(' ') {
+        } else if text.starts_with(' ') || text.is_empty() {
             line += 1;
         }
     }
@@ -325,7 +331,7 @@ pub(crate) fn finding_gone(
     let run = || -> anyhow::Result<FixCheck> {
         commit_all(patched)?;
         let commit = snapshot_git(patched, &["rev-parse", "HEAD"])?;
-        let diff = snapshot_git(patched, &["diff", "-U0", "--no-color", "HEAD~1", "HEAD"])?;
+        let diff = diff_of_fix(patched)?;
         let scratch = tempfile::tempdir()?;
         let report_path: PathBuf = scratch.path().join("report.json");
         let exe = std::env::current_exe()?;
@@ -448,9 +454,20 @@ mod tests {
 
     #[test]
     fn reads_added_lines_from_a_zero_context_diff() {
-        let diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -4 +4,2 @@\n-x\n+y\n+z\n@@ -9,0 +11 @@\n+w\n";
+        let diff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -4 +4,2 @@\n-x\n+y\n+z\n@@ -9,0 +11,3 @@\n+w\n\n+w\n";
         let added = added_lines(diff);
-        assert_eq!(added["a.go"], BTreeSet::from([4, 5, 11]));
+        assert_eq!(added["a.go"], BTreeSet::from([4, 5, 11, 13]));
+    }
+
+    /// Whatever settings the user has.
+    #[test]
+    fn reads_added_lines_of_any_file_name() {
+        let repo = autoreview_test_support::init_repo_with_diff(&[("a b.go", "a\n"), ("ü.go", "a\n")], &[("a b.go", "a\nb\n"), ("ü.go", "a\nb\n")], "two");
+        for setting in [["diff.noprefix", "true"], ["diff.external", "false"], ["core.quotePath", "true"], ["color.ui", "always"]] {
+            assert!(Command::new("git").arg("config").args(setting).current_dir(repo.path()).status().unwrap().success());
+        }
+        let added = added_lines(&diff_of_fix(repo.path()).unwrap());
+        assert_eq!(added, BTreeMap::from([("a b.go".into(), BTreeSet::from([2])), ("ü.go".into(), BTreeSet::from([2]))]));
     }
 
     #[test]

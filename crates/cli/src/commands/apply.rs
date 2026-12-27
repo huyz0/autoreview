@@ -4,15 +4,15 @@
 //! the patch against the current tree before it's ever actually applied,
 //! and — the tree-sitter re-parse validation previously deferred at M2 time
 //! — supported source files must still parse after applying the patch in
-//! a scratch directory. The actual checkout is written only after both
-//! checks pass.
+//! a scratch directory, or have no more syntax errors than before. The actual
+//! checkout is written only after both checks pass.
 
 use std::path::{Component, Path};
 use std::process::Command;
 
 use autoreview_core::execution::keep_test;
 use autoreview_core::execution::repro::{ReproStatus, Reproduction};
-use autoreview_core::parses_cleanly;
+use autoreview_core::{breaks_syntax, parses_cleanly};
 use autoreview_schema::Finding;
 
 use super::fix_check;
@@ -62,10 +62,17 @@ fn patched_file_paths(
 /// CLI-output plumbing around it.
 #[derive(Debug)]
 pub enum ApplyOutcome {
-    Applied,
+    /// `unparsed`: files that the parser rejects, as it did before.
+    Applied { unparsed: Vec<String> },
     FailedCheck { stderr: String },
     ApplyFailedAfterCheckPassed { stderr: String },
     RejectedAfterParseFailure { path: String },
+}
+
+/// `text` in any encoding that has ASCII, with `\n` at the end of its lines.
+fn unix_lines(text: &[u8]) -> Vec<u8> {
+    let ends_line = |at: usize| text[at] == b'\r' && text.get(at + 1) == Some(&b'\n');
+    (0..text.len()).filter(|at| !ends_line(*at)).map(|at| text[at]).collect()
 }
 
 pub fn apply_patch_to_repo(repo_root: &Path, patch: &str) -> anyhow::Result<ApplyOutcome> {
@@ -111,20 +118,32 @@ pub fn apply_patch_to_repo(repo_root: &Path, patch: &str) -> anyhow::Result<Appl
         );
         let destination = work.join(path);
         std::fs::create_dir_all(destination.parent().unwrap())?;
-        std::fs::copy(source, destination)?;
+        std::fs::write(destination, std::fs::read(source)?)?;
     }
 
-    let trial = Command::new("git")
-        .args(["apply"])
-        .arg(&patch_path)
-        .current_dir(&work)
-        .output()?;
+    let before: Vec<Option<String>> = paths.iter().map(|path| std::fs::read_to_string(work.join(path)).ok()).collect();
+    let try_out = |patch: &Path| Command::new("git").arg("apply").arg(patch).current_dir(&work).output();
+    let mut trial = try_out(&patch_path)?;
+    if !trial.status.success() {
+        // The patch applies in the repository, whose settings and attributes
+        // can give files other line endings than the patch has. They don't
+        // matter to the syntax.
+        let plain = scratch.path().join("plain.patch");
+        std::fs::write(&plain, unix_lines(patch.as_bytes()))?;
+        for file in old_paths.iter().map(|path| work.join(path)) {
+            if file.exists() {
+                std::fs::write(&file, unix_lines(&std::fs::read(&file)?))?;
+            }
+        }
+        trial = try_out(&plain)?;
+    }
     anyhow::ensure!(
         trial.status.success(),
         "patch validation failed: {}",
         String::from_utf8_lossy(&trial.stderr)
     );
-    for path in paths {
+    let mut unparsed = Vec::new();
+    for (path, before) in paths.into_iter().zip(before) {
         let file = work.join(&path);
         if file
             .symlink_metadata()
@@ -133,8 +152,11 @@ pub fn apply_patch_to_repo(repo_root: &Path, patch: &str) -> anyhow::Result<Appl
             let Ok(content) = std::fs::read_to_string(&file) else {
                 continue;
             };
-            if parses_cleanly(&file, &content) == Some(false) {
+            if breaks_syntax(&file, before.as_deref(), &content) {
                 return Ok(ApplyOutcome::RejectedAfterParseFailure { path });
+            }
+            if parses_cleanly(&file, &content) == Some(false) {
+                unparsed.push(path);
             }
         }
     }
@@ -145,11 +167,18 @@ pub fn apply_patch_to_repo(repo_root: &Path, patch: &str) -> anyhow::Result<Appl
         .current_dir(repo_root)
         .output()?;
     if apply.status.success() {
-        Ok(ApplyOutcome::Applied)
+        Ok(ApplyOutcome::Applied { unparsed })
     } else {
         Ok(ApplyOutcome::ApplyFailedAfterCheckPassed {
             stderr: String::from_utf8_lossy(&apply.stderr).trim().to_string(),
         })
+    }
+}
+
+/// Says for which files the syntax check couldn't tell much.
+pub fn note_unparsed(paths: &[String]) {
+    for path in paths {
+        println!("Note: autoreview's parser rejects {path}, as it did before the patch, so its syntax wasn't fully checked. Build it before committing.");
     }
 }
 
@@ -219,12 +248,13 @@ pub fn run_apply(repo_root: &Path, finding_id: &str, check: Option<CheckOptions>
     }
 
     match apply_patch_to_repo(repo_root, patch)? {
-        ApplyOutcome::Applied => {
+        ApplyOutcome::Applied { unparsed } => {
             println!(
                 "Applied patch for finding {finding_id} ({}): {}",
                 finding.title, suggestion.description
             );
             println!("Review the change with `git diff` before committing.");
+            note_unparsed(&unparsed);
         }
         ApplyOutcome::FailedCheck { stderr } => {
             println!("Patch for finding {finding_id} failed the sanity check (`git apply --check`) — not applying.");
@@ -411,13 +441,72 @@ mod tests {
         assert!(!repo.path().join("clamp_repro_test.go").exists());
     }
 
+    /// The parser doesn't know all that compilers accept.
+    #[test]
+    fn a_file_that_the_parser_rejected_before_can_be_patched() {
+        let old = "package main\n\nfunc main() {}\n\nvar m = new(map[string]int{\"a\": 1})\n";
+        for (body, applied) in [("{ main() }", true), ("{ ( }", false)] {
+            let repo = init_repo(&[("odd.go", old)]);
+            let patch = autoreview_core::text_edits::unified_diff("odd.go", old, &old.replace("{}", body)).unwrap();
+            let outcome = apply_patch_to_repo(repo.path(), &patch).unwrap();
+            assert_eq!(matches!(&outcome, ApplyOutcome::Applied { unparsed } if unparsed == &["odd.go"]), applied, "{outcome:?}");
+        }
+    }
+
+    /// The copy for the syntax check is outside the repository, without them.
+    #[test]
+    fn a_patch_keeps_the_line_endings_that_the_repository_asks_for() {
+        for (attributes, autocrlf) in [("*.go eol=crlf\n", "false"), ("*.go eol=crlf filter=x\n", "false"), ("", "true"), ("", "false")] {
+            let repo = init_repo(&[("sub/.gitattributes", attributes), ("sub/a.go", "package a\n\nfunc f() {}\n")]);
+            let git = |args: &[&str]| assert!(Command::new("git").args(args).current_dir(repo.path()).status().unwrap().success());
+            git(&["config", "core.autocrlf", autocrlf]);
+            git(&["config", "apply.whitespace", "error"]);
+            // A program of the project, which isn't in the copy.
+            std::fs::write(repo.path().join("x"), "#!/bin/sh\ncat\n").unwrap();
+            for setting in [["filter.x.clean", "sh ./x"], ["filter.x.smudge", "sh ./x"], ["filter.x.required", "true"]] {
+                git(&["config", setting[0], setting[1]]);
+            }
+            std::fs::write(repo.path().join("sub/a.go"), "").unwrap();
+            git(&["checkout", "-q", "sub/a.go"]);
+            let content = || std::fs::read_to_string(repo.path().join("sub/a.go")).unwrap();
+            let old = "package a\n\nfunc f() {}\n";
+            let windows = content().contains('\r');
+            assert_eq!(windows, !attributes.is_empty() || autocrlf == "true");
+            let patch = autoreview_core::text_edits::unified_diff("sub/a.go", old, &old.replace("{}", "{ g() }")).unwrap();
+            let index = std::fs::read(repo.path().join(".git/index")).unwrap();
+            let outcome = apply_patch_to_repo(repo.path(), &patch).unwrap();
+            assert!(matches!(outcome, ApplyOutcome::Applied { .. }), "{attributes}{autocrlf}: {outcome:?}");
+            let new = old.replace("{}", "{ g() }");
+            assert_eq!(content(), if windows { new.replace('\n', "\r\n") } else { new });
+            assert_eq!(std::fs::read(repo.path().join(".git/index")).unwrap(), index);
+
+            git(&["checkout", "-q", "sub/a.go"]);
+            let moved = patch.replace("+++ b/sub/a.go", "+++ b/sub/b.go").replace("--- a/sub/a.go", "similarity index 50%\nrename from sub/a.go\nrename to sub/b.go\n--- a/sub/a.go");
+            let moved = format!("diff --git a/sub/a.go b/sub/b.go\n{}", &moved[moved.find("similarity").unwrap()..]);
+            let outcome = apply_patch_to_repo(repo.path(), &moved).unwrap();
+            assert!(matches!(outcome, ApplyOutcome::Applied { .. }), "{attributes}{autocrlf}: {outcome:?}");
+            assert!(!repo.path().join("sub/a.go").exists() && repo.path().join("sub/b.go").exists());
+        }
+    }
+
+    #[test]
+    fn a_patch_can_have_other_line_endings_than_a_file_that_is_not_utf8() {
+        let repo = init_repo(&[(".gitattributes", "*.go eol=crlf\n")]);
+        let file = repo.path().join("a.go");
+        std::fs::write(&file, b"package a\r\n\r\n// caf\xe9\r\n\r\nfunc f() {}\r\n").unwrap();
+        let patch = "--- a/a.go\n+++ b/a.go\n@@ -4,2 +4,2 @@\n \n-func f() {}\n+func g() {}\n";
+        let outcome = apply_patch_to_repo(repo.path(), patch).unwrap();
+        assert!(matches!(outcome, ApplyOutcome::Applied { .. }), "{outcome:?}");
+        assert_eq!(std::fs::read(&file).unwrap(), b"package a\r\n\r\n// caf\xe9\r\n\r\nfunc g() {}\r\n");
+    }
+
     #[test]
     fn applies_a_clean_patch_to_the_working_tree() {
         let repo = init_repo(&[("main.go", "package main\n\nfunc main() {}\n")]);
         let patch = make_patch("", " println(\"hi\") ");
         let outcome = apply_patch_to_repo(repo.path(), &patch).unwrap();
         assert!(
-            matches!(outcome, ApplyOutcome::Applied),
+            matches!(outcome, ApplyOutcome::Applied { .. }),
             "expected Applied, got {outcome:?}"
         );
         let content = std::fs::read_to_string(repo.path().join("main.go")).unwrap();

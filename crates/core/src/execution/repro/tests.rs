@@ -245,7 +245,30 @@ fn a_rust_test_that_cargo_does_not_build_is_asked_for_elsewhere() {
     let answer = format!("```json\n{json}\n```");
     let run = reproduce(&Scripted::new(&vec![answer; 9]), &env, &finding, "diff", &options());
     let reason = run.reproduction.reason;
-    assert!(reason.starts_with("No test matched the name after "), "{reason}");
+    assert!(reason.starts_with("No test ran after "), "{reason}");
+}
+
+/// Head always fails. A test that sometimes fails without the bug would turn
+/// down a correct fix.
+#[cfg(unix)]
+#[test]
+fn a_test_that_does_not_always_pass_on_base_is_flaky() {
+    for (failing, limit, reason) in [("exit 1", 30, "flaky: a repeat run before the change ended Failed"), ("sleep 30", 1, BASE_TIMED_OUT)] {
+        let (_scratch, mut env) = slow_base_env(&format!("echo x >> runs; if [ $(wc -l < runs) -eq 3 ]; then echo '--- FAIL: x'; {failing}; fi"));
+        env.config.run_timeout_sec = limit;
+        env.config.flake_runs = 3;
+        let backend = Scripted::new(&[draft(GOOD_TEST), verdict(true)]);
+        let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
+        assert_eq!(run.reproduction.status, ReproStatus::Inconclusive, "{:?}", run.reproduction);
+        assert_eq!(run.reproduction.reason, reason);
+        assert_eq!(backend.prompts.lock().unwrap().len(), 1, "no judge call");
+        // Two runs don't get to the third, which would fail.
+        std::fs::write(env.base.join("runs"), "").unwrap();
+        env.config.flake_runs = 2;
+        let backend = Scripted::new(&[draft(GOOD_TEST), verdict(true)]);
+        let run = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options());
+        assert_eq!(run.reproduction.status, ReproStatus::Reproduced, "{:?}", run.reproduction);
+    }
 }
 
 #[test]
