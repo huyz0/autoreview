@@ -56,14 +56,12 @@ impl Credentials {
             return;
         }
         self.lines.entry(path.to_string()).or_default().insert(line.to_string());
-        // Names in code can look like keys: `jwt.SigningMethodHS256`.
-        let values: Vec<&str> = if line.contains(QUOTES) {
-            line.split(QUOTES).skip(1).step_by(2).collect()
-        } else {
-            vec![line]
-        };
+        // Names in code can look like keys: `jwt.SigningMethodHS256`. So there,
+        // only from the first text in quotes to the last.
+        let quoted = line.find(QUOTES).zip(line.rfind(QUOTES)).filter(|_| is_code(path));
+        let values = quoted.map_or(line, |(start, end)| &line[start..end]);
         // `API_KEY=…`, or `user:…@` in a URL.
-        let words = values.iter().flat_map(|value| value.split(|c: char| c.is_whitespace() || ",;:@&=?(){}[]".contains(c)));
+        let words = values.split(|c: char| c.is_whitespace() || c == '\\' || QUOTES.contains(&c) || ",;:@&=?(){}[]".contains(c));
         self.keys.extend(words.filter(|word| is_key(word)).map(str::to_string));
     }
 
@@ -93,9 +91,12 @@ impl Credentials {
         let shows_line = files.any(|(_, lines)| {
             patch.lines().any(|line| {
                 // Without the sign of the patch, or after the place of a hunk.
-                let text = line.strip_prefix("@@").and_then(|rest| rest.split_once("@@")).map(|(_, text)| text);
-                let text = text.or_else(|| line.strip_prefix(['+', '-', ' '])).unwrap_or(line);
-                lines.contains(text.trim())
+                if let Some((_, heading)) = line.strip_prefix("@@").and_then(|rest| rest.split_once("@@")) {
+                    // Git cuts it after 80 bytes.
+                    let is_cut = heading.len() >= 70;
+                    return lines.contains(heading.trim()) || is_cut && lines.iter().any(|line| line.starts_with(heading.trim()));
+                }
+                lines.contains(line.strip_prefix(['+', '-', ' ']).unwrap_or(line).trim())
             })
         });
         shows_line || self.keys.iter().any(|key| patch.contains(key.as_str()))
@@ -124,7 +125,8 @@ fn end_of_yaml_value(source: &[String], start: usize) -> usize {
         let mark = line.split(" #").next().unwrap_or_default().split_whitespace().next_back().unwrap_or_default();
         matches!(mark.trim_end_matches(|c: char| c == '+' || c == '-' || c.is_ascii_digit()), "|" | ">")
     });
-    let has_key = first.contains(": ") && !first.trim_start().starts_with(['"', '\'']);
+    let is_text = first.trim_start().starts_with(QUOTES) && !first.contains("\": ") && !first.contains("': ");
+    let has_key = first.contains(": ") && !is_text;
     let key = if has_key && !opens_block { indent(first) } else {
         let first = first.len() - first.trim_start().len();
         source[..start].iter().rfind(|line| !is_deeper(line, first.saturating_sub(1))).map_or(0, |line| indent(line))
@@ -139,7 +141,7 @@ fn is_import(path: &str, line: &str) -> bool {
 
 fn is_code(path: &str) -> bool {
     let extension = Path::new(path).extension().and_then(|extension| extension.to_str());
-    !matches!(extension, None | Some("yaml" | "yml" | "json" | "env" | "tf" | "tfvars" | "properties"))
+    !matches!(extension, None | Some("yaml" | "yml" | "json" | "sh" | "env" | "tf" | "tfvars" | "properties"))
 }
 
 fn is_from_gitleaks(finding: &AgentFinding) -> bool {
@@ -183,6 +185,7 @@ mod tests {
             (format!("@@ -80,3 +80,3 @@\n {secret}\n \n{edit}"), false),
             (format!("@@ -5,2 +5,2 @@ {secret}\n def f():\n-    return 1\n+    return 2\n"), false),
             (format!("@@ -5,2 +5,3 @@\n def f():\n+    headers = {{'x-api-key': '{key}'}}\n     return 1\n"), false),
+            (format!("--- a/a.py\n+++ b/a.py\n@@ -5,2 +5,2 @@ {}\n def f():\n-    return 1\n+    return 2\n", &secret[..79]), false),
             (format!("@@ -3 +3 @@\n-{secret}\n+client = anthropic.Anthropic()\n"), false),
         ] {
             let mut findings = [serde_json::from_value(serde_json::json!({
@@ -250,6 +253,8 @@ mod tests {
         for (line, found) in [
             (format!("Chat(model=\"claude-sonnet-20250514\", region=\"us-east-1\", key=\"{key}\")"), vec![key]),
             (format!("jwt.New(jwt.SigningMethodHS256).Sign('{key}')"), vec![key]),
+            (format!("jwt.encode({{\"sub\": user.id}}, '{{\"k\": \"{key}\"}}', algorithm=\"HS256\")"), vec![key]),
+            (format!("sign(\"{{\\\"k\\\": \\\"{key}\\\"}}\")"), vec![key]),
             (format!("export API_KEY={key}"), vec![key]),
             (format!("- {{name: token, value: {key}}}"), vec![key]),
             (format!("\"Authorization\": \"Bearer {key}\", \"url\": \"@modelcontextprotocol/server-github\""), vec![key]),
@@ -400,6 +405,7 @@ stringData:
     "swordfish c
 
     swordfish d"
+  "admin-password": swordfish g
   # The last key.
   mode: info
 "#),
