@@ -38,6 +38,12 @@ impl Stop {
     pub fn is_own_use(self) -> bool {
         matches!(self, Self::Memory(_) | Self::Processes(_))
     }
+
+    /// Whether a test that limits itself might not be stopped. Signal 9 alone
+    /// can have any reason.
+    pub fn could_be_limited(self) -> bool {
+        self != Self::System { is_oom: false }
+    }
 }
 
 impl std::fmt::Display for Stop {

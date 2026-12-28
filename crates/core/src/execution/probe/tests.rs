@@ -662,6 +662,47 @@ fn a_probe_that_hangs_only_on_the_change_gets_a_version_with_a_limit() {
 
 #[cfg(unix)]
 #[test]
+fn a_probe_that_uses_too_much_only_on_the_change_gets_a_version_with_a_limit() {
+    use crate::execution::any_test::tests::{python_env, write};
+
+    let Some((_scratch, mut env)) = python_env() else { return };
+    env.config.run_timeout_sec = 20;
+    env.config.limits.memory_mb = Some(300);
+    let greedy = "import time\n\ndef retry(call):\n    kept = []\n    while True:\n        kept.append(b'x' * 1_000_000)\n        try:\n            if call() == 'stop': return 0\n        except Exception:\n            time.sleep(0.004)\n";
+    write(&env, &[Side::Base], "mod.py", "def retry(call):\n    try:\n        call()\n    except Exception:\n        return 1\n");
+    write(&env, &[Side::Head], "mod.py", greedy);
+    let first = probe("retry() returns another value", "test_retry.py", "test_retry", "import mod\n\ndef fail():\n    raise OSError()\n\ndef test_retry():\n    assert mod.retry(fail) == 1\n", 6, "        kept.append(b'x' * 1_000_000)");
+    let limited = "import mod\n\ndef test_retry():\n    calls = []\n    def call():\n        calls.append(1)\n        if len(calls) == 20: return 'stop'\n        raise OSError()\n    mod.retry(call)\n    assert len(calls) < 20, 'retry() called 20 times'\n";
+    let limited = format!("```json\n{}\n```", serde_json::json!({"skip": false, "title": "retry() never stops", "risk": "It fills the memory.", "code": limited}));
+    let backend = scripted(&[plan(vec![first.clone()]), limited, judge(true)]);
+    let run = run_on_change(&backend, &env, "", "");
+    assert_eq!(run.results[0].outcome, ProbeOutcome::Caught, "{:?}", run.results);
+    assert!(run.gaps.is_empty(), "{:?}", run.gaps);
+    let prompts = backend.prompts.lock().unwrap();
+    for given in ["on the changed code: the run was stopped, as it used more than 300 MB of memory", "goes on after 2 s", "also limit the amount"] {
+        assert!(prompts[1].contains(given), "{given}: {}", prompts[1]);
+    }
+    assert!(prompts[2].contains("as memory, disk or processes ran out") && prompts[2].contains("retry() called 20 times"), "{}", prompts[2]);
+    let reproduction: Reproduction = serde_json::from_value(run.findings[0].meta.as_ref().unwrap()[META_KEY].clone()).unwrap();
+    assert_eq!((reproduction.attempts, reproduction.retries), (2, vec![RetryReason::StoppedOnHead]));
+    // Why it was stopped is also said if no time is left.
+    let options = ProbeOptions { deadline: Some(Instant::now() + std::time::Duration::from_secs(1)), ..options() };
+    let change = Change { diff: "", diff_about: &|_, _| String::new(), intent: None };
+    let run = run_probes(&scripted(&[plan(vec![first.clone()])]), &env, &change, &options);
+    assert!(run.gaps[0].contains("the change (the run was stopped, as it used more than 300 MB") && run.gaps[0].contains("time ran out"), "{:?}", run.gaps);
+    // Without a better version it stays open, and one that uses too much on
+    // base as well isn't written again.
+    let why = "the run was stopped, as it used more than 300 MB of memory (execution.limits.memoryMb)";
+    let run = run_on_change(&scripted(&[plan(vec![first.clone()]), "```json\n{\"skip\": true}\n```".into()]), &env, "", "");
+    assert_eq!((run.results[0].outcome, &run.results[0].reason), (ProbeOutcome::Inconclusive, &format!("doesn't finish on the change ({why}), but passes on the base commit")));
+    std::fs::write(env.base.join("mod.py"), greedy).unwrap();
+    let run = run_on_change(&scripted(&[plan(vec![first])]), &env, "", "");
+    assert_eq!((run.results[0].outcome, run.results[0].reason.as_str()), (ProbeOutcome::Inconclusive, why));
+    assert!(run.findings.is_empty() && run.gaps.is_empty(), "{:?}", run.gaps);
+}
+
+#[cfg(unix)]
+#[test]
 fn a_probe_that_hangs_stays_inconclusive_without_a_better_version() {
     let Some((_scratch, env, wait)) = hanging() else { return };
     let skip = "```json\n{\"skip\": true}\n```".to_string();

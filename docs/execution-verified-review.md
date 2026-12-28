@@ -103,7 +103,8 @@ the others aren't tried.
 `meta.reproduction.retries` lists why each earlier attempt was sent back,
 in order: `no_answer` (no JSON block), `no_command` (no test command for
 that file and name), `not_placed`, `no_test_matched`, `build_error`,
-`fails_on_base` or, only for probes, `hangs_on_head`.
+`fails_on_base` or, only for probes, `hangs_on_head` or `stopped_on_head`
+(for what it used).
 
 Execution never removes a finding. A test that does not reproduce a finding
 may simply have tested the wrong path.
@@ -129,8 +130,10 @@ A probe becomes a finding only when all of these hold:
    and may correct it once, and its title with it, after all probes have run.
    The new version has to meet all of these again, and has to run on base.
    So does the second version of a probe that doesn't finish on head but passes
-   on base: the writer is asked for one that limits its own wait and then fails,
-   as a test that is stopped from outside can't say what is wrong.
+   on base, as it takes too long or uses too much memory, disk or processes: the
+   writer is asked for one that limits its own wait, or what it lets happen, and
+   then fails, as a test that is stopped from outside can't say what is wrong. If
+   only signal 9 ended it, for a reason that isn't known, no other is asked for.
 3. The judge model agrees the failure is a bug in the change, not a
    deliberate change of behavior or a wrong expectation. It gets the commit
    messages and the diff. Of a large diff it gets the part around the
@@ -141,8 +144,9 @@ A probe becomes a finding only when all of these hold:
    that couldn't run on base and failed before it got to what it checks,
    for example because there is no network, is no bug. If the probe was
    corrected, the judge also gets its first version, to see whether the new
-   one was only fitted to the old code, or whether the first one hung only
-   because of the test's own fake server or a longer wait that is meant.
+   one was only fitted to the old code, or whether the first one didn't
+   finish only because of the test's own fake server, or a longer wait or more
+   memory that is meant.
 
 Probe findings come from tool `autoreview-execution` (aspect `probe`),
 category `correctness`, confidence 0.9, severity from the judge but never
@@ -157,8 +161,8 @@ that lack something, such as their code. The report's coverage says so
 no answer, if its answer or some of its probes can't be read, if the review's
 time runs out, or if a call of the model fails or the test hangs or is killed on base, so
 that it stays open whether a probe shows a bug. Otherwise a probe that never
-builds or runs, or hangs on the change without a better second version, is only
-printed as inconclusive. A probe that fails on base too says nothing about the
+builds or runs, or doesn't finish on the change without a better second version, is
+only printed as inconclusive. A probe that fails on base too says nothing about the
 change, so it isn't reported as missing if there is no time left to correct it
 or the correction fails or doesn't run. A repair can move a test to another
 file, if the test runner doesn't pick up the first one.
@@ -365,8 +369,9 @@ until there is room.
 
 A run that is stopped shows nothing. Neither does one that the system killed, or
 that failed while memory or disk ran out. The finding or probe is `inconclusive`,
-and says why. A fix is turned down if a build or test goes over `limits` only with
-the fix. The test that reproduced the finding has shown before that it runs without it.
+and says why, unless a second version of the probe shows more. A fix is turned down
+if a build or test goes over `limits` only with the fix. The test that reproduced the
+finding has shown before that it runs without it.
 
 Linux counts what it kills for lack of memory. A kill for another reason, or on
 macOS, is only seen if the command itself ends with it. `go test`, for example, ends
