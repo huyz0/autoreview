@@ -393,7 +393,7 @@ fn binding_initializer(binding: Node<'_>) -> Option<Node<'_>> {
         .skip_while(|node| node.kind() != "=");
     values.next()?;
     values
-        .find(|node| node.is_named() && !node.is_extra())
+        .find(|node| node.is_named() && !is_trivia(node))
         .map(strip_parens)
 }
 
@@ -453,8 +453,14 @@ fn expression_field<'tree>(node: Node<'tree>, field: &str) -> Option<Node<'tree>
     node.child_by_field_name(field).map(strip_parens)
 }
 
+/// Whether `node` can be passed over: a comment, or a directive that doesn't choose
+/// which code is compiled. With `#if`, what comes before or after is not known.
+fn is_trivia(node: &Node<'_>) -> bool {
+    node.is_extra() && !matches!(node.kind(), "preproc_if" | "preproc_else" | "preproc_endif")
+}
+
 fn sole_child(node: Node<'_>) -> Option<Node<'_>> {
-    let mut values = children(node).filter(|child| child.kind() != "comment");
+    let mut values = children(node).filter(|child| !is_trivia(child));
     let child = values.next()?;
     values.next().is_none().then_some(child)
 }
@@ -486,6 +492,9 @@ class Check {
     }
     bool Reversed(double a, double b) => double.Epsilon >= global::System.Math.Abs(a - b);
     bool Integer(int a, int b) => Math.Abs(a - b) <= double.Epsilon;
+    bool Documented(double a, double b) => (
+        /// The difference.
+        Math.Abs(a - b)) <= double.Epsilon;
 }
 "#;
         let mut parser = parser_for(Language::CSharp).unwrap();
@@ -497,7 +506,7 @@ class Check {
                 .map(|hit| hit.location.range.start_line)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(run(), [3, 5, 11]);
+        assert_eq!(run(), [3, 5, 11, 13]);
         std::fs::write(root.path().join("Peer.cs"), "class Math {} class Double {}").unwrap();
         assert_eq!(run(), [11]);
         std::fs::write(

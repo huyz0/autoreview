@@ -150,7 +150,8 @@ brew install --formula https://github.com/huyz0/autoreview/releases/latest/downl
 [releases page](https://github.com/huyz0/autoreview/releases), check it
 against the published `checksums.txt`, and put the binary on your `PATH`.
 
-**From source** — needs a Rust toolchain:
+**From source** — needs [rustup](https://rustup.rs), which installs the Rust version
+that `rust-toolchain.toml` names:
 
 ```bash
 git clone https://github.com/huyz0/autoreview

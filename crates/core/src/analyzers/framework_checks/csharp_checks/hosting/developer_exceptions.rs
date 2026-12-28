@@ -3,7 +3,7 @@ use std::path::Path;
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::super::sole_child;
+use super::super::{is_trivia, sole_child};
 use super::pipeline::{
     call_owner, minimal_app, owns_zero_argument_call, statement_call, stock_middleware,
 };
@@ -226,7 +226,7 @@ fn legacy_middleware<'tree>(
     {
         return None;
     }
-    let mut generic = children(method).filter(|node| !node.is_extra());
+    let mut generic = children(method).filter(|node| !is_trivia(node));
     if identifier(generic.next()?, source) != "UseStartup" {
         return None;
     }

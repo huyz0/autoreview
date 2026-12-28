@@ -205,7 +205,7 @@ fn verify_inputs(
         total = total.checked_add(content.len()).ok_or(())?;
         if content.len() > limit
             || total > total_limit
-            || format!("{:x}", Sha256::digest(&content)) != source.sha256
+            || crate::hex(Sha256::digest(&content)) != source.sha256
         {
             return Err(());
         }
@@ -381,7 +381,7 @@ mod tests {
         let files = vec![path.canonicalize().unwrap()];
         let record = || super::super::Source {
             path: path.clone(),
-            sha256: format!("{:x}", Sha256::digest(source)),
+            sha256: crate::hex(Sha256::digest(source)),
         };
         assert!(verify_inputs(&files, vec![record()], 1024, 1024).is_ok());
         assert!(verify_inputs(&[], vec![record()], 1024, 1024).is_err());

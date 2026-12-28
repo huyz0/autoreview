@@ -281,7 +281,7 @@ fn verified_convention_to_seed(convention: &CallPairConvention) -> CandidateSeed
     hasher.update(convention.call_a.as_bytes());
     hasher.update([0u8]);
     hasher.update(convention.call_b.as_bytes());
-    let cluster_id = format!("{:x}", hasher.finalize())[..16].to_string();
+    let cluster_id = crate::hex(hasher.finalize())[..16].to_string();
     let fingerprint = format!("llm-pair-{}-{}", convention.call_a, convention.call_b);
 
     CandidateSeed {

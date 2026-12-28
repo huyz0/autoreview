@@ -6,7 +6,7 @@ use tree_sitter::Node;
 use super::names::{identifier, Names};
 use super::{
     binding_initializer, binding_type, children, descendants, enclosing_method, expression_field,
-    local_receiver, location, member_owner, sole_child, strip_parens, text, Rule,
+    is_trivia, local_receiver, location, member_owner, sole_child, strip_parens, text, Rule,
 };
 
 const DOCUMENT: Rule = Rule {
@@ -171,7 +171,7 @@ fn settings_at<'tree>(
     let mut state = Settings::default();
     if let Some(init) = object.child_by_field_name("initializer") {
         let mut seen = HashSet::new();
-        for property in children(init).filter(|item| !item.is_extra()) {
+        for property in children(init).filter(|item| !is_trivia(item)) {
             let (key, value) = assignment(property)?;
             if key.kind() != "identifier" || !seen.insert(identifier(key, source)) {
                 return None;
@@ -183,7 +183,7 @@ fn settings_at<'tree>(
         .skip_while(|statement| statement.start_byte() <= declare.start_byte())
         .take_while(|statement| statement.start_byte() < use_statement.start_byte())
     {
-        if !statement.is_extra()
+        if !is_trivia(&statement)
             && !matches!(
                 statement.kind(),
                 "local_declaration_statement" | "expression_statement"
@@ -253,7 +253,7 @@ fn assignment(node: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
 
 fn arguments(call: Node<'_>) -> Option<Vec<Node<'_>>> {
     children(call.child_by_field_name("arguments")?)
-        .filter(|argument| !argument.is_extra())
+        .filter(|argument| !is_trivia(argument))
         .map(|argument| {
             if argument.kind() != "argument" || argument.child_by_field_name("name").is_some() {
                 return None;
@@ -323,6 +323,16 @@ class Example {
         document.XmlResolver = new XmlUrlResolver();
         Reset(document);
         document.LoadXml("<sample />");
+    }
+    void DependsOnTheBuild() {
+        var settings = new XmlReaderSettings();
+        settings.XmlResolver = new XmlUrlResolver();
+#if LEGACY
+        settings.DtdProcessing = DtdProcessing.Parse;
+#else
+        settings.DtdProcessing = DtdProcessing.Prohibit;
+#endif
+        using var xml = XmlReader.Create(new StringReader("<sample />"), settings);
     }
     void LocalFunctionCanReset() {
         var document = new XmlDocument();

@@ -57,7 +57,7 @@ fn cluster_id_for(category: &str, rule_id_or_aspect: &str, representative_title:
     hasher.update(rule_id_or_aspect.as_bytes());
     hasher.update([0u8]);
     hasher.update(representative_title.to_lowercase().as_bytes());
-    format!("{:x}", hasher.finalize())[..16].to_string()
+    crate::hex(hasher.finalize())[..16].to_string()
 }
 
 struct Cluster {

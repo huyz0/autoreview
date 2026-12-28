@@ -106,7 +106,7 @@ fn this_field<'s>(node: Node<'_>, source: &'s str) -> Option<&'s str> {
 }
 
 fn tokens(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
-    (0..node.child_count() as u32).filter_map(move |index| node.child(index))
+    (0..node.child_count()).filter_map(move |index| node.child(index))
 }
 
 fn parameter_type(param: Node<'_>) -> Option<Node<'_>> {

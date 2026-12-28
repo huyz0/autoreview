@@ -100,7 +100,7 @@ pub(super) fn freeze_custom_rules(repo: &Path, suite: &Suite) -> anyhow::Result<
         snapshots.push(RuleSnapshot {
             id,
             pack_id: definition.source_label,
-            sha256: format!("{:x}", Sha256::digest(definition.yaml.as_bytes())),
+            sha256: autoreview_core::hex(Sha256::digest(definition.yaml.as_bytes())),
         });
         std::fs::write(
             directory.path().join(format!("rule-{count}.yml")),

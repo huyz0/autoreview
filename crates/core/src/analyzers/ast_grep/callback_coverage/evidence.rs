@@ -315,7 +315,7 @@ impl Evidence {
         }
         let file = root.join(path).canonicalize().ok()?;
         let records = self.by_file.get(&file)?;
-        let hash = format!("{:x}", Sha256::digest(parsed.source.as_bytes()));
+        let hash = crate::hex(Sha256::digest(parsed.source.as_bytes()));
         let position = Point::new(
             finding.location.range.start_line.checked_sub(1)? as usize,
             finding.location.range.start_col?.checked_sub(1)? as usize,
@@ -397,7 +397,7 @@ mod tests {
         let lambda = "{ runBlocking { work() } }";
         let start = source.find(lambda).unwrap();
         let lambda_start = source[..start].encode_utf16().count();
-        let hash = format!("{:x}", Sha256::digest(source.as_bytes()));
+        let hash = crate::hex(Sha256::digest(source.as_bytes()));
         serde_json::to_vec(&serde_json::json!({
             "snapshotVersion": 1,
             "sources": [{"path": path, "sha256": hash}],

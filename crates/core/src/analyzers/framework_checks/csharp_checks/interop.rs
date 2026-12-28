@@ -4,7 +4,7 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::names::{identifier, Names};
-use super::{children, descendants, location, text, Rule};
+use super::{children, descendants, is_trivia, location, text, Rule};
 
 const CULTURE: &str = "System.Globalization";
 const PIPE: &str = "System.IO.Pipes";
@@ -260,13 +260,13 @@ fn initializer(declaration: Node<'_>) -> Option<Node<'_>> {
         .skip_while(|node| node.kind() != "=");
     values.next()?;
     values
-        .find(|node| node.is_named() && !node.is_extra())
+        .find(|node| node.is_named() && !is_trivia(node))
         .map(strip)
 }
 
 fn strip(mut node: Node<'_>) -> Node<'_> {
     while node.kind() == "parenthesized_expression" {
-        let mut values = children(node).filter(|child| !child.is_extra());
+        let mut values = children(node).filter(|child| !is_trivia(child));
         let Some(value) = values.next() else { break };
         if values.next().is_some() {
             break;
@@ -278,7 +278,7 @@ fn strip(mut node: Node<'_>) -> Node<'_> {
 
 fn argument_value(argument: Node<'_>) -> Option<Node<'_>> {
     children(argument)
-        .rfind(|node| !node.is_extra() && node.kind() != "name_colon")
+        .rfind(|node| !is_trivia(node) && node.kind() != "name_colon")
         .map(strip)
 }
 
@@ -290,7 +290,7 @@ fn argument_name<'source>(argument: Node<'_>, source: &'source str) -> Option<&'
 
 fn by_value_argument(argument: Node<'_>) -> Option<Node<'_>> {
     let name = argument.child_by_field_name("name");
-    let mut values = children(argument).filter(|node| !node.is_extra() && Some(*node) != name);
+    let mut values = children(argument).filter(|node| !is_trivia(node) && Some(*node) != name);
     let value = values.next()?;
     (values.next().is_none()
         && !argument

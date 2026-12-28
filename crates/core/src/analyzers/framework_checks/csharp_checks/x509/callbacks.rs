@@ -3,7 +3,7 @@ use std::path::Path;
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::super::{children, expression_field, sole_child};
+use super::super::{children, expression_field, is_trivia, sole_child};
 use super::{descendants, identifier, location, member_owner, strip_parens, Names, Rule};
 
 const PROPERTY: &str = "ServerCertificateCustomValidationCallback";
@@ -73,7 +73,7 @@ fn certificate_parameter<'tree>(callback: Node<'tree>, source: &str) -> Option<N
         return None;
     }
     let parameters: Vec<_> = children(parameters)
-        .filter(|node| !node.is_extra())
+        .filter(|node| !is_trivia(node))
         .collect();
     let [_, certificate, _, _] = parameters.as_slice() else {
         return None;
@@ -131,7 +131,7 @@ fn subject_comparison<'tree>(
     matches_subject(left, operator, right, certificate, source).then_some(expression)
 }
 
-fn binary(node: Node<'_>) -> Option<(Node<'_>, &'static str, Node<'_>)> {
+fn binary(node: Node<'_>) -> Option<(Node<'_>, &str, Node<'_>)> {
     if node.kind() != "binary_expression" {
         return None;
     }

@@ -4,7 +4,7 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::super::{
-    binding_initializer, binding_type, children, descendants, identifier, local_receiver,
+    binding_initializer, binding_type, children, descendants, identifier, is_trivia, local_receiver,
     member_owner, names::Names, sole_child, text,
 };
 use super::{
@@ -161,7 +161,7 @@ fn local_factory<'tree>(
 
 fn previous_statement(node: Node<'_>) -> Option<Node<'_>> {
     std::iter::successors(node.prev_named_sibling(), Node::prev_named_sibling)
-        .find(|part| !part.is_extra())
+        .find(|part| !is_trivia(part))
 }
 
 #[cfg(test)]

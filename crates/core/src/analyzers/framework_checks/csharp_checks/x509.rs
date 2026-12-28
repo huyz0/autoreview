@@ -5,7 +5,7 @@ use tree_sitter::Node;
 
 use super::{
     binding_initializer, binding_type, children, descendants, enclosing_method, identifier,
-    local_receiver, location, member_owner, names::Names, strip_parens, text, Rule,
+    is_trivia, local_receiver, location, member_owner, names::Names, strip_parens, text, Rule,
 };
 
 const NAMESPACE: &str = "System.Security.Cryptography.X509Certificates";
@@ -116,12 +116,12 @@ fn indexed_certificate_type<'tree>(
     let owner = strip_parens(receiver.child_by_field_name("expression")?);
     let ty = binding_type(local_receiver(owner, source)?)?;
     let arguments = receiver.child_by_field_name("subscript")?;
-    let mut arguments = children(arguments).filter(|node| !node.is_extra());
+    let mut arguments = children(arguments).filter(|node| !is_trivia(node));
     let argument = arguments.next()?;
     if arguments.next().is_some() || argument.child_by_field_name("name").is_some() {
         return None;
     }
-    let index = strip_parens(children(argument).find(|node| !node.is_extra())?);
+    let index = strip_parens(children(argument).find(|node| !is_trivia(node))?);
     let scalar_index = match index.kind() {
         "integer_literal" => true,
         "identifier" => local_receiver(index, source)

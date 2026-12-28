@@ -56,9 +56,10 @@ jobs:
           ref: ${{ github.event.inputs.tag || github.ref }}
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
+        # A tag from before `rust-toolchain.toml` builds with the runner's Rust.
+        run: |
+          test ! -f rust-toolchain.toml || rustup toolchain install
+          rustup target add ${{ matrix.target }}
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2

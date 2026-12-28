@@ -274,7 +274,7 @@ impl<'t, 's> Strings<'t, 's> {
         let Some(args) = call.child_by_field_name("arguments") else {
             return false;
         };
-        let mut args = children(args).filter(|node| node.kind() != "comment");
+        let mut args = children(args).filter(|node| !node.kind().contains("comment"));
         args.next()
             .is_some_and(|pattern| pattern.kind() == "regex" || self.known_string(pattern, 0))
             && args

@@ -1199,7 +1199,7 @@ fn kotlin_snapshot_metadata_maps_into_diff_without_resolving_coverage() {
     repo.commit(&[("Main.kt", callback)], "register callback");
     let head = current_commit(repo.path());
     let path = repo.path().join("Main.kt").canonicalize().unwrap();
-    let hash = format!("{:x}", Sha256::digest(callback.as_bytes()));
+    let hash = autoreview_core::hex(Sha256::digest(callback.as_bytes()));
     let lambda = "{ runBlocking { work() } }";
     let start = callback.find(lambda).unwrap();
     let first = callback[..start].encode_utf16().count();

@@ -33,7 +33,7 @@ pub(super) fn audited_limiter(root: &Path) -> bool {
     .iter()
     .all(|(path, hash)| {
         std::fs::read_to_string(root.join(path)).is_ok_and(|source| {
-            format!("{:x}", Sha256::digest(source.replace("\r\n", "\n"))) == *hash
+            crate::hex(Sha256::digest(source.replace("\r\n", "\n"))) == *hash
         })
     })
 }

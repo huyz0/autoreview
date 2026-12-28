@@ -493,7 +493,7 @@ fn package_source_hashes(dir: &Path) -> Option<BTreeMap<String, String>> {
         if bytes.len() as u64 != size {
             return None;
         }
-        hashes.insert(name, format!("{:x}", Sha256::digest(bytes)));
+        hashes.insert(name, crate::hex(Sha256::digest(bytes)));
     }
     Some(hashes)
 }
@@ -529,7 +529,7 @@ fn collect_groups(
         });
         group
             .expected
-            .insert(name, format!("{:x}", Sha256::digest(unit.source)));
+            .insert(name, crate::hex(Sha256::digest(unit.source)));
         group
             .indices
             .extend(calls.iter().map(|call| (index, call.start)));

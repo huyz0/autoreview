@@ -5,7 +5,7 @@ use tree_sitter::Node;
 
 use super::names::{identifier, Names};
 use super::{
-    binding_type, children, compact, descendants, local_receiver, location, member_owner,
+    binding_type, children, compact, descendants, is_trivia, local_receiver, location, member_owner,
     strip_parens, text, Rule,
 };
 
@@ -136,7 +136,7 @@ fn directory_evidence<'tree>(
         || children(body)
             .take_while(|node| *node != statement)
             .any(|node| {
-                !node.is_extra()
+                !is_trivia(&node)
                     && !matches!(
                         node.kind(),
                         "local_declaration_statement" | "expression_statement"
@@ -283,7 +283,7 @@ fn lockout_evidence<'tree>(
     let type_args = children(generic).find(|node| node.kind() == "type_argument_list")?;
     let spelling = compact(ty, source);
     let (head, _) = spelling.split_once('<')?;
-    if children(type_args).filter(|node| !node.is_extra()).count() != 1
+    if children(type_args).filter(|node| !is_trivia(node)).count() != 1
         || !names.resolves_spelling(head, &["SignInManager"], false)
     {
         return None;
@@ -360,7 +360,7 @@ fn arguments(call: Node<'_>) -> Option<impl Iterator<Item = Node<'_>>> {
 
 fn argument_value(argument: Node<'_>) -> Option<Node<'_>> {
     let name = argument.child_by_field_name("name");
-    let mut values = children(argument).filter(|node| !node.is_extra() && Some(*node) != name);
+    let mut values = children(argument).filter(|node| !is_trivia(node) && Some(*node) != name);
     let value = values.next()?;
     values.next().is_none().then(|| strip_parens(value))
 }

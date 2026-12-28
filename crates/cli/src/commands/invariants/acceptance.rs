@@ -10,7 +10,7 @@ use super::catalog::Candidate;
 use super::saved::read_candidate;
 
 pub(super) fn digest(value: &Value) -> anyhow::Result<String> {
-    Ok(format!("{:x}", Sha256::digest(serde_json::to_vec(value)?)))
+    Ok(autoreview_core::hex(Sha256::digest(serde_json::to_vec(value)?)))
 }
 
 fn snapshot(candidate: &Candidate, revision: &str) -> anyhow::Result<Value> {

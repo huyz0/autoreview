@@ -171,7 +171,7 @@ pub(super) fn verify(
                         applied_skill_instruction(repo, aspect, proposal_id)
                     {
                         result.rule_digest =
-                            Some(format!("{:x}", Sha256::digest(instruction.as_bytes())));
+                            Some(autoreview_core::hex(Sha256::digest(instruction.as_bytes())));
                         model_checks.push((results.len(), criterion(&item, &instruction)));
                     } else {
                         set(
@@ -243,7 +243,7 @@ fn check_rule(
     yaml: anyhow::Result<String>,
 ) -> bool {
     let outcome = yaml.and_then(|yaml| {
-        result.rule_digest = Some(format!("{:x}", Sha256::digest(yaml.as_bytes())));
+        result.rule_digest = Some(autoreview_core::hex(Sha256::digest(yaml.as_bytes())));
         scan_rule(run.source_root, paths, rule_id, &yaml)
     });
     match outcome {

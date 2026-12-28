@@ -4,7 +4,7 @@ use autoreview_schema::{AgentFinding, Location};
 use tree_sitter::Node;
 
 use super::super::{
-    binding_initializer, children, compact, descendants, location, member_owner, parser_for,
+    binding_initializer, children, compact, descendants, is_trivia, location, member_owner, parser_for,
     read_snapshot_file, sole_child, text, Language, Rule,
 };
 use super::pipeline::{call_owner, owns_zero_argument_call, statement_call, stock_middleware};
@@ -197,7 +197,7 @@ fn hosted_mvc(workspace: &Path, controller: &Path) -> Option<HostedMvc> {
         .map(sole_child)
         .collect::<Option<Vec<_>>>()?;
     if children(tree).any(|node| {
-        !node.is_extra() && !matches!(node.kind(), "using_directive" | "global_statement")
+        !is_trivia(&node) && !matches!(node.kind(), "using_directive" | "global_statement")
     }) {
         return None;
     }
@@ -430,7 +430,7 @@ fn attributes(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
     children(node)
         .filter(|child| child.kind() == "attribute_list")
         .flat_map(children)
-        .filter(|part| !part.is_extra())
+        .filter(|part| !is_trivia(part))
 }
 
 fn modifiers<'tree, 'source>(
@@ -502,7 +502,7 @@ fn read_filter(attribute: Node<'_>, name: Node<'_>, source: &str, mvc: &Names) -
     let mut filter = stock_filter(name, source, mvc, true)?;
     if let Some(list) = attribute_arguments(attribute) {
         filter.order = match sole_child(list) {
-            None if children(list).all(|node| node.is_extra()) => 1000,
+            None if children(list).all(|node| is_trivia(&node)) => 1000,
             Some(order) => compact(order, source)
                 .strip_prefix("Order=")?
                 .parse()
@@ -550,7 +550,7 @@ fn known_inert_local(name: Node<'_>, tree: Node<'_>, source: &str) -> bool {
                 })
             && class
                 .child_by_field_name("body")
-                .is_some_and(|body| children(body).all(|node| node.is_extra()))
+                .is_some_and(|body| children(body).all(|node| is_trivia(&node)))
     })
 }
 
@@ -668,7 +668,7 @@ fn direct_form_mutation<'tree>(
     let value = text(parameter.child_by_field_name("name")?, source);
     let body = method.child_by_field_name("body")?;
     let statements = children(body)
-        .filter(|node| !node.is_extra())
+        .filter(|node| !is_trivia(node))
         .collect::<Vec<_>>();
     let [mutation, response] = statements.as_slice() else {
         return None;
