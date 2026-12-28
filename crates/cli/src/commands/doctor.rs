@@ -132,13 +132,15 @@ fn check_auth_openai_compatible() -> CheckResult {
 }
 
 /// Informational: only `--execute` runs tests, and it refuses to run them
-/// without a sandbox unless the user passes `--execute-untrusted`.
+/// without a sandbox unless the user passes `--execute-untrusted`. Clippy runs
+/// in every review, and only bubblewrap is used for it.
 fn check_sandbox() -> CheckResult {
     let kind = autoreview_core::execution::detect_sandbox();
     let detail = match kind {
         autoreview_core::execution::SandboxKind::None => {
-            "none — `--execute` needs bubblewrap (bwrap) or unshare, or `--execute-untrusted`".to_string()
+            "none — `--execute` needs bubblewrap (bwrap) or unshare, or `--execute-untrusted`. Clippy builds reviewed code without a sandbox".to_string()
         }
+        autoreview_core::execution::SandboxKind::Unshare => format!("{}. Clippy builds reviewed code without a sandbox, as that needs bubblewrap (bwrap)", kind.label()),
         kind => kind.label().to_string(),
     };
     CheckResult {

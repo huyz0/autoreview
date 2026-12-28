@@ -305,6 +305,7 @@ fn collect_static(
         }
         Default::default()
     });
+    note_missing_sandbox(run, source_root, changed_files, &execution);
     let mut collected = super::static_review::collect(
         super::static_review::ReviewInput {
             repo_root: &run.options.repo_root,
@@ -336,6 +337,16 @@ fn collect_static(
         );
     }
     collected
+}
+
+/// Says once, for the changed code, that Clippy builds it without a sandbox.
+fn note_missing_sandbox(run: &ReviewRun<'_>, source_root: &Path, changed_files: &[String], execution: &autoreview_schema::ExecutionConfig) {
+    use autoreview_core::execution::{detect_sandbox, SandboxKind};
+    let builds_rust = source_root.join("Cargo.toml").exists() && changed_files.iter().any(|path| path.ends_with(".rs"));
+    let wants_sandbox = execution.linter_sandbox == autoreview_schema::SandboxMode::Auto;
+    if source_root == run.source_root && builds_rust && wants_sandbox && detect_sandbox() != SandboxKind::Bubblewrap {
+        println!("  [note] Clippy runs build scripts and macros of the change without a sandbox, as bubblewrap doesn't work here");
+    }
 }
 
 fn run_static_analyzers(run: &ReviewRun<'_>) -> (Vec<Finding>, StaticFindings) {

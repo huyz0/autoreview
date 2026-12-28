@@ -339,7 +339,7 @@ fn isolated_shell(spec: &SandboxSpec<'_>) -> (Command, String) {
     // With a network, a mirror would ask for the token that is withheld.
     // The first shell writes them to the empty home directory, where no
     // other run finds them.
-    let settings = dirs::home_dir().filter(|_| !spec.network).map(|home| cargo_settings::read(&home)).unwrap_or_default();
+    let settings = dirs::home_dir().filter(|_| !spec.network).map(|home| home.join(".cargo")).map(|dir| cargo_settings::read(&dir, std::slice::from_ref(&dir))).unwrap_or_default();
     let packages = settings.directories.iter().filter(|dir| is_hidden(dir, spec.readable));
     for dir in spec.readable.iter().chain(packages).map(|path| without_var_run(path)) {
         bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);

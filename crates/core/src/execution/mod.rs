@@ -10,6 +10,7 @@ pub mod command;
 pub mod environment;
 pub mod fix;
 pub mod fixer;
+pub mod isolated_cargo;
 mod linter;
 pub mod packages;
 pub mod probe;
