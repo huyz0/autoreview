@@ -248,7 +248,8 @@ fn considerate(processors: Option<&str>, has_own_session: bool) -> String {
     let session = if has_own_session { "echo 10 > /proc/self/autogroup; " } else { "" };
     let pin = processors.map(|list| format!("taskset -cp {list} $$; ")).unwrap_or_default();
     let oom = "read -r score < /proc/self/oom_score_adj && [ \"$score\" -lt 500 ] && echo 500 > /proc/self/oom_score_adj; ";
-    format!("{{ {oom}{session}{pin}[ \"$(nice)\" -ge 10 ] || renice -n 10 -p $$; }} > /dev/null 2>&1; ")
+    // `nice` alone doesn't tell the priority on macOS, where `renice` adds to it.
+    format!("{{ {oom}{session}{pin}[ \"$(nice || ps -o nice= -p $$)\" -ge 10 ] || renice -n 10 -p $$; }} > /dev/null 2>&1; ")
 }
 
 /// The processors for a run, as `taskset` takes them: all that autoreview may
