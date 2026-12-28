@@ -5,11 +5,11 @@ use tree_sitter::Node;
 
 use super::super::names::{identifier, Names};
 use super::super::{
-    binding_initializer, children, compact, descendants, file_items, is_trivia, location, member_owner, parser_for,
-    read_snapshot_file, sole_child, text, Language, Rule,
+    binding_initializer, children, compact, descendants, file_items, is_trivia, location,
+    member_owner, parser_for, read_snapshot_file, sole_child, text, Language, Rule,
 };
-use super::pipeline::{call_owner, owns_zero_argument_call, statement_call, stock_middleware};
 use super::arguments;
+use super::pipeline::{call_owner, owns_zero_argument_call, statement_call, stock_middleware};
 
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
     id: "csharp-aspnet-mvc-cookie-form-missing-antiforgery",
@@ -68,19 +68,20 @@ pub(super) fn findings(
     let Some(app) = hosted_mvc(workspace, Path::new(path)) else {
         return Vec::new();
     };
-    let observe =
-        |namespace| Names::in_directory(namespace, workspace, Path::new(path), tree, source);
-    let mvc = observe(MVC);
-    let auth = observe(AUTHORIZATION);
-    let cookies = observe(COOKIES);
-    let threading = observe(THREADING);
+    let file = Path::new(path);
+    let mvc = Names::in_directory(MVC, workspace, file, tree, source);
+    let auth = Names::in_directory(AUTHORIZATION, workspace, file, tree, source);
+    let cookies = Names::in_directory(COOKIES, workspace, file, tree, source);
+    let threading = Names::in_directory(THREADING, workspace, file, tree, source);
     descendants(tree)
         .filter(|class| {
             class.kind() == "class_declaration"
                 && class.parent().is_some_and(|parent| {
                     matches!(
                         parent.kind(),
-                        "compilation_unit" | "declaration_list" | "file_scoped_namespace_declaration"
+                        "compilation_unit"
+                            | "declaration_list"
+                            | "file_scoped_namespace_declaration"
                     )
                 })
                 && !std::iter::successors(class.parent(), Node::parent).any(|parent| {
@@ -191,11 +192,11 @@ fn hosted_mvc(workspace: &Path, controller: &Path) -> Option<HostedMvc> {
     } else {
         (tree, source.as_str())
     };
-    let namespaces =
-        |namespace| Names::in_directory(namespace, workspace, &path, binding_tree, binding_source);
-    let builder_names = namespaces(BUILDER);
-    let service_names = namespaces(SERVICES);
-    let mvc = namespaces(MVC);
+    let builder_names =
+        Names::in_directory(BUILDER, workspace, &path, binding_tree, binding_source);
+    let service_names =
+        Names::in_directory(SERVICES, workspace, &path, binding_tree, binding_source);
+    let mvc = Names::in_directory(MVC, workspace, &path, binding_tree, binding_source);
     let statements = children(tree)
         .filter(|node| node.kind() == "global_statement")
         .map(sole_child)
