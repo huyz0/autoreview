@@ -460,11 +460,13 @@ A test run executes code from the reviewed change, build scripts included.
   `registries`. An address that seems to hold a password or token is left out,
   and then all of `source` if something there names it.
   Directories with packages that `source` names are readable. With `network: true`
-  a build gets none of these settings. The same goes for the directory that
-  `CARGO_HOME` names instead of `~/.cargo`, if it is below your home directory or
-  `/tmp`: only its `bin`, `registry` and `git` are shown. Of what `RUSTUP_HOME` names,
-  the toolchains and rustup's settings are. Neither is shown or read if it is inside a
-  git repository, as the change could have put links and settings there.
+  a build gets none of these settings.
+- `CARGO_HOME` and `RUSTUP_HOME` can name other directories below your home directory
+  or `/tmp`. Of those `bwrap` shows only `bin`, `registry` and `git`, and the toolchains
+  and settings of rustup. Cargo's settings are treated as those in `~/.cargo`. This is
+  not done for a directory that is reached through a link or is inside a git repository,
+  as a reviewed change could have put it there. Name what a build needs of such a one
+  in `readablePaths`.
 - `bwrap` also hides `/run`, where services such as Docker and the desktop
   session keep their sockets. If tests need one, such as a local
   PostgreSQL's in `/run/postgresql`, add its directory to `readablePaths`.
