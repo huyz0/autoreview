@@ -196,12 +196,17 @@ pub fn unified_diff(path: &str, old: &str, new: &str) -> Option<String> {
 }
 
 /// The diff `edits` make to `path` (relative to `root`), or `None` when the
-/// file can't be read or the edits don't apply.
+/// file can't be read or the edits don't apply. Not for a link that leads elsewhere:
+/// the reviewed code can have a say in the edits, and the patch quotes the file.
 pub fn patch_for_edits(root: &Path, path: &str, edits: &[TextEdit]) -> Option<String> {
     if edits.is_empty() {
         return None;
     }
-    let old = std::fs::read_to_string(root.join(path)).ok()?;
+    let file = root.join(path).canonicalize().ok()?;
+    if !file.starts_with(root.canonicalize().ok()?) || !file.is_file() {
+        return None;
+    }
+    let old = std::fs::read_to_string(file).ok()?;
     let new = apply_edits(&old, edits)?;
     unified_diff(path, &old, &new)
 }
@@ -254,6 +259,20 @@ pub fn decode_base64(text: &str) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_patch_quotes_no_file_from_elsewhere() {
+        let all = tempfile::tempdir().unwrap();
+        let root = all.path().join("repo");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::write(all.path().join("secret"), "secret\n").unwrap();
+        std::fs::write(root.join("a.rs"), "old\n").unwrap();
+        std::os::unix::fs::symlink("../secret", root.join("b.rs")).unwrap();
+        let patch = |path: &str| patch_for_edits(&root, path, &[TextEdit { start: 0, end: 3, text: "new".into() }]);
+        assert!(patch("a.rs").is_some_and(|patch| patch.contains("-old")));
+        assert_eq!([patch("b.rs"), patch("../secret"), patch("none.rs")], [None, None, None]);
+    }
 
     #[test]
     fn edits_apply_in_order_and_refuse_overlaps() {

@@ -8,7 +8,7 @@ use std::process::Command;
 use anyhow::{ensure, Context};
 use autoreview_langsupport::{parser_for, Language};
 use autoreview_schema::{
-    AgentFinding, ArchitectureConfig, FindingSource, FindingSourceKind, Location, LocationRange,
+    AgentFinding, ExecutionConfig, ArchitectureConfig, FindingSource, FindingSourceKind, Location, LocationRange,
     Severity, Side,
 };
 use serde::Deserialize;
@@ -16,6 +16,8 @@ use toml_edit::{Document, Item};
 use tree_sitter::Node;
 
 use super::architecture::layer_for_path;
+use crate::execution::isolated_cargo::{fixed_path, names_programs, without_quotes, Outside};
+use crate::execution::run_linter;
 use super::rust_review::syntax::{children, descendants, is_comment, Source};
 
 #[derive(Deserialize)]
@@ -56,7 +58,13 @@ pub fn load_cargo_metadata(manifest: &Path) -> anyhow::Result<CargoMetadata> {
     let manifest = manifest
         .canonicalize()
         .context("could not locate Cargo manifest")?;
-    let output = Command::new("cargo")
+    let checkout = manifest
+        .parent()
+        .context("Cargo manifest has no parent directory")?;
+    // Cargo starts no program for this, but which Cargo it is can be up to the project.
+    let outside = Outside::new(checkout)?;
+    let mut command = Command::new("cargo");
+    command
         .args([
             "metadata",
             "--format-version",
@@ -66,18 +74,19 @@ pub fn load_cargo_metadata(manifest: &Path) -> anyhow::Result<CargoMetadata> {
             "--manifest-path",
         ])
         .arg(&manifest)
-        .current_dir(
-            manifest
-                .parent()
-                .context("Cargo manifest has no parent directory")?,
-        )
-        .output()
-        .context("could not start cargo metadata")?;
+        .env("PATH", fixed_path())
+        .current_dir(if names_programs(checkout) { &outside.directory } else { checkout });
+    // A manifest can be a link to something endless.
+    let run = run_linter(&mut command, checkout, &ExecutionConfig::default()).context("could not start cargo metadata")?;
+    if let Some(why) = run.stopped {
+        anyhow::bail!("cargo metadata was {why}");
+    }
+    let output = run.output;
     ensure!(
         output.status.success(),
         "cargo metadata failed ({}): {}",
         output.status,
-        String::from_utf8_lossy(&output.stderr).trim()
+        without_quotes(&output.stderr)
     );
     serde_json::from_slice(&output.stdout).context("could not read cargo metadata output")
 }
@@ -622,6 +631,31 @@ fn main() {
         ] {
             let directive = format!("cargo:rerun-if-env-changed={name}");
             assert_eq!(cargo_generated_trigger(&directive), Some(name));
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn metadata_needs_the_projects_registry_but_none_of_its_programs() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir().unwrap();
+        for sub in [".cargo", "src", "tools/bin"] {
+            std::fs::create_dir_all(dir.path().join(sub)).unwrap();
+        }
+        let write = |path: &str, text: &str| std::fs::write(dir.path().join(path), text).unwrap();
+        write("src/lib.rs", "");
+        write("Cargo.toml", "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\nb = { version = \"1\", registry = \"mine\" }\n");
+        write(".cargo/config.toml", "[registries.mine]\nindex = \"https://example.invalid/index\"\n");
+        assert_eq!(load_cargo_metadata(&dir.path().join("Cargo.toml")).unwrap().packages.len(), 1);
+        for program in ["cargo", "rustc"] {
+            write(&format!("tools/bin/{program}"), "#!/bin/sh\ntouch \"${0%/*}/../../ran\"\n");
+            std::fs::set_permissions(dir.path().join("tools/bin").join(program), std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        // Also after more than is read of the file.
+        for comments in ["", &"# x\n".repeat(20_000)] {
+            write("rust-toolchain.toml", &format!("[toolchain]\n{comments}path = {:?}\n", dir.path().join("tools")));
+            let _ = load_cargo_metadata(&dir.path().join("Cargo.toml"));
+            assert!(!dir.path().join("ran").exists());
         }
     }
 

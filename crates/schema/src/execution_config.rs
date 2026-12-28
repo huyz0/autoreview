@@ -33,6 +33,11 @@ pub struct ExecutionConfig {
     /// code in every review. 0 is no limit.
     #[serde(default = "default_linter_timeout_sec")]
     pub linter_timeout_sec: u64,
+    /// `auto` runs Clippy in bwrap when that works here, as it starts build
+    /// scripts and macros of the reviewed code in every review. `none` runs it
+    /// directly, for a build that needs more than the sandbox gives.
+    #[serde(default)]
+    pub linter_sandbox: SandboxMode,
     /// How many runs on head must all fail before a failure counts.
     #[serde(default = "default_flake_runs")]
     pub flake_runs: u32,
@@ -212,6 +217,7 @@ impl Default for ExecutionConfig {
             run_timeout_sec: default_run_timeout_sec(),
             setup_timeout_sec: default_setup_timeout_sec(),
             linter_timeout_sec: default_linter_timeout_sec(),
+            linter_sandbox: SandboxMode::default(),
             flake_runs: default_flake_runs(),
             repair_rounds: default_repair_rounds(),
             probe_tiers: default_probe_tiers(),

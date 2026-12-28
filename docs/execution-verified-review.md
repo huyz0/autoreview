@@ -401,8 +401,8 @@ hold for each run of them, with these differences:
 - they get `linterTimeoutSec`,
 - `limits.memoryMb` has no default for them, and half as much memory and disk has to
   stay free, as the build of a large project can need most of a small computer,
-- what they leave running goes on, such as the server of a compiler cache, unless they
-  are stopped,
+- without a sandbox, what they leave running goes on, such as the server of a compiler
+  cache, unless they are stopped,
 - the disks with the checkout, the home directory, and the target and cache directories
   that environment variables name (such as `CARGO_TARGET_DIR`, `GOCACHE` and
   `XDG_CACHE_HOME`) are watched, but not one that only a settings file names,
@@ -410,11 +410,63 @@ hold for each run of them, with these differences:
   a second or two, isn't found. It is neither counted nor stopped.
 
 The report's coverage says if one was stopped (`tool_failed`). What Clippy had found by
-then is reported. They run with normal priority and not in a sandbox.
+then is reported. golangci-lint runs with normal priority and without a sandbox. So does
+Clippy only where it can't have one: see below.
 
 A test that gets an error from its own runtime for want of memory, such as
 Node's heap limit or Python's `MemoryError`, has failed as any other. So has one
 that fills the `/tmp` of `bwrap`, which can hold half of the memory.
+
+### Clippy's sandbox
+
+Where `bwrap` works, Clippy builds the change and the code before it in the sandbox
+that tests get, in a copy of the checkout: a build script or macro can't read your
+home directory, change files that stay, or reach the network. It gets only the
+environment variables that tests get. What "Safety" says about `bwrap` holds for it
+too, with `passEnv`, `readablePaths` and `network`.
+
+Before, and outside the sandbox, autoreview installs what the project's
+`rust-toolchain` file names and Clippy for it, if that is missing, and runs
+`cargo fetch` for the packages. Neither runs code of the change. Two things to know:
+
+- Cargo takes packages from the addresses that the project names, with your
+  credentials, as when you build it yourself. An address can also be that of a git
+  repository on your disk. What it downloads, such as a private package or a git
+  submodule, can be read by the build, and what a failing build prints is in the
+  report. The build can read the history of the repository too.
+- Of the project's own `.cargo/config.toml` only the addresses of registries and
+  sources, the credential providers that are part of Cargo, `net.git-fetch-with-cli`,
+  `resolver.incompatible-rust-versions` and `unstable` count for the download, so a
+  `patch` or `resolver.lockfile-path` there doesn't. A file that
+  it or your own settings `include` doesn't count either: name mirrors and registries in
+  the settings file itself.
+
+A build that needs more than the sandbox gives fails, such as one that asks a database
+or downloads something. The report's coverage then says so (`tool_failed`) with the
+first error. That is not reported as a finding when it can be the sandbox's fault: when
+a macro such as `env!`, `include!` or `sqlx::query!` can have raised it. What the
+compiler says besides of that package isn't either, as it can follow from it. Some
+mistakes of the code itself, such as a stray backslash, look the same and are only in
+the coverage. Other compiler errors and all that Clippy finds are reported. For such a
+project, name what is missing in `passEnv` or `readablePaths`, or set
+`linterSandbox: none`. autoreview never tries again without the sandbox by itself.
+
+`CARGO_HOME` and `RUSTUP_HOME` can name other directories than usual. In a directory
+that is hidden, below your home directory or `/tmp`, Clippy's sandbox shows the
+programs, packages and toolchains, but no credentials. If the directory is reached
+through a link, name it in `readablePaths`. Inside a git repository other than your
+home directory a change could bring programs there, so Clippy doesn't run and the
+coverage says why. The toolchain that another manager, such as asdf, chooses for the
+project is shown too. If the settings of mise or asdf in the project have more than
+versions, such as commands or variables, they could run something outside the sandbox,
+so they don't count. Then a `rust-toolchain` file says which toolchain is used, or else
+it is your default one.
+
+The build doesn't use your own target directory or a compiler cache, so with a shared
+`CARGO_TARGET_DIR` a review takes longer than without the sandbox.
+
+Where `bwrap` doesn't work, as on macOS and in many containers, Clippy runs without a
+sandbox and the review says so. `sandbox` and `--execute-sandbox` are only for tests.
 
 ## Safety
 
@@ -489,6 +541,7 @@ execution:
   probeTiers: [deep]   # triage tiers that get probe tests
   runTimeoutSec: 120   # per test run, build included
   setupTimeoutSec: 900 # for the builds before the first test (Rust and Go)
+  linterSandbox: auto  # none: run Clippy without a sandbox, for a build that needs more than it gives
   linterTimeoutSec: 1800 # per run of Clippy or golangci-lint, in every review; 0: no limit
   flakeRuns: 3         # head runs that must all fail, and base runs that must all pass
   repairRounds: 3      # rounds to fix a test that does not build
