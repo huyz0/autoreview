@@ -66,10 +66,28 @@ pub struct ExecutionConfig {
     /// or throwaway container, where nesting one adds nothing.
     #[serde(default)]
     pub sandbox: SandboxMode,
+    /// What one run may use, besides its time.
+    #[serde(default)]
+    pub limits: LimitsConfig,
     /// Checked fixes: how a suggested patch is built and tested before it
     /// is offered.
     #[serde(default)]
     pub fix: FixConfig,
+}
+
+/// `execution.limits`: a run that uses more is stopped. autoreview also stops
+/// one that leaves the computer nearly without memory or disk, which has no
+/// setting.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LimitsConfig {
+    /// Memory of all processes of a run together. 0 is no limit. By default
+    /// three quarters of what the computer or container has.
+    #[serde(default)]
+    pub memory_mb: Option<u64>,
+    /// Processes of a run at one time, 2048 by default. 0 is no limit.
+    #[serde(default)]
+    pub processes: Option<u32>,
 }
 
 /// `execution.fix`: settings for checking (and later writing) fixes.
@@ -192,6 +210,7 @@ impl Default for ExecutionConfig {
             pass_env: Vec::new(),
             commands: BTreeMap::new(),
             sandbox: SandboxMode::Auto,
+            limits: LimitsConfig::default(),
             fix: FixConfig::default(),
         }
     }
@@ -226,6 +245,12 @@ mod tests {
         assert_eq!(config.fix.max_fixes, 3);
         assert_eq!(config.fix.test_scope, FixTestScope::None);
         assert_eq!(config.fix.build_commands["go"], "go vet {dir}");
+    }
+
+    #[test]
+    fn limits_parse() {
+        let config: ExecutionConfig = serde_yaml::from_str("limits:\n  memoryMb: 4096\n").unwrap();
+        assert_eq!(config.limits, LimitsConfig { memory_mb: Some(4096), processes: None });
     }
 
     #[test]

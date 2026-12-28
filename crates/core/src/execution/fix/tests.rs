@@ -225,6 +225,8 @@ fn each_project_counts_unless_it_fails_without_the_fix_too() {
     use FixCheckStatus::{Failed, Passed, Skipped};
     let (ok, old, new) = ("ok 0", "old error 1", "new error 1");
     let (missing, slow) = ("gone 127", "slow 9");
+    let (greedy, killed) = ("greedy 8", "Killed 137");
+    let cold = "1 passed 7";
     let again = "already failing without the fix";
     for (projects, build, tests, detail) in [
         ([[ok, ok], [ok, ok]], Passed, Passed, ""),
@@ -241,6 +243,15 @@ fn each_project_counts_unless_it_fails_without_the_fix_too() {
         ([[ok, slow], [ok, ok]], Skipped, Skipped, "timed out"),
         ([[ok, slow], [ok, new]], Failed, Failed, "new"),
         ([[slow, new], [ok, ok]], Failed, Failed, "new"),
+        // Uses too much only with the fix, or without it too.
+        ([[ok, greedy], [ok, ok]], Failed, Failed, "more than 20 processes"),
+        ([[greedy, greedy], [ok, ok]], Skipped, Skipped, "more than 20 processes"),
+        ([[slow, greedy], [ok, ok]], Skipped, Skipped, "more than 20 processes"),
+        ([[greedy, new], [ok, ok]], Failed, Failed, "new"),
+        // Only at the first run with the fix, as a build does.
+        ([[ok, cold], [ok, ok]], Passed, Passed, ""),
+        ([[ok, killed], [ok, ok]], Skipped, Skipped, "killed by signal 9"),
+        ([[killed, new], [ok, ok]], Failed, Failed, "new"),
     ] {
         let scratch = tempfile::tempdir().unwrap();
         let head = scratch.path().join("head");
@@ -254,7 +265,8 @@ fn each_project_counts_unless_it_fails_without_the_fix_too() {
         }
         git(&head, &["init", "-q"]);
         let mut config = ExecutionConfig { run_timeout_sec: 1, ..Default::default() };
-        let command = "line=$(head -n 1 x.ts); line=${line#// }; status=${line##* }; [ $status = 9 ] && sleep 30; echo \"$line\"; [ $status = 0 ] && echo 1 passed; exit $status";
+        config.limits.processes = Some(20);
+        let command = "line=$(head -n 1 x.ts); line=${line#// }; status=${line##* }; [ $status = 9 ] && sleep 30; [ $status = 7 ] && { status=0; [ -e ../warm ] || { status=8; touch ../warm; }; }; [ $status = 8 ] && { for i in $(seq 30); do sleep 30 & done; wait; }; echo \"$line\"; [ $status = 0 ] && echo 1 passed; exit $status";
         config.fix.build_commands.insert("typescript".into(), command.into());
         config.fix.test_commands.insert("typescript".into(), command.into());
         let env = ExecutionEnv {
@@ -765,5 +777,24 @@ fn a_file_that_the_parser_rejects_can_be_fixed() {
         by_tool.source.kind = FindingSourceKind::Analyzer;
         let checked = check_fix(&env, &by_tool, &patch("return 2 "), 1, &mut gone).unwrap();
         assert_eq!(checked.label, expected, "{checked:#?}");
+    }
+}
+
+/// A test that failed before the fix and uses too much with it is no pass. One
+/// that the system killed says nothing.
+#[test]
+fn a_reproduced_test_must_not_use_too_much_with_the_fix() {
+    let greedy = "for i in $(seq 30); do sleep 30 & done; wait";
+    for (command, status, detail) in [
+        (greedy, FixCheckStatus::Failed, "more than 20 processes"),
+        ("exit 137", FixCheckStatus::Skipped, "killed by signal 9"),
+        (&format!("[ -e warm ] && exit 0; touch warm; {greedy}"), FixCheckStatus::Passed, "passed 1 time(s)"),
+    ] {
+        let Some((_scratch, mut env)) = go_env(&[]) else { return };
+        env.config.limits.processes = Some(20);
+        env.config.commands.insert("go".into(), command.into());
+        let check = repro_test(&env, &env.head, &finding(true));
+        assert_eq!(check.status, status, "{}", check.detail);
+        assert!(check.detail.contains(detail), "{}", check.detail);
     }
 }

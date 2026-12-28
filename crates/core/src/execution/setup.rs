@@ -52,12 +52,12 @@ impl Setups {
         }
         // A build can fail once, for example for lack of memory. The next one
         // goes on from what is there.
-        let problem = self.check(env, &command).and_then(|_| self.check(env, &command));
+        let problem = self.check(env, &command, true).and_then(|_| self.check(env, &command, false));
         self.known.insert(key, problem.clone());
         problem
     }
 
-    fn check(&mut self, env: &ExecutionEnv, command: &TestCommand) -> Option<String> {
+    fn check(&mut self, env: &ExecutionEnv, command: &TestCommand, is_first: bool) -> Option<String> {
         if self.left.is_zero() {
             return None;
         }
@@ -67,6 +67,8 @@ impl Setups {
         match (run.outcome, run.exit_code) {
             // The tests go on from what is built.
             (TestOutcome::TimedOut, _) => None,
+            // A second time it says no more about the project than a timeout.
+            (TestOutcome::Killed, _) => run.why_killed().filter(|_| is_first),
             (_, Some(127)) => Some(missing_tool(&run)),
             (_, Some(code)) if code != 0 && command.language == TestLanguage::Rust => Some(build_error(env, &run)),
             // Go's can be about one package only.

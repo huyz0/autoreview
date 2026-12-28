@@ -723,3 +723,26 @@ fn a_probe_that_hangs_is_a_gap_if_no_time_is_left() {
     assert!(other.contains("before 1 of 2 probe tests ran"), "{other}");
     assert!(gap.ends_with("it doesn't finish on the change, but passes on the base commit, and time ran out"), "{gap}");
 }
+
+/// On the change, at a repeat there, or before the change.
+#[cfg(unix)]
+#[test]
+fn a_probe_that_is_killed_shows_no_bug() {
+    let killed = "the run was killed by signal 9, as the system does when memory runs out";
+    let fail = "echo '--- FAIL: x'; exit 1";
+    for (head, base, reason, gaps) in [
+        ("exit 137", "exit 0", killed.to_string(), 0),
+        ("[ -e runs ] && exit 137; touch runs; echo '--- FAIL: x'; exit 1", "exit 0", format!("it failed on the change, but at a repeat {killed}"), 0),
+        (fail, "exit 137", format!("it fails on the change, but on the commit before the change, {killed}"), 1),
+    ] {
+        let Some((_scratch, mut env)) = go_env() else { return };
+        env.config.flake_runs = 2;
+        std::fs::write(env.base.join("is-base"), "").unwrap();
+        env.config.commands = [("go".to_string(), format!("if [ -e is-base ]; then {base}; else {head}; fi"))].into();
+        let test = go_test("TestProbeKilled", "\tt.Fatal()");
+        let backend = scripted(&[plan(vec![probe("Killed", "killed_probe_test.go", "TestProbeKilled", &test, 5, "\tif v >= hi {")])]);
+        let run = run_on_change(&backend, &env, "", "");
+        assert_eq!((run.results[0].outcome, &run.results[0].reason), (ProbeOutcome::Inconclusive, &reason));
+        assert_eq!((run.findings.len(), run.gaps.len()), (0, gaps), "{:?}", run.gaps);
+    }
+}

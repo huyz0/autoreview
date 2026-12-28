@@ -36,6 +36,9 @@ yaml-rust2 = { version = "0.13.2", default-features = false }
 semver = "1.0.28"
 jiff = { version = "=0.2.38", default-features = false, features = ["std"] }
 
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.4", features = ["fs", "param", "process"] }
+
 # The stores that `keyring` 4 picks. Directly, as no stable release of it has
 # the Linux one with a zbus that RUSTSEC-2026-0724 doesn't concern.
 [target.'cfg(target_os = "macos")'.dependencies]

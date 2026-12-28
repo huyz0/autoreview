@@ -12,9 +12,10 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use super::command::{check_relative_path, TestLanguage};
-use super::runner::{run_test, TestOutcome};
+use super::runner::run_test;
 use super::packages::is_plain_dir;
 use super::sandbox::{self, Mount};
+use super::watch::Limits;
 
 /// How a generated test enters the tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -179,6 +180,13 @@ impl Copies {
         Ok(())
     }
 
+    /// Deletes the copies of `checkout`, and with them what builds count on.
+    pub fn discard(&self, checkout: &Path, build_state: &Path) -> anyhow::Result<()> {
+        let mut copies = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        copies.retain(|(of, _), _| of != checkout);
+        forget_build(build_state)
+    }
+
     #[cfg(test)]
     pub fn path_of(&self, checkout: &Path) -> PathBuf {
         self.0.lock().unwrap()[&(checkout.to_path_buf(), false)].path.clone()
@@ -258,8 +266,8 @@ impl CheckoutCopy {
         // nothing to refresh.
         command.args(["update-index", "-q", "--refresh"]).current_dir(&self.path);
         // A test can leave a pipe that git waits on for ever.
-        let run = run_test(command, TestLanguage::Go, INDEX_TIMEOUT, str::to_string)?;
-        anyhow::ensure!(run.outcome != TestOutcome::TimedOut, "git did not finish with its index");
+        let run = run_test(command, TestLanguage::Go, INDEX_TIMEOUT, &Limits::default(), str::to_string)?;
+        anyhow::ensure!(!run.outcome.was_stopped(), "git did not finish with its index");
         Ok(())
     }
 
@@ -436,6 +444,16 @@ fn forget_build(build_state: &Path) -> anyhow::Result<()> {
     let mut command = sandbox::writing_only(&cache, &[]);
     let script = "chmod -R u+rwX -- \"$1\" 2>/dev/null; exec rm -rf -- \"$1\"";
     finish(command.args(["sh", "-c", script, "sh"]).arg(cache.join(name))).map(drop)
+}
+
+/// Deletes all that is in the cache. Where tests ran without bubblewrap, a link
+/// there leads to nothing that they could not write to themselves.
+pub(super) fn empty_cache(cache: &Path, has_bubblewrap: bool) -> anyhow::Result<()> {
+    for entry in std::fs::read_dir(cache)? {
+        let path = entry?.path();
+        if has_bubblewrap { forget_build(&path)? } else { delete(&path)? }
+    }
+    Ok(())
 }
 
 /// One path of a checkout. A file that changes becomes another entry.

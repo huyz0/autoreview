@@ -24,6 +24,7 @@ use autoreview_schema::{
 use super::command::{CommandError, ProjectCommand, TestCommand, TestLanguage, check_relative_path, language_for_path, project_command};
 use super::repro::{ReproStatus, Reproduction};
 use super::runner::{TestOutcome, TestRun};
+use super::watch::Stop;
 use super::workspace::{elsewhere, place_test};
 use super::{ExecutionEnv, Side};
 use crate::patch_check::{breaks_syntax, parses_cleanly};
@@ -344,7 +345,7 @@ enum Project {
     /// It doesn't show whether the fix breaks more.
     AlreadyFailing,
     Failed(String),
-    Unknown(&'static str),
+    Unknown(String),
 }
 
 /// If that shows nothing, it may need the submodules. Cargo's error about a
@@ -360,17 +361,27 @@ fn project(env: &ExecutionEnv, patch_file: &Path, command: &TestCommand, kind: F
     Ok(again.ok().filter(|again| matches!(again, Project::Passed | Project::Failed(_))).unwrap_or(result))
 }
 
+/// Runs `command` once more if it was stopped for what it used: the first build
+/// can need more than all later ones, and the fix isn't to blame for that. The
+/// second run goes on from what is built.
+fn run_with_fix(env: &ExecutionEnv, checkout: &Path, command: &TestCommand) -> anyhow::Result<TestRun> {
+    let run = env.run_command(checkout, command)?;
+    if run.stop.is_some_and(Stop::is_own_use) { env.run_command(checkout, command) } else { Ok(run) }
+}
+
 fn project_in(env: &ExecutionEnv, patch_file: &Path, command: &TestCommand, kind: FixCheckKind) -> anyhow::Result<Project> {
     let applied = Applied { checkout: env.checkout(Side::Head), patch_file };
-    let fixed = env.run_command(applied.checkout, command)?;
+    let fixed = run_with_fix(env, applied.checkout, command)?;
     match fixed.outcome {
         // A build has no tests whose number could matter.
         _ if kind == FixCheckKind::Builds && fixed.exit_code == Some(0) => return Ok(Project::Passed),
-        TestOutcome::TimedOut => return Ok(Project::Unknown("timed out; raise execution.runTimeoutSec")),
-        TestOutcome::MissingTool => return Ok(Project::Unknown("the command's program is not installed")),
+        TestOutcome::TimedOut => return Ok(Project::Unknown("timed out; raise execution.runTimeoutSec".into())),
+        TestOutcome::MissingTool => return Ok(Project::Unknown("the command's program is not installed".into())),
+        // The fix can be the reason. A run without it tells.
+        TestOutcome::Killed if fixed.stop.is_none_or(|stop| !stop.is_own_use()) => return Ok(Project::Unknown(fixed.why_killed().unwrap_or_default())),
         TestOutcome::NotRun if kind != FixCheckKind::Builds => return Ok(Project::NothingRan),
         TestOutcome::Passed => return Ok(Project::Passed),
-        TestOutcome::NotRun | TestOutcome::Failed | TestOutcome::BuildError => {}
+        TestOutcome::NotRun | TestOutcome::Failed | TestOutcome::BuildError | TestOutcome::Killed => {}
     }
     let with_fix = code(command);
     let unfixed = applied.without(|| {
@@ -384,6 +395,9 @@ fn project_in(env: &ExecutionEnv, patch_file: &Path, command: &TestCommand, kind
         // The checks after this one would run without the fix.
         Err(err) => Project::Failed(format!("the command changes files of the fix, which could not be put back after a run without it: {err:#}")),
         Ok(Ok(unfixed)) if fails(&unfixed, kind) => Project::AlreadyFailing,
+        Ok(Ok(unfixed)) if fixed.outcome == TestOutcome::Killed && unfixed.outcome.was_stopped() => {
+            Project::Unknown(fixed.why_killed().unwrap_or_default())
+        }
         Ok(_) => Project::Failed(fixed.output),
     })
 }
@@ -391,7 +405,7 @@ fn project_in(env: &ExecutionEnv, patch_file: &Path, command: &TestCommand, kind
 fn fails(run: &TestRun, kind: FixCheckKind) -> bool {
     match run.outcome {
         TestOutcome::Failed | TestOutcome::BuildError => true,
-        TestOutcome::TimedOut | TestOutcome::MissingTool => false,
+        TestOutcome::TimedOut | TestOutcome::Killed | TestOutcome::MissingTool => false,
         TestOutcome::Passed | TestOutcome::NotRun => kind == FixCheckKind::Builds && run.exit_code != Some(0),
     }
 }
@@ -482,7 +496,7 @@ fn repro_test(env: &ExecutionEnv, checkout: &Path, finding: &Finding) -> FixChec
             .command(Side::Head, &test.file, &test.name, test.race)
             .map_err(anyhow::Error::from)
             .and_then(|command| {
-                let run = env.run_command(checkout, &command)?;
+                let run = run_with_fix(env, checkout, &command)?;
                 Ok((command, run))
             });
         let (test_command, run): (TestCommand, TestRun) = match result {
@@ -523,6 +537,12 @@ fn repro_test(env: &ExecutionEnv, checkout: &Path, finding: &Finding) -> FixChec
                     Some(text),
                     "timed out",
                 );
+            }
+            TestOutcome::Killed => {
+                // Without the fix, it came to its assertion.
+                let is_fault = run.stop.is_some_and(Stop::is_own_use);
+                let status = if is_fault { FixCheckStatus::Failed } else { FixCheckStatus::Skipped };
+                return check(FixCheckKind::ReproTest, status, Some(text), run.why_killed().unwrap_or_default());
             }
         }
     }

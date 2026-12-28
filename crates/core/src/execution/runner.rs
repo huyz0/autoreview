@@ -1,13 +1,15 @@
-//! Runs one test command with a time limit and sorts the result into
+//! Runs one test command within limits and sorts the result into
 //! passed, failed, did-not-build or did-not-run. Only a real assertion
 //! failure is evidence; a build error or an empty test filter says nothing
 //! about the code under review.
 
 use std::io::Read;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::{mpsc, Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::command::TestLanguage;
+use super::watch::{Limits, Stop, Watch};
 
 /// Kept from a run's combined output: the head and the tail, where build
 /// errors and assertion messages land.
@@ -28,6 +30,16 @@ pub enum TestOutcome {
     /// `go`), so no test could run on either side.
     MissingTool,
     TimedOut,
+    /// Stopped for what it used, or killed by the system. As little evidence
+    /// as a timeout.
+    Killed,
+}
+
+impl TestOutcome {
+    /// Whether the run was ended before it could show anything.
+    pub fn was_stopped(self) -> bool {
+        matches!(self, Self::TimedOut | Self::Killed)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -38,16 +50,78 @@ pub struct TestRun {
     pub wall_ms: u64,
     /// The run is that of `TestCommand::from_above`.
     pub from_above: bool,
+    /// Why it was `Killed`.
+    pub stop: Option<Stop>,
 }
 
-fn drain<R: Read + Send + 'static>(source: Option<R>) -> std::thread::JoinHandle<Vec<u8>> {
-    std::thread::spawn(move || {
-        let mut buffer = Vec::new();
-        if let Some(mut source) = source {
-            let _ = source.read_to_end(&mut buffer);
+impl TestRun {
+    /// Such as "the run was cut short, as the disk was running full".
+    pub fn why_killed(&self) -> Option<String> {
+        self.stop.map(|stop| format!("the run was {stop}"))
+    }
+}
+
+/// Kept of each end of a stream. Far more than is shown, so that a secret that
+/// is cut in two here is never in what is shown.
+const STREAM_END: usize = 512 * 1024;
+
+/// What a run printed, without the middle if that is long: a test that prints
+/// without an end must not fill autoreview's own memory.
+#[derive(Default)]
+struct Printed {
+    head: Vec<u8>,
+    tail: Vec<u8>,
+    omitted: usize,
+}
+
+impl Printed {
+    fn add(&mut self, mut bytes: &[u8]) {
+        let room = STREAM_END - self.head.len();
+        let (first, rest) = bytes.split_at(room.min(bytes.len()));
+        self.head.extend(first);
+        bytes = rest;
+        self.tail.extend(bytes);
+        if self.tail.len() > 2 * STREAM_END {
+            self.omitted += self.tail.len() - STREAM_END;
+            self.tail.drain(..self.tail.len() - STREAM_END);
         }
-        buffer
-    })
+    }
+}
+
+/// A stream that a thread of its own reads.
+struct Reader {
+    printed: Arc<Mutex<Printed>>,
+    is_done: mpsc::Receiver<()>,
+}
+
+impl Reader {
+    fn new<R: Read + Send + 'static>(source: Option<R>) -> Self {
+        let printed = Arc::new(Mutex::new(Printed::default()));
+        let (done, is_done) = mpsc::channel();
+        let shared = Arc::clone(&printed);
+        std::thread::spawn(move || {
+            // Dropped at the end, which tells that it is done.
+            let _done = done;
+            let Some(mut source) = source else { return };
+            let mut buffer = vec![0; 64 * 1024];
+            loop {
+                match source.read(&mut buffer) {
+                    Ok(0) => return,
+                    Ok(count) => shared.lock().unwrap_or_else(PoisonError::into_inner).add(&buffer[..count]),
+                    Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(_) => return,
+                }
+            }
+        });
+        Self { printed, is_done }
+    }
+
+    /// What was printed until the stream ends, or until `deadline`: a process
+    /// that got away can hold it open.
+    fn finish(self, deadline: Instant) -> Printed {
+        let _ = self.is_done.recv_timeout(deadline.saturating_duration_since(Instant::now()));
+        std::mem::take(&mut *self.printed.lock().unwrap_or_else(PoisonError::into_inner))
+    }
 }
 
 #[cfg(unix)]
@@ -63,21 +137,10 @@ fn start(command: &mut Command) -> std::io::Result<Child> {
     command.spawn()
 }
 
-fn stop(child: &mut Child) {
-    #[cfg(unix)]
-    {
-        let _ = Command::new("kill")
-            .args(["-s", "KILL", "--", &format!("-{}", child.id())])
-            .stderr(Stdio::null())
-            .status();
-    }
-    let _ = child.kill();
-    let _ = child.wait();
-}
-
 const OMITTED: &str = "bytes omitted ...]";
 
-fn trim_output(text: String) -> String {
+/// `omitted` is how much was left out of `text` before.
+fn trim_output(text: String, omitted: usize) -> String {
     if text.len() <= OUTPUT_HEAD + OUTPUT_TAIL {
         return text;
     }
@@ -92,45 +155,91 @@ fn trim_output(text: String) -> String {
     format!(
         "{}\n[... {} {OMITTED}\n{}",
         &text[..head_end],
-        tail_start - head_end,
+        tail_start - head_end + omitted,
         &text[tail_start..]
     )
 }
 
-/// Runs `command` (already sandboxed) until it exits or `timeout` passes.
-/// `redact` gets the whole output, before the middle of a long one is cut.
+enum End {
+    Exit(ExitStatus),
+    TimedOut,
+    Stopped(Stop),
+}
+
+/// How long the output is waited for once a run has ended.
+const OUTPUT_WAIT: Duration = Duration::from_secs(5);
+
+/// Runs `command` (already sandboxed) until it exits, `timeout` passes or it
+/// uses more than `limits` allow. Nothing that it started goes on after that.
+/// `redact` gets the output before the middle of a long one is cut.
 pub fn run_test(
     mut command: Command,
     language: TestLanguage,
     timeout: Duration,
+    limits: &Limits,
     redact: impl FnOnce(&str) -> String,
 ) -> anyhow::Result<TestRun> {
     let started = Instant::now();
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = start(&mut command)?;
-    let stdout = drain(child.stdout.take());
-    let stderr = drain(child.stderr.take());
+    let stdout = Reader::new(child.stdout.take());
+    let stderr = Reader::new(child.stderr.take());
+    let mut watch = limits.watch(child.id());
     let deadline = started + timeout;
-    let status = loop {
+    let end = loop {
         if let Some(status) = child.try_wait()? {
-            break Some(status);
+            break End::Exit(status);
+        }
+        if let Some(stop) = watch.look() {
+            break End::Stopped(stop);
         }
         if Instant::now() >= deadline {
-            stop(&mut child);
-            break None;
+            break End::TimedOut;
         }
         std::thread::sleep(Duration::from_millis(50));
     };
-    let mut combined = stdout.join().unwrap_or_default();
-    combined.extend(stderr.join().unwrap_or_default());
-    let output = trim_output(redact(&String::from_utf8_lossy(&combined)));
-    let wall_ms = started.elapsed().as_millis() as u64;
-    let Some(status) = status else {
-        return Ok(TestRun { outcome: TestOutcome::TimedOut, exit_code: None, output, wall_ms, from_above: false });
+    watch.end();
+    if !matches!(end, End::Exit(_)) {
+        let _ = child.kill();
+        let _ = child.wait();
+    }
+    let wait = Instant::now() + OUTPUT_WAIT;
+    let (stdout, stderr) = (stdout.finish(wait), stderr.finish(wait));
+    let omitted = stdout.omitted + stderr.omitted;
+    let combined = [stdout.head, stdout.tail, stderr.head, stderr.tail].concat();
+    let mut output = trim_output(redact(&String::from_utf8_lossy(&combined)), omitted);
+    let exit_code = if let End::Exit(status) = &end { status.code() } else { None };
+    let stop = match end {
+        End::Stopped(stop) => Some(stop),
+        End::Exit(status) => cut_short(status, &watch),
+        End::TimedOut => None,
     };
-    let exit_code = status.code();
-    let outcome = classify(language, exit_code, &output);
-    Ok(TestRun { outcome, exit_code, output, wall_ms, from_above: false })
+    let outcome = match (&stop, &end) {
+        (Some(_), _) => TestOutcome::Killed,
+        (None, End::TimedOut) => TestOutcome::TimedOut,
+        (None, _) => classify(language, exit_code, &output),
+    };
+    if let Some(stop) = &stop {
+        // Else the output looks as if the test just ended, or says only `Killed`.
+        output.push_str(&format!("\n[autoreview: the run was {stop}]"));
+    }
+    Ok(TestRun { outcome, exit_code, output, wall_ms: started.elapsed().as_millis() as u64, from_above: false, stop })
+}
+
+/// Why a run that ended by itself shows nothing all the same, if it doesn't.
+fn cut_short(status: ExitStatus, watch: &Watch<'_>) -> Option<Stop> {
+    if status.success() {
+        return None;
+    }
+    if let Some(cause) = watch.outer_cause() {
+        return Some(cause);
+    }
+    #[cfg(unix)]
+    let signal = std::os::unix::process::ExitStatusExt::signal(&status);
+    #[cfg(not(unix))]
+    let signal = None;
+    // Shells and bwrap give 128 and the signal of what they ran.
+    (signal == Some(9) || status.code() == Some(137)).then_some(Stop::System { is_oom: false })
 }
 
 /// Sorts a finished run. Build and collection errors are told apart from
@@ -429,15 +538,93 @@ mod tests {
         let mut command = Command::new("sh");
         command.args(["-c", "sleep 30 & sleep 30"]);
         let started = Instant::now();
-        let run = run_test(command, TestLanguage::Go, Duration::from_millis(300), str::to_string).unwrap();
+        let run = run_test(command, TestLanguage::Go, Duration::from_millis(300), &Limits::default(), str::to_string).unwrap();
         assert_eq!(run.outcome, TestOutcome::TimedOut);
         assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
+    #[cfg(unix)]
+    fn run_shell(script: &str, seconds: u64, config: &autoreview_schema::LimitsConfig) -> TestRun {
+        let mut command = Command::new("sh");
+        command.args(["-c", script]);
+        run_test(command, TestLanguage::Go, Duration::from_secs(seconds), &crate::execution::Limits::new(config, Vec::new()), str::to_string).unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_run_that_uses_too_much_is_stopped() {
+        let config = autoreview_schema::LimitsConfig { memory_mb: Some(200), processes: Some(20) };
+        let started = Instant::now();
+        let run = run_shell("for i in $(seq 40); do sleep 30 & done; wait", 20, &config);
+        assert_eq!((run.outcome, run.stop, run.exit_code), (TestOutcome::Killed, Some(Stop::Processes(20)), None));
+        assert!(run.output.ends_with("[autoreview: the run was stopped, as it had more than 20 processes (execution.limits.processes)]"), "{}", run.output);
+        // In a process of its own, and in several that need less each.
+        let grow = |mb: u32| format!("tail -c {mb}000000 /dev/zero | tail -c {mb}000000 | sleep 20");
+        let one = run_shell(&format!("({})", grow(400)), 20, &config);
+        let several = run_shell(&format!("{0} & {0} & {0} & wait", grow(90)), 20, &config);
+        for run in [one, several] {
+            assert_eq!((run.outcome, run.stop), (TestOutcome::Killed, Some(Stop::Memory(200 << 20))), "{}", run.output);
+        }
+        assert!(started.elapsed() < Duration::from_secs(20));
+        let unlimited = autoreview_schema::LimitsConfig { memory_mb: Some(0), processes: Some(0) };
+        assert_eq!(run_shell("for i in $(seq 40); do sleep 1 & done; wait", 20, &unlimited).outcome, TestOutcome::Passed);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_run_that_the_system_kills_shows_nothing() {
+        for script in ["kill -9 $$", "sh -c 'kill -9 $$'; exit $?"] {
+            let run = run_shell(script, 20, &Default::default());
+            assert_eq!((run.outcome, run.stop), (TestOutcome::Killed, Some(Stop::System { is_oom: false })));
+        }
+        assert_eq!(run_shell("sh -c 'kill -9 $$'; exit 0", 20, &Default::default()).outcome, TestOutcome::Passed);
+        assert_eq!(run_shell("kill -15 $$", 20, &Default::default()).outcome, TestOutcome::Failed);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nothing_goes_on_after_a_run() {
+        let started = Instant::now();
+        // Unlike one of an earlier test run.
+        let seconds = 100_000 + std::process::id();
+        // Also a process that left the group, once it was seen.
+        let leave = "import os, time\nif os.fork() == 0:\n    os.setsid()\n    time.sleep(3)\n    if os.fork() == 0: time.sleep(SECONDS)\n    os._exit(0)\ntime.sleep(4)".replace("SECONDS", &seconds.to_string());
+        let run = run_shell(&format!("echo before; sleep {seconds} & python3 -c '{leave}' 2>/dev/null; echo ok"), 20, &Default::default());
+        assert_eq!((run.outcome, run.output.as_str()), (TestOutcome::Passed, "before\nok\n"));
+        assert!(started.elapsed() < Duration::from_secs(15));
+        let all = Command::new("ps").args(["-axo", "pid=,args="]).output().unwrap();
+        let all = String::from_utf8_lossy(&all.stdout);
+        let left: Vec<_> = all.lines().filter(|line| line.contains(&seconds.to_string())).collect();
+        assert!(left.is_empty(), "{left:?}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn endless_output_is_not_kept() {
+        let run = run_shell("echo first; yes | head -c 300000000; echo last", 60, &Default::default());
+        assert_eq!(run.outcome, TestOutcome::Passed);
+        assert!(run.output.starts_with("first\ny\n") && run.output.ends_with("y\nlast\n"));
+        assert!(run.output.len() < 70_000);
+        let omitted = 300_000_011 - OUTPUT_HEAD - OUTPUT_TAIL;
+        assert!(run.output.contains(&format!("[... {omitted} bytes omitted ...]")));
+    }
+
+    #[test]
+    fn printed_keeps_both_ends() {
+        for (size, chunk) in [(0, 1), (10, 3), (STREAM_END, 1000), (STREAM_END + 1, 65536), (3 * STREAM_END, 65536), (3 * STREAM_END + 1, 65536), (9 * STREAM_END + 77, 4097)] {
+            let text: Vec<u8> = (0..size).map(|at| (at % 251) as u8).collect();
+            let mut printed = Printed::default();
+            text.chunks(chunk).for_each(|bytes| printed.add(bytes));
+            assert_eq!(printed.head.len() + printed.tail.len() + printed.omitted, size);
+            assert!(text.starts_with(&printed.head) && text.ends_with(&printed.tail));
+            assert!(printed.omitted == 0 || printed.head.len() == STREAM_END && printed.tail.len() >= STREAM_END);
+        }
     }
 
     #[test]
     fn long_output_keeps_head_and_tail() {
         let text = format!("start{}end", "x".repeat(200_000));
-        let trimmed = trim_output(text.clone());
+        let trimmed = trim_output(text.clone(), 0);
         assert!(trimmed.starts_with("start") && trimmed.ends_with("end"));
         assert!(trimmed.len() < 70_000);
     }

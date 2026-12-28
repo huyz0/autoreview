@@ -561,7 +561,7 @@ mod tests {
         let above = ("npx --no-install vitest run packages/b/src/b.test.ts -t 'x'".to_string(), checkout.path().join(""));
         let b = command("packages/b/src/b.test.ts");
         assert_eq!(b.from_above, Some(above.clone()));
-        let run = |from_above| TestRun { outcome: TestOutcome::Passed, exit_code: Some(0), output: String::new(), wall_ms: 1, from_above };
+        let run = |from_above| TestRun { outcome: TestOutcome::Passed, exit_code: Some(0), output: String::new(), wall_ms: 1, from_above, stop: None };
         assert_eq!(b.clone().that_ran(&run(false)), b);
         assert_eq!(b.that_ran(&run(true)).shown(checkout.path()), above.0);
         write("packages/b/vitest.config.mts", "");
