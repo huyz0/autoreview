@@ -426,9 +426,14 @@ A test run executes code from the reviewed change, build scripts included.
   caches such as `~/.cargo/registry`, `~/go/pkg/mod` and `~/.m2/repository`,
   and a Node with npm that is on the `PATH` and has a directory of its own,
   no network, own PID namespace) or, failing
-  that, `unshare -rn` (no network only). With neither, autoreview refuses
+  that, `unshare` (no network, and processes of its own where the system allows
+  that: then a test can't see or end yours). With neither, autoreview refuses
   unless you also pass `--execute-untrusted`. `autoreview doctor` shows
   which sandbox works on this machine.
+- `unshare` leaves your files open to a test. One that starts a server with a lock
+  in `/tmp`, such as an X server with a fixed display number, can also take over the
+  lock of yours, as it doesn't see that yours is running. With `network: true`,
+  `unshare` isn't used, and a test runs as with `none`.
 - autoreview runs git and restores files in the scratch checkouts, outside
   the sandbox. So under `bwrap` tests run in a copy of the checkout, and
   nothing they write reaches the checkout itself. Before each run, what
