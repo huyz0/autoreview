@@ -7,6 +7,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SandboxKind {
@@ -279,10 +280,40 @@ fn all_but_one(mut processors: Vec<usize>) -> Option<String> {
     is_enough.then(|| processors.iter().map(usize::to_string).collect::<Vec<_>>().join(","))
 }
 
+/// `unshare` with a shell that has a network of its own, still without
+/// arguments. If possible it has a session and processes of its own too, which
+/// is told: then a run can neither see nor end those of the user, and ends with
+/// all it started when its shell or autoreview ends.
+fn unshared_shell() -> (Command, bool) {
+    static HAS_OWN_PROCESSES: OnceLock<bool> = OnceLock::new();
+    if *HAS_OWN_PROCESSES.get_or_init(|| works(shell_with_own_processes().args(["-c", "true"]))) {
+        return (shell_with_own_processes(), true);
+    }
+    let mut command = Command::new("unshare");
+    command.args(["-rn", "sh"]);
+    (command, false)
+}
+
+fn shell_with_own_processes() -> Command {
+    let mut command = Command::new("setpriv");
+    command.args(["--pdeathsig", "KILL", "unshare", "-rn", "--pid", "--fork", "--kill-child", "--mount-proc"]);
+    // util-linux 2.36 and 2.37 leave these signals ignored.
+    command.args(["env", "--default-signal=INT,TERM"]);
+    // Process ids start at another number in each run. Else a test gets the same
+    // one each time, and can fail as it finds a file in `/tmp` that it named
+    // after its id the last time. On some systems they end at 32768.
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let first_id = 1000 + now.as_nanos() / 1000 % 30_000;
+    // The first process only waits, as bwrap's does: it gets no signals unless it
+    // handles them, and what a test sends to group 1 goes to all processes.
+    let first = format!("echo {first_id} > /proc/sys/kernel/ns_last_pid && setsid sh \"$@\"; exit $?");
+    command.args(["sh", "-c", &first, "sh"]);
+    command
+}
+
 /// A `Command` that runs `shell` through `sh -c` inside the sandbox.
 pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
-    let script = considerate(processors(), spec.kind == SandboxKind::Bubblewrap) + "exec sh -c \"$1\"";
-    let mut command = match spec.kind {
+    let (mut command, has_own_session) = match spec.kind {
         SandboxKind::Bubblewrap => {
             let mut bwrap = read_only_system();
             bwrap.args(["--tmpfs", "/tmp"]);
@@ -313,16 +344,18 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
             }
             bwrap.arg("--chdir").arg(spec.cwd);
             bwrap.arg("--");
+            // Else the run is in group 1, that of bwrap's first process.
+            static HAS_SETSID: OnceLock<bool> = OnceLock::new();
+            if *HAS_SETSID.get_or_init(|| works(Command::new("setsid").arg("true"))) {
+                bwrap.arg("setsid");
+            }
             bwrap.arg("sh");
-            bwrap
+            (bwrap, true)
         }
-        SandboxKind::Unshare if !spec.network => {
-            let mut unshare = Command::new("unshare");
-            unshare.args(["-rn", "sh"]);
-            unshare
-        }
-        SandboxKind::Unshare | SandboxKind::None => Command::new("sh"),
+        SandboxKind::Unshare if !spec.network => unshared_shell(),
+        SandboxKind::Unshare | SandboxKind::None => (Command::new("sh"), false),
     };
+    let script = considerate(processors(), has_own_session) + "exec sh -c \"$1\"";
     command.args(["-c", &script, "sh", shell]);
     command.current_dir(spec.cwd);
     command.env_clear();
@@ -355,7 +388,7 @@ mod tests {
         assert!(args.windows(3).any(|w| w == ["--bind", "/tmp/copy", "/tmp/scratch/head"]));
         assert!(args.windows(2).any(|w| w == ["--cap-drop", "ALL"]));
         assert!(args.contains(&"--unshare-net".to_string()));
-        assert_eq!(args[args.len() - 6..args.len() - 3], ["--", "sh", "-c"]);
+        assert_eq!(args[args.len() - 5..args.len() - 3], ["sh", "-c"]);
         assert_eq!(args[args.len() - 2..], ["sh", "cargo test x"]);
         if let Some(home) = dirs::home_dir() {
             let home = home.to_string_lossy().into_owned();
@@ -473,6 +506,12 @@ mod tests {
         (output.status.code(), String::from_utf8(text).unwrap().trim().replace('\n', " "))
     }
 
+    /// Whether a run has a session and processes of its own.
+    #[cfg(target_os = "linux")]
+    fn is_apart(kind: SandboxKind) -> bool {
+        kind == SandboxKind::Bubblewrap || (kind == SandboxKind::Unshare && unshared_shell().1)
+    }
+
     /// The sandboxes that work here.
     #[cfg(unix)]
     fn kinds() -> Vec<SandboxKind> {
@@ -520,7 +559,7 @@ mod tests {
                 assert_eq!(parts[1], "10", "{kind:?}");
             }
             assert_eq!(parts[2], expected, "{kind:?}");
-            if kind == SandboxKind::Bubblewrap && Path::new("/proc/self/autogroup").exists() {
+            if is_apart(kind) && Path::new("/proc/self/autogroup").exists() {
                 // The system refuses a second change within a tenth of a second.
                 let is_low = || {
                     std::thread::sleep(std::time::Duration::from_millis(150));
@@ -536,6 +575,39 @@ mod tests {
         assert_eq!(all_but_one((0..8).collect()).as_deref(), Some("0,1,2,3,4,5,6"));
         assert_eq!(all_but_one(vec![2, 4, 5, 6, 7, 8, 10, 12]).as_deref(), Some("2,4,5,6,7,8,10"));
         assert_eq!((all_but_one((0..7).collect()), all_but_one(Vec::new())), (None, None));
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_run_does_not_see_the_users_processes() {
+        for kind in kinds() {
+            // The pattern doesn't match itself.
+            let own = format!("grep -q '[a]utoreview' /proc/{}/cmdline && echo seen", std::process::id());
+            assert_eq!(run(kind, &own).1.contains("seen"), !is_apart(kind), "{kind:?}");
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_run_gets_signals_as_usual() {
+        for kind in kinds() {
+            assert_eq!(run(kind, "sleep 20 & kill -TERM $!; wait $!").0, Some(143), "{kind:?}");
+            if works(Command::new("python3").arg("--version")) && works(Command::new("setsid").arg("true")) {
+                let own_group = "import os, signal; signal.signal(signal.SIGWINCH, lambda *_: print('told')); os.killpg(os.getpgrp(), signal.SIGWINCH)";
+                assert_eq!(run(kind, &format!("python3 -c \"{own_group}\"")), (Some(0), "told".into()), "{kind:?}");
+            }
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn process_ids_differ_between_runs() {
+        // Under bubblewrap each run has its own `/tmp`.
+        for kind in kinds().into_iter().filter(|kind| *kind != SandboxKind::Bubblewrap) {
+            let ids: std::collections::HashSet<_> = (0..3).map(|_| run(kind, "echo $$").1).collect();
+            // Two can be the same by chance.
+            assert!(ids.len() > 1, "{kind:?}: {ids:?}");
+        }
     }
 
     #[test]
