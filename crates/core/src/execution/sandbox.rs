@@ -249,7 +249,7 @@ fn considerate(processors: Option<&str>, has_own_session: bool) -> String {
     let session = if has_own_session { "echo 10 > /proc/self/autogroup; " } else { "" };
     let pin = processors.map(|list| format!("taskset -cp {list} $$; ")).unwrap_or_default();
     let oom = "read -r score < /proc/self/oom_score_adj && [ \"$score\" -lt 500 ] && echo 500 > /proc/self/oom_score_adj; ";
-    format!("{{ {oom}{session}{pin}renice -n 10 -p $$; }} > /dev/null 2>&1; ")
+    format!("{{ {oom}{session}{pin}[ \"$(nice)\" -ge 10 ] || renice -n 10 -p $$; }} > /dev/null 2>&1; ")
 }
 
 /// The processors for a run, as `taskset` takes them: all that autoreview may
@@ -537,6 +537,8 @@ mod tests {
             String::from_utf8(output.stdout).unwrap().trim().to_string()
         };
         let (own_nice, own_processors) = (shell("nice"), shell(allowed));
+        let lowest = format!("nice -n 19 sh -c '{} nice'", considerate(None, false));
+        assert_eq!(shell(&lowest), "19", "a run doesn't get a higher priority than autoreview has");
         let first = own_processors.split(['-', ',']).next().unwrap();
         assert_eq!(shell(&(considerate(Some(first), false) + allowed)), first);
         for kind in kinds() {
