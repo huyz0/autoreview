@@ -253,7 +253,11 @@ fn a_rust_test_that_cargo_does_not_build_is_asked_for_elsewhere() {
 #[cfg(unix)]
 #[test]
 fn a_test_that_does_not_always_pass_on_base_is_flaky() {
-    for (failing, limit, reason) in [("exit 1", 30, "flaky: a repeat run before the change ended Failed"), ("sleep 30", 1, BASE_TIMED_OUT)] {
+    for (failing, limit, reason) in [
+        ("exit 1", 30, "flaky: a repeat run before the change ended Failed"),
+        ("sleep 30", 1, "the test timed out on the commit before the change"),
+        ("exit 137", 30, "on the commit before the change, the run was killed by signal 9, as the system does when memory runs out"),
+    ] {
         let (_scratch, mut env) = slow_base_env(&format!("echo x >> runs; if [ $(wc -l < runs) -eq 3 ]; then echo '--- FAIL: x'; {failing}; fi"));
         env.config.run_timeout_sec = limit;
         env.config.flake_runs = 3;
@@ -471,4 +475,22 @@ fn a_python_test_is_not_retried_where_none_can_run() {
     let run = reproduce(&backend, &env, &finding("a.py", Severity::High, 0.7), "diff", &options());
     assert_eq!(run.reproduction.status, ReproStatus::Inconclusive);
     assert!(run.reproduction.reason.starts_with("no test can run there: ModuleNotFoundError"), "{}", run.reproduction.reason);
+}
+
+/// The first run on the change, or a later one. Either way it isn't a bug.
+#[cfg(unix)]
+#[test]
+fn a_killed_test_reproduces_nothing() {
+    for (first, runs) in [(1, 1), (2, 2)] {
+        let (_scratch, mut env) = slow_base_env("exit 0");
+        let command = format!("echo x >> runs; [ $(wc -l < runs) -ge {first} ] && exit 137; echo '--- FAIL: x'; exit 1");
+        env.config.commands.insert("go".into(), command);
+        env.config.flake_runs = 3;
+        let backend = Scripted::new(&[draft(GOOD_TEST), verdict(true)]);
+        let result = reproduce(&backend, &env, &finding("clamp.go", Severity::High, 0.7), "diff", &options()).reproduction;
+        assert_eq!(result.status, ReproStatus::Inconclusive, "{result:?}");
+        assert_eq!(result.reason, "the run was killed by signal 9, as the system does when memory runs out");
+        assert_eq!(std::fs::read_to_string(env.head.join("runs")).unwrap().lines().count(), runs);
+        assert_eq!(backend.prompts.lock().unwrap().len(), 1, "no judge call");
+    }
 }

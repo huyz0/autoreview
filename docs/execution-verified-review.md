@@ -37,6 +37,9 @@ there are no probes either:
 | Go | builds one package of the module and its tests | `go` isn't installed |
 | Java, Kotlin | none | neither has a command in `execution.commands` |
 
+A build that is stopped for what it uses, or killed, is tried once more. If that
+happens again, tests may still run.
+
 The builds are there for the tests that follow, except for Go tests with
 `-race`. Together they get `setupTimeoutSec`, or `runTimeoutSec` if that is
 longer. A build that takes longer doesn't rule out tests, which go on from what is
@@ -95,7 +98,7 @@ the others aren't tried.
 |---|---|---|
 | `reproduced` | Failed on every head run and the judge agreed | Confidence raised to 0.95, `reproduced` tag, test and failure in `meta.reproduction` |
 | `not_reproduced` | Passed on head, failed for another reason, or ran other code than the finding's | Unchanged; the reason is in `meta.reproduction` |
-| `inconclusive` | Not testable, never built, flaky, timed out, the test program is not installed, or the model call failed | Unchanged |
+| `inconclusive` | Not testable, never built, flaky, timed out, used too much, the test program is not installed, or the model call failed | Unchanged |
 
 `meta.reproduction.retries` lists why each earlier attempt was sent back,
 in order: `no_answer` (no JSON block), `no_command` (no test command for
@@ -152,7 +155,7 @@ An answer that can't be read is asked for once more, and so are single probes
 that lack something, such as their code. The report's coverage says so
 (`probes_missing`) if no Python test can run in a directory, if the model gives
 no answer, if its answer or some of its probes can't be read, if the review's
-time runs out, or if a call of the model fails or the test hangs on base, so
+time runs out, or if a call of the model fails or the test hangs or is killed on base, so
 that it stays open whether a probe shows a bug. Otherwise a probe that never
 builds or runs, or hangs on the change without a better second version, is only
 printed as inconclusive. A probe that fails on base too says nothing about the
@@ -339,6 +342,47 @@ checks and rounds), a "fix …" line in the terminal and a **Checked fix**
 line in report.md. SARIF carries `fixes` only for `verified` fixes, so code
 scanning never offers a fix that only built.
 
+## Limits of a run
+
+Reviewed code, or a test for it, can use up a computer. So autoreview watches every
+build and test that it runs, in every sandbox, and stops it with all processes it
+started when
+
+- it takes longer than `runTimeoutSec`,
+- its processes use more than `limits.memoryMb` together: by default three
+  quarters of the memory that the computer or the container has,
+- it has more than `limits.processes` processes (2048),
+- little memory is left on the computer or in the container, whatever uses it:
+  less than a tenth, or 2 GB if that is less. Swap doesn't count as memory. If there
+  was little when the run started, half of that has to stay free,
+- little space is left on the disk that it writes to, by the same rule.
+
+If the disk stays that full after the run, or the memory while `/tmp` is in memory,
+autoreview deletes what earlier runs wrote until there is room: with bubblewrap the
+copies of the checkouts that they ran in, and then its build caches. With the other
+sandboxes, files that a test left elsewhere stay, and later runs are stopped as well
+until there is room.
+
+A run that is stopped shows nothing. Neither does one that the system killed, or
+that failed while memory or disk ran out. The finding or probe is `inconclusive`,
+and says why. A fix is turned down if a build or test goes over `limits` only with
+the fix. The test that reproduced the finding has shown before that it runs without it.
+
+Linux counts what it kills for lack of memory. A kill for another reason, or on
+macOS, is only seen if the command itself ends with it. `go test`, for example, ends
+like after a failed test if the program with the test was killed.
+
+Of long output, autoreview keeps only the start and the end in its own memory.
+
+How much is left of the memory is only known on Linux. On macOS the other limits
+hold, and on Windows only the time. With the sandboxes `none` and `unshare`, processes
+that a run left behind are stopped when it ends, unless one hid by starting another
+in a new session within a second.
+
+A test that gets an error from its own runtime for want of memory, such as
+Node's heap limit or Python's `MemoryError`, has failed as any other. So has one
+that fills the `/tmp` of `bwrap`, which can hold half of the memory.
+
 ## Safety
 
 A test run executes code from the reviewed change, build scripts included.
@@ -405,6 +449,9 @@ execution:
   network: false
   readablePaths: []    # more paths below the home directory or /run tests may read, e.g. ~/.config/pip
   passEnv: []          # more environment variables tests get, e.g. DATABASE_URL
+  limits:
+    memoryMb: 8192     # for all processes of a run; 0: no limit; default: 3/4 of the memory
+    processes: 2048    # 0: no limit
   sandbox: auto        # none: run tests directly (the review is already sandboxed)
   commands:            # replaces the built-in command for a language
     rust: "cargo test --offline --quiet {name}"

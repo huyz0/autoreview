@@ -19,8 +19,8 @@ use autoreview_schema::{AgentFinding, FindingSource, FindingSourceKind, Location
 use super::any_test::{any_test, runs_on_base, AnyTest};
 use super::command::{check_relative_path, language_for_path, TestLanguage};
 use super::repro::{
-    excerpt, language_guide, read_only_tools, run_on, run_on_base_repeatedly, side_result, try_on_base, ReproStatus, ReproTest, Reproduction, RetryReason,
-    BASE_TIMED_OUT, META_KEY, REPRODUCED_TAG,
+    excerpt, language_guide, read_only_tools, run_on, run_on_base_repeatedly, side_result, stopped_on_base, try_on_base, ReproStatus, ReproTest, Reproduction, RetryReason,
+    META_KEY, REPRODUCED_TAG,
 };
 use super::runner::{TestOutcome, TestRun};
 use super::workspace::PlaceMode;
@@ -707,16 +707,26 @@ impl Session<'_> {
                     // probe that hangs there as well takes long enough already.
                     match try_on_base(self.env, &test)? {
                         Some(base) if base.outcome == TestOutcome::Passed => return Ok(Ran::Unclear(Box::new(Unclear { probe, head, base }))),
-                        Some(base) if base.outcome == TestOutcome::TimedOut => self.clean_up(Side::Base)?,
+                        Some(base) if base.outcome.was_stopped() => self.clean_up(Side::Base)?,
                         _ => {}
                     }
                 }
                 return decided(ProbeOutcome::Inconclusive, "head run ended TimedOut".into());
             }
+            TestOutcome::Killed => {
+                self.clean_up(Side::Head)?;
+                return decided(ProbeOutcome::Inconclusive, head.why_killed().unwrap_or_default());
+            }
             other => return decided(ProbeOutcome::Inconclusive, format!("head run ended {other:?}")),
         }
         for _ in 1..self.env.config.flake_runs {
             let again = run_on(self.env, Side::Head, &test)?;
+            if again.outcome.was_stopped() {
+                self.clean_up(Side::Head)?;
+            }
+            if let Some(why) = again.why_killed() {
+                return decided(ProbeOutcome::Inconclusive, format!("it failed on the change, but at a repeat {why}"));
+            }
             if again.outcome != TestOutcome::Failed {
                 return decided(ProbeOutcome::Dismissed, format!("flaky: a repeat run ended {:?}", again.outcome));
             }
@@ -725,8 +735,9 @@ impl Session<'_> {
             Ok(base) => base,
             Err(unstable) => return decided(ProbeOutcome::Dismissed, unstable),
         };
-        if base.as_ref().is_some_and(|run| run.outcome == TestOutcome::TimedOut) {
-            anyhow::bail!("it fails on the change, but {BASE_TIMED_OUT}");
+        if let Some(base) = base.as_ref().filter(|run| run.outcome.was_stopped()) {
+            self.clean_up(Side::Base)?;
+            anyhow::bail!("it fails on the change, but {}", stopped_on_base(base));
         }
         if let Some(base) = base.as_ref().filter(|run| run.outcome == TestOutcome::Failed) {
             return Ok(Ran::Unclear(Box::new(Unclear { probe, base: base.clone(), head })));

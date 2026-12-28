@@ -186,6 +186,7 @@ dependencies = [
  "keyring-core",
  "roxmltree",
  "rusqlite",
+ "rustix",
  "semver",
  "serde",
  "serde_json",

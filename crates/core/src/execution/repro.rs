@@ -346,8 +346,13 @@ pub(super) fn run_on(env: &ExecutionEnv, side: Side, test: &ReproTest) -> anyhow
     Ok(env.run(side, &test.file, &test.name, test.race)?.1)
 }
 
-/// Why a test whose base run timed out settles nothing.
-pub(super) const BASE_TIMED_OUT: &str = "the test timed out on the commit before the change";
+/// Why a test settles nothing whose run on the base was stopped.
+pub(super) fn stopped_on_base(run: &TestRun) -> String {
+    match run.why_killed() {
+        Some(why) => format!("on the commit before the change, {why}"),
+        None => "the test timed out on the commit before the change".into(),
+    }
+}
 
 /// Runs the placed test on base once. `None` when it has no place there:
 /// it appends to a file, or belongs to a project, that is new.
@@ -383,20 +388,20 @@ pub(super) fn missing_tool(run: &TestRun) -> String {
 /// test has no place there, needs code the change added, or skips itself. A
 /// timeout is not that. The first run may only have been a cold build, so
 /// it gets one more after the project is built; the result is
-/// `TimedOut` only if that one times out too.
+/// that of a stopped run only if that one is stopped too.
 pub(super) fn run_on_base(env: &ExecutionEnv, test: &ReproTest) -> anyhow::Result<Option<TestRun>> {
     let mut run = try_on_base(env, test)?;
-    if run.as_ref().is_some_and(|run| run.outcome == TestOutcome::TimedOut) {
+    if run.as_ref().is_some_and(|run| run.outcome.was_stopped()) {
         build_base(env, &test.file, test.race);
         run = try_on_base(env, test)?;
     }
-    Ok(run.filter(|run| matches!(run.outcome, TestOutcome::Passed | TestOutcome::Failed | TestOutcome::TimedOut)))
+    Ok(run.filter(|run| matches!(run.outcome, TestOutcome::Passed | TestOutcome::Failed) || run.outcome.was_stopped()))
 }
 
 /// `run_on_base`, but a pass only counts if it lasts for `flakeRuns` runs, as
 /// a failure on head must: a test that also fails now and then without the
 /// bug shows nothing, and later turns down a correct fix. `Err` says how it
-/// was unstable. A repeat run that times out leaves it open, like a first one.
+/// was unstable. A repeat run that is stopped leaves it open, like a first one.
 pub(super) fn run_on_base_repeatedly(env: &ExecutionEnv, test: &ReproTest) -> anyhow::Result<Result<Option<TestRun>, String>> {
     let first = run_on_base(env, test)?;
     if first.as_ref().is_none_or(|run| run.outcome != TestOutcome::Passed) {
@@ -404,7 +409,7 @@ pub(super) fn run_on_base_repeatedly(env: &ExecutionEnv, test: &ReproTest) -> an
     }
     for _ in 1..env.config.flake_runs {
         let again = run_on(env, Side::Base, test)?;
-        if again.outcome == TestOutcome::TimedOut {
+        if again.outcome.was_stopped() {
             return Ok(Ok(Some(again)));
         }
         if again.outcome != TestOutcome::Passed {
@@ -537,6 +542,10 @@ impl Session<'_> {
                 result.reason = "the test run timed out".into();
                 return Ok(Step::Done(result));
             }
+            TestOutcome::Killed => {
+                result.reason = head.why_killed().unwrap_or_default();
+                return Ok(Step::Done(result));
+            }
             // No rewrite of the test can install the program, so a retry
             // would only spend model calls.
             TestOutcome::MissingTool => {
@@ -572,7 +581,7 @@ impl Session<'_> {
         for _ in 1..self.env.config.flake_runs {
             let again = run_on(self.env, Side::Head, &test)?;
             if again.outcome != TestOutcome::Failed {
-                result.reason = format!("flaky: a repeat run on head ended {:?}", again.outcome);
+                result.reason = again.why_killed().unwrap_or_else(|| format!("flaky: a repeat run on head ended {:?}", again.outcome));
                 result.test = Some(test);
                 return Ok(Step::Done(result));
             }
@@ -585,9 +594,9 @@ impl Session<'_> {
                 return Ok(Step::Done(result));
             }
         };
-        if let Some(base) = base.as_ref().filter(|run| run.outcome == TestOutcome::TimedOut) {
+        if let Some(base) = base.as_ref().filter(|run| run.outcome.was_stopped()) {
             result.base = Some(side_result(base));
-            result.reason = BASE_TIMED_OUT.into();
+            result.reason = stopped_on_base(base);
             result.test = Some(test);
             return Ok(Step::Done(result));
         }

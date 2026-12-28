@@ -189,7 +189,7 @@ fn a_program_that_is_not_installed_is_a_problem() {
     let env = env(scratch.path(), &[]);
     let mut command = project_command(&env.head, "x.go", ProjectCommand::Setup { race: false }, &BTreeMap::new()).unwrap().unwrap();
     command.shell = command.shell.replace("go ", "no-such-go ");
-    let problem = Setups::new(&env).check(&env, &command).unwrap();
+    let problem = Setups::new(&env).check(&env, &command, true).unwrap();
     assert!(problem.starts_with("the test command's program is not installed: ") && problem.contains("no-such-go"), "{problem}");
 }
 
@@ -207,6 +207,16 @@ fn a_build_that_fails_only_once_is_no_problem() {
     std::fs::write(env.head.join("build.rs"), build).unwrap();
     assert_eq!(Setups::new(&env).problem(&env, "src/lib.rs"), None);
     assert!(mark.exists());
+}
+
+#[test]
+fn a_build_that_is_killed_twice_says_nothing() {
+    let scratch = tempfile::tempdir().unwrap();
+    let env = env(scratch.path(), &[]);
+    let command = TestCommand { language: TestLanguage::Rust, shell: "exit 137".into(), cwd: env.head.clone(), dirs: Vec::new(), from_above: None, tells_skips: None };
+    let mut setups = Setups::new(&env);
+    assert!(setups.check(&env, &command, true).unwrap().contains("signal 9"), "it is tried again");
+    assert_eq!(setups.check(&env, &command, false), None);
 }
 
 /// The build is there for the tests that follow, and no test runs: one that

@@ -19,6 +19,7 @@ pub mod sandbox;
 pub mod setup;
 pub mod venv;
 mod version_file;
+mod watch;
 pub mod workspace;
 
 use std::path::{Path, PathBuf};
@@ -30,6 +31,7 @@ pub use command::{build_test_command, project_command, ProjectCommand, check_rel
 pub use runner::{classify, run_test, TestOutcome, TestRun};
 use runner::was_skipped;
 pub use sandbox::{detect as detect_sandbox, SandboxKind};
+pub use watch::{Limits, Stop};
 pub use workspace::{keep_test, place_test, PlaceMode, PlacedTest};
 
 /// Which scratch checkout a test runs in.
@@ -156,7 +158,7 @@ impl ExecutionEnv {
         };
         let above = self.run_command_for(checkout, &above, limit)?;
         // Otherwise the first says more: this is not where the package runs its tests.
-        let has_run = matches!(above.outcome, TestOutcome::Passed | TestOutcome::Failed);
+        let has_run = matches!(above.outcome, TestOutcome::Passed | TestOutcome::Failed) || above.outcome.was_stopped();
         Ok(if has_run { TestRun { from_above: true, ..above } } else { run })
     }
 
@@ -203,7 +205,51 @@ impl ExecutionEnv {
         };
         let process = sandbox::command(&shell, &spec);
         let redact = |output: &str| environment::redact(output, &env, &self.config.pass_env);
-        run_test(process, test.language, limit, redact)
+        let limits = self.limits();
+        let run = run_test(process, test.language, limit, &limits, redact)?;
+        let can_help = match run.stop {
+            Some(Stop::DiskLeft) => true,
+            // Files take memory only where `/tmp` is in it.
+            Some(Stop::MemoryLeft) => watch::is_in_memory(&self.cache),
+            _ => false,
+        };
+        if can_help {
+            if let Err(err) = self.make_room(checkout, &limits) {
+                eprintln!("  [warn] could not delete what earlier tests wrote: {err:#}");
+            }
+        }
+        Ok(run)
+    }
+
+    /// What a run may use. It writes to its copy, which is with the other
+    /// temporary files, and to the checkouts and the cache.
+    fn limits(&self) -> Limits {
+        Limits::new(&self.config.limits, vec![std::env::temp_dir(), self.head.clone(), self.cache.clone()])
+    }
+
+    /// Deletes what earlier runs wrote, if there is still too little memory or
+    /// disk after a run was stopped for that: what it wrote can be the reason,
+    /// and the next run would then be stopped too.
+    fn make_room(&self, checkout: &Path, limits: &Limits) -> anyhow::Result<()> {
+        // Freeing the memory of a process can take a moment.
+        let stays_low = || !(0..20).any(|_| {
+            let is_fine = limits.shortage().is_none();
+            if !is_fine {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            is_fine
+        });
+        // Without bubblewrap there is no copy.
+        let has_copies = self.sandbox == SandboxKind::Bubblewrap;
+        if has_copies && stays_low() {
+            self.copies.discard(checkout, &self.build_state(checkout))?;
+        }
+        if stays_low() {
+            // Those of other checkouts too.
+            self.copies.clear();
+            workspace::empty_cache(&self.cache, has_copies)?;
+        }
+        Ok(())
     }
 
     /// The environment for `test`, a Python test in `checkout`. A command of
@@ -244,7 +290,7 @@ impl ExecutionEnv {
         let find = "python -c 'import sys; sys.path = [path for path in sys.path if path]; import pytest'";
         let process = sandbox::command(&environment.shell(find), &spec);
         let timeout = Duration::from_secs(self.config.run_timeout_sec.min(60));
-        run_test(process, TestLanguage::Python, timeout, str::to_string).is_ok_and(|run| run.exit_code == Some(0))
+        run_test(process, TestLanguage::Python, timeout, &self.limits(), str::to_string).is_ok_and(|run| run.exit_code == Some(0))
     }
 
     /// What the sandbox has to show for `environment`, except what is in
@@ -287,10 +333,63 @@ mod tests {
         assert!(run(nothing, "echo ' Tests 1 passed'").from_above);
         assert_eq!(run("echo Error: No projects were found.; exit 1", "echo ' Tests 1 passed'").outcome, TestOutcome::Passed);
         assert_eq!(run(nothing, "echo ' Tests 1 failed'; exit 1").outcome, TestOutcome::Failed);
+        assert_eq!(run(nothing, "exit 137").outcome, TestOutcome::Killed);
         // Not if that says no more, or if the first one did run.
         assert!(run(nothing, "exit 127").output.contains("No test files found"));
         assert!(!run(nothing, "exit 127").from_above);
         assert_eq!(run("echo ' Tests 1 failed'; exit 1", "echo ' Tests 1 passed'").outcome, TestOutcome::Failed);
+    }
+
+    #[test]
+    fn a_run_in_the_sandbox_is_stopped_for_what_it_uses() {
+        let scratch = tempfile::tempdir().unwrap();
+        for sandbox in [SandboxKind::None, detect_sandbox()] {
+            let mut config = ExecutionConfig::default();
+            config.limits.memory_mb = Some(200);
+            // Python's own words for a worker that is gone would be a failure.
+            config.commands.insert("python".into(), "tail -c 400000000 /dev/zero | tail -c 400000000 | sleep 20; exit 1".into());
+            let env = env(scratch.path(), sandbox, config);
+            let (_, run) = env.run(Side::Head, "test_x.py", "test_x", false).unwrap();
+            assert_eq!((run.outcome, run.stop), (TestOutcome::Killed, Some(Stop::Memory(200 << 20))), "{sandbox:?}: {}", run.output);
+        }
+    }
+
+    #[test]
+    fn room_is_made_by_deleting_what_runs_wrote() {
+        let scratch = tempfile::tempdir().unwrap();
+        let env = env(scratch.path(), detect_sandbox(), ExecutionConfig::default());
+        if env.sandbox != SandboxKind::Bubblewrap {
+            return;
+        }
+        let write = |shell: &str| TestCommand { language: TestLanguage::Go, shell: shell.into(), cwd: env.head.clone(), dirs: Vec::new(), from_above: None, tells_skips: None };
+        let cached = env.cache.join("go-build/closed/x");
+        let wrote = env.run_command(&env.head, &write(&format!("touch big; mkdir -p '{0}'; touch '{0}/x'; chmod 0 '{0}'", cached.parent().unwrap().display()))).unwrap();
+        assert_eq!(wrote.outcome, TestOutcome::Passed, "{}", wrote.output);
+        let copy = env.copies.path_of(&env.head);
+        let on_base = TestCommand { cwd: env.base.clone(), ..write("touch big") };
+        assert_eq!(env.run_command(&env.base, &on_base).unwrap().outcome, TestOutcome::Passed);
+        let base_copy = env.copies.path_of(&env.base);
+        env.make_room(&env.head, &env.limits()).unwrap();
+        assert!(copy.join("big").exists() && env.cache.join("go-build").exists(), "nothing is short");
+        env.make_room(&env.head, &Limits::never_enough()).unwrap();
+        assert!(!copy.exists() && !base_copy.exists() && env.cache.read_dir().unwrap().next().is_none());
+        assert_eq!(env.run_command(&env.head, &write("[ ! -e big ]")).unwrap().outcome, TestOutcome::Passed);
+    }
+
+    #[test]
+    fn room_is_made_without_bubblewrap_too() {
+        let scratch = tempfile::tempdir().unwrap();
+        let env = env(scratch.path(), SandboxKind::None, ExecutionConfig::default());
+        let outside = scratch.path().join("outside");
+        std::fs::create_dir(&outside).unwrap();
+        std::fs::write(outside.join("x"), "").unwrap();
+        std::os::unix::fs::symlink(&outside, env.cache.join("link")).unwrap();
+        std::fs::create_dir_all(env.cache.join("go-build/a")).unwrap();
+        std::fs::write(env.cache.join("file"), "").unwrap();
+        env.make_room(&env.head, &Limits::never_enough()).unwrap();
+        // Only Linux tells how much memory is left.
+        assert_eq!(env.cache.read_dir().unwrap().next().is_none(), cfg!(target_os = "linux"));
+        assert!(outside.join("x").exists() && env.head.exists());
     }
 
     #[test]

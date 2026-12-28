@@ -120,7 +120,7 @@ fn what_an_earlier_test_left_does_not_count() {
 #[test]
 fn the_cause_is_the_last_exception_or_error() {
     let of = |output: &str| {
-        let run = TestRun { outcome: TestOutcome::BuildError, exit_code: Some(4), output: output.into(), wall_ms: 1, from_above: false };
+        let run = TestRun { outcome: TestOutcome::BuildError, exit_code: Some(4), output: output.into(), wall_ms: 1, from_above: false, stop: None };
         cause(&run, Path::new("/tmp/x/head")).unwrap_or_default()
     };
     let conftest = "ImportError while loading conftest '/tmp/x/head/conftest.py'.\nconftest.py:1: in <module>\n    import a\nE   ModuleNotFoundError: No module named 'a'\n";
