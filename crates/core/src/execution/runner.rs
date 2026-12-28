@@ -211,7 +211,7 @@ pub fn run_test(
     let exit_code = if let End::Exit(status) = &end { status.code() } else { None };
     let stop = match end {
         End::Stopped(stop) => Some(stop),
-        End::Exit(status) => cut_short(status, &watch),
+        End::Exit(status) => cut_short(status, language, &output, &watch),
         End::TimedOut => None,
     };
     let outcome = match (&stop, &end) {
@@ -227,7 +227,7 @@ pub fn run_test(
 }
 
 /// Why a run that ended by itself shows nothing all the same, if it doesn't.
-fn cut_short(status: ExitStatus, watch: &Watch<'_>) -> Option<Stop> {
+fn cut_short(status: ExitStatus, language: TestLanguage, output: &str, watch: &Watch<'_>) -> Option<Stop> {
     if status.success() {
         return None;
     }
@@ -239,7 +239,20 @@ fn cut_short(status: ExitStatus, watch: &Watch<'_>) -> Option<Stop> {
     #[cfg(not(unix))]
     let signal = None;
     // Shells and bwrap give 128 and the signal of what they ran.
-    (signal == Some(9) || status.code() == Some(137)).then_some(Stop::System { is_oom: false })
+    (signal == Some(9) || status.code() == Some(137) || tells_of_kill(language, output)).then_some(Stop::System { is_oom: false })
+}
+
+/// Whether the test runner says that the program with the test, or a compiler,
+/// was ended by signal 9. It then fails with a status of its own. A test can
+/// print about a program that it ended itself, in other words or after its own
+/// place in the code.
+fn tells_of_kill(language: TestLanguage, output: &str) -> bool {
+    output.lines().any(|line| match language {
+        TestLanguage::Rust => line.contains("process didn't exit successfully: ") && line.contains("(signal: 9, SIGKILL"),
+        TestLanguage::Go => line == "signal: killed" || line.contains("/tool/") && line.ends_with(": signal: killed"),
+        TestLanguage::JavaScript | TestLanguage::TypeScript => line.contains("was terminated by another process: signal=SIGKILL"),
+        _ => false,
+    })
 }
 
 /// Sorts a finished run. Build and collection errors are told apart from
@@ -589,6 +602,24 @@ mod tests {
         }
         assert_eq!(run_shell("sh -c 'kill -9 $$'; exit 0", 20, &Default::default()).outcome, TestOutcome::Passed);
         assert_eq!(run_shell("kill -15 $$", 20, &Default::default()).outcome, TestOutcome::Failed);
+    }
+
+    #[test]
+    fn test_runners_tell_of_a_kill() {
+        use TestLanguage::{Go, JavaScript, Python, Rust};
+        for (language, output, tells) in [
+            (Go, "=== RUN   TestX\nsignal: killed\nFAIL\tdemo\t0.1s\nFAIL", true),
+            (Go, "demo/big: /usr/lib/go/pkg/tool/linux_amd64/compile: signal: killed", true),
+            (Go, "--- FAIL: TestX (0.00s)\n    x_test.go:9: signal: killed\nFAIL", false),
+            (Go, "    x_test.go:9: got \"\", want \"signal: killed\"", false),
+            (Rust, "error: test failed, to rerun pass `--lib`\n\nCaused by:\n  process didn't exit successfully: `/t/deps/demo-1 x` (signal: 9, SIGKILL: kill)", true),
+            (Rust, "assertion failed: signal: 9 (SIGKILL)", false),
+            (Rust, "  process didn't exit successfully: `/t/deps/demo-1 x` (signal: 6, SIGABRT: process abort signal)", false),
+            (JavaScript, "    A jest worker process (pid=7) was terminated by another process: signal=SIGKILL, exitCode=null. Operating system logs may contain more information on why this occurred.", true),
+            (Python, "signal: killed", false),
+        ] {
+            assert_eq!(tells_of_kill(language, output), tells, "{output}");
+        }
     }
 
     #[cfg(unix)]

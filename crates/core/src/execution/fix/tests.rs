@@ -264,7 +264,9 @@ fn each_project_counts_unless_it_fails_without_the_fix_too() {
             patch += &format!("--- a/{name}/x.ts\n+++ b/{name}/x.ts\n@@ -1 +1,2 @@\n-// {old}\n+// {new}\n+// fixed\n");
         }
         git(&head, &["init", "-q"]);
-        let mut config = ExecutionConfig { run_timeout_sec: 1, ..Default::default() };
+        // On macOS it takes a second or two to see what a run uses.
+        let is_greedy = projects.concat().iter().any(|line| [greedy, cold].contains(line));
+        let mut config = ExecutionConfig { run_timeout_sec: if is_greedy { 8 } else { 1 }, ..Default::default() };
         config.limits.processes = Some(20);
         let command = "line=$(head -n 1 x.ts); line=${line#// }; status=${line##* }; [ $status = 9 ] && sleep 30; [ $status = 7 ] && { status=0; [ -e ../warm ] || { status=8; touch ../warm; }; }; [ $status = 8 ] && { for i in $(seq 30); do sleep 30 & done; wait; }; echo \"$line\"; [ $status = 0 ] && echo 1 passed; exit $status";
         config.fix.build_commands.insert("typescript".into(), command.into());
