@@ -27,7 +27,8 @@ pub struct LinterRun {
 /// Where a linter in `dir` writes, or the closest directory that is there yet:
 /// what it builds, and caches, which are in the home directory by default.
 fn written_by_linters(dir: &Path) -> Vec<PathBuf> {
-    let named = ["CARGO_TARGET_DIR", "GOCACHE", "GOLANGCI_LINT_CACHE", "HOME"].into_iter().filter_map(std::env::var_os);
+    const NAMES: [&str; 7] = ["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_HOME", "GOCACHE", "GOLANGCI_LINT_CACHE", "XDG_CACHE_HOME", "HOME"];
+    let named = NAMES.into_iter().filter_map(std::env::var_os);
     let places = named.filter(|place| !place.is_empty()).map(|place| dir.join(place)).chain([dir.to_path_buf(), std::env::temp_dir()]);
     places.filter_map(|place| place.ancestors().find(|place| place.exists()).map(Path::to_path_buf)).collect()
 }

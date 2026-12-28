@@ -228,7 +228,8 @@ struct Process {
 /// after which nothing else would tell that it belongs to the run. So do
 /// process groups: what a process started just before its end is still in its
 /// group. On Linux, one that was never seen before its parent ended is still
-/// known by its environment.
+/// known by its environment. This finds what builds and tests do by accident. A
+/// program that means to hide still can, unless bubblewrap ends all with it.
 struct Family {
     /// The first one, which mostly leads a process group of its own.
     first: i32,

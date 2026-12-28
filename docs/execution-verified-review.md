@@ -381,8 +381,11 @@ Of long output, autoreview keeps only the start and the end in its own memory.
 
 How much is left of the memory is only known on Linux. On macOS the other limits
 hold, and on Windows only the time. With the sandboxes `none` and `unshare`, processes
-that a run left behind are stopped when it ends. On macOS one can hide by starting
-another in a new session within a second.
+that a run left behind are stopped when it ends. On macOS one isn't found that was
+started in a new session by another, which ended within a second.
+
+This is for code that uses too much by mistake. Without bubblewrap, code that means to
+get around it can, for example by starting itself again and again.
 
 Clippy and golangci-lint build the reviewed code too, and Clippy runs its build
 scripts and macros, in every review and not only with `--execute`. The same limits
@@ -393,8 +396,9 @@ hold for each run of them, with these differences:
   stay free, as the build of a large project can need most of a small computer,
 - what they leave running goes on, such as the server of a compiler cache, unless they
   are stopped,
-- the disks with the checkout, `CARGO_TARGET_DIR`, the caches of Go and golangci-lint
-  and the home directory are watched, but not one that only a setting of Cargo names,
+- the disks with the checkout, the home directory, and the target and cache directories
+  that environment variables name (such as `CARGO_TARGET_DIR`, `GOCACHE` and
+  `XDG_CACHE_HOME`) are watched, but not one that only a settings file names,
 - on macOS, a process that a build script starts through another one, which ends within
   a second or two, isn't found. It is neither counted nor stopped.
 
