@@ -239,7 +239,7 @@ pub fn writing_only(dir: &Path, reading: &[&Path]) -> Command {
 
 /// Run by `sh -c` with a command as its argument, so that the user can go on
 /// working: the run uses only `processors`, with a low priority, and if memory
-/// runs out, the system kills it and not other programs. Each step is left out
+/// runs out, the system rather kills it than other programs. Each step is left out
 /// where it doesn't work, as on macOS.
 ///
 /// Many systems share the processors between sessions, and within one by the

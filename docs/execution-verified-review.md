@@ -382,7 +382,7 @@ So that you can go on working meanwhile, builds and tests run with a low priorit
 (`nice` 10). How much that helps depends on how the system shares the processors
 between groups of programs: it can give the run as much as all of your terminal, or
 as your desktop. On Linux they also leave one processor free if there are at least eight,
-and if memory runs out, the system kills them before your programs.
+and if memory runs out, the system usually kills them before your programs.
 
 Of long output, autoreview keeps only the start and the end in its own memory.
 
