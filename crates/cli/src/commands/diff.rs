@@ -297,6 +297,11 @@ fn collect_static(
             &run.facts.head_ref,
         )
     });
+    let execution = super::execution_settings::load_execution(&run.options.repo_root, &run.facts.base_ref, &run.facts.head_ref);
+    let (execution, execution_error) = match execution {
+        Ok((config, _)) => (config, None),
+        Err(error) => (Default::default(), Some(error)),
+    };
     let mut collected = super::static_review::collect(
         super::static_review::ReviewInput {
             repo_root: &run.options.repo_root,
@@ -307,6 +312,7 @@ fn collect_static(
             artifact_checks: &run.config.artifact_checks,
             semgrep: run.semgrep,
             spring: &run.config.spring,
+            execution: &execution,
             changed_lines: run
                 .changed_lines
                 .filter(|_| run.options.changed_lines && source_root == run.source_root),
@@ -317,6 +323,12 @@ fn collect_static(
         changed_files,
         run.packs,
     );
+    let has_linter = |path: &String| path.ends_with(".rs") || path.ends_with(".go");
+    if let Some(error) = execution_error.filter(|_| changed_files.iter().any(has_linter)) {
+        let warning = format!("The execution settings could not be read, so linters ran with the default limits: {error:#}");
+        println!("  [warn] {warning}");
+        collected.warnings.push(warning);
+    }
     if let Some(Err(error)) = workflow_paths {
         super::static_review::record_tool_issue(
             &mut collected.warnings,

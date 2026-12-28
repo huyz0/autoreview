@@ -9,6 +9,7 @@ pub mod command;
 pub mod environment;
 pub mod fix;
 pub mod fixer;
+mod linter;
 pub mod packages;
 pub mod probe;
 pub mod python;
@@ -31,6 +32,7 @@ pub use command::{build_test_command, project_command, ProjectCommand, check_rel
 pub use runner::{classify, run_test, TestOutcome, TestRun};
 use runner::was_skipped;
 pub use sandbox::{detect as detect_sandbox, SandboxKind};
+pub use linter::{run_linter, LinterRun};
 pub use watch::{Limits, Stop};
 pub use workspace::{keep_test, place_test, PlaceMode, PlacedTest};
 

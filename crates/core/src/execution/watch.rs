@@ -86,6 +86,13 @@ impl Limits {
         }
     }
 
+    /// For a linter in an ordinary review. It gets more of the last memory, as
+    /// it is seldom at fault and had no limit before.
+    pub(super) fn for_linter(config: &LimitsConfig, writes: Vec<PathBuf>) -> Self {
+        let limits = Self::new(config, writes);
+        Self { memory_reserve: limits.memory_reserve.map(|reserve| reserve / 2), ..limits }
+    }
+
     #[cfg(test)]
     pub(super) fn never_enough() -> Self {
         Self { memory_reserve: Some(u64::MAX), ..Default::default() }
@@ -186,7 +193,7 @@ struct Process {
 /// process groups: what a process started just before its end is still in its
 /// group.
 struct Family {
-    /// The first one, which leads a process group of its own.
+    /// The first one, which mostly leads a process group of its own.
     first: i32,
     /// With when they started.
     known: HashMap<i32, String>,
@@ -209,7 +216,8 @@ impl Family {
         self.groups.retain(|group| in_use.contains(group));
         loop {
             let is_new = |process: &&&Process| {
-                !self.known.contains_key(&process.id) && (self.known.contains_key(&process.parent) || self.groups.contains(&process.group))
+                !self.known.contains_key(&process.id)
+                    && (process.id == self.first || self.known.contains_key(&process.parent) || self.groups.contains(&process.group))
             };
             let new: Vec<&Process> = alive.values().filter(is_new).copied().collect();
             if new.is_empty() {

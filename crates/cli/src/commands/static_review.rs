@@ -24,6 +24,8 @@ pub(super) struct ReviewInput<'a> {
     pub semgrep: Option<&'a anyhow::Result<SemgrepConfig>>,
     pub workflow_paths: Option<&'a [String]>,
     pub spring: &'a autoreview_schema::SpringReviewConfig,
+    /// The trusted ones, for the limits of linters.
+    pub execution: &'a autoreview_schema::ExecutionConfig,
     /// Set for `--changed-lines` on the head snapshot. Coverage gaps in
     /// functions these lines don't touch are then advisory.
     pub changed_lines: Option<&'a super::diff_lines::ChangedLines>,
@@ -70,6 +72,7 @@ pub(super) fn collect(
     let mut findings = lint(
         input.source_root,
         changed_files,
+        input.execution,
         packs,
         &autoreview_core::analyzers::spring::pack_exclusions(changed_files, input.spring, packs),
         &mut warnings,
@@ -822,6 +825,7 @@ fn binary_available(binary: &str) -> bool {
 fn lint(
     root: &Path,
     files: &[String],
+    execution: &autoreview_schema::ExecutionConfig,
     packs: &[ResolvedRulePack],
     pack_exclusions: &HashMap<String, Vec<String>>,
     warnings: &mut Vec<String>,
@@ -869,7 +873,7 @@ fn lint(
             format!("ast-grep run failed: {err}"),
         ),
     }
-    match run_golangci_lint(root, files) {
+    match run_golangci_lint(root, files, execution) {
         Ok(items) => findings.extend(items),
         Err(err) => record_tool_issue(
             warnings,
@@ -879,7 +883,7 @@ fn lint(
             format!("golangci-lint run failed: {err}"),
         ),
     }
-    match autoreview_core::run_clippy_with_status(root, files) {
+    match autoreview_core::run_clippy_with_status(root, files, execution) {
         Ok(result) => {
             findings.extend(result.findings);
             for failure in result.failures {
@@ -1238,6 +1242,7 @@ mod tests {
                 semgrep: None,
                 workflow_paths: None,
                 spring: &Default::default(),
+                execution: &Default::default(),
                 changed_lines: None,
             };
             let hits = artifact_findings(

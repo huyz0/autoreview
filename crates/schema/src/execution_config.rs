@@ -29,6 +29,10 @@ pub struct ExecutionConfig {
     /// For Rust and Go with the built-in commands. At least `run_timeout_sec`.
     #[serde(default = "default_setup_timeout_sec")]
     pub setup_timeout_sec: u64,
+    /// Limit for one run of Clippy or golangci-lint, which build the reviewed
+    /// code in every review. 0 is no limit.
+    #[serde(default = "default_linter_timeout_sec")]
+    pub linter_timeout_sec: u64,
     /// How many runs on head must all fail before a failure counts.
     #[serde(default = "default_flake_runs")]
     pub flake_runs: u32,
@@ -66,7 +70,8 @@ pub struct ExecutionConfig {
     /// or throwaway container, where nesting one adds nothing.
     #[serde(default)]
     pub sandbox: SandboxMode,
-    /// What one run may use, besides its time.
+    /// What one run may use, besides its time. Also for Clippy and
+    /// golangci-lint.
     #[serde(default)]
     pub limits: LimitsConfig,
     /// Checked fixes: how a suggested patch is built and tested before it
@@ -179,6 +184,10 @@ fn default_setup_timeout_sec() -> u64 {
     900
 }
 
+fn default_linter_timeout_sec() -> u64 {
+    1800
+}
+
 fn default_run_timeout_sec() -> u64 {
     120
 }
@@ -202,6 +211,7 @@ impl Default for ExecutionConfig {
             min_severity: default_min_severity(),
             run_timeout_sec: default_run_timeout_sec(),
             setup_timeout_sec: default_setup_timeout_sec(),
+            linter_timeout_sec: default_linter_timeout_sec(),
             flake_runs: default_flake_runs(),
             repair_rounds: default_repair_rounds(),
             probe_tiers: default_probe_tiers(),

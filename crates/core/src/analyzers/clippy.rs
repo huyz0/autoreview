@@ -8,8 +8,10 @@ use std::process::Command;
 use serde::Deserialize;
 
 use autoreview_schema::{
-    AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+    AgentFinding, ExecutionConfig, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
 };
+
+use crate::execution::{run_linter, LinterRun};
 
 #[derive(Debug, Deserialize)]
 struct CargoMessage {
@@ -292,16 +294,19 @@ pub struct ClippyRun {
 }
 
 pub fn run_clippy(repo_root: &Path, changed_files: &[String]) -> anyhow::Result<Vec<AgentFinding>> {
-    let result = run_clippy_with_status(repo_root, changed_files)?;
+    let result = run_clippy_with_status(repo_root, changed_files, &ExecutionConfig::default())?;
     if result.findings.is_empty() && !result.failures.is_empty() {
         anyhow::bail!("{}", result.failures.join("; "));
     }
     Ok(result.findings)
 }
 
+/// `config` has the limits of a run, which can start build scripts and macros of
+/// the reviewed code.
 pub fn run_clippy_with_status(
     repo_root: &Path,
     changed_files: &[String],
+    config: &ExecutionConfig,
 ) -> anyhow::Result<ClippyRun> {
     let relevant: HashSet<&str> = changed_files
         .iter()
@@ -327,12 +332,14 @@ pub fn run_clippy_with_status(
         }
     }
     // Keep production findings even when an additional target fails to start.
-    let production = command.output()?;
+    let production = run_linter(&mut command, repo_root, config)?;
+    let was_stopped = production.stopped.is_some();
     let mut result = ClippyRun::default();
     collect_output(repo_root, &mut result, production, "production", &relevant);
     let extra = additional_targets(repo_root, &relevant);
-    if !extra.is_empty() {
-        match command.args(extra).output() {
+    // They build the same code again.
+    if !extra.is_empty() && !was_stopped {
+        match run_linter(command.args(extra), repo_root, config) {
             Ok(output) => collect_output(repo_root, &mut result, output, "additional targets", &relevant),
             Err(error) => result.failures.push(format!(
                 "cargo clippy additional targets could not start: {error}"
@@ -345,16 +352,19 @@ pub fn run_clippy_with_status(
 fn collect_output(
     repo_root: &Path,
     result: &mut ClippyRun,
-    output: std::process::Output,
+    run: LinterRun,
     phase: &str,
     relevant: &HashSet<&str>,
 ) {
+    let LinterRun { output, stopped } = run;
     result.findings.extend(parse_clippy_output(
         repo_root,
         &String::from_utf8_lossy(&output.stdout),
         relevant,
     ));
-    if !output.status.success() {
+    if let Some(why) = stopped {
+        result.failures.push(format!("cargo clippy {phase} was {why}"));
+    } else if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let excerpt = stderr.lines().take(20).collect::<Vec<_>>().join("\n");
         result.failures.push(format!(
@@ -375,6 +385,27 @@ mod tests {
             .output()
             .map(|o| o.status.success())
             .unwrap_or(false)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_build_script_that_uses_too_much_stops_clippy_once() {
+        if !clippy_available() {
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("src")).unwrap();
+        std::fs::write(dir.path().join("Cargo.toml"), "[package]\nname = \"greedy\"\nversion = \"0.1.0\"\nedition = \"2021\"\n").unwrap();
+        std::fs::write(dir.path().join("src/lib.rs"), "#[cfg(test)]\nmod tests {}\n").unwrap();
+        std::fs::write(
+            dir.path().join("build.rs"),
+            "fn main() { let filled = vec![1u8; 800_000_000]; std::thread::sleep(std::time::Duration::from_secs(30)); println!(\"{}\", filled[7]); }",
+        )
+        .unwrap();
+        let mut config = ExecutionConfig::default();
+        config.limits.memory_mb = Some(500);
+        let result = run_clippy_with_status(dir.path(), &["src/lib.rs".to_owned()], &config).unwrap();
+        assert_eq!(result.failures, ["cargo clippy production was stopped, as it used more than 500 MB of memory (execution.limits.memoryMb)"]);
     }
 
     #[test]
@@ -513,7 +544,7 @@ mod tests {
 "#,
         )
         .unwrap();
-        let clean_run = run_clippy_with_status(dir.path(), &["src/lib.rs".to_owned()]).unwrap();
+        let clean_run = run_clippy_with_status(dir.path(), &["src/lib.rs".to_owned()], &ExecutionConfig::default()).unwrap();
         assert!(clean_run.failures.is_empty(), "{:?}", clean_run.failures);
         assert_eq!(
             clean_run
@@ -535,7 +566,7 @@ mod tests {
             "compile_error!(\"unrelated integration test\");",
         )
         .unwrap();
-        let result = run_clippy_with_status(dir.path(), &["src/lib.rs".to_owned()]).unwrap();
+        let result = run_clippy_with_status(dir.path(), &["src/lib.rs".to_owned()], &ExecutionConfig::default()).unwrap();
         assert!(
             result.findings.iter().any(|finding| {
                 finding.source.rule_id.as_deref() == Some("unused_must_use")
