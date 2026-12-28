@@ -42,13 +42,7 @@ pub(super) fn inspect(
             }
             let receiver = match access.kind() {
                 "member_access_expression" => member_owner(access, text(property, source), source)?,
-                "member_binding_expression" => {
-                    let parent = access.parent()?;
-                    if parent.kind() != "conditional_access_expression" {
-                        return None;
-                    }
-                    parent.child_by_field_name("condition")?
-                }
+                "member_binding_expression" => conditional_receiver(access)?,
                 _ => return None,
             };
             if name_only(access, source) {
@@ -167,6 +161,15 @@ fn name_only(node: Node<'_>, source: &str) -> bool {
         })
 }
 
+/// What `.Name` in `value?.Name` belongs to. More can follow it, as in
+/// `value?.Name?.Other` and `value?.Name.Call()`.
+fn conditional_receiver(member: Node<'_>) -> Option<Node<'_>> {
+    std::iter::successors(member.parent(), Node::parent)
+        .filter(|node| node.kind() == "conditional_access_expression")
+        .filter_map(|access| access.child_by_field_name("condition"))
+        .find(|condition| condition.end_byte() <= member.start_byte())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -185,6 +188,9 @@ class KeyUse {
         }
         var local = new X509Certificate2();
         _ = local.PrivateKey;
+        local?.PrivateKey.ToString();
+        _ = local?.PrivateKey?.KeySize;
+        _ = local?.Other(collection)?.PrivateKey;
     }
 }
 "#;
@@ -199,7 +205,7 @@ class KeyUse {
             hits.iter()
                 .map(|hit| hit.location.range.start_line)
                 .collect::<Vec<_>>(),
-            [4, 8, 11],
+            [4, 8, 11, 12, 13],
         );
     }
 }
