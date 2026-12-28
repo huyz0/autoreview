@@ -163,10 +163,10 @@ fn hide_home(bwrap: &mut Command, home: &Path) {
     }
 }
 
-/// Whether nothing shows `path` in the sandbox, so that it has to be mounted. Not
-/// elsewhere: bwrap can't mount below a link that is visible there.
+/// Whether nothing shows `path`, which has no links, in the sandbox, so that it
+/// has to be mounted.
 fn is_hidden(path: &Path, readable: &[PathBuf]) -> bool {
-    let home = dirs::home_dir().filter(|home| home.parent().is_some());
+    let home = dirs::home_dir().and_then(|home| home.canonicalize().ok()).filter(|home| home.parent().is_some());
     let shown = home.iter().flat_map(|home| TOOLCHAIN_HOME_DIRS.iter().map(|dir| home.join(dir))).chain(readable.iter().cloned());
     let mut hidden = home.iter().cloned().chain(["/tmp", "/run", "/var/run"].map(PathBuf::from));
     hidden.any(|dir| path.starts_with(dir)) && !shown.into_iter().any(|dir| path.starts_with(dir))
@@ -669,13 +669,12 @@ mod tests {
         write("ours/Cargo.toml", &package("ours", "[dependencies]\ntheirs = \"1\"\n"));
         write("ours/src/lib.rs", "");
         write(".cargo/registry/x", "");
-        // A link stays one outside of the home directory. No source uses it.
+        // bwrap can't mount at a link outside of the home directory.
         let elsewhere = tempfile::tempdir_in("/var/tmp").unwrap();
         let link = elsewhere.path().join("link");
         std::os::unix::fs::symlink(home.join("vendor"), &link).unwrap();
-        let sources = "[source.crates-io]\nreplace-with = \"vendored\"\n[source.vendored]\ndirectory = \"vendor\"\n";
-        let linked = format!("[source.linked]\ndirectory = {link:?}\n");
-        write(".cargo/config.toml", &format!("{sources}{linked}[registry]\ntoken = \"secret\"\n"));
+        let sources = "[source.crates-io]\nreplace-with = \"vendored\"\n[source.vendored]\n";
+        write(".cargo/config.toml", &format!("{sources}directory = {link:?}\n[registry]\ntoken = \"secret\"\n"));
         let checkout = home.join("ours");
         let env: Vec<_> = ["PATH", "HOME", "RUSTUP_HOME"].iter().map(|name| (name.into(), std::env::var_os(name).unwrap())).collect();
         let writable = [Mount { from: checkout.clone(), at: checkout.clone() }];
