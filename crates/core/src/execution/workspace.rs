@@ -435,7 +435,7 @@ impl Drop for CheckoutCopy {
 
 /// Deletes a copy. Its own path is not inside the sandbox, so it is a
 /// directory whatever tests did, and links below it are not followed.
-fn delete(dir: &Path) -> anyhow::Result<()> {
+pub fn delete(dir: &Path) -> anyhow::Result<()> {
     // `rm` alone fails on a directory without permissions.
     let _ = Command::new("chmod").args(["-R", "u+rwX", "--"]).arg(dir).output();
     finish(Command::new("rm").args(["-rf", "--"]).arg(dir)).map(drop)

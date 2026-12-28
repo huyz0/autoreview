@@ -95,7 +95,8 @@ deep tier.
 - **golangci-lint and clippy** report into the same finding format. Autoreview
   classifies selected Clippy lints as correctness, performance, or design for
   `--aspects` filtering. Other Clippy lints appear under style. Both build the
-  reviewed code, so they are stopped if they use too much time or memory. See
+  reviewed code, so they are stopped if they use too much time or memory, and
+  Clippy runs in a sandbox where bubblewrap works. See
   [Limits of a run](docs/execution-verified-review.md#limits-of-a-run).
 - **Affected Go packages** are selected automatically from the changed modules and
   workspaces when the trusted Go toolchain and companion are available. Explicit
