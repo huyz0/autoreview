@@ -389,7 +389,8 @@ scripts and macros, in every review and not only with `--execute`. The same limi
 hold for each run of them, with these differences:
 
 - they get `linterTimeoutSec`,
-- half as much of the memory has to stay free,
+- `limits.memoryMb` has no default for them, and half as much memory and disk has to
+  stay free, as the build of a large project can need most of a small computer,
 - what they leave running goes on, such as the server of a compiler cache, unless they
   are stopped,
 - a process that a build script starts through another one, which ends within a second

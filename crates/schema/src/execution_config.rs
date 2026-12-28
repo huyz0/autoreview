@@ -71,7 +71,7 @@ pub struct ExecutionConfig {
     #[serde(default)]
     pub sandbox: SandboxMode,
     /// What one run may use, besides its time. Also for Clippy and
-    /// golangci-lint.
+    /// golangci-lint, but with no default for the memory.
     #[serde(default)]
     pub limits: LimitsConfig,
     /// Checked fixes: how a suggested patch is built and tested before it

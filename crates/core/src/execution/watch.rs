@@ -66,8 +66,8 @@ pub struct Limits {
     memory_reserve: Option<u64>,
     memory: Option<u64>,
     processes: Option<usize>,
-    /// Where the run writes to disk.
-    writes: Vec<PathBuf>,
+    /// Where the run writes to disk, and how much of that disk has to stay free.
+    writes: Vec<(PathBuf, u64)>,
 }
 
 impl Limits {
@@ -82,15 +82,21 @@ impl Limits {
             memory_reserve: left_memory(Path::new("/")).map(Space::reserve),
             memory: memory.filter(|limit| *limit > 0),
             processes: Some(processes).filter(|limit| *limit > 0),
-            writes,
+            writes: writes.into_iter().filter_map(|path| fixed_disk_reserve(&path).map(|reserve| (path, reserve))).collect(),
         }
     }
 
-    /// For a linter in an ordinary review. It gets more of the last memory, as
-    /// it is seldom at fault and had no limit before.
+    /// For a linter in an ordinary review. It is seldom at fault, and a large
+    /// project can need most of a small computer. So it may use all but the last
+    /// memory and disk, unless `config` names a limit.
     pub(super) fn for_linter(config: &LimitsConfig, writes: Vec<PathBuf>) -> Self {
-        let limits = Self::new(config, writes);
-        Self { memory_reserve: limits.memory_reserve.map(|reserve| reserve / 2), ..limits }
+        let half = |space: Space| space.reserve() / 2;
+        Self {
+            memory_reserve: left_memory(Path::new("/")).map(half),
+            memory: config.memory_mb.map(|limit| limit.saturating_mul(MB)).filter(|limit| *limit > 0),
+            writes: writes.into_iter().filter_map(|path| disk_space(&path).map(|(_, space)| (path, half(space)))).collect(),
+            ..Self::new(config, Vec::new())
+        }
     }
 
     #[cfg(test)]
@@ -109,7 +115,7 @@ impl Limits {
         if left.is_some_and(|(left, reserve)| left < reserve) {
             return Some(Stop::MemoryLeft);
         }
-        self.writes.iter().any(|path| is_full(path)).then_some(Stop::DiskLeft)
+        self.writes.iter().any(|(path, reserve)| disk_space(path).is_some_and(|(_, space)| space.left < *reserve)).then_some(Stop::DiskLeft)
     }
 }
 
@@ -442,27 +448,35 @@ pub(super) fn is_in_memory(_path: &Path) -> bool {
     false
 }
 
-#[cfg(unix)]
-fn is_full(path: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt as _;
+/// How much of the disk with `path` has to stay free for as long as autoreview
+/// runs. What one run leaves behind is still there for the next, and each could
+/// take half of the rest.
+fn fixed_disk_reserve(path: &Path) -> Option<u64> {
     use std::sync::{Mutex, PoisonError};
 
-    /// How much of each disk has to stay free, by its number. Fixed when the
-    /// first run looks: what one run leaves behind is still there for the next,
-    /// and each could take half of the rest.
+    /// By the number of the disk.
     static RESERVES: Mutex<Option<HashMap<u64, u64>>> = Mutex::new(None);
 
-    let Some((disk, found)) = path.metadata().ok().map(|found| found.dev()).zip(rustix::fs::statvfs(path).ok()) else { return false };
-    let space = Space { left: found.f_bavail * found.f_frsize, total: found.f_blocks * found.f_frsize };
+    let (disk, space) = disk_space(path)?;
     let mut reserves = RESERVES.lock().unwrap_or_else(PoisonError::into_inner);
-    let reserve = *reserves.get_or_insert_default().entry(disk).or_insert_with(|| space.reserve());
+    Some(*reserves.get_or_insert_default().entry(disk).or_insert_with(|| space.reserve()))
+}
+
+/// The number of the disk with `path`, and its space.
+#[cfg(unix)]
+fn disk_space(path: &Path) -> Option<(u64, Space)> {
+    use std::os::unix::fs::MetadataExt as _;
+
+    let disk = path.metadata().ok()?.dev();
+    let found = rustix::fs::statvfs(path).ok()?;
+    let space = Space { left: found.f_bavail * found.f_frsize, total: found.f_blocks * found.f_frsize };
     // Some file systems don't tell their size.
-    space.total > 0 && space.left < reserve
+    (space.total > 0).then_some((disk, space))
 }
 
 #[cfg(not(unix))]
-fn is_full(_path: &Path) -> bool {
-    false
+fn disk_space(_path: &Path) -> Option<(u64, Space)> {
+    None
 }
 
 #[cfg(test)]

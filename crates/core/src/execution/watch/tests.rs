@@ -132,10 +132,28 @@ fn defaults_apply_where_nothing_is_set() {
 
 #[cfg(unix)]
 #[test]
+fn a_linter_gets_more() {
+    let here = std::env::temp_dir();
+    let run = Limits::new(&LimitsConfig::default(), vec![here.clone(), "/no/such/place".into()]);
+    let linter = Limits::for_linter(&LimitsConfig::default(), vec![here]);
+    assert_eq!((run.writes.len(), linter.writes.len()), (1, 1));
+    // Half of it, but the space changes while tests run.
+    assert!(linter.writes[0].1 < run.writes[0].1 && linter.memory_reserve < run.memory_reserve.or(Some(1)));
+    assert_eq!((linter.memory, linter.processes), (None, Some(PROCESSES)));
+    let config = LimitsConfig { memory_mb: Some(7), processes: Some(0) };
+    let linter = Limits::for_linter(&config, Vec::new());
+    assert_eq!((linter.memory, linter.processes), (Some(7 * MB), None));
+}
+
+#[cfg(unix)]
+#[test]
 fn a_shortage_is_told() {
     let here = std::env::temp_dir();
-    let mut limits = Limits { writes: vec![here.clone(), "/no/such/place".into()], ..Default::default() };
+    let mut limits = Limits { writes: vec![(here.clone(), 1), ("/no/such/place".into(), 1)], ..Default::default() };
     assert_eq!(limits.shortage(), None);
+    limits.writes[1].0 = here;
+    limits.writes[1].1 = u64::MAX;
+    assert_eq!(limits.shortage(), Some(Stop::DiskLeft));
     limits.memory_reserve = Some(u64::MAX);
     // Other systems don't tell how much is left.
     assert_eq!(limits.shortage(), cfg!(target_os = "linux").then_some(Stop::MemoryLeft));

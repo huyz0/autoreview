@@ -8,8 +8,12 @@ const CONFIG: &str = ".autoreview/config.yaml";
 const MANIFEST: &str = "[package]\nname = \"limited\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
 const OLD: &str = "pub fn old(x: &Vec<u8>) -> usize { x.len() }\n";
 
+fn works(program: &str, args: &[&str]) -> bool {
+    std::process::Command::new(program).args(args).output().is_ok_and(|output| output.status.success())
+}
+
 fn has_clippy() -> bool {
-    std::process::Command::new("cargo").args(["clippy", "--version"]).output().is_ok_and(|output| output.status.success())
+    works("cargo", &["clippy", "--version"])
 }
 
 fn review(repo: &std::path::Path, home: &std::path::Path) -> Command {
@@ -40,7 +44,8 @@ fn the_reviewed_commit_cannot_lift_the_limits() {
 
 #[test]
 fn settings_that_cannot_be_read_leave_the_review_complete() {
-    if !has_clippy() {
+    // Without ast-grep no review is complete.
+    if !has_clippy() || !works("ast-grep", &["--version"]) {
         return;
     }
     let repo = init_repo(&[("Cargo.toml", MANIFEST), ("src/lib.rs", OLD), (CONFIG, "execution:\n  probeTiers: [depe]\n")]);
