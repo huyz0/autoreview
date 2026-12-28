@@ -157,6 +157,7 @@ fn a_shortage_is_told() {
     limits.writes[1].0 = here;
     limits.writes[1].1 = u64::MAX;
     assert_eq!(limits.shortage(), Some(Stop::DiskLeft));
+    limits.writes.clear();
     limits.memory_reserve = Some(u64::MAX);
     // Other systems don't tell how much is left.
     assert_eq!(limits.shortage(), cfg!(target_os = "linux").then_some(Stop::MemoryLeft));
