@@ -734,7 +734,7 @@ mod tests {
             // The files that git ignores stay, for later builds.
             let files = [&files[..4], &["./sub/inner/.gitignore", "./sub/inner/file", "./sub/inner/out/built", "./sub/out/built"]].concat();
             for _ in 0..2 {
-                if sandbox == SandboxKind::None {
+                if sandbox != SandboxKind::Bubblewrap {
                     std::fs::remove_file(env.head.join("empty/new")).unwrap();
                 }
                 fixer::reset(&env, &commit).unwrap();

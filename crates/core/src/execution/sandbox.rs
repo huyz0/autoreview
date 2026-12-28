@@ -6,6 +6,7 @@
 use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SandboxKind {
@@ -236,8 +237,61 @@ pub fn writing_only(dir: &Path, reading: &[&Path]) -> Command {
     bwrap
 }
 
+/// Run by `sh -c` with a command as its argument, so that the user can go on
+/// working: other programs go first on the processors in `processors`, and if
+/// memory runs out, the system kills the run and not them. Each step is left
+/// out where it doesn't work, as on macOS.
+fn considerate(processors: Option<&str>) -> String {
+    let pin = processors.map(|list| format!("taskset -cp {list} $$; ")).unwrap_or_default();
+    let oom = "read -r score < /proc/self/oom_score_adj && [ \"$score\" -lt 500 ] && echo 500 > /proc/self/oom_score_adj; ";
+    format!("{{ {oom}{pin}renice -n 10 -p $$; }} > /dev/null 2>&1; ")
+}
+
+/// The processors for a run, as `taskset` takes them: all that autoreview may
+/// use but one, if there are at least eight. With fewer, a build would take
+/// much longer, such as on the four of a CI job.
+fn processors() -> Option<&'static str> {
+    static LIST: OnceLock<Option<String>> = OnceLock::new();
+    let list = LIST.get_or_init(|| {
+        let status = std::fs::read_to_string("/proc/self/status").ok()?;
+        all_but_one(status.lines().find_map(|line| line.strip_prefix("Cpus_allowed_list:"))?)
+    });
+    list.as_deref()
+}
+
+/// `allowed` is a list such as `0-3,8`.
+fn all_but_one(allowed: &str) -> Option<String> {
+    let mut all = Vec::new();
+    for range in allowed.trim().split(',') {
+        let (first, last) = range.split_once('-').unwrap_or((range, range));
+        all.extend(first.parse::<u32>().ok()?..=last.parse().ok()?);
+    }
+    all.pop();
+    let list: Vec<_> = all.iter().map(u32::to_string).collect();
+    (list.len() >= 7).then(|| list.join(","))
+}
+
+/// `unshare` and what it needs for a network of its own. If possible also for
+/// processes of its own: then a run can neither see nor end those of the user,
+/// and ends with all it started when its first shell or autoreview ends.
+fn unshare() -> (Command, bool) {
+    static HAS_OWN_PROCESSES: OnceLock<bool> = OnceLock::new();
+    let with_processes = || {
+        let mut command = Command::new("setpriv");
+        command.args(["--pdeathsig", "KILL", "unshare", "-rn", "--pid", "--fork", "--kill-child", "--mount-proc"]);
+        command
+    };
+    if *HAS_OWN_PROCESSES.get_or_init(|| works(with_processes().arg("true"))) {
+        return (with_processes(), true);
+    }
+    let mut command = Command::new("unshare");
+    command.arg("-rn");
+    (command, false)
+}
+
 /// A `Command` that runs `shell` through `sh -c` inside the sandbox.
 pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
+    let mut script = considerate(processors()) + "exec sh -c \"$1\"";
     let mut command = match spec.kind {
         SandboxKind::Bubblewrap => {
             let mut bwrap = read_only_system();
@@ -268,20 +322,23 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
                 bwrap.arg("--unshare-net");
             }
             bwrap.arg("--chdir").arg(spec.cwd);
-            bwrap.args(["--", "sh", "-c", shell]);
+            bwrap.arg("--");
+            bwrap.arg("sh");
             bwrap
         }
         SandboxKind::Unshare if !spec.network => {
-            let mut unshare = Command::new("unshare");
-            unshare.args(["-rn", "sh", "-c", shell]);
+            let (mut unshare, has_own_processes) = unshare();
+            if has_own_processes {
+                // The first process has to stay and wait for orphans, and
+                // doesn't get the signals that others do.
+                script = considerate(processors()) + "sh -c \"$1\"; exit $?";
+            }
+            unshare.arg("sh");
             unshare
         }
-        SandboxKind::Unshare | SandboxKind::None => {
-            let mut sh = Command::new("sh");
-            sh.args(["-c", shell]);
-            sh
-        }
+        SandboxKind::Unshare | SandboxKind::None => Command::new("sh"),
     };
+    command.args(["-c", &script, "sh", shell]);
     command.current_dir(spec.cwd);
     command.env_clear();
     command.envs(spec.env.iter().map(|(key, value)| (key, value)));
@@ -313,7 +370,8 @@ mod tests {
         assert!(args.windows(3).any(|w| w == ["--bind", "/tmp/copy", "/tmp/scratch/head"]));
         assert!(args.windows(2).any(|w| w == ["--cap-drop", "ALL"]));
         assert!(args.contains(&"--unshare-net".to_string()));
-        assert_eq!(args[args.len() - 3..], ["sh", "-c", "cargo test x"]);
+        assert_eq!(args[args.len() - 6..args.len() - 3], ["--", "sh", "-c"]);
+        assert_eq!(args[args.len() - 2..], ["sh", "cargo test x"]);
         if let Some(home) = dirs::home_dir() {
             let home = home.to_string_lossy().into_owned();
             let hidden = args.windows(2).position(|w| w == ["--tmpfs", home.as_str()]).expect("home is hidden");
@@ -418,6 +476,85 @@ mod tests {
         let sockets = if Path::new("/var/run").is_symlink() { "/run/postgresql" } else { "/var/run/postgresql" };
         assert!(args.windows(3).any(|w| w == ["--ro-bind-try", sockets, sockets]));
         assert!(!args.contains(&"/run/systemd/resolve".to_string()));
+    }
+
+    /// The exit code and output of `shell` in a sandbox.
+    #[cfg(unix)]
+    fn run(kind: SandboxKind, shell: &str) -> (Option<i32>, String) {
+        let env = [("PATH".into(), std::env::var_os("PATH").unwrap())];
+        let spec = SandboxSpec { kind, cwd: Path::new("/"), writable: &[], installed: &[], network: false, env: &env, readable: &[] };
+        let output = command(shell, &spec).stdin(Stdio::null()).output().unwrap();
+        let text = [output.stdout, output.stderr].concat();
+        (output.status.code(), String::from_utf8(text).unwrap().trim().replace('\n', " "))
+    }
+
+    /// The sandboxes that work here.
+    #[cfg(unix)]
+    fn kinds() -> Vec<SandboxKind> {
+        let mut kinds = vec![SandboxKind::None];
+        kinds.extend(works(Command::new("unshare").args(["-rn", "true"])).then_some(SandboxKind::Unshare));
+        kinds.extend((detect() == SandboxKind::Bubblewrap).then_some(SandboxKind::Bubblewrap));
+        kinds
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_command_runs_as_it_is_in_every_sandbox() {
+        for kind in kinds() {
+            assert_eq!(run(kind, "echo \"it's $0 $#\" '$1' \\\\; # end"), (Some(0), "it's sh 0 $1 \\".into()), "{kind:?}");
+            assert_eq!(run(kind, "echo why >&2; exit 7"), (Some(7), "why".into()), "{kind:?}");
+            assert_eq!(run(kind, "no-such-program-x").0, Some(127), "{kind:?}");
+            assert_eq!(run(kind, "kill -9 $$; true").0.unwrap_or(137), 137, "{kind:?}");
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_run_is_considerate() {
+        let tools = ["renice", "taskset", "nice"].iter().all(|tool| works(Command::new(tool).arg("--version")));
+        let score: i32 = std::fs::read_to_string("/proc/self/oom_score_adj").unwrap().trim().parse().unwrap();
+        if !tools {
+            return;
+        }
+        let allowed = "sed -n 's/^Cpus_allowed_list:.//p' /proc/self/status";
+        let shell = |script: &str| {
+            let output = Command::new("sh").args(["-c", script]).output().unwrap();
+            String::from_utf8(output.stdout).unwrap().trim().to_string()
+        };
+        let (own_nice, own_processors) = (shell("nice"), shell(allowed));
+        let first = own_processors.split(['-', ',']).next().unwrap();
+        assert_eq!(shell(&(considerate(Some(first)) + allowed)), first);
+        for kind in kinds() {
+            let (_, text) = run(kind, &format!("cat /proc/self/oom_score_adj; nice; {allowed}"));
+            let parts: Vec<_> = text.split(' ').collect();
+            assert_eq!(parts[0], score.max(500).to_string(), "{kind:?}");
+            if own_nice == "0" {
+                assert_eq!(parts[1], "10", "{kind:?}");
+            }
+            let count = |list: &str| all_but_one(list).map(|list| list.split(',').count());
+            // As if the one that is left free were there too.
+            let expected = count(&own_processors);
+            assert!(expected.is_none() || count(&format!("{},9999", parts[2])) == expected, "{kind:?}: {text}");
+        }
+    }
+
+    #[test]
+    fn one_processor_is_left_free() {
+        assert_eq!(all_but_one("\t0-7\n").as_deref(), Some("0,1,2,3,4,5,6"));
+        assert_eq!(all_but_one("2,4-8,10,12").as_deref(), Some("2,4,5,6,7,8,10"));
+        for few in ["0-6", "5", "", "x", "0-"] {
+            assert_eq!(all_but_one(few), None, "{few}");
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_run_does_not_see_the_users_processes() {
+        for kind in kinds() {
+            let is_apart = kind == SandboxKind::Bubblewrap || (kind == SandboxKind::Unshare && unshare().1);
+            let own = format!("grep -q autoreview /proc/{}/cmdline && echo seen", std::process::id());
+            assert_eq!(run(kind, &own).1.contains("seen"), !is_apart, "{kind:?}");
+        }
     }
 
     #[test]

@@ -378,6 +378,10 @@ Linux counts what it kills for lack of memory. A kill for another reason, or on
 macOS, is only seen if the command itself ends with it. `go test`, for example, ends
 like after a failed test if the program with the test was killed.
 
+So that you can go on working meanwhile, builds and tests run with a low priority
+(`nice` 10). On Linux they also leave one processor free if there are at least eight,
+and if memory runs out, the system kills them before your programs.
+
 Of long output, autoreview keeps only the start and the end in its own memory.
 
 How much is left of the memory is only known on Linux. On macOS the other limits
@@ -404,7 +408,7 @@ hold for each run of them, with these differences:
   a second or two, isn't found. It is neither counted nor stopped.
 
 The report's coverage says if one was stopped (`tool_failed`). What Clippy had found by
-then is reported. They don't run in a sandbox.
+then is reported. They run with normal priority and not in a sandbox.
 
 A test that gets an error from its own runtime for want of memory, such as
 Node's heap limit or Python's `MemoryError`, has failed as any other. So has one
@@ -420,7 +424,8 @@ A test run executes code from the reviewed change, build scripts included.
   caches such as `~/.cargo/registry`, `~/go/pkg/mod` and `~/.m2/repository`,
   and a Node with npm that is on the `PATH` and has a directory of its own,
   no network, own PID namespace) or, failing
-  that, `unshare -rn` (no network only). With neither, autoreview refuses
+  that, `unshare` (no network, and processes of its own where the system allows
+  that: then a test can't see or end yours; your files stay open to it). With neither, autoreview refuses
   unless you also pass `--execute-untrusted`. `autoreview doctor` shows
   which sandbox works on this machine.
 - autoreview runs git and restores files in the scratch checkouts, outside
