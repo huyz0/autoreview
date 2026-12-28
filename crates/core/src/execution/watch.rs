@@ -9,6 +9,8 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use autoreview_schema::LimitsConfig;
@@ -17,6 +19,9 @@ const GB: u64 = 1 << 30;
 const MB: u64 = 1 << 20;
 /// More than any build tool starts, on computers with many processors too.
 const PROCESSES: usize = 2048;
+/// An environment variable with another value in each run. What a run starts
+/// inherits it.
+const MARK: &str = "AUTOREVIEW_RUN";
 
 /// Why a run was stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,9 +109,17 @@ impl Limits {
         Self { memory_reserve: Some(u64::MAX), ..Default::default() }
     }
 
-    /// Watches the run that `child` is the first process of.
-    pub(super) fn watch(&self, child: u32) -> Watch<'_> {
-        Watch { limits: self, family: Family::new(child), next_family: Instant::now(), oom_kills: oom_kills(Path::new("/")) }
+    /// Starts `command` and watches it.
+    pub(super) fn start(&self, command: &mut Command) -> std::io::Result<(Child, Watch<'_>)> {
+        static STARTED: AtomicU64 = AtomicU64::new(0);
+        let mark = format!("{}-{}", std::process::id(), STARTED.fetch_add(1, Ordering::Relaxed));
+        let child = command.env(MARK, &mark).spawn()?;
+        let family = Family { mark: Some(format!("{MARK}={mark}")), ..Family::new(child.id()) };
+        Ok((child, self.watch(family)))
+    }
+
+    fn watch(&self, family: Family) -> Watch<'_> {
+        Watch { limits: self, family, next_family: Instant::now(), oom_kills: oom_kills(Path::new("/")) }
     }
 
     /// What there is too little of for the run to go on.
@@ -159,14 +172,31 @@ impl Watch<'_> {
         stop
     }
 
+    /// Why what is left of a run that ended by itself can't stay.
+    pub(super) fn look_at_rest(&mut self) -> Option<Stop> {
+        let processes = processes::all();
+        self.family.update(&processes);
+        self.family.over(&processes, self.limits)
+    }
+
     /// Ends all that is left of the run.
     pub(super) fn end(&mut self) {
+        // They stand still first. Else what one starts just before its end has
+        // no parent that tells where it belongs.
+        self.family.update(&processes::all());
+        for _ in 0..10 {
+            self.family.pause();
+            // None is left to stand still, or none was started in the meantime.
+            if self.family.known.is_empty() || !self.family.update(&processes::all()) {
+                break;
+            }
+        }
         // What starts while others are ended is found the next time.
         for _ in 0..5 {
-            self.family.update(&processes::all());
             if !self.family.kill() {
                 break;
             }
+            self.family.update(&processes::all());
         }
     }
 
@@ -197,7 +227,8 @@ struct Process {
 /// The processes of a run. One that was seen stays known when its parent ends,
 /// after which nothing else would tell that it belongs to the run. So do
 /// process groups: what a process started just before its end is still in its
-/// group.
+/// group. On Linux, one that was never seen before its parent ended is still
+/// known by its environment.
 struct Family {
     /// The first one, which mostly leads a process group of its own.
     first: i32,
@@ -205,30 +236,51 @@ struct Family {
     known: HashMap<i32, String>,
     /// Those that one of the family leads or led.
     groups: HashSet<i32>,
+    /// What its environment has.
+    mark: Option<String>,
+    /// Processes without that, and when they started.
+    others: HashMap<i32, String>,
 }
 
 impl Family {
     fn new(first: u32) -> Self {
         let first = first as i32;
-        Self { first, known: HashMap::new(), groups: HashSet::from([first]) }
+        Self { first, known: HashMap::new(), groups: HashSet::from([first]), mark: None, others: HashMap::new() }
     }
 
-    /// Takes in what `all`, the processes there are now, says.
-    fn update(&mut self, all: &[Process]) {
+    /// Takes in what `all`, the processes there are now, says. Whether there is
+    /// a new one of the family.
+    fn update(&mut self, all: &[Process]) -> bool {
         let alive: HashMap<i32, &Process> = all.iter().filter(|process| !process.is_dead).map(|process| (process.id, process)).collect();
         self.known.retain(|id, started| alive.get(id).is_some_and(|process| process.started == *started));
         // The number of an empty group can be given to another one.
         let in_use: HashSet<i32> = alive.values().map(|process| process.group).chain([self.first]).collect();
         self.groups.retain(|group| in_use.contains(group));
+        self.others.retain(|id, started| alive.get(id).is_some_and(|process| process.started == *started));
+        let mut marked = HashSet::new();
+        if let Some(mark) = &self.mark {
+            for (id, process) in &alive {
+                if self.known.contains_key(id) || self.others.contains_key(id) {
+                    continue;
+                }
+                match processes::has_in_environment(*id, mark) {
+                    Some(true) => drop(marked.insert(*id)),
+                    Some(false) => drop(self.others.insert(*id, process.started.clone())),
+                    None => {}
+                }
+            }
+        }
+        let mut has_new = false;
         loop {
             let is_new = |process: &&&Process| {
                 !self.known.contains_key(&process.id)
-                    && (process.id == self.first || self.known.contains_key(&process.parent) || self.groups.contains(&process.group))
+                    && (process.id == self.first || marked.contains(&process.id) || self.known.contains_key(&process.parent) || self.groups.contains(&process.group))
             };
             let new: Vec<&Process> = alive.values().filter(is_new).copied().collect();
             if new.is_empty() {
-                return;
+                return has_new;
             }
+            has_new = true;
             // A group that it only joined can be that of another program.
             self.groups.extend(new.iter().filter(|process| process.group == process.id).map(|process| process.id));
             self.known.extend(new.into_iter().map(|process| (process.id, process.started.clone())));
@@ -249,6 +301,16 @@ impl Family {
         let is_over = own().map(|process| process.memory).sum::<u64>() > limit && own().map(processes::exact_memory).sum::<u64>() > limit;
         is_over.then_some(Stop::Memory(limit))
     }
+
+    #[cfg(unix)]
+    fn pause(&self) {
+        for id in self.known.keys().filter_map(|id| rustix::process::Pid::from_raw(*id)) {
+            let _ = rustix::process::kill_process(id, rustix::process::Signal::STOP);
+        }
+    }
+
+    #[cfg(not(unix))]
+    fn pause(&self) {}
 
     /// Whether there was anything to end.
     #[cfg(unix)]
@@ -296,6 +358,13 @@ mod processes {
         })
     }
 
+    /// `None` if that can't be told: it is another user's, or just starting a
+    /// program, when it has no environment for a moment.
+    pub(super) fn has_in_environment(id: i32, variable: &str) -> Option<bool> {
+        let environment = std::fs::read(format!("/proc/{id}/environ")).ok().filter(|found| !found.is_empty())?;
+        Some(environment.split(|byte| *byte == 0).any(|found| found == variable.as_bytes()))
+    }
+
     /// Without files, which the system can drop, and with a share of what
     /// others use too.
     pub(super) fn exact_memory(process: &Process) -> u64 {
@@ -333,6 +402,10 @@ mod processes {
         })
     }
 
+    pub(super) fn has_in_environment(_id: i32, _variable: &str) -> Option<bool> {
+        None
+    }
+
     pub(super) fn exact_memory(process: &Process) -> u64 {
         process.memory
     }
@@ -346,6 +419,10 @@ mod processes {
 
     pub(super) fn all() -> Vec<Process> {
         Vec::new()
+    }
+
+    pub(super) fn has_in_environment(_id: i32, _variable: &str) -> Option<bool> {
+        None
     }
 
     pub(super) fn exact_memory(process: &Process) -> u64 {

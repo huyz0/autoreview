@@ -3,7 +3,7 @@
 //! `--execute`.
 
 use std::io::{Read as _, Seek as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
@@ -24,19 +24,31 @@ pub struct LinterRun {
     pub stopped: Option<String>,
 }
 
+/// Where a linter in `dir` writes, or the closest directory that is there yet:
+/// what it builds, and caches, which are in the home directory by default.
+fn written_by_linters(dir: &Path) -> Vec<PathBuf> {
+    let named = ["CARGO_TARGET_DIR", "GOCACHE", "GOLANGCI_LINT_CACHE", "HOME"].into_iter().filter_map(std::env::var_os);
+    let places = named.filter(|place| !place.is_empty()).map(|place| dir.join(place)).chain([dir.to_path_buf(), std::env::temp_dir()]);
+    places.filter_map(|place| place.ancestors().find(|place| place.exists()).map(Path::to_path_buf)).collect()
+}
+
 /// Runs `command`, which writes to `dir`. It stays in autoreview's process
 /// group, so that Ctrl-C ends it too. What it leaves behind goes on, such as the
 /// server of a compiler cache, unless it is stopped.
 pub fn run_linter(command: &mut Command, dir: &Path, config: &ExecutionConfig) -> std::io::Result<LinterRun> {
     let (mut stdout, mut stderr) = (tempfile::tempfile()?, tempfile::tempfile()?);
-    let limits = Limits::for_linter(&config.limits, vec![dir.to_path_buf(), std::env::temp_dir()]);
+    let limits = Limits::for_linter(&config.limits, written_by_linters(dir));
     let timeout = Some(config.linter_timeout_sec).filter(|limit| *limit > 0);
     let started = Instant::now();
-    let mut child = command.stdin(Stdio::null()).stdout(stdout.try_clone()?).stderr(stderr.try_clone()?).spawn()?;
-    let mut watch = limits.watch(child.id());
+    command.stdin(Stdio::null()).stdout(stdout.try_clone()?).stderr(stderr.try_clone()?);
+    let (mut child, mut watch) = limits.start(command)?;
     let (status, stopped) = loop {
         if let Some(status) = child.try_wait()? {
-            break (status, None);
+            let stop = watch.look_at_rest();
+            if stop.is_some() {
+                watch.end();
+            }
+            break (status, stop.map(|stop| stop.to_string()));
         }
         let stop = if timeout.is_some_and(|limit| started.elapsed() >= Duration::from_secs(limit)) {
             Some(format!("stopped, as it took longer than {} s (execution.linterTimeoutSec)", config.linter_timeout_sec))
@@ -100,6 +112,31 @@ mod tests {
         assert_eq!(run.output.stderr, b"warning\n");
         let server = String::from_utf8(run.output.stdout).unwrap();
         assert!(Command::new("kill").args(["-0", server.trim()]).status().unwrap().success());
+    }
+
+    /// Only Linux tells that a process belongs to a run when its parent is gone.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_process_cannot_hide() {
+        // Unlike one of an earlier test run.
+        let seconds = 300_000 + std::process::id();
+        let is_left = || {
+            let all = Command::new("ps").args(["-axo", "args="]).output().unwrap();
+            String::from_utf8_lossy(&all.stdout).contains(&seconds.to_string())
+        };
+        let hidden = run(&format!("(sleep {seconds} &); (setsid sleep {seconds} &); sleep 30"), |config| config.linter_timeout_sec = 1);
+        assert!(hidden.stopped.is_some() && !is_left());
+        // Too many for a linter that has ended.
+        let many = run(&format!("for i in $(seq 40); do sleep {seconds} & done"), |config| config.limits.processes = Some(20));
+        assert_eq!(many.stopped.unwrap(), "stopped, as it had more than 20 processes (execution.limits.processes)");
+        assert!(!is_left());
+    }
+
+    #[test]
+    fn written_places_exist() {
+        let dir = tempfile::tempdir().unwrap();
+        let places = written_by_linters(&dir.path().join("not/yet"));
+        assert!(places.iter().any(|place| place == dir.path()) && places.iter().all(|place| place.is_dir()), "{places:?}");
     }
 
     #[test]

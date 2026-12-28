@@ -381,8 +381,8 @@ Of long output, autoreview keeps only the start and the end in its own memory.
 
 How much is left of the memory is only known on Linux. On macOS the other limits
 hold, and on Windows only the time. With the sandboxes `none` and `unshare`, processes
-that a run left behind are stopped when it ends, unless one hid by starting another
-in a new session within a second.
+that a run left behind are stopped when it ends. On macOS one can hide by starting
+another in a new session within a second.
 
 Clippy and golangci-lint build the reviewed code too, and Clippy runs its build
 scripts and macros, in every review and not only with `--execute`. The same limits
@@ -393,8 +393,10 @@ hold for each run of them, with these differences:
   stay free, as the build of a large project can need most of a small computer,
 - what they leave running goes on, such as the server of a compiler cache, unless they
   are stopped,
-- a process that a build script starts through another one, which ends within a second
-  or two, isn't found. It is neither counted nor stopped.
+- the disks with the checkout, `CARGO_TARGET_DIR`, the caches of Go and golangci-lint
+  and the home directory are watched, but not one that only a setting of Cargo names,
+- on macOS, a process that a build script starts through another one, which ends within
+  a second or two, isn't found. It is neither counted nor stopped.
 
 The report's coverage says if one was stopped (`tool_failed`). What Clippy had found by
 then is reported. They don't run in a sandbox.
