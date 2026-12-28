@@ -395,7 +395,8 @@ fn project_in(env: &ExecutionEnv, patch_file: &Path, command: &TestCommand, kind
         // The checks after this one would run without the fix.
         Err(err) => Project::Failed(format!("the command changes files of the fix, which could not be put back after a run without it: {err:#}")),
         Ok(Ok(unfixed)) if fails(&unfixed, kind) => Project::AlreadyFailing,
-        Ok(Ok(unfixed)) if fixed.outcome == TestOutcome::Killed && unfixed.outcome.was_stopped() => {
+        Ok(Ok(unfixed)) if unfixed.outcome == TestOutcome::Killed => Project::Unknown(format!("without the fix, {}", unfixed.why_killed().unwrap_or_default())),
+        Ok(Ok(unfixed)) if fixed.outcome == TestOutcome::Killed && unfixed.outcome == TestOutcome::TimedOut => {
             Project::Unknown(fixed.why_killed().unwrap_or_default())
         }
         Ok(_) => Project::Failed(fixed.output),

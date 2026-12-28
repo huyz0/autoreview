@@ -247,11 +247,11 @@ fn each_project_counts_unless_it_fails_without_the_fix_too() {
         ([[ok, greedy], [ok, ok]], Failed, Failed, "more than 20 processes"),
         ([[greedy, greedy], [ok, ok]], Skipped, Skipped, "more than 20 processes"),
         ([[slow, greedy], [ok, ok]], Skipped, Skipped, "more than 20 processes"),
-        ([[greedy, new], [ok, ok]], Failed, Failed, "new"),
+        ([[greedy, new], [ok, ok]], Skipped, Skipped, "without the fix, the run was stopped, as it had more than 20 processes"),
         // Only at the first run with the fix, as a build does.
         ([[ok, cold], [ok, ok]], Passed, Passed, ""),
         ([[ok, killed], [ok, ok]], Skipped, Skipped, "killed by signal 9"),
-        ([[killed, new], [ok, ok]], Failed, Failed, "new"),
+        ([[killed, new], [ok, ok]], Skipped, Skipped, "without the fix, the run was killed by signal 9"),
     ] {
         let scratch = tempfile::tempdir().unwrap();
         let head = scratch.path().join("head");

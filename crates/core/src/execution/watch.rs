@@ -255,7 +255,7 @@ mod processes {
     pub(super) fn all() -> Vec<Process> {
         let entries = std::fs::read_dir("/proc").into_iter().flatten().flatten();
         let ids = entries.filter_map(|entry| entry.file_name().to_str()?.parse::<i32>().ok());
-        ids.filter_map(|id| parse(id, &std::fs::read_to_string(format!("/proc/{id}/stat")).ok()?)).collect()
+        ids.filter_map(|id| parse(id, &read(format!("/proc/{id}/stat"))?)).collect()
     }
 
     /// `stat` is as `12 (name) S 1 12 …`, and the name can hold anything.
@@ -275,7 +275,7 @@ mod processes {
     /// Without files, which the system can drop, and with a share of what
     /// others use too.
     pub(super) fn exact_memory(process: &Process) -> u64 {
-        let rollup = std::fs::read_to_string(format!("/proc/{}/smaps_rollup", process.id)).unwrap_or_default();
+        let rollup = read(format!("/proc/{}/smaps_rollup", process.id)).unwrap_or_default();
         let own = |name: &str| number_after(&rollup, name).map(|kb| kb * 1024);
         match own("Pss_Anon:").zip(own("Pss_Shmem:")) {
             Some((private, shared)) => private + shared + own("SwapPss:").unwrap_or(0),
@@ -329,6 +329,11 @@ mod processes {
     }
 }
 
+/// Not only text: a process can have a name with any bytes.
+fn read(path: impl AsRef<Path>) -> Option<String> {
+    Some(String::from_utf8_lossy(&std::fs::read(path).ok()?).into_owned())
+}
+
 /// The first number after `name` in lines such as `MemTotal:   16 kB`.
 fn number_after(text: &str, name: &str) -> Option<u64> {
     text.lines().find_map(|line| line.strip_prefix(name)?.split_whitespace().next()?.parse().ok())
@@ -350,10 +355,10 @@ fn total_memory() -> Option<u64> {
 /// Swap doesn't count. A computer that begins to use it for a test is slow
 /// already, and `systemd-oomd` ends programs then.
 fn left_memory(root: &Path) -> Option<Space> {
-    let info = std::fs::read_to_string(root.join("proc/meminfo")).ok()?;
+    let info = read(root.join("proc/meminfo"))?;
     let kilobytes = |name: &str| number_after(&info, name).map(|kb| kb * 1024);
     let host = Space { left: kilobytes("MemAvailable:")?, total: kilobytes("MemTotal:")? };
-    let cgroups = std::fs::read_to_string(root.join("proc/self/cgroup")).unwrap_or_default();
+    let cgroups = read(root.join("proc/self/cgroup")).unwrap_or_default();
     let spaces = cgroups.lines().flat_map(|line| cgroup_spaces(root, line));
     Some(spaces.fold(host, |least, space| Space { left: least.left.min(space.left), total: least.total.min(space.total) }))
 }
@@ -377,14 +382,17 @@ fn cgroup_spaces(root: &Path, line: &str) -> Vec<Space> {
     let (dirs, is_old) = memory_cgroups(root, line);
     let (limit, usage, prefix) = if is_old { ("memory.limit_in_bytes", "memory.usage_in_bytes", "total_") } else { ("memory.max", "memory.current", "") };
     let space = |dir: &PathBuf| {
-        let read = |name: &str| std::fs::read_to_string(dir.join(name)).ok()?.trim().parse::<u64>().ok();
+        let number = |name: &str| read(dir.join(name))?.trim().parse::<u64>().ok();
         // `max`, or a huge number, is no limit.
-        let (total, used) = (read(limit)?, read(usage)?);
-        let stat = std::fs::read_to_string(dir.join("memory.stat")).unwrap_or_default();
+        let (total, used) = (number(limit)?, number(usage)?);
+        let stat = read(dir.join("memory.stat")).unwrap_or_default();
         // The system drops these when it needs memory. `file` would also
         // count files that are only in memory.
         let cache = |name: &str| number_after(&stat, &format!("{prefix}{name} ")).unwrap_or(0);
-        let dropped = cache("inactive_file") + cache("active_file");
+        // What the system knows about files goes too. The old way only tells the
+        // memory of the kernel as a whole, which is mostly that.
+        let kernel = if is_old { number("memory.kmem.usage_in_bytes").unwrap_or(0) } else { cache("slab_reclaimable") };
+        let dropped = cache("inactive_file") + cache("active_file") + kernel;
         Some(Space { left: total.saturating_sub(used.saturating_sub(dropped)), total })
     };
     dirs.iter().filter_map(space).collect()
@@ -393,8 +401,8 @@ fn cgroup_spaces(root: &Path, line: &str) -> Vec<Space> {
 /// How often the system has killed a process for want of memory: one of
 /// autoreview's own cgroup, which runs are in too, or else any.
 fn oom_kills(root: &Path) -> Option<u64> {
-    let kills = |file: PathBuf| number_after(&std::fs::read_to_string(file).ok()?, "oom_kill ");
-    let cgroups = std::fs::read_to_string(root.join("proc/self/cgroup")).unwrap_or_default();
+    let kills = |file: PathBuf| number_after(&read(file)?, "oom_kill ");
+    let cgroups = read(root.join("proc/self/cgroup")).unwrap_or_default();
     let own = cgroups.lines().find_map(|line| {
         let (dirs, is_old) = memory_cgroups(root, line);
         dirs.iter().find_map(|dir| kills(dir.join(if is_old { "memory.oom_control" } else { "memory.events" })))

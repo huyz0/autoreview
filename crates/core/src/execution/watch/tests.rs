@@ -17,7 +17,7 @@ fn computer(cgroup: &str, files: &[(&str, &str)]) -> tempfile::TempDir {
 #[test]
 fn the_tightest_limit_counts() {
     let gb = |count: u64| (count * GB).to_string();
-    let stat = format!("anon 5\nfile {}\nshmem {}\ninactive_file {}\nactive_file {}\n", 4 * GB, 2 * GB, GB, GB);
+    let stat = format!("anon 5\nfile {}\nshmem {}\ninactive_file {}\nactive_file {}\nslab_reclaimable {}\n", 4 * GB, 2 * GB, GB, GB / 2, GB / 2);
     let old = format!("inactive_file 0\nactive_file 0\ntotal_shmem {}\ntotal_inactive_file {}\ntotal_active_file 0\n", GB, GB);
     let v2 = "0::/user.slice/app.scope\n";
     let v1 = "5:cpu:/a\n4:memory:/docker/x\n0::/\n";
@@ -33,6 +33,7 @@ fn the_tightest_limit_counts() {
         (v2, vec![("user.slice/memory.max", gb(6)), ("user.slice/memory.current", gb(7))], 0, 6),
         (v1, vec![("memory/docker/x/memory.limit_in_bytes", gb(4)), ("memory/docker/x/memory.usage_in_bytes", gb(3)), ("memory/docker/x/memory.stat", old)], 2, 4),
         (v1, vec![("memory/docker/x/memory.limit_in_bytes", "9223372036854771712".into()), ("memory/docker/x/memory.usage_in_bytes", gb(3))], 10, 16),
+        (v1, vec![("memory/memory.limit_in_bytes", gb(8)), ("memory/memory.usage_in_bytes", gb(5)), ("memory/memory.kmem.usage_in_bytes", gb(2))], 5, 8),
         // In the container, only its own part is there.
         (v1, vec![("memory/memory.limit_in_bytes", gb(2)), ("memory/memory.usage_in_bytes", gb(1))], 1, 2),
         // Not one for memory.

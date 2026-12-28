@@ -570,6 +570,16 @@ mod tests {
         assert_eq!(run_shell("for i in $(seq 40); do sleep 1 & done; wait", 20, &unlimited).outcome, TestOutcome::Passed);
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_name_that_is_no_text_hides_nothing() {
+        let config = autoreview_schema::LimitsConfig { memory_mb: Some(100), processes: None };
+        let script = "open('/proc/self/comm', 'wb').write(b'\\xd1\\x82) \\xd1')\nimport time\nfilled = b'x' * 200_000_000\ntime.sleep(20)";
+        let run = run_shell(&format!("python3 -c \"{script}\""), 10, &config);
+        // Where there is no Python, it fails.
+        assert!(run.stop == Some(Stop::Memory(100 << 20)) || run.outcome == TestOutcome::MissingTool, "{}", run.output);
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_run_that_the_system_kills_shows_nothing() {
