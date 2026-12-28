@@ -24,7 +24,7 @@ use super::repro::{
 };
 use super::runner::{TestOutcome, TestRun};
 use super::workspace::PlaceMode;
-use super::{ExecutionEnv, Side};
+use super::{ExecutionEnv, Side, Stop};
 use crate::agents::claude_code::{AgentBackend, InvokeRequest, Usage};
 use crate::agents::contract::{extract_last_fenced_block, read_verdict};
 
@@ -33,7 +33,6 @@ pub const TOOL: &str = "autoreview-execution";
 /// The tag every probe finding carries.
 pub const PROBE_TAG: &str = "probe-test";
 const FAILS_ON_BASE: &str = "also fails on the base commit";
-const HANGS_ON_HEAD: &str = "doesn't finish on the change, but passes on the base commit";
 const PROBE_CONFIDENCE: f64 = 0.9;
 /// For a question about one probe. The writer often reads a few files first.
 const FOLLOW_UP_TURNS: u32 = 8;
@@ -158,8 +157,8 @@ enum Ran {
     Unclear(Box<Unclear>),
 }
 
-/// A probe that fails before the change as well, or that hangs on the change
-/// and passes before it.
+/// A probe that fails before the change as well, or that doesn't finish on the
+/// change and passes before it.
 struct Unclear {
     probe: Probe,
     head: TestRun,
@@ -167,14 +166,33 @@ struct Unclear {
 }
 
 impl Unclear {
+    /// Whether it doesn't finish on the change: it took too long, or used too
+    /// much.
     fn hangs(&self) -> bool {
-        self.head.outcome == TestOutcome::TimedOut
+        self.head.outcome.was_stopped()
+    }
+
+    /// What is wrong with it.
+    fn problem(&self) -> String {
+        match self.head.why_killed() {
+            _ if !self.hangs() => FAILS_ON_BASE.into(),
+            Some(why) => format!("doesn't finish on the change ({why}), but passes on the base commit"),
+            None => "doesn't finish on the change, but passes on the base commit".into(),
+        }
+    }
+
+    fn retry_reason(&self) -> RetryReason {
+        match self.head.outcome {
+            TestOutcome::TimedOut => RetryReason::HangsOnHead,
+            TestOutcome::Killed => RetryReason::StoppedOnHead,
+            _ => RetryReason::FailsOnBase,
+        }
     }
 
     /// What it is as long as no other version shows more.
     fn result(&self, more: &str) -> ProbeResult {
-        let (outcome, reason) = if self.hangs() { (ProbeOutcome::Inconclusive, HANGS_ON_HEAD) } else { (ProbeOutcome::Dismissed, FAILS_ON_BASE) };
-        ProbeResult { title: self.probe.title.clone(), outcome, reason: format!("{reason}{more}") }
+        let outcome = if self.hangs() { ProbeOutcome::Inconclusive } else { ProbeOutcome::Dismissed };
+        ProbeResult { title: self.probe.title.clone(), outcome, reason: format!("{}{more}", self.problem()) }
     }
 }
 
@@ -259,14 +277,22 @@ fn second_version_prompt(change: &Change<'_>, unclear: &Unclear, run_timeout: u6
     let (problem, causes) = if unclear.hangs() {
         // A run includes the build, so its time says little about the test's.
         let most = (run_timeout / 3).max(1);
-        let limit = most.min(10);
+        let why = head.why_killed();
+        let limit = most.min(if why.is_some() { 2 } else { 10 });
+        // What fills the memory of a computer does so in seconds.
+        let amount = if why.is_some() {
+            "\n- The test was stopped for what it used, and a limit in time alone can come too late for that. So also limit the amount: where something of the test is called or read in each round, such as a callback, a fake server or an iterator, have it end the loop with an exception once there are many more rounds than correct code needs. Else run the part in a child process that limits itself, for example with `resource.setrlimit` in Python or `ulimit -v` in a shell. If the change means to use that much, set \"skip\": true."
+        } else {
+            ""
+        };
+        let stopped = why.unwrap_or_else(|| format!("it was stopped after {run_timeout} s"));
         (
-            format!("it doesn't finish on the changed code: it was stopped after {run_timeout} s, while it passes on the code before the change. A test that is stopped can't say what is wrong."),
+            format!("it doesn't finish on the changed code: {stopped}, while it passes on the code before the change. A test that is stopped can't say what is wrong."),
             format!(
                 "Find out what waits or repeats without an end on the changed code:\n\
                 - The changed code itself, or a loop of the test that ends only when the changed code does what is right: give the test a limit of its own. Run the part that doesn't finish so that the test goes on after {limit} s even if that part never ends, or later if that part needs more than a second or two before the change, but after {most} s at most. In Go use a goroutine, in Rust a thread and a channel. In Python use `signal.alarm` with a handler that calls `pytest.fail`, whose exception `except Exception` doesn't catch, or a child process that is killed: a thread can keep the others from running, and one that isn't a daemon keeps the process alive. For asyncio code use the child process, as the alarm may end only a background task. In JavaScript nothing in the same thread can stop a loop that never yields, so use a worker or a child process, and set the time limit that the test runner has for the test above yours. Or limit the rounds of the test's loop. Then fail with a message that says what did not finish within which limit. The process has to end after that. Leave everything else and the assertions as they are.\n\
                 - Only the test's own fake server, mock, clock or setup, which doesn't fit the changed code: correct that, and leave the assertion as it is.\n\
-                - A longer wait, or one without an end, that the change means to have, such as more retries, a longer timeout or waiting until a server is back, or something that can't be limited like this: set \"skip\": true."
+                - A longer wait, or one without an end, that the change means to have, such as more retries, a longer timeout or waiting until a server is back, or something that can't be limited like this: set \"skip\": true.{amount}"
             ),
         )
     } else {
@@ -331,7 +357,7 @@ fn judge_prompt(
     };
     let first = first.map(|first| {
         let how = if first.hangs() {
-            "The first one passed on the base commit but didn't finish on the changed code, so this one limits how long it waits. If it fails because something still didn't finish, decide what that is: code of the change that never ends, or a loop that relies on it, is a bug. Answer no if only the test's own fake server, mock, clock or setup is what waits, or if the change means to wait longer or without an end, for example with more retries, a longer timeout or until a server is back, so that no limit fits."
+            "The first one passed on the base commit but didn't finish on the changed code, where it took too long or used too much memory, disk or processes. So this one limits how long it waits or how much it lets happen. If it fails because something still didn't finish, or went over such a limit, decide what that is: code of the change that never ends, or a loop that relies on it, is a bug. Answer no if only the test's own fake server, mock, clock or setup is what waits, or if the change means to wait longer or without an end, for example with more retries, a longer timeout or until a server is back, so that no limit fits, or if it means to use that much."
         } else {
             "The first one failed on the base commit too, and its writer saw both outputs before correcting it. That this version passes there may only mean that it was fitted to the old code: check that what it expects is really required."
         };
@@ -588,7 +614,7 @@ impl Session<'_> {
             // What the others showed so far stands, so nothing is missing.
             if self.late() {
                 if first.hangs() {
-                    self.gaps.push(format!("The probe test \"{}\" was not finished: it {HANGS_ON_HEAD}, and time ran out", first.probe.title));
+                    self.gaps.push(format!("The probe test \"{}\" was not finished: it {}, and time ran out", first.probe.title, first.problem()));
                 }
                 continue;
             }
@@ -605,7 +631,7 @@ impl Session<'_> {
         let second = match self.second_version(change, first) {
             Ok(Some(second)) => second,
             Ok(None) => return still(""),
-            Err(err) if first.hangs() => return (self.unfinished(first.probe.title.clone(), &err.context(format!("it {HANGS_ON_HEAD}"))), None),
+            Err(err) if first.hangs() => return (self.unfinished(first.probe.title.clone(), &err.context(format!("it {}", first.problem()))), None),
             Err(err) => return still(&format!(", and was not corrected: {err:#}")),
         };
         let title = second.title.clone();
@@ -699,9 +725,9 @@ impl Session<'_> {
         match head.outcome {
             TestOutcome::Failed => {}
             TestOutcome::Passed => return decided(ProbeOutcome::Passed, "passed on the change".into()),
-            TestOutcome::TimedOut => {
+            TestOutcome::TimedOut | TestOutcome::Killed => {
                 self.clean_up(Side::Head)?;
-                if first.is_none() {
+                if first.is_none() && head.stop.is_none_or(Stop::could_be_limited) {
                     anyhow::ensure!(!self.late(), "it doesn't finish on the change, and time ran out before it ran on the base commit");
                     // On base it isn't tried again, as a slow build would be: a
                     // probe that hangs there as well takes long enough already.
@@ -711,11 +737,7 @@ impl Session<'_> {
                         _ => {}
                     }
                 }
-                return decided(ProbeOutcome::Inconclusive, "head run ended TimedOut".into());
-            }
-            TestOutcome::Killed => {
-                self.clean_up(Side::Head)?;
-                return decided(ProbeOutcome::Inconclusive, head.why_killed().unwrap_or_default());
+                return decided(ProbeOutcome::Inconclusive, head.why_killed().unwrap_or_else(|| "head run ended TimedOut".into()));
             }
             other => return decided(ProbeOutcome::Inconclusive, format!("head run ended {other:?}")),
         }
@@ -760,7 +782,7 @@ impl Session<'_> {
             head: Some(side_result(&head)),
             base: base.as_ref().map(side_result),
             attempts: if first.is_some() { 2 } else { 1 },
-            retries: first.map(|first| if first.hangs() { RetryReason::HangsOnHead } else { RetryReason::FailsOnBase }).into_iter().collect(),
+            retries: first.map(Unclear::retry_reason).into_iter().collect(),
         };
         let finding = probe_finding(&probe, at, &judgement, &reproduction);
         Ok(Ran::Decided(result(ProbeOutcome::Caught, judgement.reason), Some(Box::new(finding))))

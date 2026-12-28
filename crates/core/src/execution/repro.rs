@@ -104,6 +104,8 @@ pub enum RetryReason {
     FailsOnBase,
     /// The test didn't finish on the change, but before it.
     HangsOnHead,
+    /// The test was stopped for what it used on the change, but passed before it.
+    StoppedOnHead,
 }
 
 impl Reproduction {
