@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::cargo_settings::CargoSettings;
+use super::cargo_settings;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SandboxKind {
@@ -163,6 +163,15 @@ fn hide_home(bwrap: &mut Command, home: &Path) {
     }
 }
 
+/// Whether nothing shows `path` in the sandbox, so that it has to be mounted. Not
+/// elsewhere: bwrap can't mount below a link that is visible there.
+fn is_hidden(path: &Path, readable: &[PathBuf]) -> bool {
+    let home = dirs::home_dir().filter(|home| home.parent().is_some());
+    let shown = home.iter().flat_map(|home| TOOLCHAIN_HOME_DIRS.iter().map(|dir| home.join(dir))).chain(readable.iter().cloned());
+    let mut hidden = home.iter().cloned().chain(["/tmp", "/run", "/var/run"].map(PathBuf::from));
+    hidden.any(|dir| path.starts_with(dir)) && !shown.into_iter().any(|dir| path.starts_with(dir))
+}
+
 /// What to show below `home`, as source and place, so that the first Node on
 /// `path` works with its npm: it can be unpacked anywhere. `shown` is
 /// visible already.
@@ -313,50 +322,58 @@ fn shell_with_own_processes() -> Command {
     command
 }
 
+/// A shell under bubblewrap, still without arguments, and the settings that it
+/// has to write for Cargo.
+fn isolated_shell(spec: &SandboxSpec<'_>) -> (Command, String) {
+    let mut bwrap = read_only_system();
+    bwrap.args(["--tmpfs", "/tmp"]);
+    hide_services(&mut bwrap, spec.env);
+    if let Some(home) = dirs::home_dir() {
+        hide_home(&mut bwrap, &home);
+        let mut shown: Vec<_> = TOOLCHAIN_HOME_DIRS.iter().map(|dir| home.join(dir)).collect();
+        shown.extend(spec.readable.iter().chain(spec.writable.iter().map(|dir| &dir.at)).cloned());
+        let path = spec.env.iter().find(|(name, _)| name == "PATH");
+        for (dir, place) in path.map(|(_, path)| node_dirs(path, &home, shown)).unwrap_or_default() {
+            bwrap.arg("--ro-bind-try").arg(dir).arg(place);
+        }
+    }
+    // The first shell writes them to the empty home directory, where no
+    // other run finds them.
+    let settings = dirs::home_dir().map(|home| cargo_settings::read(&home)).unwrap_or_default();
+    let packages = settings.directories.iter().filter(|dir| is_hidden(dir, spec.readable));
+    for dir in spec.readable.iter().chain(packages).map(|path| without_var_run(path)) {
+        bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
+    }
+    // Bound last, so a checkout under /tmp or the home directory
+    // shows through the empty directories mounted above.
+    for dir in spec.writable {
+        bwrap.arg("--bind").arg(&dir.from).arg(&dir.at);
+    }
+    for dir in spec.installed {
+        bwrap.arg("--ro-bind-try").arg(&dir.from).arg(&dir.at);
+    }
+    bwrap.arg("--new-session");
+    if !spec.network {
+        bwrap.arg("--unshare-net");
+    }
+    bwrap.arg("--chdir").arg(spec.cwd);
+    bwrap.arg("--");
+    // Else the run is in group 1, that of bwrap's first process.
+    static HAS_SETSID: OnceLock<bool> = OnceLock::new();
+    if *HAS_SETSID.get_or_init(|| works(Command::new("setsid").arg("true"))) {
+        bwrap.arg("setsid");
+    }
+    bwrap.arg("sh");
+    (bwrap, settings.text)
+}
+
 /// A `Command` that runs `shell` through `sh -c` inside the sandbox.
 pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
     let mut cargo_settings = String::new();
     let (mut command, has_own_session) = match spec.kind {
         SandboxKind::Bubblewrap => {
-            let mut bwrap = read_only_system();
-            bwrap.args(["--tmpfs", "/tmp"]);
-            hide_services(&mut bwrap, spec.env);
-            if let Some(home) = dirs::home_dir() {
-                hide_home(&mut bwrap, &home);
-                let mut shown: Vec<_> = TOOLCHAIN_HOME_DIRS.iter().map(|dir| home.join(dir)).collect();
-                shown.extend(spec.readable.iter().chain(spec.writable.iter().map(|dir| &dir.at)).cloned());
-                let path = spec.env.iter().find(|(name, _)| name == "PATH");
-                for (dir, place) in path.map(|(_, path)| node_dirs(path, &home, shown)).unwrap_or_default() {
-                    bwrap.arg("--ro-bind-try").arg(dir).arg(place);
-                }
-            }
-            // The first shell writes them to the empty home directory, where no
-            // other run finds them.
-            let settings = dirs::home_dir().and_then(|home| CargoSettings::read(&home)).unwrap_or_default();
-            cargo_settings = settings.text;
-            for dir in spec.readable.iter().chain(&settings.directories).map(|path| without_var_run(path)) {
-                bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
-            }
-            // Bound last, so a checkout under /tmp or the home directory
-            // shows through the empty directories mounted above.
-            for dir in spec.writable {
-                bwrap.arg("--bind").arg(&dir.from).arg(&dir.at);
-            }
-            for dir in spec.installed {
-                bwrap.arg("--ro-bind-try").arg(&dir.from).arg(&dir.at);
-            }
-            bwrap.arg("--new-session");
-            if !spec.network {
-                bwrap.arg("--unshare-net");
-            }
-            bwrap.arg("--chdir").arg(spec.cwd);
-            bwrap.arg("--");
-            // Else the run is in group 1, that of bwrap's first process.
-            static HAS_SETSID: OnceLock<bool> = OnceLock::new();
-            if *HAS_SETSID.get_or_init(|| works(Command::new("setsid").arg("true"))) {
-                bwrap.arg("setsid");
-            }
-            bwrap.arg("sh");
+            let (bwrap, settings) = isolated_shell(spec);
+            cargo_settings = settings;
             (bwrap, true)
         }
         SandboxKind::Unshare if !spec.network => unshared_shell(),
@@ -652,8 +669,13 @@ mod tests {
         write("ours/Cargo.toml", &package("ours", "[dependencies]\ntheirs = \"1\"\n"));
         write("ours/src/lib.rs", "");
         write(".cargo/registry/x", "");
+        // A link stays one outside of the home directory. No source uses it.
+        let elsewhere = tempfile::tempdir_in("/var/tmp").unwrap();
+        let link = elsewhere.path().join("link");
+        std::os::unix::fs::symlink(home.join("vendor"), &link).unwrap();
         let sources = "[source.crates-io]\nreplace-with = \"vendored\"\n[source.vendored]\ndirectory = \"vendor\"\n";
-        write(".cargo/config.toml", &format!("{sources}[registry]\ntoken = \"secret\"\n"));
+        let linked = format!("[source.linked]\ndirectory = {link:?}\n");
+        write(".cargo/config.toml", &format!("{sources}{linked}[registry]\ntoken = \"secret\"\n"));
         let checkout = home.join("ours");
         let env: Vec<_> = ["PATH", "HOME", "RUSTUP_HOME"].iter().map(|name| (name.into(), std::env::var_os(name).unwrap())).collect();
         let writable = [Mount { from: checkout.clone(), at: checkout.clone() }];

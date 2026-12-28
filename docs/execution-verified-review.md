@@ -456,7 +456,8 @@ A test run executes code from the reviewed change, build scripts included.
   show it, so pass only test credentials.
 - `bwrap` hides `~/.cargo/config.toml` too, as it can hold tokens. A build gets only
   what says where packages come from: `source`, and the `index` of each entry in
-  `registries`. Addresses with a password are left out.
+  `registries`. An address that seems to hold a password or token is left out.
+  Directories with packages that `source` names are readable.
 - `bwrap` also hides `/run`, where services such as Docker and the desktop
   session keep their sockets. If tests need one, such as a local
   PostgreSQL's in `/run/postgresql`, add its directory to `readablePaths`.
