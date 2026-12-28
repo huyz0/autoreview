@@ -174,11 +174,7 @@ impl Unclear {
 
     /// What is wrong with it.
     fn problem(&self) -> String {
-        match self.head.why_killed() {
-            _ if !self.hangs() => FAILS_ON_BASE.into(),
-            Some(why) => format!("doesn't finish on the change ({why}), but passes on the base commit"),
-            None => "doesn't finish on the change, but passes on the base commit".into(),
-        }
+        if self.hangs() { format!("{}, but passes on the base commit", unfinished(&self.head)) } else { FAILS_ON_BASE.into() }
     }
 
     fn retry_reason(&self) -> RetryReason {
@@ -194,6 +190,12 @@ impl Unclear {
         let outcome = if self.hangs() { ProbeOutcome::Inconclusive } else { ProbeOutcome::Dismissed };
         ProbeResult { title: self.probe.title.clone(), outcome, reason: format!("{}{more}", self.problem()) }
     }
+}
+
+/// Says of a run on the change that was stopped, and why if not for its time.
+fn unfinished(head: &TestRun) -> String {
+    let why = head.why_killed().map(|why| format!(" ({why})"));
+    format!("doesn't finish on the change{}", why.unwrap_or_default())
 }
 
 #[derive(Debug, Deserialize)]
@@ -281,7 +283,7 @@ fn second_version_prompt(change: &Change<'_>, unclear: &Unclear, run_timeout: u6
         let limit = most.min(if why.is_some() { 2 } else { 10 });
         // What fills the memory of a computer does so in seconds.
         let amount = if why.is_some() {
-            "\n- The test was stopped for what it used, and a limit in time alone can come too late for that. So also limit the amount: where something of the test is called or read in each round, such as a callback, a fake server or an iterator, have it end the loop with an exception once there are many more rounds than correct code needs. Else run the part in a child process that limits itself, for example with `resource.setrlimit` in Python or `ulimit -v` in a shell. If the change means to use that much, set \"skip\": true."
+            "\n- The test was stopped for want of memory, disk or processes, and a limit in time alone can come too late for that. So also limit the amount. Where something of the test is called or read in each round, such as a callback, a fake server or an iterator, count the rounds. Once there are many more than correct code needs, end the loop: return what the changed code takes as success or as the end, or raise what it doesn't catch, such as `pytest.fail` in Python where it has `except Exception`. Then fail because of the number of rounds. Where that isn't possible, run the part in a child process and kill that early. On Linux a Python child can also limit itself with `resource.setrlimit(resource.RLIMIT_AS, ...)`, to 1 GB or more.\n- Nothing in the test or the changed code uses much, so that another program on the computer was the reason, or the change means to use that much: set \"skip\": true."
         } else {
             ""
         };
@@ -357,7 +359,7 @@ fn judge_prompt(
     };
     let first = first.map(|first| {
         let how = if first.hangs() {
-            "The first one passed on the base commit but didn't finish on the changed code, where it took too long or used too much memory, disk or processes. So this one limits how long it waits or how much it lets happen. If it fails because something still didn't finish, or went over such a limit, decide what that is: code of the change that never ends, or a loop that relies on it, is a bug. Answer no if only the test's own fake server, mock, clock or setup is what waits, or if the change means to wait longer or without an end, for example with more retries, a longer timeout or until a server is back, so that no limit fits, or if it means to use that much."
+            "The first one passed on the base commit but didn't finish on the changed code, where it took too long, or was stopped as memory, disk or processes ran out. So this one limits how long it waits or how much it lets happen. If it fails because something still didn't finish, or went over such a limit, decide what that is: code of the change that never ends, or a loop that relies on it, is a bug. Answer no if only the test's own fake server, mock, clock or setup is what waits, or if the change means to wait longer or without an end, for example with more retries, a longer timeout or until a server is back, so that no limit fits, or if it means to use that much."
         } else {
             "The first one failed on the base commit too, and its writer saw both outputs before correcting it. That this version passes there may only mean that it was fitted to the old code: check that what it expects is really required."
         };
@@ -728,10 +730,11 @@ impl Session<'_> {
             TestOutcome::TimedOut | TestOutcome::Killed => {
                 self.clean_up(Side::Head)?;
                 if first.is_none() && head.stop.is_none_or(Stop::could_be_limited) {
-                    anyhow::ensure!(!self.late(), "it doesn't finish on the change, and time ran out before it ran on the base commit");
+                    anyhow::ensure!(!self.late(), "it {}, and time ran out before it ran on the base commit", unfinished(&head));
                     // On base it isn't tried again, as a slow build would be: a
                     // probe that hangs there as well takes long enough already.
-                    match try_on_base(self.env, &test)? {
+                    let base = try_on_base(self.env, &test).with_context(|| format!("it {}, and could not run on the base commit", unfinished(&head)))?;
+                    match base {
                         Some(base) if base.outcome == TestOutcome::Passed => return Ok(Ran::Unclear(Box::new(Unclear { probe, head, base }))),
                         Some(base) if base.outcome.was_stopped() => self.clean_up(Side::Base)?,
                         _ => {}

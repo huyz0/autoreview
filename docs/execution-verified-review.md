@@ -132,7 +132,8 @@ A probe becomes a finding only when all of these hold:
    So does the second version of a probe that doesn't finish on head but passes
    on base, as it takes too long or uses too much memory, disk or processes: the
    writer is asked for one that limits its own wait, or what it lets happen, and
-   then fails, as a test that is stopped from outside can't say what is wrong.
+   then fails, as a test that is stopped from outside can't say what is wrong. If
+   only signal 9 ended it, for a reason that isn't known, no other is asked for.
 3. The judge model agrees the failure is a bug in the change, not a
    deliberate change of behavior or a wrong expectation. It gets the commit
    messages and the diff. Of a large diff it gets the part around the
@@ -160,8 +161,8 @@ that lack something, such as their code. The report's coverage says so
 no answer, if its answer or some of its probes can't be read, if the review's
 time runs out, or if a call of the model fails or the test hangs or is killed on base, so
 that it stays open whether a probe shows a bug. Otherwise a probe that never
-builds or runs, or hangs on the change without a better second version, is only
-printed as inconclusive. A probe that fails on base too says nothing about the
+builds or runs, or doesn't finish on the change without a better second version, is
+only printed as inconclusive. A probe that fails on base too says nothing about the
 change, so it isn't reported as missing if there is no time left to correct it
 or the correction fails or doesn't run. A repair can move a test to another
 file, if the test runner doesn't pick up the first one.
@@ -368,8 +369,9 @@ until there is room.
 
 A run that is stopped shows nothing. Neither does one that the system killed, or
 that failed while memory or disk ran out. The finding or probe is `inconclusive`,
-and says why. A fix is turned down if a build or test goes over `limits` only with
-the fix. The test that reproduced the finding has shown before that it runs without it.
+and says why, unless a second version of the probe shows more. A fix is turned down
+if a build or test goes over `limits` only with the fix. The test that reproduced the
+finding has shown before that it runs without it.
 
 Linux counts what it kills for lack of memory. A kill for another reason, or on
 macOS, is only seen if the command itself ends with it. `go test`, for example, ends
