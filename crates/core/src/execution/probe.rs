@@ -4,8 +4,8 @@
 //! finding only if it fails on head every time, passes on base every
 //! time (if it can run there), and a judge agrees the failure is a bug
 //! rather than an intended change of behavior. One that fails on base too,
-//! or hangs only on head, may be corrected once. This follows Meta's intent-aware just-in-time
-//! catching tests (arXiv 2601.22832).
+//! or that ends only on base, may be corrected once. This follows Meta's
+//! intent-aware just-in-time catching tests (arXiv 2601.22832).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -283,7 +283,7 @@ fn second_version_prompt(change: &Change<'_>, unclear: &Unclear, run_timeout: u6
         let limit = most.min(if why.is_some() { 2 } else { 10 });
         // What fills the memory of a computer does so in seconds.
         let amount = if why.is_some() {
-            "\n- The test was stopped for want of memory, disk or processes, and a limit in time alone can come too late for that. So also limit the amount. Where something of the test is called or read in each round, such as a callback, a fake server or an iterator, count the rounds. Once there are many more than correct code needs, end the loop: return what the changed code takes as success or as the end, or raise what it doesn't catch, such as `pytest.fail` in Python where it has `except Exception`. Then fail because of the number of rounds. Where that isn't possible, run the part in a child process and kill that early. On Linux a Python child can also limit itself with `resource.setrlimit(resource.RLIMIT_AS, ...)`, to 1 GB or more.\n- Nothing in the test or the changed code uses much, so that another program on the computer was the reason, or the change means to use that much: set \"skip\": true."
+            "\n- The test was stopped for want of memory, disk or processes, and a limit in time alone can come too late for that. So also limit the amount. Where something of the test is called or read in each round, such as a callback, a fake server or an iterator, count the rounds. Once there are many more than correct code needs, end the loop: return what the changed code takes as success or as the end, or raise what it doesn't catch, such as `pytest.fail` in Python where it has `except Exception`. Then fail because of the number of rounds. Where that isn't possible, run the part in a child process and kill that early. On Linux a Python child can also limit itself with `resource.setrlimit(resource.RLIMIT_AS, ...)`, to 1 GB or more.\n- The output on the changed code shows that the test came to its end and failed, so that another program on the computer was the reason: answer with the same code, which is then run again.\n- Nothing in the test or the changed code uses much, so that another program was the reason, or the change means to use that much: set \"skip\": true."
         } else {
             ""
         };
