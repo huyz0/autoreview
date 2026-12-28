@@ -448,7 +448,8 @@ A test run executes code from the reviewed change, build scripts included.
 - Tests don't get your environment. With every sandbox setting, `none`
   included, a test is given only the variables build tools need, such as `PATH`,
   `HOME`, `CARGO_HOME`, `GOPATH`, `GOFLAGS` and `VIRTUAL_ENV`. Tokens and
-  proxy or package index URLs are withheld. Name any other variable a test
+  proxy or package index URLs are withheld, except `CARGO_REGISTRIES_<NAME>_INDEX`
+  without a password or token. Name any other variable a test
   needs in `passEnv`. In the output autoreview keeps, its value is replaced
   with `[NAME]`, and so is any part of 8 characters or more, because test
   runners shorten and split long values. Values shorter than 6 characters
@@ -461,8 +462,9 @@ A test run executes code from the reviewed change, build scripts included.
   Directories with packages that `source` names are readable. With `network: true`
   a build gets none of these settings. The same goes for the directory that
   `CARGO_HOME` names instead of `~/.cargo`, if it is below your home directory or
-  `/tmp`: only its `bin`, `registry` and `git` are shown. What `RUSTUP_HOME` names is
-  shown too.
+  `/tmp`: only its `bin`, `registry` and `git` are shown. Of what `RUSTUP_HOME` names,
+  the toolchains and rustup's settings are. Neither is shown or read if it is inside a
+  git repository, as the change could have put links and settings there.
 - `bwrap` also hides `/run`, where services such as Docker and the desktop
   session keep their sockets. If tests need one, such as a local
   PostgreSQL's in `/run/postgresql`, add its directory to `readablePaths`.

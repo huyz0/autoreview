@@ -14,7 +14,8 @@ pub type Variables = Vec<(OsString, OsString)>;
 /// Variables that build tools need to find themselves and each other.
 /// Left out on purpose, because they can hold a password or a token:
 /// proxy and package index URLs (`HTTPS_PROXY`, `GOPROXY`,
-/// `PIP_INDEX_URL`), `NIX_CONFIG`, `NODE_OPTIONS`, `MAVEN_OPTS`.
+/// `PIP_INDEX_URL`), `NIX_CONFIG`, `NODE_OPTIONS`, `MAVEN_OPTS`. For those of
+/// Cargo see `passes`.
 /// `CARGO_BUILD_BUILD_DIR` is left out because both sides would share it,
 /// and `RUSTC_WRAPPER` because its server can't be reached from the sandbox.
 const PASSED: &[&str] = &[

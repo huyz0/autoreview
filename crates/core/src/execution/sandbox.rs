@@ -171,32 +171,45 @@ fn is_hidden(path: &Path, readable: &[PathBuf]) -> bool {
     hidden.any(|dir| path.starts_with(dir)) && !shown.into_iter().any(|dir| path.starts_with(dir))
 }
 
-/// The directory that the variable `name` gives, if it is a full path.
-fn named_dir(env: &[(OsString, OsString)], name: &str) -> Option<PathBuf> {
+/// The directory that the variable `name` gives, `CARGO_HOME` or `RUSTUP_HOME`.
+/// None if it is in a repository, as a cache in a CI job can be: the change could
+/// then have brought links and settings there. One in the home directory itself
+/// counts as the user's own.
+fn rust_home(env: &[(OsString, OsString)], name: &str, home: &Path) -> Option<PathBuf> {
     let (_, dir) = env.iter().find(|(other, _)| other == name)?;
-    Some(PathBuf::from(dir)).filter(|dir| dir.is_absolute() && !dir.components().any(|part| part == Component::ParentDir))
+    let dir = Some(PathBuf::from(dir)).filter(|dir| dir.is_absolute() && !dir.components().any(|part| part == Component::ParentDir))?;
+    let real_home = home.canonicalize().ok();
+    let is_in_repository = |dir: &Path| {
+        let above = dir.ancestors().take_while(|dir| *dir != home && Some(*dir) != real_home.as_deref());
+        above.into_iter().any(|dir| dir.join(".git").symlink_metadata().is_ok())
+    };
+    (!is_in_repository(&dir) && !is_in_repository(&dir.canonicalize().ok()?)).then_some(dir)
 }
 
-/// What to show of Rust where `CARGO_HOME` and `RUSTUP_HOME` name directories
-/// below one that is hidden. The rest of Cargo's can hold a token.
-fn rust_dirs(env: &[(OsString, OsString)], home: &Path) -> Vec<PathBuf> {
-    let cargo = named_dir(env, "CARGO_HOME").into_iter().flat_map(|dir| ["bin", "registry", "git"].map(|part| (dir.clone(), part)));
-    let rustup = named_dir(env, "RUSTUP_HOME").map(|dir| (dir, ""));
-    let mut dirs = Vec::new();
-    for (dir, part) in cargo.chain(rustup) {
-        // The directory can be reached through a link, which needs both.
-        for dir in [dir.canonicalize().ok(), Some(dir)].into_iter().flatten() {
+/// What to show of Rust, as source and place, where `CARGO_HOME` and
+/// `RUSTUP_HOME` name directories below one that is hidden. The rest of Cargo's
+/// can hold a token, and both can be the same directory.
+fn rust_dirs(env: &[(OsString, OsString)], home: &Path) -> Vec<(PathBuf, PathBuf)> {
+    let mut mounts = Vec::new();
+    for (name, parts) in [("CARGO_HOME", ["bin", "registry", "git"]), ("RUSTUP_HOME", ["toolchains", "settings.toml", "update-hashes"])] {
+        let Some(named) = rust_home(env, name, home) else { continue };
+        // It can be reached through a link, which needs both.
+        for dir in [named.canonicalize().ok(), Some(named)].into_iter().flatten() {
             let is_below = |hidden: &Path| dir.starts_with(hidden) && dir != hidden;
             // `home` can be below `/tmp`, and then below `dir`.
-            let is_hidden = (is_below(home) || is_below(Path::new("/tmp"))) && !home.starts_with(&dir);
-            let dir = if part.is_empty() { dir.clone() } else { dir.join(part) };
-            let is_shown = TOOLCHAIN_HOME_DIRS.iter().any(|shown| dir.starts_with(home.join(shown))) || dirs.contains(&dir);
-            if is_hidden && !is_shown {
-                dirs.push(dir);
+            if !is_below(home) && !is_below(Path::new("/tmp")) || home.starts_with(&dir) {
+                continue;
+            }
+            for place in parts.map(|part| dir.join(part)) {
+                let is_shown = TOOLCHAIN_HOME_DIRS.iter().any(|shown| place.starts_with(home.join(shown)));
+                let Some(source) = place.canonicalize().ok().filter(|_| !is_shown) else { continue };
+                if !mounts.contains(&(source.clone(), place.clone())) {
+                    mounts.push((source, place));
+                }
             }
         }
     }
-    dirs
+    mounts
 }
 
 /// What to show below `home`, as source and place, so that the first Node on
@@ -350,8 +363,8 @@ fn shell_with_own_processes() -> Command {
 }
 
 /// A shell under bubblewrap, still without arguments, and the settings that it
-/// has to write for Cargo.
-fn isolated_shell(spec: &SandboxSpec<'_>) -> (Command, String) {
+/// has to write for Cargo, with the file for them.
+fn isolated_shell(spec: &SandboxSpec<'_>) -> (Command, String, PathBuf) {
     let mut bwrap = read_only_system();
     bwrap.args(["--tmpfs", "/tmp"]);
     hide_services(&mut bwrap, spec.env);
@@ -359,9 +372,8 @@ fn isolated_shell(spec: &SandboxSpec<'_>) -> (Command, String) {
         hide_home(&mut bwrap, &home);
         let mut shown: Vec<_> = TOOLCHAIN_HOME_DIRS.iter().map(|dir| home.join(dir)).collect();
         shown.extend(spec.readable.iter().chain(spec.writable.iter().map(|dir| &dir.at)).cloned());
-        for dir in rust_dirs(spec.env, &home) {
-            bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
-            shown.push(dir);
+        for (dir, place) in rust_dirs(spec.env, &home) {
+            bwrap.arg("--ro-bind-try").arg(dir).arg(place);
         }
         let path = spec.env.iter().find(|(name, _)| name == "PATH");
         for (dir, place) in path.map(|(_, path)| node_dirs(path, &home, shown)).unwrap_or_default() {
@@ -371,8 +383,10 @@ fn isolated_shell(spec: &SandboxSpec<'_>) -> (Command, String) {
     // With a network, a mirror would ask for the token that is withheld.
     // The first shell writes them to a directory that is empty but for what is
     // shown above, where no other run finds them.
-    let cargo_home = named_dir(spec.env, "CARGO_HOME").or_else(|| Some(dirs::home_dir()?.join(".cargo")));
-    let settings = cargo_home.filter(|_| !spec.network).map(|dir| cargo_settings::read(&dir)).unwrap_or_default();
+    let is_named = spec.env.iter().any(|(name, value)| name == "CARGO_HOME" && !value.is_empty());
+    let cargo_home = dirs::home_dir().and_then(|home| if is_named { rust_home(spec.env, "CARGO_HOME", &home) } else { Some(home.join(".cargo")) });
+    let cargo_home = cargo_home.filter(|_| !spec.network);
+    let settings = cargo_home.as_deref().map(cargo_settings::read).unwrap_or_default();
     let packages = settings.directories.iter().filter(|dir| is_hidden(dir, spec.readable));
     for dir in spec.readable.iter().chain(packages).map(|path| without_var_run(path)) {
         bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
@@ -397,25 +411,25 @@ fn isolated_shell(spec: &SandboxSpec<'_>) -> (Command, String) {
         bwrap.arg("setsid");
     }
     bwrap.arg("sh");
-    (bwrap, settings.text)
+    (bwrap, settings.text, cargo_home.unwrap_or_default().join("config.toml"))
 }
 
 /// A `Command` that runs `shell` through `sh -c` inside the sandbox.
 pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
-    let mut cargo_settings = String::new();
+    let (mut cargo_settings, mut settings_file) = (String::new(), PathBuf::new());
     let (mut command, has_own_session) = match spec.kind {
         SandboxKind::Bubblewrap => {
-            let (bwrap, settings) = isolated_shell(spec);
-            cargo_settings = settings;
+            let bwrap;
+            (bwrap, cargo_settings, settings_file) = isolated_shell(spec);
             (bwrap, true)
         }
         SandboxKind::Unshare if !spec.network => unshared_shell(),
         SandboxKind::Unshare | SandboxKind::None => (Command::new("sh"), false),
     };
     // Not if the user shows the file itself with `readablePaths`.
-    let write_settings = "[ -z \"$2\" ] || { printf %s \"$2\" > \"${CARGO_HOME:-$HOME/.cargo}/config.toml\"; } 2> /dev/null; ";
+    let write_settings = "[ -z \"$2\" ] || { printf %s \"$2\" > \"$3\"; } 2> /dev/null; ";
     let script = considerate(processors(), has_own_session) + write_settings + "exec sh -c \"$1\"";
-    command.args(["-c", &script, "sh", shell, &cargo_settings]);
+    command.args(["-c", &script, "sh", shell, &cargo_settings]).arg(settings_file);
     command.current_dir(spec.cwd);
     command.env_clear();
     command.envs(spec.env.iter().map(|(key, value)| (key, value)));
@@ -447,8 +461,8 @@ mod tests {
         assert!(args.windows(3).any(|w| w == ["--bind", "/tmp/copy", "/tmp/scratch/head"]));
         assert!(args.windows(2).any(|w| w == ["--cap-drop", "ALL"]));
         assert!(args.contains(&"--unshare-net".to_string()));
-        assert_eq!(args[args.len() - 6..args.len() - 4], ["sh", "-c"]);
-        assert_eq!(args[args.len() - 3..args.len() - 1], ["sh", "cargo test x"]);
+        assert_eq!(args[args.len() - 7..args.len() - 5], ["sh", "-c"]);
+        assert_eq!(args[args.len() - 4..args.len() - 2], ["sh", "cargo test x"]);
         if let Some(home) = dirs::home_dir() {
             let home = home.to_string_lossy().into_owned();
             let hidden = args.windows(2).position(|w| w == ["--tmpfs", home.as_str()]).expect("home is hidden");
@@ -672,16 +686,30 @@ mod tests {
     #[test]
     #[cfg(unix)]
     fn only_rust_is_shown_where_its_variables_point() {
-        let shown = |cargo: &str, rustup: &str| -> Vec<String> {
-            let env = [("CARGO_HOME".into(), cargo.into()), ("RUSTUP_HOME".into(), rustup.into())];
-            rust_dirs(&env, Path::new("/home/me")).iter().map(|dir| dir.display().to_string()).collect()
-        };
-        let expected = ["/home/me/x/cargo/bin", "/home/me/x/cargo/registry", "/home/me/x/cargo/git", "/tmp/no-such-rustup"];
-        assert_eq!(shown("/home/me/x/cargo", "/tmp/no-such-rustup"), expected);
-        for dir in ["/home/me", "/home", "/tmp", "/", "/opt/rust", "x", "", "/home/me/x/..", "/home/me/.rustup"] {
-            assert!(shown(dir, dir).iter().all(|dir| dir.starts_with("/home/me/.rustup")), "{dir}");
+        let scratch = tempfile::tempdir().unwrap();
+        let home = scratch.path().canonicalize().unwrap().join("me");
+        for dir in ["rust/bin", "rust/git", "rust/toolchains", "project/.git", "project/.cargo/git", ".cargo/git", ".rustup/toolchains", "git", "toolchains"] {
+            std::fs::create_dir_all(home.join(dir)).unwrap();
         }
-        assert!(shown("/home/me/.cargo", "/home/me/.rustup").is_empty());
+        std::fs::write(home.join("rust/credentials.toml"), "secret").unwrap();
+        let link = |to: &str, at: &str| std::os::unix::fs::symlink(home.join(to), home.join(at)).unwrap();
+        link("rust", "link");
+        link("project/.cargo", "linked-project");
+        link("gone", "rust/registry");
+        let shown = |cargo: &str, rustup: &str| -> Vec<String> {
+            let env = [("CARGO_HOME".into(), home.join(cargo).into()), ("RUSTUP_HOME".into(), home.join(rustup).into())];
+            let short = |dir: PathBuf| dir.strip_prefix(&home).unwrap().display().to_string();
+            rust_dirs(&env, &home).into_iter().map(|(dir, place)| format!("{} > {}", short(dir), short(place))).collect()
+        };
+        // One directory for both, as asdf has it, and a link to it.
+        assert_eq!(shown("rust", "rust"), ["rust/bin > rust/bin", "rust/git > rust/git", "rust/toolchains > rust/toolchains"]);
+        assert_eq!(shown("link", "none"), ["rust/bin > rust/bin", "rust/git > rust/git", "rust/bin > link/bin", "rust/git > link/git"]);
+        for dir in ["project/.cargo", "linked-project", "", "..", "/", "/opt/rust", "rust/../rust", ".cargo", ".rustup"] {
+            let all = shown(dir, dir);
+            assert!(all.iter().all(|dir| dir.starts_with(".cargo/toolchains") || dir.starts_with(".rustup")), "{dir}: {all:?}");
+        }
+        let relative = [("CARGO_HOME".into(), "rust".into())];
+        assert!(rust_dirs(&relative, &home).is_empty());
     }
 
     /// In a process of its own, as it needs another home directory.
@@ -752,6 +780,22 @@ mod tests {
         };
         let (is_built, text) = run(&[], &format!("cat ~/{config} ~/{cargo}/credentials.toml; ls ~/{cargo}/registry/x && cargo check --offline"));
         assert!(is_built && text.contains("vendored") && !text.contains("secret"), "{text}");
+        // Settings that the change can have brought don't say what to show, and
+        // are left alone.
+        write("ours/.cargo/config.toml", &format!("[source.a]\ndirectory = {:?}\n", home.join("vendor")));
+        std::fs::create_dir(checkout.join(".git")).unwrap();
+        let in_project = |cargo_home: OsString| {
+            let mut env = env.clone();
+            env.retain(|(name, _)| name != "CARGO_HOME");
+            env.push(("CARGO_HOME".into(), cargo_home));
+            let spec = SandboxSpec { kind: SandboxKind::Bubblewrap, cwd: &checkout, writable: &writable, installed: &[], network: false, env: &env, readable: &[] };
+            let output = command("cat .cargo/config.toml; ls ~/vendor", &spec).stdin(Stdio::null()).output().unwrap();
+            String::from_utf8(output.stdout).unwrap()
+        };
+        for cargo_home in [checkout.join(".cargo").into_os_string(), ".cargo".into()] {
+            let text = in_project(cargo_home);
+            assert!(text.contains("source.a") && !text.contains("theirs"), "{text}");
+        }
         // The user's own file is left alone, and wins where it is shown.
         let (is_same, text) = run(&[home.join(&config)], &format!("cat ~/{config}"));
         assert!(is_same && text.contains("secret") && !text.contains("Read-only"), "{text}");
