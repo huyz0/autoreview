@@ -50,11 +50,17 @@ jobs:
           cache-dependency-path: tools/go-review-checks/go.sum
 
       - name: Build the Go checks
-        working-directory: tools/go-review-checks
         env:
           GOTOOLCHAIN: local
+          BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
         run: |
-          go build -mod=readonly -o "$RUNNER_TEMP/go-review-checks" .
+          go build -C tools/go-review-checks -mod=readonly -o "$RUNNER_TEMP/go-review-checks" .
+          # They work offline and read the modules of both sides.
+          for side in "origin/$BASE_REF" HEAD; do
+            modules="$(mktemp -d)"
+            git archive "$side" tools | tar -x -C "$modules"
+            find "$modules" -name go.mod -execdir go mod download \;
+          done
           echo "AUTOREVIEW_GO_REVIEW_TOOL=$RUNNER_TEMP/go-review-checks" >> "$GITHUB_ENV"
           echo "AUTOREVIEW_GO_BINARY=$(command -v go)" >> "$GITHUB_ENV"
 
