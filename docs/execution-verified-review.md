@@ -363,6 +363,11 @@ that failed while memory or disk ran out. It is never taken for a test that
 failed: the finding or probe is `inconclusive`, and says why. A fix is turned
 down if a build or test goes over `limits` only with the fix.
 
+That the system killed a run is seen from how it ends, from what the test runner
+says, and on Linux from the count of kills for lack of memory. pytest-xdist
+doesn't say how a worker ended, so a worker killed for another reason looks like
+a failed test.
+
 Of long output, autoreview keeps only the start and the end in its own memory.
 
 How much is left of the memory is only known on Linux. On macOS the other limits

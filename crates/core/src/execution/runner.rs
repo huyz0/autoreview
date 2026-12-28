@@ -244,14 +244,23 @@ fn cut_short(status: ExitStatus, language: TestLanguage, output: &str, watch: &W
 
 /// Whether the test runner says that the program with the test, or a compiler,
 /// was ended by signal 9. It then fails with a status of its own. A test can
-/// print about a program that it ended itself, in other words or after its own
-/// place in the code.
+/// print the same about a program that it ended itself, so for Go the result of
+/// the package must come next, without that of a test between them.
 fn tells_of_kill(language: TestLanguage, output: &str) -> bool {
-    output.lines().any(|line| match language {
+    let next = output.lines().skip(1).chain([""]);
+    output.lines().zip(next).any(|(line, next)| match language {
         TestLanguage::Rust => line.contains("process didn't exit successfully: ") && line.contains("(signal: 9, SIGKILL"),
-        TestLanguage::Go => line == "signal: killed" || line.contains("/tool/") && line.ends_with(": signal: killed"),
-        TestLanguage::JavaScript | TestLanguage::TypeScript => line.contains("was terminated by another process: signal=SIGKILL"),
-        _ => false,
+        // What the test printed last can be on the same line.
+        TestLanguage::Go => line.ends_with("signal: killed") && (next.starts_with("FAIL\t") || line.contains("/tool/")),
+        TestLanguage::JavaScript | TestLanguage::TypeScript => {
+            line.contains("was terminated by another process: signal=SIGKILL") || line.contains("Worker exited unexpectedly with signal SIGKILL")
+        }
+        // Gradle, and Surefire of Maven.
+        TestLanguage::Java | TestLanguage::Kotlin => {
+            line.ends_with("finished with non-zero exit value 137") || line == "[ERROR] Process Exit Code: 137"
+        }
+        // pytest ends with 137 itself. If it has workers, it doesn't say how one ended.
+        TestLanguage::Python => false,
     })
 }
 
@@ -606,9 +615,12 @@ mod tests {
 
     #[test]
     fn test_runners_tell_of_a_kill() {
-        use TestLanguage::{Go, JavaScript, Python, Rust};
+        use TestLanguage::{Go, Java, JavaScript, Kotlin, Python, Rust};
         for (language, output, tells) in [
             (Go, "=== RUN   TestX\nsignal: killed\nFAIL\tdemo\t0.1s\nFAIL", true),
+            (Go, "loading...signal: killed\nFAIL\tdemo\t0.1s\nFAIL", true),
+            (Go, "signal: killed\n--- FAIL: TestX (0.05s)\n    x_test.go:3: got false\nFAIL\nFAIL\tdemo\t0.1s\nFAIL", false),
+            (Go, "signal: killed\nexit status 1\nFAIL\tdemo\t0.1s\nFAIL", false),
             (Go, "demo/big: /usr/lib/go/pkg/tool/linux_amd64/compile: signal: killed", true),
             (Go, "--- FAIL: TestX (0.00s)\n    x_test.go:9: signal: killed\nFAIL", false),
             (Go, "    x_test.go:9: got \"\", want \"signal: killed\"", false),
@@ -616,6 +628,12 @@ mod tests {
             (Rust, "assertion failed: signal: 9 (SIGKILL)", false),
             (Rust, "  process didn't exit successfully: `/t/deps/demo-1 x` (signal: 6, SIGABRT: process abort signal)", false),
             (JavaScript, "    A jest worker process (pid=7) was terminated by another process: signal=SIGKILL, exitCode=null. Operating system logs may contain more information on why this occurred.", true),
+            (JavaScript, "Caused by: Error: Worker exited unexpectedly with signal SIGKILL during started state while running test file /t/a.test.mjs", true),
+            (JavaScript, "Caused by: Error: Worker exited unexpectedly with signal SIGSEGV during started state", false),
+            (Java, "[ERROR] Error occurred in starting fork, check output in log\n[ERROR] Process Exit Code: 137\n[ERROR] Crashed tests:", true),
+            (Java, "[ERROR] Process Exit Code: 1", false),
+            (Kotlin, "> Process 'Gradle Test Executor 1' finished with non-zero exit value 137", true),
+            (Kotlin, "> Process 'Gradle Test Executor 1' finished with non-zero exit value 134", false),
             (Python, "signal: killed", false),
         ] {
             assert_eq!(tells_of_kill(language, output), tells, "{output}");
