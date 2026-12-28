@@ -337,9 +337,10 @@ fn isolated_shell(spec: &SandboxSpec<'_>) -> (Command, String) {
             bwrap.arg("--ro-bind-try").arg(dir).arg(place);
         }
     }
+    // With a network, a mirror would ask for the token that is withheld.
     // The first shell writes them to the empty home directory, where no
     // other run finds them.
-    let settings = dirs::home_dir().map(|home| cargo_settings::read(&home)).unwrap_or_default();
+    let settings = dirs::home_dir().filter(|_| !spec.network).map(|home| cargo_settings::read(&home)).unwrap_or_default();
     let packages = settings.directories.iter().filter(|dir| is_hidden(dir, spec.readable));
     for dir in spec.readable.iter().chain(packages).map(|path| without_var_run(path)) {
         bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
@@ -641,7 +642,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     fn a_build_finds_packages_where_the_user_does() {
         const INNER: &str = "AUTOREVIEW_TEST_INNER";
-        let has_cargo = works(Command::new("cargo").arg("--version"));
+        let has_cargo = works(Command::new("cargo").arg("--version").current_dir(std::env::temp_dir()));
         if detect() != SandboxKind::Bubblewrap || !has_cargo {
             return;
         }
@@ -676,7 +677,7 @@ mod tests {
         let sources = "[source.crates-io]\nreplace-with = \"vendored\"\n[source.vendored]\n";
         write(".cargo/config.toml", &format!("{sources}directory = {link:?}\n[registry]\ntoken = \"secret\"\n"));
         let checkout = home.join("ours");
-        let env: Vec<_> = ["PATH", "HOME", "RUSTUP_HOME"].iter().map(|name| (name.into(), std::env::var_os(name).unwrap())).collect();
+        let env: Vec<_> = ["PATH", "HOME", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN"].iter().filter_map(|name| Some((name.into(), std::env::var_os(name)?))).collect();
         let writable = [Mount { from: checkout.clone(), at: checkout.clone() }];
         let run = |readable: &[PathBuf], shell: &str| {
             let spec = SandboxSpec { kind: SandboxKind::Bubblewrap, cwd: &checkout, writable: &writable, installed: &[], network: false, env: &env, readable };
