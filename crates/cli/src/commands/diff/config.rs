@@ -4,7 +4,7 @@ use anyhow::Context;
 use autoreview_core::load_config;
 use autoreview_schema::AutoreviewConfig;
 
-use super::super::revision::{git_bytes, git_path_value};
+use super::super::revision::{git_bytes, git_path_value, tree_entry};
 
 const CONFIG_PATH: &str = ".autoreview/config.yaml";
 
@@ -19,20 +19,15 @@ pub(super) fn load(repo: &Path, head: &str, bare: bool) -> anyhow::Result<Autore
         return Ok(local);
     }
 
-    let entry = git_path_value(
-        repo,
-        &["ls-tree", "--full-tree", "--format=%(objectmode) %(objectname)", head, "--", CONFIG_PATH],
-    )?;
-    if entry.is_empty() {
+    let Some((mode, blob)) = tree_entry(repo, head, CONFIG_PATH)? else {
         return Ok(local);
-    }
+    };
     let source = format!("{head}:{CONFIG_PATH}");
-    let (mode, blob) = entry.split_once(' ').context("read config tree entry")?;
     anyhow::ensure!(
-        matches!(mode, "100644" | "100755"),
+        matches!(mode.as_str(), "100644" | "100755"),
         "{source} must be a regular file"
     );
-    let yaml = git_bytes(repo, &["cat-file", "blob", blob])?;
+    let yaml = git_bytes(repo, &["cat-file", "blob", &blob])?;
     let mut config: AutoreviewConfig =
         serde_yaml::from_slice(&yaml).with_context(|| format!("parse {source}"))?;
 

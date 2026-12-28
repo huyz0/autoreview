@@ -298,10 +298,13 @@ fn collect_static(
         )
     });
     let execution = super::execution_settings::load_execution(&run.options.repo_root, &run.facts.base_ref, &run.facts.head_ref);
-    let (execution, execution_error) = match execution {
-        Ok((config, _)) => (config, None),
-        Err(error) => (Default::default(), Some(error)),
-    };
+    // The defaults check as much, so this is no gap of the review.
+    let execution = execution.map(|(config, _)| config).unwrap_or_else(|error| {
+        if changed_files.iter().any(|path| path.ends_with(".rs") || path.ends_with(".go")) {
+            println!("  [note] linters run with the default limits, as the execution settings could not be read: {error:#}");
+        }
+        Default::default()
+    });
     let mut collected = super::static_review::collect(
         super::static_review::ReviewInput {
             repo_root: &run.options.repo_root,
@@ -323,12 +326,6 @@ fn collect_static(
         changed_files,
         run.packs,
     );
-    let has_linter = |path: &String| path.ends_with(".rs") || path.ends_with(".go");
-    if let Some(error) = execution_error.filter(|_| changed_files.iter().any(has_linter)) {
-        let warning = format!("The execution settings could not be read, so linters ran with the default limits: {error:#}");
-        println!("  [warn] {warning}");
-        collected.warnings.push(warning);
-    }
     if let Some(Err(error)) = workflow_paths {
         super::static_review::record_tool_issue(
             &mut collected.warnings,

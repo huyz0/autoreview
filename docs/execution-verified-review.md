@@ -386,11 +386,17 @@ in a new session within a second.
 
 Clippy and golangci-lint build the reviewed code too, and Clippy runs its build
 scripts and macros, in every review and not only with `--execute`. The same limits
-hold for each run of them, with three differences: they get `linterTimeoutSec`, half
-as much of the memory has to stay free, and what they leave running goes on, such as
-the server of a compiler cache, unless they were stopped. The report's coverage says
-if one was stopped (`tool_failed`), and has what Clippy had found by then. They don't
-run in a sandbox.
+hold for each run of them, with these differences:
+
+- they get `linterTimeoutSec`,
+- half as much of the memory has to stay free,
+- what they leave running goes on, such as the server of a compiler cache, unless they
+  are stopped,
+- a process that a build script starts through another one, which ends within a second
+  or two, isn't found. It is neither counted nor stopped.
+
+The report's coverage says if one was stopped (`tool_failed`). What Clippy had found by
+then is reported. They don't run in a sandbox.
 
 A test that gets an error from its own runtime for want of memory, such as
 Node's heap limit or Python's `MemoryError`, has failed as any other. So has one

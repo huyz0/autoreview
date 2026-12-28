@@ -254,8 +254,12 @@ impl Family {
         ids.filter(|id| rustix::process::kill_process(*id, rustix::process::Signal::KILL).is_ok()).count() > 0 || group
     }
 
+    /// Processes aren't followed here, but the system can end the first one
+    /// with those that it started. A program can be only a launcher, as `cargo`
+    /// of rustup is.
     #[cfg(not(unix))]
     fn kill(&self) -> bool {
+        let _ = std::process::Command::new("taskkill").args(["/T", "/F", "/PID", &self.first.to_string()]).output();
         false
     }
 }

@@ -5,7 +5,7 @@ use std::path::Path;
 
 use anyhow::Context;
 
-use super::revision::{git_bytes, git_path_value};
+use super::revision::git_bytes;
 
 const CONFIG_PATH: &str = ".autoreview/config.yaml";
 
@@ -56,12 +56,9 @@ pub(crate) fn load_execution(
         }
     }
     let merge_base = super::revision::merge_base(repo, base, head)?;
-    let entry = git_path_value(
-        repo,
-        &["ls-tree", "--full-tree", "--format=%(objectmode) %(objectname)", &merge_base, "--", CONFIG_PATH],
-    )?;
-    if let Some(("100644" | "100755", blob)) = entry.split_once(' ') {
-        let yaml = git_bytes(repo, &["cat-file", "blob", blob])?;
+    let entry = super::revision::tree_entry(repo, &merge_base, CONFIG_PATH)?;
+    if let Some((_, blob)) = entry.filter(|(mode, _)| matches!(mode.as_str(), "100644" | "100755")) {
+        let yaml = git_bytes(repo, &["cat-file", "blob", &blob])?;
         if let Some(config) = execution_section(&yaml, &format!("{merge_base}:{CONFIG_PATH}"))? {
             return Ok((config, ExecutionSource::MergeBase));
         }
