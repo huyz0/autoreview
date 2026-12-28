@@ -96,6 +96,9 @@ fn a_family_keeps_those_that_leave() {
     // One that 15 started just before its end, and one with its own group.
     family.update(&[&others[..], &[process(13, 1, 13), process(16, 1, 15), process(17, 16, 17)]].concat());
     assert_eq!(known(&family), [13, 16, 17]);
+    // They could not be listed.
+    assert!(!family.update(&[]));
+    assert_eq!(known(&family), [13, 16, 17]);
     // 15 is a group of another program by now, and 13 has joined that of 99.
     family.update(&[&others[..], &[process(13, 1, 99), process(17, 1, 17)]].concat());
     assert_eq!(known(&family), [13, 17]);
@@ -173,7 +176,7 @@ fn a_process_can_have_any_name() {
 #[test]
 fn this_process_is_found_with_its_memory() {
     let filled = vec![1u8; 64 << 20];
-    let own = processes::all().into_iter().find(|process| process.id == std::process::id() as i32).unwrap();
+    let own = processes::all().unwrap().into_iter().find(|process| process.id == std::process::id() as i32).unwrap();
     assert!(own.memory > 64 * MB && !own.is_dead && !own.started.is_empty());
     assert!((64 * MB..=own.memory + 64 * MB).contains(&processes::exact_memory(&own)), "{own:?}");
     drop(filled);

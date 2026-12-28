@@ -355,7 +355,8 @@ started when
 - it takes longer than `runTimeoutSec`,
 - its processes use more than `limits.memoryMb` together: by default three
   quarters of the memory that the computer or the container has,
-- it has more than `limits.processes` processes (2048),
+- it has more than `limits.processes` processes (2048), or on macOS, no more programs
+  can be started,
 - little memory is left on the computer or in the container, whatever uses it:
   less than a tenth, or 2 GB if that is less. Swap doesn't count as memory. If there
   was little when the run started, half of that has to stay free,

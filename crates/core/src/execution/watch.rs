@@ -30,6 +30,8 @@ pub enum Stop {
     Memory(u64),
     /// It had more processes than this.
     Processes(usize),
+    /// No more programs could be started.
+    ProcessesLeft,
     /// Little of the computer's memory was left.
     MemoryLeft,
     /// Little of the disk was left that it writes to.
@@ -56,6 +58,7 @@ impl std::fmt::Display for Stop {
         match self {
             Self::Memory(limit) => write!(f, "stopped, as it used more than {} MB of memory (execution.limits.memoryMb)", limit / MB),
             Self::Processes(limit) => write!(f, "stopped, as it had more than {limit} processes (execution.limits.processes)"),
+            Self::ProcessesLeft => write!(f, "cut short, as the computer could not start more programs"),
             Self::MemoryLeft => write!(f, "cut short, as the computer was running out of memory"),
             Self::DiskLeft => write!(f, "cut short, as the disk was running full"),
             Self::System { is_oom: true } => write!(f, "killed by the system, as memory ran out"),
@@ -119,7 +122,7 @@ impl Limits {
     }
 
     fn watch(&self, family: Family) -> Watch<'_> {
-        Watch { limits: self, family, next_family: Instant::now(), oom_kills: oom_kills(Path::new("/")) }
+        Watch { limits: self, family, next_family: Instant::now(), oom_kills: oom_kills(Path::new("/")), failures: 0 }
     }
 
     /// What there is too little of for the run to go on.
@@ -153,6 +156,9 @@ pub(super) struct Watch<'a> {
     family: Family,
     next_family: Instant,
     oom_kills: Option<u64>,
+    /// How often in a row the processes could not be listed, as no program can
+    /// be started.
+    failures: u32,
 }
 
 impl Watch<'_> {
@@ -164,8 +170,11 @@ impl Watch<'_> {
             return shortage;
         }
         let processes = processes::all();
+        self.failures = if processes.is_err() { self.failures + 1 } else { 0 };
+        let processes = processes.unwrap_or_default();
         self.family.update(&processes);
-        let stop = self.family.over(&processes, self.limits);
+        // Once can be chance.
+        let stop = if self.failures > 2 { Some(Stop::ProcessesLeft) } else { self.family.over(&processes, self.limits) };
         // At most a twentieth of the time on a computer with many processes, but
         // soon again if it takes long because the run is making them.
         self.next_family = Instant::now() + (now.elapsed() * 20).clamp(processes::INTERVAL, Duration::from_secs(2));
@@ -174,7 +183,7 @@ impl Watch<'_> {
 
     /// Why what is left of a run that ended by itself can't stay.
     pub(super) fn look_at_rest(&mut self) -> Option<Stop> {
-        let processes = processes::all();
+        let processes = processes::all().unwrap_or_default();
         self.family.update(&processes);
         self.family.over(&processes, self.limits)
     }
@@ -183,11 +192,11 @@ impl Watch<'_> {
     pub(super) fn end(&mut self) {
         // They stand still first. Else what one starts just before its end has
         // no parent that tells where it belongs.
-        self.family.update(&processes::all());
+        self.family.update(&processes::all().unwrap_or_default());
         for _ in 0..10 {
             self.family.pause();
             // None is left to stand still, or none was started in the meantime.
-            if self.family.known.is_empty() || !self.family.update(&processes::all()) {
+            if self.family.known.is_empty() || !self.family.update(&processes::all().unwrap_or_default()) {
                 break;
             }
         }
@@ -196,7 +205,7 @@ impl Watch<'_> {
             if !self.family.kill() {
                 break;
             }
-            self.family.update(&processes::all());
+            self.family.update(&processes::all().unwrap_or_default());
         }
     }
 
@@ -211,6 +220,9 @@ impl Watch<'_> {
         self.limits.shortage()
     }
 }
+
+#[derive(Debug)]
+struct NoMorePrograms;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Process {
@@ -252,6 +264,10 @@ impl Family {
     /// Takes in what `all`, the processes there are now, says. Whether there is
     /// a new one of the family.
     fn update(&mut self, all: &[Process]) -> bool {
+        // They could not be listed. What is known stays so.
+        if all.is_empty() {
+            return false;
+        }
         let alive: HashMap<i32, &Process> = all.iter().filter(|process| !process.is_dead).map(|process| (process.id, process)).collect();
         self.known.retain(|id, started| alive.get(id).is_some_and(|process| process.started == *started));
         // The number of an empty group can be given to another one.
@@ -328,7 +344,7 @@ impl Family {
     /// of rustup is.
     #[cfg(not(unix))]
     fn kill(&self) -> bool {
-        let _ = std::process::Command::new("taskkill").args(["/T", "/F", "/PID", &self.first.to_string()]).output();
+        let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &self.first.to_string()]).output();
         false
     }
 }
@@ -339,10 +355,10 @@ mod processes {
 
     pub(super) const INTERVAL: Duration = Duration::from_millis(250);
 
-    pub(super) fn all() -> Vec<Process> {
+    pub(super) fn all() -> Result<Vec<Process>, NoMorePrograms> {
         let entries = std::fs::read_dir("/proc").into_iter().flatten().flatten();
         let ids = entries.filter_map(|entry| entry.file_name().to_str()?.parse::<i32>().ok());
-        ids.filter_map(|id| parse(id, &read(format!("/proc/{id}/stat"))?)).collect()
+        Ok(ids.filter_map(|id| parse(id, &read(format!("/proc/{id}/stat"))?)).collect())
     }
 
     /// `stat` is as `12 (name) S 1 12 …`, and the name can hold anything.
@@ -384,9 +400,13 @@ mod processes {
 
     pub(super) const INTERVAL: Duration = Duration::from_secs(1);
 
-    pub(super) fn all() -> Vec<Process> {
-        let output = std::process::Command::new("ps").args(["-axo", "pid=,ppid=,pgid=,rss=,stat=,lstart="]).output();
-        output.map(|output| String::from_utf8_lossy(&output.stdout).lines().filter_map(parse).collect()).unwrap_or_default()
+    pub(super) fn all() -> Result<Vec<Process>, NoMorePrograms> {
+        match Command::new("ps").args(["-axo", "pid=,ppid=,pgid=,rss=,stat=,lstart="]).output() {
+            Ok(output) => Ok(String::from_utf8_lossy(&output.stdout).lines().filter_map(parse).collect()),
+            Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => Err(NoMorePrograms),
+            // A sandbox can forbid it, for example.
+            Err(_) => Ok(Vec::new()),
+        }
     }
 
     pub(super) fn parse(line: &str) -> Option<Process> {
@@ -418,8 +438,8 @@ mod processes {
 
     pub(super) const INTERVAL: Duration = Duration::from_secs(1);
 
-    pub(super) fn all() -> Vec<Process> {
-        Vec::new()
+    pub(super) fn all() -> Result<Vec<Process>, NoMorePrograms> {
+        Ok(Vec::new())
     }
 
     pub(super) fn has_in_environment(_id: i32, _variable: &str) -> Option<bool> {
@@ -444,7 +464,7 @@ fn number_after(text: &str, name: &str) -> Option<u64> {
 /// The memory of the computer, or of the container if that is less.
 fn total_memory() -> Option<u64> {
     if cfg!(target_os = "macos") {
-        let output = std::process::Command::new("sysctl").args(["-n", "hw.memsize"]).output().ok()?;
+        let output = Command::new("sysctl").args(["-n", "hw.memsize"]).output().ok()?;
         return String::from_utf8_lossy(&output.stdout).trim().parse().ok();
     }
     left_memory(Path::new("/")).map(|space| space.total)
