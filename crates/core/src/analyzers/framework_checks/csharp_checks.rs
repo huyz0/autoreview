@@ -79,30 +79,39 @@ fn without_partly_read(mut findings: Vec<AgentFinding>, root: Node<'_>) -> Vec<A
     if findings.is_empty() {
         return findings;
     }
-    let members: Vec<_> = descendants(root)
+    let line = |row: usize| row as u32 + 1;
+    let unclear: Vec<_> = descendants(root)
         .filter(|node| node.kind() == "preproc_else")
         .filter_map(|skipped| {
-            std::iter::successors(Some(skipped), Node::parent).find(|node| {
-                node.parent().is_some_and(|parent| parent.kind() == "declaration_list")
-            })
+            let member = std::iter::successors(Some(skipped), Node::parent).find(|node| {
+                node.parent().is_some_and(|parent| {
+                    parent == root || is_file_scoped_namespace(parent) || parent.kind() == "declaration_list"
+                })
+            })?;
+            // Before the body of a type, it is about the type and not about its members.
+            let members = member.child_by_field_name("body").filter(|body| body.kind() == "declaration_list");
+            let end = members.map_or(member.end_position(), |members| members.start_position());
+            Some(line(member.start_position().row)..=line(end.row))
         })
-        .map(|member| member.start_position().row as u32 + 1..=member.end_position().row as u32 + 1)
         .collect();
     findings.retain(|finding| {
-        !members.iter().any(|lines| lines.contains(&finding.location.range.start_line))
+        !unclear.iter().any(|lines| lines.contains(&finding.location.range.start_line))
     });
     findings
 }
 
-/// The code that the grammar skips, from each `#else` or `#elif` on, without the lines
-/// of directives.
-fn skipped_code(root: Node<'_>, source: &str) -> Option<String> {
-    let lines: Vec<_> = descendants(root)
-        .filter(|node| node.kind() == "preproc_else")
-        .flat_map(|node| text(node, source).lines())
-        .filter(|line| !line.trim_start().starts_with('#'))
-        .collect();
-    (!lines.is_empty()).then(|| lines.join("\n"))
+/// If the grammar skips code from an `#else` or `#elif` on: the file with the code of all
+/// branches, as if there were no conditions. Good enough to see what a file can declare.
+fn with_all_branches(root: Node<'_>, source: &str) -> Option<String> {
+    if !descendants(root).any(|node| node.kind() == "preproc_else") {
+        return None;
+    }
+    let is_condition = |line: &str| {
+        line.trim_start().strip_prefix('#').is_some_and(|directive| {
+            ["if", "elif", "else", "endif"].iter().any(|name| directive.trim_start().starts_with(name))
+        })
+    };
+    Some(source.lines().map(|line| if is_condition(line) { "" } else { line }).collect::<Vec<_>>().join("\n"))
 }
 
 /// The declarations and directives of a file, also those that follow `namespace Name;`.
@@ -134,17 +143,16 @@ struct StandardNames {
 
 impl StandardNames {
     fn observe(&mut self, root: Node<'_>, source: &str, current: bool) {
-        self.observe_tree(root, source, current);
-        if let Some(skipped) = skipped_code(root, source) {
-            let tree = parser_for(Language::CSharp).and_then(|mut parser| parser.parse(&skipped, None));
-            if let Some(tree) = tree {
-                // Declared under a condition, but not imported for sure.
-                self.observe_tree(tree.root_node(), &skipped, false);
+        self.observe_tree(root, source, current, current);
+        if let Some(all) = with_all_branches(root, source) {
+            if let Some(tree) = parser_for(Language::CSharp).and_then(|mut parser| parser.parse(&all, None)) {
+                // An import under a condition is not in effect for sure.
+                self.observe_tree(tree.root_node(), &all, current, false);
             }
         }
     }
 
-    fn observe_tree(&mut self, root: Node<'_>, source: &str, current: bool) {
+    fn observe_tree(&mut self, root: Node<'_>, source: &str, current: bool, imports: bool) {
         let file_namespace = children(root)
             .find(|node| node.kind() == "file_scoped_namespace_declaration")
             .and_then(|node| node.child_by_field_name("name"))
@@ -161,7 +169,7 @@ impl StandardNames {
             }) {
                 self.local_system = true;
             }
-            if current && node.kind() == "using_directive" && at_file_level(node, root) {
+            if imports && node.kind() == "using_directive" && at_file_level(node, root) {
                 self.system_import |= matches!(
                     compact(node, source).as_str(),
                     "usingSystem;"
@@ -686,6 +694,31 @@ class Keys {
         for branch in ["#else", "#elif OTHER", "#elif OTHER\n#else"] {
             let own = format!("#if MODERN\nclass Unrelated {{ }}\n{branch}\nclass DES {{ }}\n#endif\n");
             assert!(rules(&[("User.cs", user), ("Own.cs", &own)]).is_empty(), "{branch}");
+        }
+
+        // What is declared there can be a member too.
+        let near = "bool Near(double a, double b) => Math.Abs(a - b) < double.Epsilon;";
+        for member in ["readonly Fuzzy Math = new Fuzzy();", "Fuzzy Math { get; set; }"] {
+            let own = format!("using System;\nclass C {{\n#if A\n    int q;\n#else\n    {member}\n#endif\n    {near}\n}}\n");
+            assert!(rules(&[("C.cs", &own)]).is_empty(), "{member}");
+        }
+        let logs = "using Microsoft.Extensions.Logging;\nclass W {\n    void Run(ILogger output, int count) {\n        output.LogInformation($\"Read {count} items\");\n    }\n}\n";
+        let extension = "static class E {\n#if A\n#else\n    public static void LogInformation(this object log, string text) { }\n#endif\n}\n";
+        assert_eq!(rules(&[("W.cs", logs)]).len(), 1);
+        assert!(rules(&[("W.cs", logs), ("E.cs", extension)]).is_empty());
+        let namespace = "namespace System.Security.Cryptography {\n#if A\nclass Z { }\n#else\nclass DES { }\n#endif\n}\n";
+        let full = "class User { void Run() => System.Security.Cryptography.DES.Create(); }\n";
+        assert_eq!(rules(&[("User.cs", full)]), cipher(1));
+        assert!(rules(&[("User.cs", full), ("Own.cs", namespace)]).is_empty());
+
+        // In a local function of a program without a class.
+        let program = key.replace("class Keys {\n", "").replace("    void Other() {\n        DES.Create();\n    }\n}\n", "");
+        assert!(rules(&[("Program.cs", &program)]).is_empty());
+
+        // In front of a type, it says nothing about the members.
+        for (start, end) in [("namespace N {", "}"), ("namespace N;", ""), ("", "")] {
+            let class = format!("using System.Security.Cryptography;\n{start}\n#if NET\n[Serializable]\n#else\n[Obsolete]\n#endif\npublic class Foo {{\n    void A() {{ DES.Create(); }}\n}}\n{end}\n");
+            assert_eq!(rules(&[("Foo.cs", &class)]), cipher(9), "{start}");
         }
     }
 }

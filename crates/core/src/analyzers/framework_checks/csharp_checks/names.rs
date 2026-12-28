@@ -4,7 +4,7 @@ use tree_sitter::Node;
 
 use super::{
     at_file_level, children, compact, descendants, file_items, parser_for, read_snapshot_file,
-    skipped_code, text, Language,
+    text, with_all_branches, Language,
 };
 
 pub(super) struct Names {
@@ -59,10 +59,9 @@ impl Names {
 
     fn observe(&mut self, tree: Node<'_>, source: &str, current: bool) {
         self.observe_tree(tree, source, current, current);
-        if let Some(skipped) = skipped_code(tree, source) {
-            let parsed = parser_for(Language::CSharp).and_then(|mut parser| parser.parse(&skipped, None));
-            if let Some(parsed) = parsed {
-                self.observe_tree(parsed.root_node(), &skipped, current, false);
+        if let Some(all) = with_all_branches(tree, source) {
+            if let Some(parsed) = parser_for(Language::CSharp).and_then(|mut parser| parser.parse(&all, None)) {
+                self.observe_tree(parsed.root_node(), &all, current, false);
             }
         }
     }
