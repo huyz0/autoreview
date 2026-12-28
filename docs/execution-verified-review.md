@@ -426,8 +426,7 @@ A test run executes code from the reviewed change, build scripts included.
   caches such as `~/.cargo/registry`, `~/go/pkg/mod` and `~/.m2/repository`,
   and a Node with npm that is on the `PATH` and has a directory of its own,
   no network, own PID namespace) or, failing
-  that, `unshare` (no network, and processes of its own where the system allows
-  that: then a test can't see or end yours; your files stay open to it). With neither, autoreview refuses
+  that, `unshare -rn` (no network only). With neither, autoreview refuses
   unless you also pass `--execute-untrusted`. `autoreview doctor` shows
   which sandbox works on this machine.
 - autoreview runs git and restores files in the scratch checkouts, outside
