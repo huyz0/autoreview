@@ -41,6 +41,23 @@ jobs:
       - name: Build autoreview
         run: cargo build --release --locked -p autoreview-cli
 
+      # A change to a Go module here is reviewed with the Go checks. Without
+      # them such a change always counts as incompletely reviewed.
+      - name: Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: tools/go-review-checks/go.sum
+
+      - name: Build the Go checks
+        working-directory: tools/go-review-checks
+        env:
+          GOTOOLCHAIN: local
+        run: |
+          go build -mod=readonly -o "$RUNNER_TEMP/go-review-checks" .
+          echo "AUTOREVIEW_GO_REVIEW_TOOL=$RUNNER_TEMP/go-review-checks" >> "$GITHUB_ENV"
+          echo "AUTOREVIEW_GO_BINARY=$(command -v go)" >> "$GITHUB_ENV"
+
       - name: Review this pull request
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
