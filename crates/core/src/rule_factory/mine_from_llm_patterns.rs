@@ -47,6 +47,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 
 use crate::agents::claude_code::{AgentBackend, InvokeRequest};
 use crate::agents::contract::extract_last_fenced_block;
@@ -276,7 +277,6 @@ pub fn verify_proposed_conventions(
 }
 
 fn verified_convention_to_seed(convention: &CallPairConvention) -> CandidateSeed {
-    use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
     hasher.update(convention.call_a.as_bytes());
     hasher.update([0u8]);

@@ -5670,6 +5670,57 @@ fn rust_reexported_helpers_preserve_result_usage() {
 }
 
 #[test]
+fn rust_reexports_to_a_part_of_the_crate_keep_names_known() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("src/area")).unwrap();
+    let write = |path: &str, text: &str| std::fs::write(root.path().join(path), text).unwrap();
+    write("src/lib.rs", "mod area; mod worker;\n");
+    write("src/area/tools.rs", RUST_RESULT_HELPERS);
+    write(
+        "src/worker.rs",
+        &RUST_WORKER.replace("crate::support", "crate::area"),
+    );
+    for visibility in ["pub(super)", "pub(in crate)", "pub(crate)"] {
+        write(
+            "src/area.rs",
+            &format!("mod tools;\n{visibility} use tools::{{discard, forward, remove}};\n"),
+        );
+        assert_helper_locations(
+            root.path(),
+            "src/worker.rs",
+            "rust-discarded-remove-file-result",
+            &[("src/area/tools.rs", 4), ("src/worker.rs", 4)],
+        );
+    }
+
+    // `ready` comes from the parent. What else the parent hands on is known,
+    // unless a condition or a `*` hides it.
+    write(
+        "src/area/child.rs",
+        "use super::ready;\nfn run() { ready(1); }\n",
+    );
+    let gap = |reexport: &str| {
+        write(
+            "src/area.rs",
+            &format!("mod tools; mod child;\nuse tools::discard as ready;\n{reexport}\n"),
+        );
+        run_dataflow_check_with_coverage(
+            root.path(),
+            root.path(),
+            &["src/area/child.rs".into()],
+            &[],
+        )
+        .coverage
+        .iter()
+        .any(|issue| issue.reason == "unresolved_helper_target")
+    };
+    assert!(!gap("pub(super) use tools::remove;"));
+    assert!(!gap("pub(in crate) use tools::{remove, forward as pass};"));
+    assert!(gap("pub(super) use tools::*;"));
+    assert!(gap("#[cfg(unix)] pub(super) use tools::remove;"));
+}
+
+#[test]
 fn rust_super_module_paths_preserve_helper_result_usage() {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir(root.path().join("src")).unwrap();

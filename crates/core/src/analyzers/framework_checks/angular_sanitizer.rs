@@ -1,12 +1,12 @@
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
+use super::web::string_flow;
 use super::{
     children, descendants, location, text,
     web::{
         first_argument, named_imports,
         node_calls::{BindingWrites, NodeCalls},
-        string_flow,
     },
     Rule,
 };

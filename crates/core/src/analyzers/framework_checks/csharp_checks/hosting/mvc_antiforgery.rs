@@ -3,12 +3,13 @@ use std::path::Path;
 use autoreview_schema::{AgentFinding, Location};
 use tree_sitter::Node;
 
+use super::super::names::{identifier, Names};
 use super::super::{
     binding_initializer, children, compact, descendants, file_items, is_trivia, location, member_owner, parser_for,
     read_snapshot_file, sole_child, text, Language, Rule,
 };
 use super::pipeline::{call_owner, owns_zero_argument_call, statement_call, stock_middleware};
-use super::{arguments, identifier, Names};
+use super::arguments;
 
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
     id: "csharp-aspnet-mvc-cookie-form-missing-antiforgery",

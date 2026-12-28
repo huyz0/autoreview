@@ -9,6 +9,7 @@ use std::process::Command as StdCommand;
 use assert_cmd::Command;
 use autoreview_test_support::{init_repo, init_repo_with_diff};
 use predicates::prelude::*;
+use sha2::{Digest, Sha256};
 
 fn ast_grep_available() -> bool {
     StdCommand::new("ast-grep")
@@ -1188,7 +1189,6 @@ fn unresolved_kotlin_callback_reaches_review_and_blocks_replay() {
 
 #[test]
 fn kotlin_snapshot_metadata_maps_into_diff_without_resolving_coverage() {
-    use sha2::{Digest, Sha256};
     if !ast_grep_available() {
         return;
     }
