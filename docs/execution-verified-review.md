@@ -468,6 +468,19 @@ The build doesn't use your own target directory or a compiler cache, so with a s
 Where `bwrap` doesn't work, as on macOS and in many containers, Clippy runs without a
 sandbox and the review says so. `sandbox` and `--execute-sandbox` are only for tests.
 
+golangci-lint has no sandbox. It runs no code of the project, except for a plugin that
+the project's `.golangci.yml` names. That file can also have it write other files, or
+quote private ones in its messages. So golangci-lint gets a copy with only the settings
+that decide which problems are reported. Outputs, `issues.fix`, `issues.new-from-patch`
+and `run.modules-download-mode: mod` are left out. golangci-lint isn't run, and the
+coverage says why, if:
+
+- the settings load a plugin (`custom` without `type: module`) or can't be read
+- they name a file for `goheader` or `gocritic` that may be outside the project
+- `go.mod`, `go.sum`, `go.work` or `go.work.sum` is a link that leads out of the project
+
+`linterSandbox: none` uses the settings as they are and checks none of this.
+
 ## Safety
 
 A test run executes code from the reviewed change, build scripts included.
