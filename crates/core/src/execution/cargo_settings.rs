@@ -25,7 +25,8 @@ pub fn read(cargo_home: &Path) -> CargoSettings {
     let base = cargo_home.parent().unwrap_or(cargo_home);
     let real = |path: &Path| path.canonicalize().ok();
     // Else all of the home directory would be visible, or the file with tokens.
-    let hidden: Vec<_> = dirs::home_dir().iter().map(PathBuf::as_path).chain([cargo_home]).filter_map(real).collect();
+    let home = dirs::home_dir().into_iter().flat_map(|home| [home.join(".cargo"), home]);
+    let hidden: Vec<_> = home.chain([cargo_home.to_path_buf()]).filter_map(|dir| real(&dir)).collect();
     text.and_then(|text| reduce(&text, base, &hidden, real)).unwrap_or_default()
 }
 
