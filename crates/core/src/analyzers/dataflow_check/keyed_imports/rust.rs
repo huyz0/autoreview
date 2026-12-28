@@ -92,7 +92,7 @@ impl ImportSource<'_> {
         let Some(visibility) = visibility else {
             return Vec::new();
         };
-        if !matches!(visibility, "pub" | "pub(crate)") || has_attributes(node) {
+        if has_attributes(node) {
             return vec![KeyedExport::Unknown];
         }
         let Some(usage) = node
@@ -105,7 +105,18 @@ impl ImportSource<'_> {
         if paths.is_empty() {
             return vec![KeyedExport::Unknown];
         }
-        paths.into_iter().map(|path| self.reexport(&path)).collect()
+        // A name re-exported to only a part of the crate (`pub(super) use`)
+        // is still that one name: a module that can't see it can't call it.
+        // What such a `*` brings in, and to whom, stays unknown.
+        let everywhere = matches!(visibility, "pub" | "pub(crate)");
+        paths
+            .into_iter()
+            .map(|path| self.reexport(&path))
+            .map(|export| match export {
+                KeyedExport::Star { .. } if !everywhere => KeyedExport::Unknown,
+                export => export,
+            })
+            .collect()
     }
 
     fn reexport(&self, usage: &str) -> KeyedExport {
