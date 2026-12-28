@@ -464,10 +464,10 @@ A test run executes code from the reviewed change, build scripts included.
 - `CARGO_HOME` and `RUSTUP_HOME` can name other directories below your home directory
   or `/tmp`. Of those `bwrap` shows only `bin`, `registry` and `git`, and the toolchains
   and settings of rustup, and with `network: true` no packages, so that Cargo can write
-  its own. Cargo's settings are treated as those in `~/.cargo`. This is
-  not done for a directory that is reached through a link or is inside a git repository,
-  as a reviewed change could have put it there. Name what a build needs of such a one
-  in `readablePaths`.
+  its own. Cargo's settings are treated as those in `~/.cargo`. This is not done for a
+  directory that is reached through a link or is inside a git repository (other than one
+  in the home directory itself), nor for a part that is a link, as a reviewed change
+  could have put it there. Name what a build needs of such a one in `readablePaths`.
 - `bwrap` also hides `/run`, where services such as Docker and the desktop
   session keep their sockets. If tests need one, such as a local
   PostgreSQL's in `/run/postgresql`, add its directory to `readablePaths`.
