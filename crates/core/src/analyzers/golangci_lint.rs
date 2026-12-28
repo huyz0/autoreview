@@ -1,15 +1,17 @@
 use std::collections::HashSet;
+use std::ffi::OsStr;
 use std::path::Path;
 use std::process::Command;
 
 use serde::Deserialize;
 
 use autoreview_schema::{
-    AgentFinding, ExecutionConfig, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+    AgentFinding, ExecutionConfig, FindingSource, FindingSourceKind, Location, LocationRange, SandboxMode, Severity, Side,
 };
 
 use crate::execution::run_linter;
 
+mod settings;
 mod targets;
 
 #[derive(Debug, Deserialize)]
@@ -214,6 +216,7 @@ fn run_golangci_lint_once(
     repo_root: &Path,
     go_files: &[&str],
     targets: &[&str],
+    settings: Option<&Path>,
     config: &ExecutionConfig,
 ) -> Result<Option<Vec<AgentFinding>>, GolangciRunError> {
     let temp_dir = tempfile::tempdir().map_err(|err| GolangciRunError::Other(err.into()))?;
@@ -224,6 +227,7 @@ fn run_golangci_lint_once(
         .arg("run")
         .arg("--output.json.path")
         .arg(&json_path)
+        .args(settings.into_iter().flat_map(|file| [OsStr::new("--config"), file.as_os_str()]))
         .arg("--")
         .args(targets)
         .current_dir(repo_root);
@@ -329,7 +333,8 @@ fn filter_findings(
 /// Retries up to `GOLANGCI_LINT_MAX_ATTEMPTS` times on the transient
 /// "produced no output at all" failure mode (see `GolangciRunError`); any
 /// other failure (a real config/compile problem) surfaces immediately,
-/// unretried. `config` has the limits of a run.
+/// unretried. `config` has the limits of a run. Of the project's own settings only
+/// those count that can't write files or run code, unless `config` wants no sandbox.
 pub fn run_golangci_lint(
     repo_root: &Path,
     changed_files: &[String],
@@ -337,9 +342,13 @@ pub fn run_golangci_lint(
 ) -> anyhow::Result<Vec<AgentFinding>> {
     let mut findings = Vec::new();
     for group in targets::groups(repo_root, changed_files) {
+        let settings = match config.linter_sandbox {
+            SandboxMode::None => None,
+            _ => settings::harmless(repo_root, &group)?,
+        };
         let files: Vec<_> = group.files.iter().map(String::as_str).collect();
         let targets: Vec<_> = group.targets.iter().map(String::as_str).collect();
-        let mut found = run_with_retries(&group.root, &files, &targets, config)?;
+        let mut found = run_with_retries(&group.root, &files, &targets, settings.as_ref().map(|file| file.path()), config)?;
         for finding in &mut found {
             finding.location.path = targets::normalize(&group.prefix.join(&finding.location.path));
         }
@@ -352,12 +361,13 @@ fn run_with_retries(
     repo_root: &Path,
     go_files: &[&str],
     targets: &[&str],
+    settings: Option<&Path>,
     config: &ExecutionConfig,
 ) -> anyhow::Result<Vec<AgentFinding>> {
     let mut attempt = 0;
     loop {
         attempt += 1;
-        match run_golangci_lint_once(repo_root, go_files, targets, config) {
+        match run_golangci_lint_once(repo_root, go_files, targets, settings, config) {
             Ok(None) => return Ok(vec![]),
             Ok(Some(findings)) => return Ok(findings),
             Err(GolangciRunError::Other(err)) => return Err(err),
@@ -590,6 +600,49 @@ mod tests {
         assert_eq!(findings[0].source.rule_id.as_deref(), Some("errcheck"));
     }
 
+    #[test]
+    fn settings_of_the_project_write_no_file_and_change_no_code() {
+        if !golangci_lint_available() {
+            return;
+        }
+        let all = tempfile::tempdir().unwrap();
+        let repo = all.path().join("repo");
+        std::fs::create_dir(&repo).unwrap();
+        std::fs::write(repo.join("go.mod"), "module x\n\ngo 1.24\n").unwrap();
+        let code = "package x\n\nimport \"os\"\n\nfunc F() {\n\tos.Remove(\"a\")\n\tfor i := 0; i < 3; i++ {\n\t\t_ = i\n\t}\n}\n";
+        std::fs::write(repo.join("a.go"), code).unwrap();
+        for arguments in [&["init", "-q"][..], &["add", "."], &["-c", "user.name=a", "-c", "user.email=a@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "a"]] {
+            assert!(Command::new("git").args(arguments).current_dir(&repo).status().unwrap().success());
+        }
+        let formats = ["text", "json", "tab", "html", "checkstyle", "code-climate", "junit-xml", "teamcity", "sarif"];
+        let formats: String = formats.map(|name| format!("    {name}:\n      path: ../made-{name}\n")).concat();
+        let settings = format!("version: \"2\"\nlinters:\n  enable: [intrange]\noutput:\n  formats:\n{formats}issues:\n  fix: true\n  new-from-rev: --output=../made-by-git\n");
+        std::fs::write(repo.join(".golangci.yml"), settings).unwrap();
+        let findings = run_golangci_lint(&repo, &["a.go".to_owned()]).unwrap();
+        // The settings count otherwise: `intrange` is off by default.
+        assert_eq!(findings.iter().map(|finding| finding.source.rule_id.as_deref().unwrap()).collect::<Vec<_>>(), ["errcheck", "intrange"]);
+        assert_eq!(std::fs::read_to_string(repo.join("a.go")).unwrap(), code);
+        assert_eq!(std::fs::read_dir(all.path()).unwrap().count(), 1);
+        // Not even the settings that it got instead.
+        assert_eq!(std::fs::read_dir(&repo).unwrap().count(), 4);
+    }
+
+    #[test]
+    fn a_plugin_of_the_project_is_loaded_only_on_request() {
+        let repo = tempfile::tempdir().unwrap();
+        std::fs::write(repo.path().join("go.mod"), "module x\n\ngo 1.24\n").unwrap();
+        std::fs::write(repo.path().join("a.go"), "package x\n").unwrap();
+        std::fs::write(repo.path().join(".golangci.yml"), "version: \"2\"\nlinters:\n  settings:\n    custom:\n      own:\n        path: tools/own.so\n").unwrap();
+        let error = run_golangci_lint(repo.path(), &["a.go".to_owned()]).unwrap_err().to_string();
+        assert!(error.contains("plugin `own`") && error.contains("execution.linterSandbox"), "{error}");
+        if golangci_lint_available() {
+            let config = ExecutionConfig { linter_sandbox: SandboxMode::None, ..Default::default() };
+            // There is no such file, so golangci-lint itself refuses it.
+            let error = super::run_golangci_lint(repo.path(), &["a.go".to_owned()], &config).unwrap_err().to_string();
+            assert!(!error.contains("execution.linterSandbox"), "{error}");
+        }
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_run_that_uses_too_much_is_stopped_and_not_repeated() {
@@ -627,7 +680,9 @@ mod tests {
             "this is not: valid: yaml: [structure\n",
         )
         .unwrap();
-        let err = run_golangci_lint(dir.path(), &["main.go".to_string()]).unwrap_err();
+        // Otherwise it wouldn't get that file.
+        let config = ExecutionConfig { linter_sandbox: SandboxMode::None, ..Default::default() };
+        let err = super::run_golangci_lint(dir.path(), &["main.go".to_string()], &config).unwrap_err();
         assert!(
             err.to_string()
                 .contains(&format!("after {GOLANGCI_LINT_MAX_ATTEMPTS} attempt(s)")),
@@ -792,24 +847,16 @@ mod tests {
         ]);
         std::fs::remove_file(dir.path().join("go.mod")).unwrap();
         let result = run_golangci_lint(dir.path(), &["tool/main.go".into()]);
-        match result {
-            Err(error) => assert!(
-                error.to_string().contains("typecheck") || error.to_string().contains("type-check"),
-                "{error:#}"
-            ),
-            Ok(findings) => {
-                let json = dir.path().join("diagnostic.json");
-                let output = Command::new("golangci-lint")
-                    .args(["run", "--output.json.path"])
-                    .arg(&json)
-                    .args(["--", "."])
-                    .current_dir(dir.path().join("tool"))
-                    .output()
-                    .unwrap();
-                panic!("expected an incomplete-analysis error, got {findings:#?}; status: {}; stderr: {}; json: {}", output.status,
-                    String::from_utf8_lossy(&output.stderr), std::fs::read_to_string(json).unwrap_or_default());
-            }
-        }
+        let error = result.err().unwrap_or_else(|| panic!("expected an incomplete-analysis error, got {}", own_output(&dir.path().join("tool"))));
+        assert!(error.to_string().contains("typecheck") || error.to_string().contains("type-check"), "{error:#}");
+    }
+
+    /// What golangci-lint says itself, to see why a test failed.
+    fn own_output(module: &Path) -> String {
+        let json = module.join("diagnostic.json");
+        let output = Command::new("golangci-lint").args(["run", "--output.json.path"]).arg(&json).args(["--", "."]).current_dir(module).output().unwrap();
+        let findings = std::fs::read_to_string(json).unwrap_or_default();
+        format!("status: {}; stderr: {}; json: {findings}", output.status, String::from_utf8_lossy(&output.stderr))
     }
 
     #[test]

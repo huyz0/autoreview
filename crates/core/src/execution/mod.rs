@@ -5,7 +5,7 @@
 //! built-in defaults, never from the reviewed change.
 
 mod any_test;
-mod cargo_settings;
+pub mod cargo_settings;
 pub mod command;
 pub mod environment;
 pub mod fix;
