@@ -410,6 +410,20 @@ fn oom_kills(root: &Path) -> Option<u64> {
     own.or_else(|| kills(root.join("proc/vmstat")))
 }
 
+/// Whether files in `path` are kept in memory.
+#[cfg(target_os = "linux")]
+pub(super) fn is_in_memory(path: &Path) -> bool {
+    const TMPFS: i64 = 0x0102_1994;
+    // The type of the field depends on the processor.
+    #[allow(clippy::unnecessary_cast)]
+    rustix::fs::statfs(path).is_ok_and(|found| found.f_type as i64 == TMPFS)
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(super) fn is_in_memory(_path: &Path) -> bool {
+    false
+}
+
 #[cfg(unix)]
 fn is_full(path: &Path) -> bool {
     use std::os::unix::fs::MetadataExt as _;

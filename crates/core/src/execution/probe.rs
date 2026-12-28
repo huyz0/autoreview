@@ -707,7 +707,7 @@ impl Session<'_> {
                     // probe that hangs there as well takes long enough already.
                     match try_on_base(self.env, &test)? {
                         Some(base) if base.outcome == TestOutcome::Passed => return Ok(Ran::Unclear(Box::new(Unclear { probe, head, base }))),
-                        Some(base) if base.outcome == TestOutcome::TimedOut => self.clean_up(Side::Base)?,
+                        Some(base) if base.outcome.was_stopped() => self.clean_up(Side::Base)?,
                         _ => {}
                     }
                 }
@@ -721,6 +721,9 @@ impl Session<'_> {
         }
         for _ in 1..self.env.config.flake_runs {
             let again = run_on(self.env, Side::Head, &test)?;
+            if again.outcome.was_stopped() {
+                self.clean_up(Side::Head)?;
+            }
             if let Some(why) = again.why_killed() {
                 return decided(ProbeOutcome::Inconclusive, format!("it failed on the change, but at a repeat {why}"));
             }
@@ -733,6 +736,7 @@ impl Session<'_> {
             Err(unstable) => return decided(ProbeOutcome::Dismissed, unstable),
         };
         if let Some(base) = base.as_ref().filter(|run| run.outcome.was_stopped()) {
+            self.clean_up(Side::Base)?;
             anyhow::bail!("it fails on the change, but {}", stopped_on_base(base));
         }
         if let Some(base) = base.as_ref().filter(|run| run.outcome == TestOutcome::Failed) {

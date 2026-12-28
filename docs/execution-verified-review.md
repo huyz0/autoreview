@@ -355,13 +355,17 @@ started when
 - little memory is left on the computer or in the container, whatever uses it:
   less than a tenth, or 2 GB if that is less. Swap doesn't count as memory. If there
   was little when the run started, half of that has to stay free,
-- little space is left on the disk that it writes to, by the same rule. What earlier
-  runs wrote is deleted then, if that is needed to go on.
+- little space is left on the disk that it writes to, by the same rule.
+
+If the disk stays that full after the run, or the memory while `/tmp` is in memory,
+autoreview deletes its build caches, and with bubblewrap all that earlier runs wrote.
+With the other sandboxes, files that a test left elsewhere stay, and later runs are
+stopped as well until there is room.
 
 A run that is stopped shows nothing. Neither does one that the system killed, or
 that failed while memory or disk ran out. The finding or probe is `inconclusive`,
 and says why. A fix is turned down if a build or test goes over `limits` only with
-the fix.
+the fix. The test that reproduced the finding has shown before that it runs without it.
 
 Linux counts what it kills for lack of memory. A kill for another reason, or on
 macOS, is only seen if the command itself ends with it. `go test`, for example, ends

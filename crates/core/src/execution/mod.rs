@@ -207,7 +207,13 @@ impl ExecutionEnv {
         let redact = |output: &str| environment::redact(output, &env, &self.config.pass_env);
         let limits = self.limits();
         let run = run_test(process, test.language, limit, &limits, redact)?;
-        if matches!(run.stop, Some(Stop::MemoryLeft | Stop::DiskLeft)) {
+        let can_help = match run.stop {
+            Some(Stop::DiskLeft) => true,
+            // Files take memory only where `/tmp` is in it.
+            Some(Stop::MemoryLeft) => watch::is_in_memory(&self.cache),
+            _ => false,
+        };
+        if can_help {
             if let Err(err) = self.make_room(checkout, &limits) {
                 eprintln!("  [warn] could not delete what earlier tests wrote: {err:#}");
             }
@@ -223,7 +229,7 @@ impl ExecutionEnv {
 
     /// Deletes what earlier runs wrote, if there is still too little memory or
     /// disk after a run was stopped for that: what it wrote can be the reason,
-    /// also in memory if `/tmp` is there. The next run would be stopped at once.
+    /// and the next run would then be stopped too.
     fn make_room(&self, checkout: &Path, limits: &Limits) -> anyhow::Result<()> {
         // Freeing the memory of a process can take a moment.
         let stays_low = || !(0..20).any(|_| {

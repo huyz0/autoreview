@@ -160,3 +160,12 @@ fn this_process_is_found_with_its_memory() {
     assert!((64 * MB..=own.memory + 64 * MB).contains(&processes::exact_memory(&own)), "{own:?}");
     drop(filled);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn files_in_memory_are_told_apart() {
+    assert!(!is_in_memory(Path::new("/proc")) && !is_in_memory(Path::new("/does/not/exist")));
+    let shared = Path::new("/dev/shm");
+    let mounts = std::fs::read_to_string("/proc/mounts").unwrap();
+    assert_eq!(is_in_memory(shared), mounts.contains(" /dev/shm tmpfs "));
+}

@@ -731,9 +731,9 @@ fn a_probe_that_is_killed_shows_no_bug() {
     let killed = "the run was killed by signal 9, as the system does when memory runs out";
     let fail = "echo '--- FAIL: x'; exit 1";
     for (head, base, reason, gaps) in [
-        ("exit 137", "exit 0", killed.to_string(), 0),
-        ("[ -e runs ] && exit 137; touch runs; echo '--- FAIL: x'; exit 1", "exit 0", format!("it failed on the change, but at a repeat {killed}"), 0),
-        (fail, "exit 137", format!("it fails on the change, but on the commit before the change, {killed}"), 1),
+        ("touch left; exit 137", "exit 0", killed.to_string(), 0),
+        ("[ -e runs ] && { touch left; exit 137; }; touch runs; echo '--- FAIL: x'; exit 1", "exit 0", format!("it failed on the change, but at a repeat {killed}"), 0),
+        (fail, "touch left; exit 137", format!("it fails on the change, but on the commit before the change, {killed}"), 1),
     ] {
         let Some((_scratch, mut env)) = go_env() else { return };
         env.config.flake_runs = 2;
@@ -744,5 +744,13 @@ fn a_probe_that_is_killed_shows_no_bug() {
         let run = run_on_change(&backend, &env, "", "");
         assert_eq!((run.results[0].outcome, &run.results[0].reason), (ProbeOutcome::Inconclusive, &reason));
         assert_eq!((run.findings.len(), run.gaps.len()), (0, gaps), "{:?}", run.gaps);
+        // The next probe must not find what this one left.
+        if env.sandbox == crate::execution::SandboxKind::Bubblewrap {
+            env.config.commands = [("go".to_string(), "[ ! -e left ]".to_string())].into();
+            for side in [Side::Head, Side::Base] {
+                let (_, next) = env.run(side, "x_test.go", "TestX", false).unwrap();
+                assert_eq!(next.exit_code, Some(0), "{side:?}: {}", next.output);
+            }
+        }
     }
 }
