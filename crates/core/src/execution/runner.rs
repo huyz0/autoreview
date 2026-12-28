@@ -211,7 +211,7 @@ pub fn run_test(
     let exit_code = if let End::Exit(status) = &end { status.code() } else { None };
     let stop = match end {
         End::Stopped(stop) => Some(stop),
-        End::Exit(status) => cut_short(status, language, &output, &watch),
+        End::Exit(status) => cut_short(status, &watch),
         End::TimedOut => None,
     };
     let outcome = match (&stop, &end) {
@@ -227,7 +227,7 @@ pub fn run_test(
 }
 
 /// Why a run that ended by itself shows nothing all the same, if it doesn't.
-fn cut_short(status: ExitStatus, language: TestLanguage, output: &str, watch: &Watch<'_>) -> Option<Stop> {
+fn cut_short(status: ExitStatus, watch: &Watch<'_>) -> Option<Stop> {
     if status.success() {
         return None;
     }
@@ -238,30 +238,10 @@ fn cut_short(status: ExitStatus, language: TestLanguage, output: &str, watch: &W
     let signal = std::os::unix::process::ExitStatusExt::signal(&status);
     #[cfg(not(unix))]
     let signal = None;
-    // Shells and bwrap give 128 and the signal of what they ran.
-    (signal == Some(9) || status.code() == Some(137) || tells_of_kill(language, output)).then_some(Stop::System { is_oom: false })
-}
-
-/// Whether the test runner says that the program with the test, or a compiler,
-/// was ended by signal 9. It then fails with a status of its own. A test can
-/// print the same about a program that it ended itself, so for Go the result of
-/// the package must come next, without that of a test between them.
-fn tells_of_kill(language: TestLanguage, output: &str) -> bool {
-    let next = output.lines().skip(1).chain([""]);
-    output.lines().zip(next).any(|(line, next)| match language {
-        TestLanguage::Rust => line.contains("process didn't exit successfully: ") && line.contains("(signal: 9, SIGKILL"),
-        // What the test printed last can be on the same line.
-        TestLanguage::Go => line.ends_with("signal: killed") && (next.starts_with("FAIL\t") || line.contains("/tool/")),
-        TestLanguage::JavaScript | TestLanguage::TypeScript => {
-            line.contains("was terminated by another process: signal=SIGKILL") || line.contains("Worker exited unexpectedly with signal SIGKILL")
-        }
-        // Gradle, and Surefire of Maven.
-        TestLanguage::Java | TestLanguage::Kotlin => {
-            line.ends_with("finished with non-zero exit value 137") || line == "[ERROR] Process Exit Code: 137"
-        }
-        // pytest ends with 137 itself. If it has workers, it doesn't say how one ended.
-        TestLanguage::Python => false,
-    })
+    // Shells and bwrap give 128 and the signal of what they ran. Many test
+    // runners say it only in their output, where a test can print the same
+    // about a program that it ended itself.
+    (signal == Some(9) || status.code() == Some(137)).then_some(Stop::System { is_oom: false })
 }
 
 /// Sorts a finished run. Build and collection errors are told apart from
@@ -611,33 +591,6 @@ mod tests {
         }
         assert_eq!(run_shell("sh -c 'kill -9 $$'; exit 0", 20, &Default::default()).outcome, TestOutcome::Passed);
         assert_eq!(run_shell("kill -15 $$", 20, &Default::default()).outcome, TestOutcome::Failed);
-    }
-
-    #[test]
-    fn test_runners_tell_of_a_kill() {
-        use TestLanguage::{Go, Java, JavaScript, Kotlin, Python, Rust};
-        for (language, output, tells) in [
-            (Go, "=== RUN   TestX\nsignal: killed\nFAIL\tdemo\t0.1s\nFAIL", true),
-            (Go, "loading...signal: killed\nFAIL\tdemo\t0.1s\nFAIL", true),
-            (Go, "signal: killed\n--- FAIL: TestX (0.05s)\n    x_test.go:3: got false\nFAIL\nFAIL\tdemo\t0.1s\nFAIL", false),
-            (Go, "signal: killed\nexit status 1\nFAIL\tdemo\t0.1s\nFAIL", false),
-            (Go, "demo/big: /usr/lib/go/pkg/tool/linux_amd64/compile: signal: killed", true),
-            (Go, "--- FAIL: TestX (0.00s)\n    x_test.go:9: signal: killed\nFAIL", false),
-            (Go, "    x_test.go:9: got \"\", want \"signal: killed\"", false),
-            (Rust, "error: test failed, to rerun pass `--lib`\n\nCaused by:\n  process didn't exit successfully: `/t/deps/demo-1 x` (signal: 9, SIGKILL: kill)", true),
-            (Rust, "assertion failed: signal: 9 (SIGKILL)", false),
-            (Rust, "  process didn't exit successfully: `/t/deps/demo-1 x` (signal: 6, SIGABRT: process abort signal)", false),
-            (JavaScript, "    A jest worker process (pid=7) was terminated by another process: signal=SIGKILL, exitCode=null. Operating system logs may contain more information on why this occurred.", true),
-            (JavaScript, "Caused by: Error: Worker exited unexpectedly with signal SIGKILL during started state while running test file /t/a.test.mjs", true),
-            (JavaScript, "Caused by: Error: Worker exited unexpectedly with signal SIGSEGV during started state", false),
-            (Java, "[ERROR] Error occurred in starting fork, check output in log\n[ERROR] Process Exit Code: 137\n[ERROR] Crashed tests:", true),
-            (Java, "[ERROR] Process Exit Code: 1", false),
-            (Kotlin, "> Process 'Gradle Test Executor 1' finished with non-zero exit value 137", true),
-            (Kotlin, "> Process 'Gradle Test Executor 1' finished with non-zero exit value 134", false),
-            (Python, "signal: killed", false),
-        ] {
-            assert_eq!(tells_of_kill(language, output), tells, "{output}");
-        }
     }
 
     #[cfg(unix)]

@@ -359,14 +359,13 @@ started when
   runs wrote is deleted then, if that is needed to go on.
 
 A run that is stopped shows nothing. Neither does one that the system killed, or
-that failed while memory or disk ran out. It is never taken for a test that
-failed: the finding or probe is `inconclusive`, and says why. A fix is turned
-down if a build or test goes over `limits` only with the fix.
+that failed while memory or disk ran out. The finding or probe is `inconclusive`,
+and says why. A fix is turned down if a build or test goes over `limits` only with
+the fix.
 
-That the system killed a run is seen from how it ends, from what the test runner
-says, and on Linux from the count of kills for lack of memory. pytest-xdist
-doesn't say how a worker ended, so a worker killed for another reason looks like
-a failed test.
+Linux counts what it kills for lack of memory. A kill for another reason, or on
+macOS, is only seen if the command itself ends with it. `go test`, for example, ends
+like after a failed test if the program with the test was killed.
 
 Of long output, autoreview keeps only the start and the end in its own memory.
 
