@@ -17,16 +17,11 @@ pub struct CargoSettings {
     pub directories: Vec<PathBuf>,
 }
 
-/// Those in `cargo_home`, such as `~/.cargo`, empty if there are none that a
-/// build needs. `with_tokens` are directories to keep hidden.
-pub fn read(cargo_home: &Path, with_tokens: &[PathBuf]) -> CargoSettings {
+/// Those below `home`, empty if there are none that a build needs.
+pub fn read(home: &Path) -> CargoSettings {
     // Cargo prefers the old name if both are there.
-    let text = ["config", "config.toml"].iter().find_map(|name| std::fs::read_to_string(cargo_home.join(name)).ok());
-    let base = cargo_home.parent().unwrap_or(cargo_home);
-    let real = |path: &Path| path.canonicalize().ok();
-    // Else all of the home directory would be visible, or the file with tokens.
-    let hidden: Vec<_> = dirs::home_dir().iter().chain(with_tokens).filter_map(|dir| real(dir)).collect();
-    text.and_then(|text| reduce(&text, base, &hidden, real)).unwrap_or_default()
+    let text = ["config", "config.toml"].iter().find_map(|name| std::fs::read_to_string(home.join(".cargo").join(name)).ok());
+    text.and_then(|text| reduce(&text, home, |path| path.canonicalize().ok())).unwrap_or_default()
 }
 
 /// A named entry of a table, with the keys and values to pass on.
@@ -35,10 +30,9 @@ struct Entry<'a> {
     values: Vec<(&'a str, String)>,
 }
 
-/// `base` is the directory that Cargo reads paths from. One with packages must
-/// not have one of `hidden` in it. `real` gives the path of a directory without links,
-/// which bwrap can't mount everywhere.
-fn reduce(text: &str, base: &Path, hidden: &[PathBuf], real: impl Fn(&Path) -> Option<PathBuf>) -> Option<CargoSettings> {
+/// `real` gives the path of a directory without links, which bwrap can't mount
+/// everywhere.
+fn reduce(text: &str, home: &Path, real: impl Fn(&Path) -> Option<PathBuf>) -> Option<CargoSettings> {
     let all = Document::parse(text).ok()?;
     let mut settings = CargoSettings::default();
     let registries = entries(all.get("registries"), &["index", "protocol"], |_, value| Some(value.to_string()));
@@ -46,9 +40,12 @@ fn reduce(text: &str, base: &Path, hidden: &[PathBuf], real: impl Fn(&Path) -> O
         if !DIRECTORIES.contains(&key) {
             return Some(value.to_string());
         }
-        let directory = real(&base.join(value))?;
+        // Cargo reads it from the directory with `.cargo`.
+        let directory = real(&home.join(value))?;
+        // Else all of the home directory would be visible.
+        let is_above = real(home)?.starts_with(&directory);
         // Cargo refuses the same directory twice.
-        if hidden.iter().any(|hidden| hidden.starts_with(&directory)) || settings.directories.contains(&directory) {
+        if is_above || settings.directories.contains(&directory) {
             return None;
         }
         let text = directory.to_str()?.to_string();
@@ -109,7 +106,7 @@ mod tests {
     use super::*;
 
     fn parse(text: &str) -> CargoSettings {
-        reduce(text, Path::new("/home/me"), &["/home/me".into(), "/home/me/.cargo".into()], |path| (!path.ends_with("gone")).then(|| path.components().collect())).unwrap()
+        reduce(text, Path::new("/home/me"), |path| (!path.ends_with("gone")).then(|| path.components().collect())).unwrap()
     }
 
     #[test]
@@ -168,7 +165,7 @@ mod tests {
         let settings = parse("source.a.directory = 'vendor'\nsource.b.local-registry = '/srv/crates'\n");
         assert_eq!(settings.text, "[source.\"a\"]\ndirectory = \"/home/me/vendor\"\n[source.\"b\"]\nlocal-registry = \"/srv/crates\"\n");
         assert_eq!(settings.directories, [PathBuf::from("/home/me/vendor"), "/srv/crates".into()]);
-        for all_of_home in ["/home", ".", ".cargo"] {
+        for all_of_home in ["/home", "."] {
             assert_eq!(parse(&format!("source.a.directory = '{all_of_home}'")), CargoSettings::default(), "{all_of_home}");
         }
         assert_eq!(parse("source.a.directory = 'x'\nsource.b.directory = './x'").directories.len(), 1);
