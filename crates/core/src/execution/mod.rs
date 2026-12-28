@@ -245,6 +245,8 @@ impl ExecutionEnv {
             self.copies.discard(checkout, &self.build_state(checkout))?;
         }
         if stays_low() {
+            // Those of other checkouts too.
+            self.copies.clear();
             workspace::empty_cache(&self.cache, has_copies)?;
         }
         Ok(())
@@ -364,10 +366,13 @@ mod tests {
         let wrote = env.run_command(&env.head, &write(&format!("touch big; mkdir -p '{0}'; touch '{0}/x'; chmod 0 '{0}'", cached.parent().unwrap().display()))).unwrap();
         assert_eq!(wrote.outcome, TestOutcome::Passed, "{}", wrote.output);
         let copy = env.copies.path_of(&env.head);
+        let on_base = TestCommand { cwd: env.base.clone(), ..write("touch big") };
+        assert_eq!(env.run_command(&env.base, &on_base).unwrap().outcome, TestOutcome::Passed);
+        let base_copy = env.copies.path_of(&env.base);
         env.make_room(&env.head, &env.limits()).unwrap();
         assert!(copy.join("big").exists() && env.cache.join("go-build").exists(), "nothing is short");
         env.make_room(&env.head, &Limits::never_enough()).unwrap();
-        assert!(!copy.exists() && env.cache.read_dir().unwrap().next().is_none());
+        assert!(!copy.exists() && !base_copy.exists() && env.cache.read_dir().unwrap().next().is_none());
         assert_eq!(env.run_command(&env.head, &write("[ ! -e big ]")).unwrap().outcome, TestOutcome::Passed);
     }
 

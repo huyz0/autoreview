@@ -358,9 +358,10 @@ started when
 - little space is left on the disk that it writes to, by the same rule.
 
 If the disk stays that full after the run, or the memory while `/tmp` is in memory,
-autoreview deletes its build caches, and with bubblewrap all that earlier runs wrote.
-With the other sandboxes, files that a test left elsewhere stay, and later runs are
-stopped as well until there is room.
+autoreview deletes what earlier runs wrote until there is room: with bubblewrap the
+copies of the checkouts that they ran in, and then its build caches. With the other
+sandboxes, files that a test left elsewhere stay, and later runs are stopped as well
+until there is room.
 
 A run that is stopped shows nothing. Neither does one that the system killed, or
 that failed while memory or disk ran out. The finding or probe is `inconclusive`,

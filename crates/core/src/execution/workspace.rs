@@ -187,6 +187,11 @@ impl Copies {
         forget_build(build_state)
     }
 
+    /// Deletes all copies. The cache has to go too, for what builds count on.
+    pub fn clear(&self) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).clear();
+    }
+
     #[cfg(test)]
     pub fn path_of(&self, checkout: &Path) -> PathBuf {
         self.0.lock().unwrap()[&(checkout.to_path_buf(), false)].path.clone()
