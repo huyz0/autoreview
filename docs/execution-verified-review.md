@@ -448,7 +448,8 @@ A test run executes code from the reviewed change, build scripts included.
 - Tests don't get your environment. With every sandbox setting, `none`
   included, a test is given only the variables build tools need, such as `PATH`,
   `HOME`, `CARGO_HOME`, `GOPATH`, `GOFLAGS` and `VIRTUAL_ENV`. Tokens and
-  proxy or package index URLs are withheld. Name any other variable a test
+  proxy or package index URLs are withheld, except `CARGO_REGISTRIES_<NAME>_INDEX`
+  if it doesn't seem to hold a password or token. Name any other variable a test
   needs in `passEnv`. In the output autoreview keeps, its value is replaced
   with `[NAME]`, and so is any part of 8 characters or more, because test
   runners shorten and split long values. Values shorter than 6 characters

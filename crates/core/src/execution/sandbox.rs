@@ -41,11 +41,10 @@ fn works(command: &mut Command) -> bool {
 }
 
 /// The strongest sandbox that actually starts on this machine. A binary on
-/// PATH is not enough: user namespaces are often disabled in containers.
+/// PATH is not enough: user namespaces are often disabled in containers, or
+/// allowed but not a `/proc` of its own.
 pub fn detect() -> SandboxKind {
-    if works(Command::new("bwrap").args([
-        "--ro-bind", "/", "/", "--dev", "/dev", "--unshare-net", "--", "true",
-    ])) {
+    if works(read_only_system().args(["--tmpfs", "/tmp", "--unshare-net", "--", "true"])) {
         SandboxKind::Bubblewrap
     } else if works(Command::new("unshare").args(["-rn", "true"])) {
         SandboxKind::Unshare

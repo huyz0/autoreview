@@ -83,7 +83,7 @@ fn entries<'a>(table: Option<&'a Item>, keys: &[&'static str], mut pass_on: impl
 
 /// Whether an address seems to hold a password or token: as the user, in the
 /// query or as a part of the path. The user of SSH is only a name.
-fn has_secret(address: &str) -> bool {
+pub fn has_secret(address: &str) -> bool {
     let Some((scheme, rest)) = address.split_once("://") else { return false };
     let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
     let user = host.rsplit_once('@').map(|(user, _)| user);
