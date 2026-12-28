@@ -467,7 +467,8 @@ A test run executes code from the reviewed change, build scripts included.
   its own. Cargo's settings are treated as those in `~/.cargo`. This is not done for a
   directory that is reached through a link or is inside a git repository (other than one
   in the home directory itself), nor for a part that is a link, as a reviewed change
-  could have put it there. Name what a build needs of such a one in `readablePaths`.
+  could have put it there. `bin` is left out too if rustup is in it and its toolchains
+  aren't shown. Name what a build needs of such a one in `readablePaths`.
 - `bwrap` also hides `/run`, where services such as Docker and the desktop
   session keep their sockets. If tests need one, such as a local
   PostgreSQL's in `/run/postgresql`, add its directory to `readablePaths`.

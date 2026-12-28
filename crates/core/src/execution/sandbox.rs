@@ -164,8 +164,8 @@ fn hide_home(bwrap: &mut Command, home: &Path) {
 
 /// Whether nothing shows `path`, which has no links, in the sandbox, so that it
 /// has to be mounted.
-fn is_hidden(path: &Path, readable: &[PathBuf]) -> bool {
-    let home = dirs::home_dir().and_then(|home| home.canonicalize().ok()).filter(|home| home.parent().is_some());
+fn is_hidden(path: &Path, home: &Path, readable: &[PathBuf]) -> bool {
+    let home = home.canonicalize().ok().filter(|home| home.parent().is_some());
     let shown = home.iter().flat_map(|home| TOOLCHAIN_HOME_DIRS.iter().map(|dir| home.join(dir))).chain(readable.iter().cloned());
     let mut hidden = home.iter().cloned().chain(["/tmp", "/run", "/var/run"].map(PathBuf::from));
     hidden.any(|dir| path.starts_with(dir)) && !shown.into_iter().any(|dir| path.starts_with(dir))
@@ -200,22 +200,26 @@ fn rust_dirs(env: &[(OsString, OsString)], home: &Path, readable: &[PathBuf], ne
     let is_free = |place: &PathBuf| {
         place.symlink_metadata().is_ok_and(|meta| !meta.is_symlink()) && !readable.iter().any(|dir| dir.starts_with(place) || place.starts_with(dir))
     };
-    let mut shown: Vec<_> = places.filter(is_free).collect();
+    let mut shown: Vec<_> = places.filter(is_free).flat_map(|dir| if dir.ends_with("registry") { registry_parts(&dir) } else { vec![dir] }).collect();
     // Else rustup would run in place of a Cargo that works, and find no toolchain.
     let rustup = env.iter().find(|(name, _)| name == "RUSTUP_HOME").map_or_else(|| home.join(".rustup"), |(_, dir)| dir.into());
-    let settings = [Some(rustup.join("settings.toml")), rustup.join("settings.toml").canonicalize().ok()];
     let visible: Vec<_> = shown.iter().chain(readable).cloned().collect();
-    let has_toolchains = settings.iter().flatten().all(|file| !is_hidden(file, &visible));
+    let is_visible = |path: PathBuf| path.canonicalize().is_ok_and(|real| [path, real].iter().all(|path| !is_hidden(path, home, &visible)));
+    let has_toolchains = ["toolchains", "settings.toml"].iter().all(|part| is_visible(rustup.join(part)));
     shown.retain(|dir| has_toolchains || !dir.join("rustup").exists());
     shown
 }
 
-/// Directories inside `registry` of a Cargo directory where Cargo unpacks packages,
-/// one for each place that they come from. It can need a new one, such as for
-/// packages that are in the checkout.
-fn unpacked_packages(registry: &Path) -> Vec<PathBuf> {
-    let dirs = registry.join("src").read_dir().into_iter().flatten().flatten();
-    dirs.filter(|dir| dir.file_type().is_ok_and(|kind| kind.is_dir())).map(|dir| dir.path()).collect()
+/// What to show of `registry` in a Cargo directory: all that is there, but so that
+/// Cargo can add to it and to `src`, where it unpacks packages. It needs a new
+/// directory for each place that they come from, such as one in the checkout.
+fn registry_parts(registry: &Path) -> Vec<PathBuf> {
+    let entries = |dir: &Path| {
+        let all = dir.read_dir().into_iter().flatten().flatten();
+        all.filter(|entry| entry.file_type().is_ok_and(|kind| !kind.is_symlink())).map(|entry| entry.path()).collect::<Vec<_>>()
+    };
+    let parts = entries(registry).into_iter();
+    parts.flat_map(|part| if part.ends_with("src") { entries(&part) } else { vec![part] }).collect()
 }
 
 /// What to show below `home`, as source and place, so that the first Node on
@@ -380,12 +384,6 @@ fn isolated_shell(spec: &SandboxSpec<'_>) -> (Command, Vec<(String, PathBuf)>) {
         shown.extend(spec.readable.iter().chain(spec.writable.iter().map(|dir| &dir.at)).cloned());
         for dir in rust_dirs(spec.env, &home, spec.readable, spec.network) {
             bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
-            if dir.ends_with("registry") && dir.join("src").symlink_metadata().is_ok_and(|meta| meta.is_dir()) {
-                bwrap.arg("--tmpfs").arg(dir.join("src"));
-                for packages in unpacked_packages(&dir) {
-                    bwrap.arg("--ro-bind-try").arg(&packages).arg(&packages);
-                }
-            }
             // A Node can be in the same directory as Cargo, with npm beside `bin`.
             shown.extend((!dir.ends_with("bin")).then_some(dir));
         }
@@ -405,7 +403,7 @@ fn isolated_shell(spec: &SandboxSpec<'_>) -> (Command, Vec<(String, PathBuf)>) {
         let tokens: Vec<_> = named.clone().into_iter().chain([home.join(".cargo")]).collect();
         settings.extend(named.into_iter().chain(usual).map(|dir| (cargo_settings::read(&dir, &tokens), dir.join("config.toml"))));
     }
-    let packages = settings.iter().flat_map(|(settings, _)| &settings.directories).filter(|dir| is_hidden(dir, spec.readable));
+    let packages = settings.iter().flat_map(|(settings, _)| &settings.directories).filter(|dir| dirs::home_dir().is_some_and(|home| is_hidden(dir, &home, spec.readable)));
     for dir in spec.readable.iter().chain(packages).map(|path| without_var_run(path)) {
         bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
     }
@@ -731,8 +729,20 @@ mod tests {
         assert!(rust_dirs(&[("CARGO_HOME".into(), "rust".into())], &home, &[], false).is_empty());
         // rustup is of no use without its toolchains.
         std::fs::write(home.join("rust/bin/rustup"), "").unwrap();
+        assert_eq!(shown("rust", "rust", "x"), ["rust/git", "rust/toolchains"]);
+        std::fs::write(home.join("rust/settings.toml"), "").unwrap();
+        assert_eq!(shown("rust", "rust", "x"), ["rust/bin", "rust/git", "rust/toolchains", "rust/settings.toml"]);
         assert_eq!(shown("rust", "link", "x"), ["rust/git"]);
         std::fs::remove_file(home.join("rust/bin/rustup")).unwrap();
+        // Cargo can add to the registry and to `src`.
+        std::fs::remove_file(home.join("rust/registry")).unwrap();
+        for dir in ["src/a", "cache"] {
+            std::fs::create_dir_all(home.join("rust/registry").join(dir)).unwrap();
+        }
+        let mut registry = shown("rust", "none", "x");
+        registry.sort();
+        assert_eq!(registry, ["rust/bin", "rust/git", "rust/registry/cache", "rust/registry/src/a"]);
+        std::fs::remove_dir_all(home.join("rust/registry")).unwrap();
         // A repository in the home directory is the user's own.
         std::fs::create_dir(home.join(".git")).unwrap();
         assert_eq!(shown("rust", "none", "x"), ["rust/bin", "rust/git"]);
@@ -833,7 +843,7 @@ mod tests {
         // named, and doesn't need anything else there.
         if cargo != ".cargo" {
             write(&format!("{cargo}/registry/src/old/x"), "");
-            let (is_writable, text) = run(&[], &format!("cd ~/{cargo}/registry/src && ls old/x && mkdir new && ! touch old/y"));
+            let (is_writable, text) = run(&[], &format!("cd ~/{cargo}/registry/src && ls old/x && mkdir new ../more && ! touch old/y"));
             assert!(is_writable, "{text}");
             std::fs::create_dir(home.join(".cargo")).unwrap();
             std::fs::rename(home.join(&config), home.join(".cargo/config.toml")).unwrap();
