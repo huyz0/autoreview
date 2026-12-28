@@ -257,23 +257,26 @@ fn considerate(processors: Option<&str>, has_own_session: bool) -> String {
 /// much longer, such as on the four of a CI job.
 fn processors() -> Option<&'static str> {
     static LIST: OnceLock<Option<String>> = OnceLock::new();
-    let list = LIST.get_or_init(|| {
-        let status = std::fs::read_to_string("/proc/self/status").ok()?;
-        all_but_one(status.lines().find_map(|line| line.strip_prefix("Cpus_allowed_list:"))?)
-    });
-    list.as_deref()
+    LIST.get_or_init(|| all_but_one(usable_processors())).as_deref()
 }
 
-/// `allowed` is a list such as `0-3,8`.
-fn all_but_one(allowed: &str) -> Option<String> {
-    let mut all = Vec::new();
-    for range in allowed.trim().split(',') {
-        let (first, last) = range.split_once('-').unwrap_or((range, range));
-        all.extend(first.parse::<u32>().ok()?..=last.parse().ok()?);
-    }
-    all.pop();
-    let list: Vec<_> = all.iter().map(u32::to_string).collect();
-    (list.len() >= 7).then(|| list.join(","))
+/// The numbers of those that are switched on and that autoreview may use.
+#[cfg(target_os = "linux")]
+fn usable_processors() -> Vec<usize> {
+    use rustix::thread::{sched_getaffinity, CpuSet};
+    let usable = sched_getaffinity(None).unwrap_or_default();
+    (0..CpuSet::MAX_CPU).filter(|number| usable.is_set(*number)).collect()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn usable_processors() -> Vec<usize> {
+    Vec::new()
+}
+
+fn all_but_one(mut processors: Vec<usize>) -> Option<String> {
+    let is_enough = processors.len() >= 8;
+    processors.pop();
+    is_enough.then(|| processors.iter().map(usize::to_string).collect::<Vec<_>>().join(","))
 }
 
 /// A `Command` that runs `shell` through `sh -c` inside the sandbox.
@@ -498,16 +501,17 @@ mod tests {
         if !tools {
             return;
         }
-        let allowed = "sed -n 's/^Cpus_allowed_list:.//p' /proc/self/status";
         let shell = |script: &str| {
             let output = Command::new("sh").args(["-c", script]).output().unwrap();
             String::from_utf8(output.stdout).unwrap().trim().to_string()
         };
-        let (own_nice, own_processors) = (shell("nice"), shell(allowed));
+        let own_nice = shell("nice");
+        let allowed = "sed -n 's/^Cpus_allowed_list:.//p' /proc/self/status";
+        let expected = processors().map_or_else(|| shell(allowed), |list| shell(&format!("taskset -c {list} {allowed}")));
         let lowest = format!("nice -n 19 sh -c '{} nice'", considerate(None, false));
         assert_eq!(shell(&lowest), "19", "a run doesn't get a higher priority than autoreview has");
-        let first = own_processors.split(['-', ',']).next().unwrap();
-        assert_eq!(shell(&(considerate(Some(first), false) + allowed)), first);
+        let first = usable_processors()[0].to_string();
+        assert_eq!(shell(&(considerate(Some(&first), false) + allowed)), first);
         for kind in kinds() {
             let (_, text) = run(kind, &format!("cat /proc/self/oom_score_adj; nice; {allowed}"));
             let parts: Vec<_> = text.split(' ').collect();
@@ -515,7 +519,7 @@ mod tests {
             if own_nice == "0" {
                 assert_eq!(parts[1], "10", "{kind:?}");
             }
-            let count = |list: &str| all_but_one(list).map(|list| list.split(',').count());
+            assert_eq!(parts[2], expected, "{kind:?}");
             if kind == SandboxKind::Bubblewrap && Path::new("/proc/self/autogroup").exists() {
                 // The system refuses a second change within a tenth of a second.
                 let is_low = || {
@@ -524,19 +528,14 @@ mod tests {
                 };
                 assert!((0..20).any(|_| is_low()), "{kind:?}");
             }
-            // As if the one that is left free were there too.
-            let expected = count(&own_processors);
-            assert!(expected.is_none() || count(&format!("{},9999", parts[2])) == expected, "{kind:?}: {text}");
         }
     }
 
     #[test]
     fn one_processor_is_left_free() {
-        assert_eq!(all_but_one("\t0-7\n").as_deref(), Some("0,1,2,3,4,5,6"));
-        assert_eq!(all_but_one("2,4-8,10,12").as_deref(), Some("2,4,5,6,7,8,10"));
-        for few in ["0-6", "5", "", "x", "0-"] {
-            assert_eq!(all_but_one(few), None, "{few}");
-        }
+        assert_eq!(all_but_one((0..8).collect()).as_deref(), Some("0,1,2,3,4,5,6"));
+        assert_eq!(all_but_one(vec![2, 4, 5, 6, 7, 8, 10, 12]).as_deref(), Some("2,4,5,6,7,8,10"));
+        assert_eq!((all_but_one((0..7).collect()), all_but_one(Vec::new())), (None, None));
     }
 
     #[test]
