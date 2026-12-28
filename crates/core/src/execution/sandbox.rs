@@ -9,6 +9,8 @@ use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use super::cargo_settings::CargoSettings;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SandboxKind {
     /// `bwrap`: read-only root, writable scratch dirs, no network.
@@ -313,6 +315,7 @@ fn shell_with_own_processes() -> Command {
 
 /// A `Command` that runs `shell` through `sh -c` inside the sandbox.
 pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
+    let mut cargo_settings = String::new();
     let (mut command, has_own_session) = match spec.kind {
         SandboxKind::Bubblewrap => {
             let mut bwrap = read_only_system();
@@ -327,7 +330,11 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
                     bwrap.arg("--ro-bind-try").arg(dir).arg(place);
                 }
             }
-            for dir in spec.readable.iter().map(|path| without_var_run(path)) {
+            // The first shell writes them to the empty home directory, where no
+            // other run finds them.
+            let settings = dirs::home_dir().and_then(|home| CargoSettings::read(&home)).unwrap_or_default();
+            cargo_settings = settings.text;
+            for dir in spec.readable.iter().chain(&settings.directories).map(|path| without_var_run(path)) {
                 bwrap.arg("--ro-bind-try").arg(&dir).arg(&dir);
             }
             // Bound last, so a checkout under /tmp or the home directory
@@ -355,8 +362,10 @@ pub fn command(shell: &str, spec: &SandboxSpec<'_>) -> Command {
         SandboxKind::Unshare if !spec.network => unshared_shell(),
         SandboxKind::Unshare | SandboxKind::None => (Command::new("sh"), false),
     };
-    let script = considerate(processors(), has_own_session) + "exec sh -c \"$1\"";
-    command.args(["-c", &script, "sh", shell]);
+    // Not if the user shows the file itself with `readablePaths`.
+    let write_settings = "[ -z \"$2\" ] || { printf %s \"$2\" > \"$HOME/.cargo/config.toml\"; } 2> /dev/null; ";
+    let script = considerate(processors(), has_own_session) + write_settings + "exec sh -c \"$1\"";
+    command.args(["-c", &script, "sh", shell, &cargo_settings]);
     command.current_dir(spec.cwd);
     command.env_clear();
     command.envs(spec.env.iter().map(|(key, value)| (key, value)));
@@ -388,8 +397,8 @@ mod tests {
         assert!(args.windows(3).any(|w| w == ["--bind", "/tmp/copy", "/tmp/scratch/head"]));
         assert!(args.windows(2).any(|w| w == ["--cap-drop", "ALL"]));
         assert!(args.contains(&"--unshare-net".to_string()));
-        assert_eq!(args[args.len() - 5..args.len() - 3], ["sh", "-c"]);
-        assert_eq!(args[args.len() - 2..], ["sh", "cargo test x"]);
+        assert_eq!(args[args.len() - 6..args.len() - 4], ["sh", "-c"]);
+        assert_eq!(args[args.len() - 3..args.len() - 1], ["sh", "cargo test x"]);
         if let Some(home) = dirs::home_dir() {
             let home = home.to_string_lossy().into_owned();
             let hidden = args.windows(2).position(|w| w == ["--tmpfs", home.as_str()]).expect("home is hidden");
@@ -608,6 +617,56 @@ mod tests {
             // Two can be the same by chance.
             assert!(ids.len() > 1, "{kind:?}: {ids:?}");
         }
+    }
+
+    /// In a process of its own, as it needs another home directory.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_build_finds_packages_where_the_user_does() {
+        const INNER: &str = "AUTOREVIEW_TEST_INNER";
+        let has_cargo = works(Command::new("cargo").arg("--version"));
+        if detect() != SandboxKind::Bubblewrap || !has_cargo {
+            return;
+        }
+        if std::env::var_os(INNER).is_none() {
+            let home = tempfile::tempdir().unwrap();
+            let real_home = dirs::home_dir().unwrap();
+            let rustup = std::env::var_os("RUSTUP_HOME").map_or(real_home.join(".rustup"), PathBuf::from);
+            let name = "execution::sandbox::tests::a_build_finds_packages_where_the_user_does";
+            let mut again = Command::new(std::env::current_exe().unwrap());
+            again.args(["--exact", name, "--nocapture"]).env(INNER, "1").env("HOME", home.path());
+            let output = again.env("RUSTUP_HOME", rustup).env_remove("CARGO_HOME").output().unwrap();
+            assert!(output.status.success(), "{}", String::from_utf8_lossy(&[output.stdout, output.stderr].concat()));
+            return;
+        }
+        let home = dirs::home_dir().unwrap();
+        let write = |path: &str, text: &str| {
+            let path = home.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        let package = |name: &str, more: &str| format!("[package]\nname = \"{name}\"\nversion = \"1.0.0\"\nedition = \"2021\"\n{more}");
+        write("vendor/theirs/Cargo.toml", &package("theirs", ""));
+        write("vendor/theirs/src/lib.rs", "");
+        write("vendor/theirs/.cargo-checksum.json", "{\"files\": {}}");
+        write("ours/Cargo.toml", &package("ours", "[dependencies]\ntheirs = \"1\"\n"));
+        write("ours/src/lib.rs", "");
+        write(".cargo/registry/x", "");
+        let sources = "[source.crates-io]\nreplace-with = \"vendored\"\n[source.vendored]\ndirectory = \"vendor\"\n";
+        write(".cargo/config.toml", &format!("{sources}[registry]\ntoken = \"secret\"\n"));
+        let checkout = home.join("ours");
+        let env: Vec<_> = ["PATH", "HOME", "RUSTUP_HOME"].iter().map(|name| (name.into(), std::env::var_os(name).unwrap())).collect();
+        let writable = [Mount { from: checkout.clone(), at: checkout.clone() }];
+        let run = |readable: &[PathBuf], shell: &str| {
+            let spec = SandboxSpec { kind: SandboxKind::Bubblewrap, cwd: &checkout, writable: &writable, installed: &[], network: false, env: &env, readable };
+            let output = command(shell, &spec).stdin(Stdio::null()).output().unwrap();
+            (output.status.success(), String::from_utf8([output.stdout, output.stderr].concat()).unwrap())
+        };
+        let (is_built, text) = run(&[], "cat ~/.cargo/config.toml; cargo check --offline");
+        assert!(is_built && text.contains("vendored") && !text.contains("secret"), "{text}");
+        // The user's own file is left alone, and wins where it is shown.
+        let (is_same, text) = run(&[home.join(".cargo/config.toml")], "cat ~/.cargo/config.toml");
+        assert!(is_same && text.contains("secret") && !text.contains("Read-only"), "{text}");
     }
 
     #[test]

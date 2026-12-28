@@ -454,6 +454,9 @@ A test run executes code from the reviewed change, build scripts included.
   runners shorten and split long values. Values shorter than 6 characters
   stay, and a test that encodes the value or prints it as bytes can still
   show it, so pass only test credentials.
+- `bwrap` hides `~/.cargo/config.toml` too, as it can hold tokens. A build gets only
+  what says where packages come from: `source`, and the `index` of each entry in
+  `registries`. Addresses with a password are left out.
 - `bwrap` also hides `/run`, where services such as Docker and the desktop
   session keep their sockets. If tests need one, such as a local
   PostgreSQL's in `/run/postgresql`, add its directory to `readablePaths`.
