@@ -23,6 +23,10 @@ pub(super) fn groups(repo: &Path, changed: &[String]) -> Vec<Group> {
             continue;
         }
         let parent = relative.parent().unwrap_or(Path::new(""));
+        // Git knows no file behind a linked directory: this one was deleted.
+        if parent.ancestors().any(|dir| repo.join(dir).is_symlink()) {
+            continue;
+        }
         let context = parent
             .ancestors()
             .find(|dir| {
@@ -76,4 +80,23 @@ fn make_group(repo: &Path, context: Option<PathBuf>, files: Vec<String>) -> Grou
 pub(super) fn normalize(path: &Path) -> String {
     path.to_string_lossy()
         .replace(std::path::MAIN_SEPARATOR, "/")
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_behind_a_linked_directory_is_left_out() {
+        let all = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(all.path().join("real/mod")).unwrap();
+        std::fs::write(all.path().join("real/mod/go.mod"), "module x").unwrap();
+        std::fs::write(all.path().join("real/mod/b.go"), "package x").unwrap();
+        // The checkout itself can be reached through a link, as on macOS.
+        let repo = all.path().join("repo");
+        std::os::unix::fs::symlink("real", &repo).unwrap();
+        std::os::unix::fs::symlink("mod", repo.join("a")).unwrap();
+        let all = groups(&repo, &["a/b.go".into(), "mod/b.go".into()]);
+        assert_eq!(all.iter().map(|group| (group.root.clone(), group.files.clone())).collect::<Vec<_>>(), [(repo.join("mod"), vec!["b.go".to_owned()])]);
+    }
 }
