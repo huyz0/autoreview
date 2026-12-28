@@ -17,11 +17,16 @@ pub struct CargoSettings {
     pub directories: Vec<PathBuf>,
 }
 
-/// Those below `home`, empty if there are none that a build needs.
-pub fn read(home: &Path) -> CargoSettings {
+/// Those in `cargo_home`, such as `~/.cargo`, empty if there are none that a
+/// build needs.
+pub fn read(cargo_home: &Path) -> CargoSettings {
     // Cargo prefers the old name if both are there.
-    let text = ["config", "config.toml"].iter().find_map(|name| std::fs::read_to_string(home.join(".cargo").join(name)).ok());
-    text.and_then(|text| reduce(&text, home, |path| path.canonicalize().ok())).unwrap_or_default()
+    let text = ["config", "config.toml"].iter().find_map(|name| std::fs::read_to_string(cargo_home.join(name)).ok());
+    let base = cargo_home.parent().unwrap_or(cargo_home);
+    let real = |path: &Path| path.canonicalize().ok();
+    // Else all of the home directory would be visible.
+    let home = dirs::home_dir().and_then(|home| real(&home)).unwrap_or_else(|| base.to_path_buf());
+    text.and_then(|text| reduce(&text, base, &home, real)).unwrap_or_default()
 }
 
 /// A named entry of a table, with the keys and values to pass on.
@@ -30,9 +35,10 @@ struct Entry<'a> {
     values: Vec<(&'a str, String)>,
 }
 
-/// `real` gives the path of a directory without links, which bwrap can't mount
-/// everywhere.
-fn reduce(text: &str, home: &Path, real: impl Fn(&Path) -> Option<PathBuf>) -> Option<CargoSettings> {
+/// `base` is the directory that Cargo reads paths from. One with packages must
+/// not have `home` in it. `real` gives the path of a directory without links,
+/// which bwrap can't mount everywhere.
+fn reduce(text: &str, base: &Path, home: &Path, real: impl Fn(&Path) -> Option<PathBuf>) -> Option<CargoSettings> {
     let all = Document::parse(text).ok()?;
     let mut settings = CargoSettings::default();
     let registries = entries(all.get("registries"), &["index", "protocol"], |_, value| Some(value.to_string()));
@@ -40,12 +46,9 @@ fn reduce(text: &str, home: &Path, real: impl Fn(&Path) -> Option<PathBuf>) -> O
         if !DIRECTORIES.contains(&key) {
             return Some(value.to_string());
         }
-        // Cargo reads it from the directory with `.cargo`.
-        let directory = real(&home.join(value))?;
-        // Else all of the home directory would be visible.
-        let is_above = real(home)?.starts_with(&directory);
+        let directory = real(&base.join(value))?;
         // Cargo refuses the same directory twice.
-        if is_above || settings.directories.contains(&directory) {
+        if home.starts_with(&directory) || settings.directories.contains(&directory) {
             return None;
         }
         let text = directory.to_str()?.to_string();
@@ -83,7 +86,7 @@ fn entries<'a>(table: Option<&'a Item>, keys: &[&'static str], mut pass_on: impl
 
 /// Whether an address seems to hold a password or token: as the user, in the
 /// query or as a part of the path. The user of SSH is only a name.
-fn has_secret(address: &str) -> bool {
+pub fn has_secret(address: &str) -> bool {
     let Some((scheme, rest)) = address.split_once("://") else { return false };
     let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
     let user = host.rsplit_once('@').map(|(user, _)| user);
@@ -106,7 +109,7 @@ mod tests {
     use super::*;
 
     fn parse(text: &str) -> CargoSettings {
-        reduce(text, Path::new("/home/me"), |path| (!path.ends_with("gone")).then(|| path.components().collect())).unwrap()
+        reduce(text, Path::new("/home/me"), Path::new("/home/me"), |path| (!path.ends_with("gone")).then(|| path.components().collect())).unwrap()
     }
 
     #[test]

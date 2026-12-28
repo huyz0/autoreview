@@ -7,6 +7,8 @@
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 
+use super::cargo_settings::has_secret;
+
 pub type Variables = Vec<(OsString, OsString)>;
 
 /// Variables that build tools need to find themselves and each other.
@@ -73,6 +75,10 @@ fn passes(name: &str, value: &OsStr) -> bool {
     if name == "GOFLAGS" {
         let value = value.to_string_lossy();
         return !value.contains("-modfile") && !value.contains("-overlay");
+    }
+    // The address of a registry, which its packages name.
+    if name.starts_with("CARGO_REGISTRIES_") && name.ends_with("_INDEX") {
+        return value.to_str().is_some_and(|address| !has_secret(address));
     }
     PASSED.iter().any(|passed| same_name(passed, name))
         || PASSED_PREFIXES.iter().any(|prefix| name.starts_with(prefix))
@@ -185,6 +191,9 @@ mod tests {
             ("MISE_NODE_VERSION", "22"),
             ("MISE_GITHUB_TOKEN", "ghp_y"),
             ("CARGO_REGISTRY_TOKEN", "cio"),
+            ("CARGO_REGISTRIES_OURS_TOKEN", "cio"),
+            ("CARGO_REGISTRIES_OURS_INDEX", "sparse+https://example.com/index/"),
+            ("CARGO_REGISTRIES_THEIRS_INDEX", "https://me:secret@example.com/index"),
             ("CC_wasm32_wasip1", "clang"),
             ("CC_TEST_REPORTER_ID", "abc"),
             ("GITHUB_TOKEN", "ghp_x"),
@@ -193,7 +202,7 @@ mod tests {
             ("DATABASE_URL", "postgres://localhost/test"),
         ]);
         let built = build(parent.into_iter(), &["DATABASE_URL".to_string()], Vec::new());
-        assert_eq!(names(&built), ["PATH", "LC_ALL", "MISE_NODE_VERSION", "CC_wasm32_wasip1", "DATABASE_URL"]);
+        assert_eq!(names(&built), ["PATH", "LC_ALL", "MISE_NODE_VERSION", "CARGO_REGISTRIES_OURS_INDEX", "CC_wasm32_wasip1", "DATABASE_URL"]);
     }
 
     #[test]
