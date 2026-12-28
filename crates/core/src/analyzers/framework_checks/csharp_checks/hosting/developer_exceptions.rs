@@ -3,7 +3,7 @@ use std::path::Path;
 use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
-use super::super::{is_trivia, sole_child};
+use super::super::{file_items, is_trivia, sole_child};
 use super::pipeline::{
     call_owner, minimal_app, owns_zero_argument_call, statement_call, stock_middleware,
 };
@@ -133,7 +133,7 @@ fn legacy_middleware<'tree>(
     root: Node<'tree>,
     builder_names: &Names,
 ) -> Option<(Node<'tree>, [Node<'tree>; 3])> {
-    if children(root)
+    if file_items(root)
         .any(|node| node.kind() == "global_statement" || node.kind().starts_with("preproc_"))
     {
         return None;
@@ -158,7 +158,7 @@ fn legacy_middleware<'tree>(
     {
         return None;
     }
-    let mut mains = children(root)
+    let mut mains = file_items(root)
         .filter(|node| node.kind() == "class_declaration")
         .filter_map(|node| node.child_by_field_name("body"))
         .flat_map(children)
@@ -234,7 +234,7 @@ fn legacy_middleware<'tree>(
     if startup.kind() != "identifier" || generic.next().is_some() {
         return None;
     }
-    let mut methods = children(root)
+    let mut methods = file_items(root)
         .filter(|node| {
             node.kind() == "class_declaration"
                 && node

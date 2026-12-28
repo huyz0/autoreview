@@ -4,7 +4,7 @@ use autoreview_schema::{AgentFinding, Location};
 use tree_sitter::Node;
 
 use super::super::{
-    binding_initializer, children, compact, descendants, is_trivia, location, member_owner, parser_for,
+    binding_initializer, children, compact, descendants, file_items, is_trivia, location, member_owner, parser_for,
     read_snapshot_file, sole_child, text, Language, Rule,
 };
 use super::pipeline::{call_owner, owns_zero_argument_call, statement_call, stock_middleware};
@@ -77,11 +77,14 @@ pub(super) fn findings(
         .filter(|class| {
             class.kind() == "class_declaration"
                 && class.parent().is_some_and(|parent| {
-                    matches!(parent.kind(), "compilation_unit" | "declaration_list")
+                    matches!(
+                        parent.kind(),
+                        "compilation_unit" | "declaration_list" | "file_scoped_namespace_declaration"
+                    )
                 })
                 && !std::iter::successors(class.parent(), Node::parent).any(|parent| {
                     parent.kind().ends_with("_declaration")
-                        && parent.kind() != "namespace_declaration"
+                        && !parent.kind().ends_with("namespace_declaration")
                 })
                 && class
                     .child_by_field_name("name")
@@ -532,7 +535,7 @@ fn known_inert_local(name: Node<'_>, tree: Node<'_>, source: &str) -> bool {
     }) {
         return false;
     }
-    children(tree).any(|class| {
+    file_items(tree).any(|class| {
         class.kind() == "class_declaration"
             && class
                 .child_by_field_name("name")

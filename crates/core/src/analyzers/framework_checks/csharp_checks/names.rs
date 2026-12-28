@@ -2,7 +2,10 @@ use std::{collections::HashSet, path::Path};
 
 use tree_sitter::Node;
 
-use super::{children, compact, descendants, parser_for, read_snapshot_file, text, Language};
+use super::{
+    at_file_level, children, compact, descendants, file_items, parser_for, read_snapshot_file,
+    skipped_code, text, Language,
+};
 
 pub(super) struct Names {
     namespace: &'static str,
@@ -55,10 +58,21 @@ impl Names {
     }
 
     fn observe(&mut self, tree: Node<'_>, source: &str, current: bool) {
+        self.observe_tree(tree, source, current, current);
+        if let Some(skipped) = skipped_code(tree, source) {
+            let parsed = parser_for(Language::CSharp).and_then(|mut parser| parser.parse(&skipped, None));
+            if let Some(parsed) = parsed {
+                self.observe_tree(parsed.root_node(), &skipped, current, false);
+            }
+        }
+    }
+
+    /// `imports` tells whether the directives of this code are in effect in the current file.
+    fn observe_tree(&mut self, tree: Node<'_>, source: &str, current: bool, imports: bool) {
         for node in descendants(tree) {
             if node.kind() == "using_directive" {
                 let directive = compact(node, source);
-                if directive.starts_with("globalusing") || (current && node.parent() == Some(tree))
+                if directive.starts_with("globalusing") || (imports && at_file_level(node, tree))
                 {
                     let using = directive.strip_prefix("global").unwrap_or(&directive);
                     let namespace = using
@@ -155,7 +169,7 @@ impl Names {
         if reference.kind() != "identifier" {
             return None;
         }
-        children(root).find(|node| {
+        file_items(root).find(|node| {
             if node.kind() != "using_directive" {
                 return false;
             }

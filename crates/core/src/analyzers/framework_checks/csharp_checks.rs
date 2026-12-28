@@ -59,7 +59,7 @@ pub(super) fn inspect(
     findings.extend(x509::inspect(root, path, source, syntax));
     findings.extend(x509::inspect_callbacks(root, path, source, syntax));
     if !source.contains("Epsilon") {
-        return findings;
+        return without_partly_read(findings, syntax);
     }
     let mut names = StandardNames::default();
     names.observe(syntax, source, true);
@@ -69,7 +69,57 @@ pub(super) fn inspect(
             .filter(|node| tolerance_comparison(*node, source, &names).is_some())
             .map(|node| DOUBLE_EPSILON.finding(location(path, node, source), Vec::new())),
     );
+    without_partly_read(findings, syntax)
+}
+
+/// Drops findings in members of which the grammar skipped a part, from `#else` or
+/// `#elif` on. The checks look at the rest of a member before they report something
+/// in it, such as for a later assignment.
+fn without_partly_read(mut findings: Vec<AgentFinding>, root: Node<'_>) -> Vec<AgentFinding> {
+    if findings.is_empty() {
+        return findings;
+    }
+    let members: Vec<_> = descendants(root)
+        .filter(|node| node.kind() == "preproc_else")
+        .filter_map(|skipped| {
+            std::iter::successors(Some(skipped), Node::parent).find(|node| {
+                node.parent().is_some_and(|parent| parent.kind() == "declaration_list")
+            })
+        })
+        .map(|member| member.start_position().row as u32 + 1..=member.end_position().row as u32 + 1)
+        .collect();
+    findings.retain(|finding| {
+        !members.iter().any(|lines| lines.contains(&finding.location.range.start_line))
+    });
     findings
+}
+
+/// The code that the grammar skips, from each `#else` or `#elif` on, without the lines
+/// of directives.
+fn skipped_code(root: Node<'_>, source: &str) -> Option<String> {
+    let lines: Vec<_> = descendants(root)
+        .filter(|node| node.kind() == "preproc_else")
+        .flat_map(|node| text(node, source).lines())
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect();
+    (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+/// The declarations and directives of a file, also those that follow `namespace Name;`.
+fn file_items(root: Node<'_>) -> impl Iterator<Item = Node<'_>> {
+    children(root).flat_map(|node| {
+        let within = is_file_scoped_namespace(node).then(|| children(node));
+        std::iter::once(node).chain(within.into_iter().flatten())
+    })
+}
+
+/// Whether `node` is one of `file_items`.
+fn at_file_level(node: Node<'_>, root: Node<'_>) -> bool {
+    node.parent().is_some_and(|parent| parent == root || is_file_scoped_namespace(parent))
+}
+
+fn is_file_scoped_namespace(node: Node<'_>) -> bool {
+    node.kind() == "file_scoped_namespace_declaration"
 }
 
 #[derive(Default)]
@@ -84,6 +134,17 @@ struct StandardNames {
 
 impl StandardNames {
     fn observe(&mut self, root: Node<'_>, source: &str, current: bool) {
+        self.observe_tree(root, source, current);
+        if let Some(skipped) = skipped_code(root, source) {
+            let tree = parser_for(Language::CSharp).and_then(|mut parser| parser.parse(&skipped, None));
+            if let Some(tree) = tree {
+                // Declared under a condition, but not imported for sure.
+                self.observe_tree(tree.root_node(), &skipped, false);
+            }
+        }
+    }
+
+    fn observe_tree(&mut self, root: Node<'_>, source: &str, current: bool) {
         let file_namespace = children(root)
             .find(|node| node.kind() == "file_scoped_namespace_declaration")
             .and_then(|node| node.child_by_field_name("name"))
@@ -100,7 +161,7 @@ impl StandardNames {
             }) {
                 self.local_system = true;
             }
-            if current && node.kind() == "using_directive" && node.parent() == Some(root) {
+            if current && node.kind() == "using_directive" && at_file_level(node, root) {
                 self.system_import |= matches!(
                     compact(node, source).as_str(),
                     "usingSystem;"
@@ -547,5 +608,84 @@ class Check {
             .map(|hit| hit.location.range.start_line)
             .collect();
         assert_eq!(lines, [7]);
+    }
+
+    fn rules(files: &[(&str, &str)]) -> Vec<(String, u32)> {
+        let root = tempfile::tempdir().unwrap();
+        for (path, source) in files {
+            std::fs::write(root.path().join(path), source).unwrap();
+        }
+        let (path, source) = files[0];
+        let syntax = parser_for(Language::CSharp).unwrap().parse(source, None).unwrap();
+        assert!(!syntax.root_node().has_error(), "{source}");
+        inspect(root.path(), path, source, syntax.root_node())
+            .into_iter()
+            .map(|hit| (hit.source.rule_id.unwrap(), hit.location.range.start_line))
+            .collect()
+    }
+
+    #[test]
+    fn a_namespace_for_the_whole_file_changes_nothing() {
+        let usings = "using System;\nusing System.Security.Cryptography;\n";
+        let class = "class Check {\n    bool Near(double a, double b) => Math.Abs(a - b) < double.Epsilon;\n    void Encrypt() => DES.Create();\n}\n";
+        let expected = [("csharp-obsolete-symmetric-cipher".to_owned(), 6), (DOUBLE_EPSILON.id.to_owned(), 5)];
+        for source in [format!("\n{usings}{class}"), format!("{usings}namespace App;\n{class}"), format!("namespace App;\n{usings}{class}")] {
+            assert_eq!(rules(&[("Check.cs", &source)]), expected, "{source}");
+        }
+
+        let program = r#"using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Hosting;
+namespace Shop;
+public class Program {
+    public static void Main(string[] args) {
+        Host.CreateDefaultBuilder(args).ConfigureWebHostDefaults(web => web.UseStartup<Startup>()).Build().Run();
+    }
+}
+public class Startup {
+    public void Configure(IApplicationBuilder app, IWebHostEnvironment env) {
+        if (!env.IsDevelopment()) {
+            app.UseDeveloperExceptionPage();
+        }
+    }
+}
+"#;
+        for source in [program.to_owned(), program.replace("namespace Shop;", "")] {
+            assert_eq!(rules(&[("Program.cs", &source)]).len(), 1, "{source}");
+        }
+        let conditional = program.replace("public class Startup", "#if LEGACY\n#endif\npublic class Startup");
+        assert!(rules(&[("Program.cs", &conditional)]).is_empty());
+    }
+
+    #[test]
+    fn code_after_else_can_keep_a_check_quiet() {
+        let key = r#"using System;
+using System.Security.Cryptography;
+class Keys {
+    void Make(Aes aes, RandomNumberGenerator secure) {
+        var random = new Random();
+        byte[] key = new byte[32];
+#if DEBUG
+        random.NextBytes(key);
+#else
+        secure.GetBytes(key);
+#endif
+        aes.Key = key;
+    }
+    void Other() {
+        DES.Create();
+    }
+}
+"#;
+        let cipher = |line| [("csharp-obsolete-symmetric-cipher".to_owned(), line)];
+        assert_eq!(rules(&[("Keys.cs", key)]), cipher(15));
+        assert_eq!(rules(&[("Keys.cs", &key.replace("#else\n        secure.GetBytes(key);\n", ""))]).len(), 2);
+
+        let user = "using System.Security.Cryptography;\nclass User { void Run() => DES.Create(); }\n";
+        assert_eq!(rules(&[("User.cs", user)]), cipher(2));
+        for branch in ["#else", "#elif OTHER", "#elif OTHER\n#else"] {
+            let own = format!("#if MODERN\nclass Unrelated {{ }}\n{branch}\nclass DES {{ }}\n#endif\n");
+            assert!(rules(&[("User.cs", user), ("Own.cs", &own)]).is_empty(), "{branch}");
+        }
     }
 }
