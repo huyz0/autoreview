@@ -392,6 +392,17 @@ pub(super) fn git_path_value(repo_root: &Path, args: &[&str]) -> anyhow::Result<
         .to_owned())
 }
 
+/// Mode and object id of `path` at `commit`, if it is there.
+pub(super) fn tree_entry(repo_root: &Path, commit: &str, path: &str) -> anyhow::Result<Option<(String, String)>> {
+    // `--format` would need Git 2.36.
+    let entry = git_path_value(repo_root, &["ls-tree", "--full-tree", commit, "--", path])?;
+    let mut fields = entry.split_whitespace();
+    Ok(match (fields.next(), fields.nth(1)) {
+        (Some(mode), Some(object)) => Some((mode.to_owned(), object.to_owned())),
+        _ => None,
+    })
+}
+
 pub(super) fn git_bytes(repo_root: &Path, args: &[&str]) -> anyhow::Result<Vec<u8>> {
     let output = Command::new("git")
         .args(args)

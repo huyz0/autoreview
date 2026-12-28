@@ -355,7 +355,8 @@ started when
 - it takes longer than `runTimeoutSec`,
 - its processes use more than `limits.memoryMb` together: by default three
   quarters of the memory that the computer or the container has,
-- it has more than `limits.processes` processes (2048),
+- it has more than `limits.processes` processes (2048), or on macOS, no more programs
+  can be started,
 - little memory is left on the computer or in the container, whatever uses it:
   less than a tenth, or 2 GB if that is less. Swap doesn't count as memory. If there
   was little when the run started, half of that has to stay free,
@@ -381,8 +382,29 @@ Of long output, autoreview keeps only the start and the end in its own memory.
 
 How much is left of the memory is only known on Linux. On macOS the other limits
 hold, and on Windows only the time. With the sandboxes `none` and `unshare`, processes
-that a run left behind are stopped when it ends, unless one hid by starting another
-in a new session within a second.
+that a run left behind are stopped when it ends. On macOS one isn't found that was
+started in a new session by another, which ended within a second.
+
+This is for code that uses too much by mistake. Without bubblewrap, code that means to
+get around it can, for example by starting itself again and again.
+
+Clippy and golangci-lint build the reviewed code too, and Clippy runs its build
+scripts and macros, in every review and not only with `--execute`. The same limits
+hold for each run of them, with these differences:
+
+- they get `linterTimeoutSec`,
+- `limits.memoryMb` has no default for them, and half as much memory and disk has to
+  stay free, as the build of a large project can need most of a small computer,
+- what they leave running goes on, such as the server of a compiler cache, unless they
+  are stopped,
+- the disks with the checkout, the home directory, and the target and cache directories
+  that environment variables name (such as `CARGO_TARGET_DIR`, `GOCACHE` and
+  `XDG_CACHE_HOME`) are watched, but not one that only a settings file names,
+- on macOS, a process that a build script starts through another one, which ends within
+  a second or two, isn't found. It is neither counted nor stopped.
+
+The report's coverage says if one was stopped (`tool_failed`). What Clippy had found by
+then is reported. They don't run in a sandbox.
 
 A test that gets an error from its own runtime for want of memory, such as
 Node's heap limit or Python's `MemoryError`, has failed as any other. So has one
@@ -449,6 +471,7 @@ execution:
   probeTiers: [deep]   # triage tiers that get probe tests
   runTimeoutSec: 120   # per test run, build included
   setupTimeoutSec: 900 # for the builds before the first test (Rust and Go)
+  linterTimeoutSec: 1800 # per run of Clippy or golangci-lint, in every review; 0: no limit
   flakeRuns: 3         # head runs that must all fail, and base runs that must all pass
   repairRounds: 3      # rounds to fix a test that does not build
   network: false

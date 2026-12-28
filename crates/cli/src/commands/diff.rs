@@ -297,6 +297,14 @@ fn collect_static(
             &run.facts.head_ref,
         )
     });
+    let execution = super::execution_settings::load_execution(&run.options.repo_root, &run.facts.base_ref, &run.facts.head_ref);
+    // The defaults check as much, so this is no gap of the review.
+    let execution = execution.map(|(config, _)| config).unwrap_or_else(|error| {
+        if changed_files.iter().any(|path| path.ends_with(".rs") || path.ends_with(".go")) {
+            println!("  [note] linters run with the default limits, as the execution settings could not be read: {error:#}");
+        }
+        Default::default()
+    });
     let mut collected = super::static_review::collect(
         super::static_review::ReviewInput {
             repo_root: &run.options.repo_root,
@@ -307,6 +315,7 @@ fn collect_static(
             artifact_checks: &run.config.artifact_checks,
             semgrep: run.semgrep,
             spring: &run.config.spring,
+            execution: &execution,
             changed_lines: run
                 .changed_lines
                 .filter(|_| run.options.changed_lines && source_root == run.source_root),

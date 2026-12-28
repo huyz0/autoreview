@@ -4,7 +4,7 @@
 //! about the code under review.
 
 use std::io::Read;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Command, ExitStatus, Stdio};
 use std::sync::{mpsc, Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -124,19 +124,6 @@ impl Reader {
     }
 }
 
-#[cfg(unix)]
-fn start(command: &mut Command) -> std::io::Result<Child> {
-    use std::os::unix::process::CommandExt;
-    // Its own process group, so a timeout can stop the build tools the
-    // shell started, not just the shell.
-    command.process_group(0).spawn()
-}
-
-#[cfg(not(unix))]
-fn start(command: &mut Command) -> std::io::Result<Child> {
-    command.spawn()
-}
-
 const OMITTED: &str = "bytes omitted ...]";
 
 /// `omitted` is how much was left out of `text` before.
@@ -181,10 +168,12 @@ pub fn run_test(
 ) -> anyhow::Result<TestRun> {
     let started = Instant::now();
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let mut child = start(&mut command)?;
+    // Its own process group, which can be ended at once.
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let (mut child, mut watch) = limits.start(&mut command)?;
     let stdout = Reader::new(child.stdout.take());
     let stderr = Reader::new(child.stderr.take());
-    let mut watch = limits.watch(child.id());
     let deadline = started + timeout;
     let end = loop {
         if let Some(status) = child.try_wait()? {

@@ -5,8 +5,10 @@ use std::process::Command;
 use serde::Deserialize;
 
 use autoreview_schema::{
-    AgentFinding, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
+    AgentFinding, ExecutionConfig, FindingSource, FindingSourceKind, Location, LocationRange, Severity, Side,
 };
+
+use crate::execution::run_linter;
 
 mod targets;
 
@@ -212,23 +214,30 @@ fn run_golangci_lint_once(
     repo_root: &Path,
     go_files: &[&str],
     targets: &[&str],
+    config: &ExecutionConfig,
 ) -> Result<Option<Vec<AgentFinding>>, GolangciRunError> {
     let temp_dir = tempfile::tempdir().map_err(|err| GolangciRunError::Other(err.into()))?;
     let json_path = temp_dir.path().join("golangci-out.json");
 
-    let output = match Command::new("golangci-lint")
+    let mut command = Command::new("golangci-lint");
+    command
         .arg("run")
         .arg("--output.json.path")
         .arg(&json_path)
         .arg("--")
         .args(targets)
-        .current_dir(repo_root)
-        .output()
-    {
-        Ok(output) => output,
+        .current_dir(repo_root);
+    let run = match run_linter(&mut command, repo_root, config) {
+        Ok(run) => run,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(err) => return Err(GolangciRunError::Other(err.into())),
     };
+
+    if let Some(why) = run.stopped {
+        // Another run would be stopped as well.
+        return Err(GolangciRunError::Other(anyhow::anyhow!("it was {why}")));
+    }
+    let output = run.output;
 
     // golangci-lint exits non-zero whenever it finds any issues at all —
     // that's the normal case, not a tool failure. Only treat it as a real
@@ -320,16 +329,17 @@ fn filter_findings(
 /// Retries up to `GOLANGCI_LINT_MAX_ATTEMPTS` times on the transient
 /// "produced no output at all" failure mode (see `GolangciRunError`); any
 /// other failure (a real config/compile problem) surfaces immediately,
-/// unretried.
+/// unretried. `config` has the limits of a run.
 pub fn run_golangci_lint(
     repo_root: &Path,
     changed_files: &[String],
+    config: &ExecutionConfig,
 ) -> anyhow::Result<Vec<AgentFinding>> {
     let mut findings = Vec::new();
     for group in targets::groups(repo_root, changed_files) {
         let files: Vec<_> = group.files.iter().map(String::as_str).collect();
         let targets: Vec<_> = group.targets.iter().map(String::as_str).collect();
-        let mut found = run_with_retries(&group.root, &files, &targets)?;
+        let mut found = run_with_retries(&group.root, &files, &targets, config)?;
         for finding in &mut found {
             finding.location.path = targets::normalize(&group.prefix.join(&finding.location.path));
         }
@@ -342,11 +352,12 @@ fn run_with_retries(
     repo_root: &Path,
     go_files: &[&str],
     targets: &[&str],
+    config: &ExecutionConfig,
 ) -> anyhow::Result<Vec<AgentFinding>> {
     let mut attempt = 0;
     loop {
         attempt += 1;
-        match run_golangci_lint_once(repo_root, go_files, targets) {
+        match run_golangci_lint_once(repo_root, go_files, targets, config) {
             Ok(None) => return Ok(vec![]),
             Ok(Some(findings)) => return Ok(findings),
             Err(GolangciRunError::Other(err)) => return Err(err),
@@ -363,6 +374,10 @@ fn run_with_retries(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn run_golangci_lint(repo_root: &Path, changed_files: &[String]) -> anyhow::Result<Vec<AgentFinding>> {
+        super::run_golangci_lint(repo_root, changed_files, &ExecutionConfig::default())
+    }
 
     #[test]
     fn a_suggested_fix_becomes_a_patch() {
@@ -573,6 +588,22 @@ mod tests {
         .unwrap();
         assert_eq!(findings.len(), 1);
         assert_eq!(findings[0].source.rule_id.as_deref(), Some("errcheck"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_run_that_uses_too_much_is_stopped_and_not_repeated() {
+        if !golangci_lint_available() {
+            return;
+        }
+        // New to its cache and large, so that it takes a while.
+        let id = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
+        let functions: String = (0..20_000).map(|at| format!("func F{id}_{at}(a int) int {{ return a + {at} }}\n")).collect();
+        let dir = write_go_module(&[("main.go", &format!("package main\n\nfunc main() {{}}\n\n{functions}"))]);
+        let mut config = ExecutionConfig::default();
+        config.limits.memory_mb = Some(5);
+        let err = super::run_golangci_lint(dir.path(), &["main.go".to_string()], &config).unwrap_err();
+        assert_eq!(err.to_string(), "it was stopped, as it used more than 5 MB of memory (execution.limits.memoryMb)");
     }
 
     #[test]

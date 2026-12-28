@@ -49,7 +49,7 @@ fn run_pipeline(
     let changed_paths: Vec<String> = facts.files.iter().map(|f| f.path.clone()).collect();
     let mut stage1 = Vec::new();
     stage1.extend(run_ast_grep(repo_root, &changed_paths, &[]).unwrap());
-    stage1.extend(run_golangci_lint(repo_root, &changed_paths).unwrap());
+    stage1.extend(run_golangci_lint(repo_root, &changed_paths, &Default::default()).unwrap());
     stage1.extend(autoreview_core::run_symindex_check(
         repo_root,
         &changed_paths,

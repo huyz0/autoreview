@@ -9,6 +9,8 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use autoreview_schema::LimitsConfig;
@@ -17,6 +19,9 @@ const GB: u64 = 1 << 30;
 const MB: u64 = 1 << 20;
 /// More than any build tool starts, on computers with many processors too.
 const PROCESSES: usize = 2048;
+/// An environment variable with another value in each run. What a run starts
+/// inherits it.
+const MARK: &str = "AUTOREVIEW_RUN";
 
 /// Why a run was stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,6 +30,8 @@ pub enum Stop {
     Memory(u64),
     /// It had more processes than this.
     Processes(usize),
+    /// No more programs could be started.
+    ProcessesLeft,
     /// Little of the computer's memory was left.
     MemoryLeft,
     /// Little of the disk was left that it writes to.
@@ -51,6 +58,7 @@ impl std::fmt::Display for Stop {
         match self {
             Self::Memory(limit) => write!(f, "stopped, as it used more than {} MB of memory (execution.limits.memoryMb)", limit / MB),
             Self::Processes(limit) => write!(f, "stopped, as it had more than {limit} processes (execution.limits.processes)"),
+            Self::ProcessesLeft => write!(f, "cut short, as the computer could not start more programs"),
             Self::MemoryLeft => write!(f, "cut short, as the computer was running out of memory"),
             Self::DiskLeft => write!(f, "cut short, as the disk was running full"),
             Self::System { is_oom: true } => write!(f, "killed by the system, as memory ran out"),
@@ -66,8 +74,8 @@ pub struct Limits {
     memory_reserve: Option<u64>,
     memory: Option<u64>,
     processes: Option<usize>,
-    /// Where the run writes to disk.
-    writes: Vec<PathBuf>,
+    /// Where the run writes to disk, and how much of that disk has to stay free.
+    writes: Vec<(PathBuf, u64)>,
 }
 
 impl Limits {
@@ -82,7 +90,20 @@ impl Limits {
             memory_reserve: left_memory(Path::new("/")).map(Space::reserve),
             memory: memory.filter(|limit| *limit > 0),
             processes: Some(processes).filter(|limit| *limit > 0),
-            writes,
+            writes: writes.into_iter().filter_map(|path| fixed_disk_reserve(&path).map(|reserve| (path, reserve))).collect(),
+        }
+    }
+
+    /// For a linter in an ordinary review. It is seldom at fault, and a large
+    /// project can need most of a small computer. So it may use all but the last
+    /// memory and disk, unless `config` names a limit.
+    pub(super) fn for_linter(config: &LimitsConfig, writes: Vec<PathBuf>) -> Self {
+        let half = |space: Space| space.reserve() / 2;
+        Self {
+            memory_reserve: left_memory(Path::new("/")).map(half),
+            memory: config.memory_mb.map(|limit| limit.saturating_mul(MB)).filter(|limit| *limit > 0),
+            writes: writes.into_iter().filter_map(|path| disk_space(&path).map(|(_, space)| (path, half(space)))).collect(),
+            ..Self::new(config, Vec::new())
         }
     }
 
@@ -91,9 +112,17 @@ impl Limits {
         Self { memory_reserve: Some(u64::MAX), ..Default::default() }
     }
 
-    /// Watches the run that `child` is the first process of.
-    pub(super) fn watch(&self, child: u32) -> Watch<'_> {
-        Watch { limits: self, family: Family::new(child), next_family: Instant::now(), oom_kills: oom_kills(Path::new("/")) }
+    /// Starts `command` and watches it.
+    pub(super) fn start(&self, command: &mut Command) -> std::io::Result<(Child, Watch<'_>)> {
+        static STARTED: AtomicU64 = AtomicU64::new(0);
+        let mark = format!("{}-{}", std::process::id(), STARTED.fetch_add(1, Ordering::Relaxed));
+        let child = command.env(MARK, &mark).spawn()?;
+        let family = Family { mark: Some(format!("{MARK}={mark}")), ..Family::new(child.id()) };
+        Ok((child, self.watch(family)))
+    }
+
+    fn watch(&self, family: Family) -> Watch<'_> {
+        Watch { limits: self, family, next_family: Instant::now(), oom_kills: oom_kills(Path::new("/")), failures: 0 }
     }
 
     /// What there is too little of for the run to go on.
@@ -102,7 +131,7 @@ impl Limits {
         if left.is_some_and(|(left, reserve)| left < reserve) {
             return Some(Stop::MemoryLeft);
         }
-        self.writes.iter().any(|path| is_full(path)).then_some(Stop::DiskLeft)
+        self.writes.iter().any(|(path, reserve)| disk_space(path).is_some_and(|(_, space)| space.left < *reserve)).then_some(Stop::DiskLeft)
     }
 }
 
@@ -127,6 +156,9 @@ pub(super) struct Watch<'a> {
     family: Family,
     next_family: Instant,
     oom_kills: Option<u64>,
+    /// How often in a row the processes could not be listed, as no program can
+    /// be started.
+    failures: u32,
 }
 
 impl Watch<'_> {
@@ -138,22 +170,42 @@ impl Watch<'_> {
             return shortage;
         }
         let processes = processes::all();
+        self.failures = if processes.is_err() { self.failures + 1 } else { 0 };
+        let processes = processes.unwrap_or_default();
         self.family.update(&processes);
-        let stop = self.family.over(&processes, self.limits);
+        // Once can be chance.
+        let stop = if self.failures > 2 { Some(Stop::ProcessesLeft) } else { self.family.over(&processes, self.limits) };
         // At most a twentieth of the time on a computer with many processes, but
         // soon again if it takes long because the run is making them.
         self.next_family = Instant::now() + (now.elapsed() * 20).clamp(processes::INTERVAL, Duration::from_secs(2));
         stop
     }
 
+    /// Why what is left of a run that ended by itself can't stay.
+    pub(super) fn look_at_rest(&mut self) -> Option<Stop> {
+        let processes = processes::all().unwrap_or_default();
+        self.family.update(&processes);
+        self.family.over(&processes, self.limits)
+    }
+
     /// Ends all that is left of the run.
     pub(super) fn end(&mut self) {
+        // They stand still first. Else what one starts just before its end has
+        // no parent that tells where it belongs.
+        self.family.update(&processes::all().unwrap_or_default());
+        for _ in 0..10 {
+            self.family.pause();
+            // None is left to stand still, or none was started in the meantime.
+            if self.family.known.is_empty() || !self.family.update(&processes::all().unwrap_or_default()) {
+                break;
+            }
+        }
         // What starts while others are ended is found the next time.
         for _ in 0..5 {
-            self.family.update(&processes::all());
             if !self.family.kill() {
                 break;
             }
+            self.family.update(&processes::all().unwrap_or_default());
         }
     }
 
@@ -168,6 +220,9 @@ impl Watch<'_> {
         self.limits.shortage()
     }
 }
+
+#[derive(Debug)]
+struct NoMorePrograms;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Process {
@@ -184,37 +239,65 @@ struct Process {
 /// The processes of a run. One that was seen stays known when its parent ends,
 /// after which nothing else would tell that it belongs to the run. So do
 /// process groups: what a process started just before its end is still in its
-/// group.
+/// group. On Linux, one that was never seen before its parent ended is still
+/// known by its environment. This finds what builds and tests do by accident. A
+/// program that means to hide still can, unless bubblewrap ends all with it.
 struct Family {
-    /// The first one, which leads a process group of its own.
+    /// The first one, which mostly leads a process group of its own.
     first: i32,
     /// With when they started.
     known: HashMap<i32, String>,
     /// Those that one of the family leads or led.
     groups: HashSet<i32>,
+    /// What its environment has.
+    mark: Option<String>,
+    /// Processes without that, and when they started.
+    others: HashMap<i32, String>,
 }
 
 impl Family {
     fn new(first: u32) -> Self {
         let first = first as i32;
-        Self { first, known: HashMap::new(), groups: HashSet::from([first]) }
+        Self { first, known: HashMap::new(), groups: HashSet::from([first]), mark: None, others: HashMap::new() }
     }
 
-    /// Takes in what `all`, the processes there are now, says.
-    fn update(&mut self, all: &[Process]) {
+    /// Takes in what `all`, the processes there are now, says. Whether there is
+    /// a new one of the family.
+    fn update(&mut self, all: &[Process]) -> bool {
+        // They could not be listed. What is known stays so.
+        if all.is_empty() {
+            return false;
+        }
         let alive: HashMap<i32, &Process> = all.iter().filter(|process| !process.is_dead).map(|process| (process.id, process)).collect();
         self.known.retain(|id, started| alive.get(id).is_some_and(|process| process.started == *started));
         // The number of an empty group can be given to another one.
         let in_use: HashSet<i32> = alive.values().map(|process| process.group).chain([self.first]).collect();
         self.groups.retain(|group| in_use.contains(group));
+        self.others.retain(|id, started| alive.get(id).is_some_and(|process| process.started == *started));
+        let mut marked = HashSet::new();
+        if let Some(mark) = &self.mark {
+            for (id, process) in &alive {
+                if self.known.contains_key(id) || self.others.contains_key(id) {
+                    continue;
+                }
+                match processes::has_in_environment(*id, mark) {
+                    Some(true) => drop(marked.insert(*id)),
+                    Some(false) => drop(self.others.insert(*id, process.started.clone())),
+                    None => {}
+                }
+            }
+        }
+        let mut has_new = false;
         loop {
             let is_new = |process: &&&Process| {
-                !self.known.contains_key(&process.id) && (self.known.contains_key(&process.parent) || self.groups.contains(&process.group))
+                !self.known.contains_key(&process.id)
+                    && (process.id == self.first || marked.contains(&process.id) || self.known.contains_key(&process.parent) || self.groups.contains(&process.group))
             };
             let new: Vec<&Process> = alive.values().filter(is_new).copied().collect();
             if new.is_empty() {
-                return;
+                return has_new;
             }
+            has_new = true;
             // A group that it only joined can be that of another program.
             self.groups.extend(new.iter().filter(|process| process.group == process.id).map(|process| process.id));
             self.known.extend(new.into_iter().map(|process| (process.id, process.started.clone())));
@@ -236,6 +319,16 @@ impl Family {
         is_over.then_some(Stop::Memory(limit))
     }
 
+    #[cfg(unix)]
+    fn pause(&self) {
+        for id in self.known.keys().filter_map(|id| rustix::process::Pid::from_raw(*id)) {
+            let _ = rustix::process::kill_process(id, rustix::process::Signal::STOP);
+        }
+    }
+
+    #[cfg(not(unix))]
+    fn pause(&self) {}
+
     /// Whether there was anything to end.
     #[cfg(unix)]
     fn kill(&self) -> bool {
@@ -246,8 +339,12 @@ impl Family {
         ids.filter(|id| rustix::process::kill_process(*id, rustix::process::Signal::KILL).is_ok()).count() > 0 || group
     }
 
+    /// Processes aren't followed here, but the system can end the first one
+    /// with those that it started. A program can be only a launcher, as `cargo`
+    /// of rustup is.
     #[cfg(not(unix))]
     fn kill(&self) -> bool {
+        let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &self.first.to_string()]).output();
         false
     }
 }
@@ -258,10 +355,10 @@ mod processes {
 
     pub(super) const INTERVAL: Duration = Duration::from_millis(250);
 
-    pub(super) fn all() -> Vec<Process> {
+    pub(super) fn all() -> Result<Vec<Process>, NoMorePrograms> {
         let entries = std::fs::read_dir("/proc").into_iter().flatten().flatten();
         let ids = entries.filter_map(|entry| entry.file_name().to_str()?.parse::<i32>().ok());
-        ids.filter_map(|id| parse(id, &read(format!("/proc/{id}/stat"))?)).collect()
+        Ok(ids.filter_map(|id| parse(id, &read(format!("/proc/{id}/stat"))?)).collect())
     }
 
     /// `stat` is as `12 (name) S 1 12 …`, and the name can hold anything.
@@ -276,6 +373,13 @@ mod processes {
             memory: pages * rustix::param::page_size() as u64,
             is_dead: matches!(fields[0], "Z" | "X"),
         })
+    }
+
+    /// `None` if that can't be told: it is another user's, or just starting a
+    /// program, when it has no environment for a moment.
+    pub(super) fn has_in_environment(id: i32, variable: &str) -> Option<bool> {
+        let environment = std::fs::read(format!("/proc/{id}/environ")).ok().filter(|found| !found.is_empty())?;
+        Some(environment.split(|byte| *byte == 0).any(|found| found == variable.as_bytes()))
     }
 
     /// Without files, which the system can drop, and with a share of what
@@ -296,9 +400,13 @@ mod processes {
 
     pub(super) const INTERVAL: Duration = Duration::from_secs(1);
 
-    pub(super) fn all() -> Vec<Process> {
-        let output = std::process::Command::new("ps").args(["-axo", "pid=,ppid=,pgid=,rss=,stat=,lstart="]).output();
-        output.map(|output| String::from_utf8_lossy(&output.stdout).lines().filter_map(parse).collect()).unwrap_or_default()
+    pub(super) fn all() -> Result<Vec<Process>, NoMorePrograms> {
+        match Command::new("ps").args(["-axo", "pid=,ppid=,pgid=,rss=,stat=,lstart="]).output() {
+            Ok(output) => Ok(String::from_utf8_lossy(&output.stdout).lines().filter_map(parse).collect()),
+            Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => Err(NoMorePrograms),
+            // A sandbox can forbid it, for example.
+            Err(_) => Ok(Vec::new()),
+        }
     }
 
     pub(super) fn parse(line: &str) -> Option<Process> {
@@ -315,6 +423,10 @@ mod processes {
         })
     }
 
+    pub(super) fn has_in_environment(_id: i32, _variable: &str) -> Option<bool> {
+        None
+    }
+
     pub(super) fn exact_memory(process: &Process) -> u64 {
         process.memory
     }
@@ -326,8 +438,12 @@ mod processes {
 
     pub(super) const INTERVAL: Duration = Duration::from_secs(1);
 
-    pub(super) fn all() -> Vec<Process> {
-        Vec::new()
+    pub(super) fn all() -> Result<Vec<Process>, NoMorePrograms> {
+        Ok(Vec::new())
+    }
+
+    pub(super) fn has_in_environment(_id: i32, _variable: &str) -> Option<bool> {
+        None
     }
 
     pub(super) fn exact_memory(process: &Process) -> u64 {
@@ -348,7 +464,7 @@ fn number_after(text: &str, name: &str) -> Option<u64> {
 /// The memory of the computer, or of the container if that is less.
 fn total_memory() -> Option<u64> {
     if cfg!(target_os = "macos") {
-        let output = std::process::Command::new("sysctl").args(["-n", "hw.memsize"]).output().ok()?;
+        let output = Command::new("sysctl").args(["-n", "hw.memsize"]).output().ok()?;
         return String::from_utf8_lossy(&output.stdout).trim().parse().ok();
     }
     left_memory(Path::new("/")).map(|space| space.total)
@@ -430,27 +546,35 @@ pub(super) fn is_in_memory(_path: &Path) -> bool {
     false
 }
 
-#[cfg(unix)]
-fn is_full(path: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt as _;
+/// How much of the disk with `path` has to stay free for as long as autoreview
+/// runs. What one run leaves behind is still there for the next, and each could
+/// take half of the rest.
+fn fixed_disk_reserve(path: &Path) -> Option<u64> {
     use std::sync::{Mutex, PoisonError};
 
-    /// How much of each disk has to stay free, by its number. Fixed when the
-    /// first run looks: what one run leaves behind is still there for the next,
-    /// and each could take half of the rest.
+    /// By the number of the disk.
     static RESERVES: Mutex<Option<HashMap<u64, u64>>> = Mutex::new(None);
 
-    let Some((disk, found)) = path.metadata().ok().map(|found| found.dev()).zip(rustix::fs::statvfs(path).ok()) else { return false };
-    let space = Space { left: found.f_bavail * found.f_frsize, total: found.f_blocks * found.f_frsize };
+    let (disk, space) = disk_space(path)?;
     let mut reserves = RESERVES.lock().unwrap_or_else(PoisonError::into_inner);
-    let reserve = *reserves.get_or_insert_default().entry(disk).or_insert_with(|| space.reserve());
+    Some(*reserves.get_or_insert_default().entry(disk).or_insert_with(|| space.reserve()))
+}
+
+/// The number of the disk with `path`, and its space.
+#[cfg(unix)]
+fn disk_space(path: &Path) -> Option<(u64, Space)> {
+    use std::os::unix::fs::MetadataExt as _;
+
+    let disk = path.metadata().ok()?.dev();
+    let found = rustix::fs::statvfs(path).ok()?;
+    let space = Space { left: found.f_bavail * found.f_frsize, total: found.f_blocks * found.f_frsize };
     // Some file systems don't tell their size.
-    space.total > 0 && space.left < reserve
+    (space.total > 0).then_some((disk, space))
 }
 
 #[cfg(not(unix))]
-fn is_full(_path: &Path) -> bool {
-    false
+fn disk_space(_path: &Path) -> Option<(u64, Space)> {
+    None
 }
 
 #[cfg(test)]

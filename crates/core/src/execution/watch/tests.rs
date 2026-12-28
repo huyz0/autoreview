@@ -96,6 +96,9 @@ fn a_family_keeps_those_that_leave() {
     // One that 15 started just before its end, and one with its own group.
     family.update(&[&others[..], &[process(13, 1, 13), process(16, 1, 15), process(17, 16, 17)]].concat());
     assert_eq!(known(&family), [13, 16, 17]);
+    // They could not be listed.
+    assert!(!family.update(&[]));
+    assert_eq!(known(&family), [13, 16, 17]);
     // 15 is a group of another program by now, and 13 has joined that of 99.
     family.update(&[&others[..], &[process(13, 1, 99), process(17, 1, 17)]].concat());
     assert_eq!(known(&family), [13, 17]);
@@ -132,10 +135,29 @@ fn defaults_apply_where_nothing_is_set() {
 
 #[cfg(unix)]
 #[test]
+fn a_linter_gets_more() {
+    let here = std::env::temp_dir();
+    let run = Limits::new(&LimitsConfig::default(), vec![here.clone(), "/no/such/place".into()]);
+    let linter = Limits::for_linter(&LimitsConfig::default(), vec![here]);
+    assert_eq!((run.writes.len(), linter.writes.len()), (1, 1));
+    // Half of it, but the space changes while tests run.
+    assert!(linter.writes[0].1 < run.writes[0].1 && linter.memory_reserve < run.memory_reserve.or(Some(1)));
+    assert_eq!((linter.memory, linter.processes), (None, Some(PROCESSES)));
+    let config = LimitsConfig { memory_mb: Some(7), processes: Some(0) };
+    let linter = Limits::for_linter(&config, Vec::new());
+    assert_eq!((linter.memory, linter.processes), (Some(7 * MB), None));
+}
+
+#[cfg(unix)]
+#[test]
 fn a_shortage_is_told() {
     let here = std::env::temp_dir();
-    let mut limits = Limits { writes: vec![here.clone(), "/no/such/place".into()], ..Default::default() };
+    let mut limits = Limits { writes: vec![(here.clone(), 1), ("/no/such/place".into(), 1)], ..Default::default() };
     assert_eq!(limits.shortage(), None);
+    limits.writes[1].0 = here;
+    limits.writes[1].1 = u64::MAX;
+    assert_eq!(limits.shortage(), Some(Stop::DiskLeft));
+    limits.writes.clear();
     limits.memory_reserve = Some(u64::MAX);
     // Other systems don't tell how much is left.
     assert_eq!(limits.shortage(), cfg!(target_os = "linux").then_some(Stop::MemoryLeft));
@@ -155,7 +177,7 @@ fn a_process_can_have_any_name() {
 #[test]
 fn this_process_is_found_with_its_memory() {
     let filled = vec![1u8; 64 << 20];
-    let own = processes::all().into_iter().find(|process| process.id == std::process::id() as i32).unwrap();
+    let own = processes::all().unwrap().into_iter().find(|process| process.id == std::process::id() as i32).unwrap();
     assert!(own.memory > 64 * MB && !own.is_dead && !own.started.is_empty());
     assert!((64 * MB..=own.memory + 64 * MB).contains(&processes::exact_memory(&own)), "{own:?}");
     drop(filled);
