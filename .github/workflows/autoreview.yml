@@ -8,8 +8,13 @@ name: Autoreview
 # change itself incompletely reviewed. The report is uploaded so a run can
 # be inspected without rebuilding.
 
+# On main it only builds: a pull request can use what main has cached, but not
+# what another pull request has.
+
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -23,16 +28,18 @@ jobs:
   autoreview:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      # The release profile optimizes across all crates, which takes longer
+      # than the review it would speed up. sccache can't keep that part.
+      CARGO_PROFILE_RELEASE_LTO: 'off'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Install Rust
-        run: rustup toolchain install
-
-      - uses: Swatinem/rust-cache@v2
+      - name: Install Rust with caches
+        uses: ./.github/actions/rust
 
       # Pattern rules need ast-grep. Same pin as the CI test job.
       - name: Install ast-grep
@@ -44,7 +51,7 @@ jobs:
       # A change to a Go module here is reviewed with the Go checks. Without
       # them such a change always counts as incompletely reviewed.
       - name: Install Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: '1.27.4'
           cache-dependency-path: tools/go-review-checks/go.sum
@@ -65,6 +72,7 @@ jobs:
           echo "AUTOREVIEW_GO_BINARY=$(command -v go)" >> "$GITHUB_ENV"
 
       - name: Review this pull request
+        if: github.event_name != 'push'
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
         run: |
@@ -77,8 +85,8 @@ jobs:
             --require-complete \
             --report-json "$RUNNER_TEMP/autoreview/report.json"
 
-      - uses: actions/upload-artifact@v4
-        if: always()
+      - uses: actions/upload-artifact@v7
+        if: always() && github.event_name != 'push'
         with:
           name: autoreview-report
           path: ${{ runner.temp }}/autoreview/
