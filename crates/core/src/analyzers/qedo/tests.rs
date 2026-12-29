@@ -416,3 +416,334 @@ fn a_long_run_is_cut_and_a_loop_is_named() {
     assert_eq!(lines[12], "30. step: x = 30");
     assert_eq!(lines[31..], ["49. step: x = 49", "From here it goes on as after step 3, forever.", "P[1] could go"]);
 }
+
+const CODE: &str = "package jar\n\ntype Jar struct{ cookies, eaten int }\n\nfunc (j *Jar) Take() { j.cookies-- }\n\nfunc (j *Jar) Look() {}\n";
+/// A model with links to `jar.go`.
+const LINKED: &str = "@location(\"jar.go\")\nmodel \"Jar\"\nvar cookies: 0..2 = 2\naction take:\n    when cookies > 0\n    cookies -= 1\naction look:\n    when cookies == 1\n    cookies = 1\ndone when cookies == 0\n";
+const MAPPING: &str = "model: Jar\nsource: jar.go\nhost: Jar\naction.take: Take\naction.look: Look\n";
+/// The same model in the comments of the code.
+const COMMENTS: &str = "// @qedo.model Jar Jar\n// @qedo.var cookies: 0..2 = 2\n// @qedo.action take Take\n// @qedo.enabled cookies > 0\n// @qedo.ensures cookies == old(cookies) - 1\n// @qedo.done cookies == 0\n// @qedo.invariant \"few\": cookies <= 2\n";
+
+/// Place, title and message of each finding about links.
+fn broken(review: &Review) -> Vec<(String, &str, &str)> {
+    assert!(review.findings.iter().all(|finding| finding.severity == Severity::Medium && finding.source.rule_id.as_deref() == Some(BROKEN)), "{review:?}");
+    let place = |location: &Location| format!("{}:{}", location.path, location.range.start_line);
+    review.findings.iter().map(|finding| (place(&finding.location), finding.title.as_str(), finding.message.as_str())).collect()
+}
+
+#[test]
+fn code_that_a_model_no_longer_finds() {
+    let renamed = CODE.replace("Take", "Grab");
+    let Some(one) = review(&[("a/jar.qed", LINKED), ("a/jar.go", CODE)], &[("a/jar.qed", LINKED), ("a/jar.go", &renamed)]) else { return };
+    let found = broken(&one);
+    let message = "The action take of the model \"Jar\" in a/jar.qed belongs to Jar.Take in a/jar.go. Since this change Qedo does not find it: missing method Jar.Take. Until the model names the right code, tests that Qedo makes from it do not cover this code. Correct the name in the model, or remove the link if the code is meant to be gone.";
+    assert_eq!(found, [("a/jar.qed:4".to_owned(), "Model \"Jar\" has lost the code of take", message)]);
+    // The model did not change, so it is not checked.
+    assert!(one.models.is_empty() && one.gaps.is_empty());
+    assert_eq!(one.findings[0].location.snippet, "action take:");
+    // Several, and the whole file.
+    let both = renamed.replace("Look", "See");
+    let two = review(&[("jar.qed", LINKED), ("jar.go", CODE)], &[("jar.qed", LINKED), ("jar.go", &both)]).unwrap();
+    assert_eq!(two.findings.len(), 1);
+    assert!(two.findings[0].message.contains("Also without their code since this change: take.") || two.findings[0].message.contains("Also without their code since this change: look."));
+    let none = review(&[("jar.qed", LINKED), ("jar.go", CODE)], &[("jar.qed", LINKED)]).unwrap();
+    let found = broken(&none);
+    assert_eq!((found[0].0.as_str(), found[0].1), ("jar.qed:2", "Model \"Jar\" has lost its code"));
+    assert!(found[0].2.starts_with("Before this change, Qedo found the code of the model \"Jar\" in jar.qed: Jar.Look in jar.go, Jar.Take in jar.go. Now it does not: "), "{found:?}");
+}
+
+#[test]
+fn links_that_a_change_does_not_break() {
+    let renamed = CODE.replace("Take", "Grab");
+    let other = CODE.replace("Take", "Nab");
+    let bound = LINKED.replace("action take", "@bind(\"Grab\")\naction take");
+    let unlinked = LINKED.replace("@location(\"jar.go\")\n", "");
+    let more = format!("{LINKED}action more:\n    when cookies == 1\n    cookies = 1\n");
+    let mistake = LINKED.replace("0..2 = 2", "= 2");
+    for (base, head) in [
+        // Renamed in both, broken before, removed on purpose, never there, and a move of both.
+        ([("jar.qed", LINKED), ("jar.go", CODE)], vec![("jar.qed", bound.as_str()), ("jar.go", &renamed)]),
+        ([("jar.qed", LINKED), ("jar.go", &renamed)], vec![("jar.qed", LINKED), ("jar.go", &other)]),
+        ([("jar.qed", LINKED), ("jar.go", CODE)], vec![("jar.qed", &unlinked), ("jar.go", &renamed)]),
+        ([("jar.qed", LINKED), ("jar.go", CODE)], vec![("jar.qed", &more), ("jar.go", CODE)]),
+        ([("jar.qed", LINKED), ("jar.go", CODE)], vec![("b/jar.qed", LINKED), ("b/jar.go", CODE)]),
+        ([("jar.qed", LINKED), ("jar.go", CODE)], vec![("jar.go", &renamed)]),
+    ] {
+        let Some(review) = review(&base, &head) else { return };
+        assert!(review.findings.is_empty(), "{:?}", review.findings);
+    }
+    // A mistake in the model says more than what it leads to.
+    let wrong = review(&[("jar.qed", LINKED), ("jar.go", CODE)], &[("jar.qed", &mistake), ("jar.go", &renamed)]).unwrap();
+    assert_eq!(wrong.findings.iter().map(|finding| finding.source.rule_id.as_deref().unwrap()).collect::<Vec<_>>(), [MISTAKE]);
+}
+
+#[test]
+fn links_of_a_mapping_file() {
+    let plain = LINKED.replace("@location(\"jar.go\")\n", "");
+    let base = [("jar.qed", plain.as_str()), ("jar.go", CODE), ("jar.attach.yaml", MAPPING)];
+    let head = |model: &str, code: &str, mapping: &str| review(&base, &[("jar.qed", model), ("jar.go", code), ("jar.attach.yaml", mapping)]);
+    let Some(one) = head(&plain, &CODE.replace("Take", "Grab"), MAPPING) else { return };
+    let found = broken(&one);
+    assert_eq!(found[0].0, "jar.qed:3");
+    assert!(found[0].2.contains("belongs to Jar.Take in jar.go, as jar.attach.yaml says. Since"), "{found:?}");
+    let two = head(&plain, CODE, &MAPPING.replace("source: jar.go", "source: gone.go")).unwrap();
+    assert!(broken(&two)[0].2.contains(", as jar.attach.yaml says: Jar.Look in jar.go, Jar.Take in jar.go. Now it does not: the source gone.go cannot be used"), "{two:?}");
+    assert_eq!(two.gaps, []);
+    // A new name of the model, which the mapping does not have.
+    let three = head(&plain.replace("Jar", "Box"), CODE, MAPPING).unwrap();
+    assert!(broken(&three)[0].2.contains("no model fits"), "{three:?}");
+    let gone = review(&base, &base[..2]).unwrap();
+    assert!(gone.findings.is_empty());
+}
+
+#[test]
+fn a_model_in_comments() {
+    let with = |comments: &str, code: &str| code.replace("\n\ntype", &format!("\n\n{comments}type"));
+    let base = with(COMMENTS, CODE);
+    let head = |text: &str| review(&[("a/jar.go", &base)], &[("a/jar.go", text)]);
+    let Some(same) = head(&with(COMMENTS, &CODE.replace("cookies--", "cookies -= 1"))) else { return };
+    assert!(same.models.is_empty() && same.findings.is_empty() && same.gaps.is_empty());
+    let wrong = head(&with(&COMMENTS.replace("<= 2", "<= 1"), CODE)).unwrap();
+    assert_eq!(results(&wrong), [("a/jar.go", "fails")]);
+    let (severity, message) = only(&wrong);
+    assert!(severity == Severity::High && message.contains("the rule \"few\" fails. It held before this change.") && message.ends_with("To see it: `qedo check --model Jar a/jar.go`"), "{message}");
+    assert_eq!(wrong.findings[0].location.range.start_line, 3);
+    let mistake = head(&with(&COMMENTS.replace("<= 2", "<= crumbs"), CODE)).unwrap();
+    assert_eq!(mistake.findings[0].location.range.start_line, 9);
+    assert!(only(&mistake).1.contains("has a mistake: unknown variable crumbs. Qedo could check it before"), "{}", only(&mistake).1);
+    let renamed = head(&with(COMMENTS, &CODE.replace("Take", "Grab"))).unwrap();
+    assert_eq!(broken(&renamed)[0].0, "a/jar.go:5");
+}
+
+#[test]
+fn a_model_in_comments_of_two_files() {
+    let (vars, rules) = COMMENTS.split_once("// @qedo.action").unwrap();
+    let root = format!("package jar\n\n{}\ntype Jar struct{{}}\n", vars.replace("Jar Jar\n", "Jar Jar\n// @qedo.include part.go\n"));
+    let part = |method: &str| format!("package jar\n\n// @qedo.part Jar\n// @qedo.action{rules}\nfunc (j *Jar) {method}() {{}}\n");
+    let Some(moved) = review(&[("jar.go", &root), ("part.go", &part("Take"))], &[("jar.go", &root), ("part.go", &part("Grab"))]) else { return };
+    assert_eq!(broken(&moved)[0].0, "part.go:4");
+    assert_eq!(moved.findings[0].location.snippet, "// @qedo.action take Take");
+    // The part is gone, and with it a part of the model.
+    let gone = review(&[("jar.go", &root), ("part.go", &part("Take"))], &[("jar.go", &root)]).unwrap();
+    assert_eq!(results(&gone), [("jar.go", "mistake")]);
+}
+
+#[test]
+fn what_can_concern_models() {
+    let root = checkout(&[("a.go", "package a\n"), ("b.go", "package b\n// @qedo.model B\n"), ("b.txt", "// @qedo.model B\n")]);
+    let edits = |path: &str| edits_models(root.path(), &[path.to_owned()], |_| None);
+    for path in ["x.qed", "x.attach.yaml", "x.attach.yml", "b.go"] {
+        assert!(edits(path), "{path}");
+    }
+    for path in ["a.go", "b.txt", "gone.go", "x.yaml", "go"] {
+        assert!(!edits(path), "{path}");
+    }
+    // Only the code around the comments is new.
+    let since = |old: &str| edits_models(root.path(), &["b.go".into()], |_| Some(old.into()));
+    assert!(!since("package c\n\n\t// @qedo.model B\nfunc f() {}\n"));
+    assert!(since("package b\n// @qedo.model C\n"));
+    assert!(is_code("a/b.kt") && !is_code("a.tsx"));
+}
+
+/// The parser of Qedo does not know all of a language.
+#[test]
+fn code_that_qedo_cannot_parse() {
+    let model = LINKED.replace("jar.go", "jar.kt");
+    let code = "class Jar {\n    var cookies = 2\n    fun take() {}\n    fun look() {}\n}\n";
+    let new = format!("{code}\nfun f(a: Any) = when (a) {{\n    is String if a.length > 1 -> 1\n    else -> 2\n}}\n");
+    let Some(review) = review(&[("jar.qed", &model), ("jar.kt", code)], &[("jar.qed", &model), ("jar.kt", &new)]) else { return };
+    assert!(review.findings.is_empty(), "{review:?}");
+    assert_eq!(review.gaps.iter().map(|gap| gap.detail.as_str()).collect::<Vec<_>>(), ["Qedo cannot parse code that belongs to \"Jar\" in jar.qed, so some of its links were not checked."]);
+}
+
+/// Each finding: its place, and whether it is about one action or all.
+fn places_of(base: &[(&str, &str)], head: &[(&str, &str)]) -> Option<Vec<String>> {
+    let review = review(base, head)?;
+    let findings = review.findings.iter().map(|finding| {
+        assert_eq!(finding.source.rule_id.as_deref(), Some(BROKEN), "{finding:?}");
+        format!("{}:{} {}", finding.location.path, finding.location.range.start_line, finding.title)
+    });
+    Some(findings.chain(review.gaps.iter().map(|gap| format!("gap: {}", gap.detail))).collect())
+}
+
+#[test]
+fn links_that_are_said_elsewhere() {
+    let plain = LINKED.replace("@location(\"jar.go\")\n", "");
+    let renamed = CODE.replace("Take", "Grab");
+    let base = [("jar.qed", plain.as_str()), ("jar.go", CODE), ("jar.attach.yaml", MAPPING)];
+    let line = MAPPING.replace("action.take: Take\n", "");
+    // Taken out of the mapping, and in the model now instead of there.
+    let Some(removed) = places_of(&base, &[("jar.qed", &plain), ("jar.go", &renamed), ("jar.attach.yaml", &line)]) else { return };
+    assert!(removed.is_empty(), "{removed:?}");
+    let own = places_of(&base, &[("jar.qed", LINKED), ("jar.go", CODE), ("jar.attach.yaml", MAPPING)]).unwrap();
+    assert!(own.is_empty(), "{own:?}");
+    let both = places_of(&base, &[("jar.qed", LINKED), ("jar.go", &renamed), ("jar.attach.yaml", &line)]).unwrap();
+    assert_eq!(both[0], "jar.qed:4 Model \"Jar\" has lost the code of take");
+    // The file that is left is for no model.
+    assert!(both.len() == 2 && both[1].starts_with("gap: Qedo has a problem with jar.attach.yaml: no model fits"), "{both:?}");
+    // Said in another place, and lost.
+    let lost = |file: &str| [format!("{file} Model \"Jar\" has lost the code of take")];
+    assert_eq!(places_of(&base, &[("jar.qed", LINKED), ("jar.go", &renamed)]).unwrap(), lost("jar.qed:4"));
+    assert_eq!(places_of(&[("jar.qed", LINKED), ("jar.go", CODE)], &[("jar.qed", &plain), ("jar.go", &renamed), ("jar.attach.yaml", MAPPING)]).unwrap(), lost("jar.qed:3"));
+    assert_eq!(places_of(&base, &[("jar.qed", &plain), ("jar.go", &renamed), ("go.attach.yaml", MAPPING)]).unwrap(), lost("jar.qed:3"));
+    let base = [("a/jar.qed", plain.as_str()), ("a/jar.go", CODE), ("a/jar.attach.yaml", MAPPING)];
+    assert_eq!(places_of(&base, &[("b/jar.qed", &plain), ("b/jar.go", &renamed), ("b/jar.attach.yaml", MAPPING)]).unwrap(), lost("b/jar.qed:3"));
+    let other = MAPPING.replace("model: Jar", "model: Jra");
+    let moved = places_of(&base, &[("b/jar.qed", &plain), ("b/jar.go", CODE), ("b/jar.attach.yaml", &other)]).unwrap();
+    assert_eq!(moved, ["b/jar.qed:1 Model \"Jar\" has lost its code"]);
+    // One of two languages.
+    let rust = "struct Jar;\nimpl Jar {\n    fn take(&self) {}\n    fn look(&self) {}\n}\n";
+    let two = MAPPING.replace("jar.go", "jar.rs").replace("Take", "take").replace("Look", "look");
+    let base = [("jar.qed", plain.as_str()), ("jar.go", CODE), ("jar.attach.yaml", MAPPING), ("jar.rs", rust), ("rust.attach.yaml", &two)];
+    let mut head = base;
+    head[1].1 = &renamed;
+    assert_eq!(places_of(&base, &head).unwrap(), lost("jar.qed:3"));
+}
+
+#[test]
+fn copies_and_other_models() {
+    let other = "@location(\"box.go\")\nmodel \"Box\"\nvar lids: 0..1 = 0\naction open:\n    lids = 1 - lids\n";
+    let Some(replaced) = places_of(&[("jar.qed", LINKED), ("jar.go", CODE)], &[("jar.qed", other), ("jar.go", CODE), ("box.go", "package jar\n\ntype Box struct{}\n")]) else { return };
+    assert!(replaced.is_empty(), "{replaced:?}");
+    let copied = places_of(&[("a/jar.qed", LINKED), ("a/jar.go", CODE)], &[("b/jar.qed", LINKED), ("c/jar.qed", LINKED), ("c/jar.go", CODE)]).unwrap();
+    assert!(copied.is_empty(), "{copied:?}");
+    // A new name that the code does not have.
+    let named = places_of(&[("jar.qed", LINKED), ("jar.go", CODE)], &[("jar.qed", &LINKED.replace("\"Jar\"", "\"Box\"")), ("jar.go", CODE)]).unwrap();
+    assert_eq!(named, ["jar.qed:7 Model \"Box\" has lost the code of look"]);
+}
+
+#[test]
+fn syntax_that_hides_no_other_loss() {
+    let kotlin = |method: &str| format!("class {} {{\n    fun {method}() {{}}\n}}\n", if method == "look" { "Look" } else { "Take" });
+    let new = format!("{}\nfun f(a: Any) = when (a) {{\n    is String if a.length > 1 -> 1\n    else -> 2\n}}\n", kotlin("look"));
+    let model = |name: &str| format!("model \"{name}\"\nvar x: 0..1 = 0\n@location(\"look.kt\")\n@bind(\"Look.look\")\naction look:\n    x = 1 - x\n@location(\"take.kt\")\n@bind(\"Take.take\")\naction take:\n    x = 1 - x\n");
+    let model = model("cannot parse attachment source");
+    let base = [("jar.qed", model.as_str()), ("look.kt", &kotlin("look")), ("take.kt", &kotlin("take"))];
+    let Some(before) = review(&base, &base) else { return };
+    assert!(before.findings.is_empty());
+    let grab = kotlin("grab");
+    let found = places_of(&base, &[("jar.qed", &model), ("look.kt", &new), ("take.kt", &grab)]).unwrap();
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found[0].ends_with("has lost the code of take") && found[1].starts_with("gap: Qedo cannot parse"), "{found:?}");
+}
+
+#[test]
+fn old_problems_and_hidden_letters() {
+    let part = "package jar\n\n// @qedo.part Gone\nvar x = 1\n";
+    let Some(old) = places_of(&[("jar.go", part)], &[("jar.go", &part.replace("\n\n", "\n\n\n").replace("= 1", "= 2"))]) else { return };
+    assert!(old.is_empty(), "{old:?}");
+    let new = places_of(&[("jar.go", "package jar\n")], &[("jar.go", part)]).unwrap();
+    assert!(new[0].starts_with("gap: Qedo has a problem with jar.go: line 3: the part Gone has no model"), "{new:?}");
+    // One mistake is told once.
+    let plain = LINKED.replace("@location(\"jar.go\")\n", "");
+    let base = [("jar.qed", plain.as_str()), ("jar.go", CODE), ("jar.attach.yaml", MAPPING)];
+    let other = MAPPING.replace("model: Jar", "model: Jra");
+    assert_eq!(places_of(&base, &[base[0], base[1], ("jar.attach.yaml", &other)]).unwrap(), ["jar.qed:1 Model \"Jar\" has lost its code"]);
+    let name = "x\n# H.qed";
+    let strange = review(&[(name, LINKED), ("jar.go", CODE)], &[(name, LINKED), ("jar.go", &CODE.replace("Take", "Grab"))]).unwrap();
+    assert!(strange.findings[0].message.contains("in x # H.qed belongs"), "{strange:?}");
+    // The lines of the text that Qedo makes are not those of the code.
+    let comments = format!("package jar\n\n{}type Jar struct{{}}\n", COMMENTS.replace("// @qedo.done cookies == 0\n", ""));
+    let stuck = review(&[], &[("jar.go", &comments)]).unwrap();
+    assert!(stuck.findings[0].message.contains("take waits for 'cookies > 0'") && !stuck.findings[0].message.contains("(line"), "{stuck:?}");
+}
+
+#[test]
+fn models_that_moved_together() {
+    let renamed = CODE.replace("Take", "Grab");
+    let base = [("s/a/jar.qed", LINKED), ("s/a/jar.go", CODE), ("s/b/jar.qed", LINKED), ("s/b/jar.go", CODE)];
+    let head = [("t/a/jar.qed", LINKED), ("t/a/jar.go", &renamed), ("t/b/jar.qed", LINKED), ("t/b/jar.go", CODE)];
+    let Some(one) = places_of(&base, &head) else { return };
+    assert_eq!(one, ["t/a/jar.qed:4 Model \"Jar\" has lost the code of take"]);
+    // Also if both have new rules.
+    let new = |name: &str| format!("{LINKED}expect \"{name}\": always cookies >= 0\n");
+    let (a, b) = (new("a"), new("b"));
+    let head = [("t/b/jar.qed", b.as_str()), ("t/b/jar.go", &renamed), ("t/a/jar.qed", &a), ("t/a/jar.go", &renamed)];
+    assert_eq!(places_of(&base, &head).unwrap(), ["t/a/jar.qed:4 Model \"Jar\" has lost the code of take", "t/b/jar.qed:4 Model \"Jar\" has lost the code of take"]);
+    // A new name for the model and for one action.
+    let bound = LINKED.replace("model ", "@bind(\"Jar\")\nmodel ");
+    let other = bound.replace("\"Jar\"\nvar", "\"Cookie jar\"\nvar").replace("action look", "action see");
+    assert_ne!(bound, other);
+    let named = places_of(&[("jar.qed", &bound), ("jar.go", CODE)], &[("jar.qed", &other), ("jar.go", &renamed)]).unwrap();
+    assert_eq!(named, ["jar.qed:5 Model \"Cookie jar\" has lost the code of take"]);
+}
+
+#[test]
+fn many_equal_models_that_moved() {
+    let models: String = (0..3000).map(|_| "model \"M\"\nvar x: 0..1 = 0\naction a:\n    x = 1 - x\n\n").collect();
+    let start = Instant::now();
+    if review(&[("a/one.qed", &models), ("a/two.qed", &models), ("a.go", CODE)], &[("b/one.qed", &models), ("b/two.qed", &models), ("a.go", CODE)]).is_some() {
+        assert!(start.elapsed() < Duration::from_secs(40), "{:?}", start.elapsed());
+    }
+}
+
+#[test]
+fn mapping_files_of_other_models() {
+    let plain = LINKED.replace("@location(\"jar.go\")\n", "");
+    let old = MAPPING.replace("model: Jar", "model: Other");
+    let base = [("a/jar.qed", plain.as_str()), ("a/jar.go", CODE), ("a/jar.attach.yaml", MAPPING), ("c/jar.attach.yaml", &old)];
+    let Some(removed) = places_of(&base, &[("b/jar.qed", &plain), ("b/jar.go", CODE), base[3]]) else { return };
+    assert!(removed.is_empty(), "{removed:?}");
+    let wrong = MAPPING.replace("model: Jar", "model: Jra");
+    let review = review(&base, &[("m/jar.qed", &plain), ("m/jar.go", CODE), ("m/jar.attach.yaml", &wrong), base[3]]).unwrap();
+    assert!(review.findings.len() == 1 && review.gaps.is_empty() && review.findings[0].message.contains("as m/jar.attach.yaml says"), "{review:?}");
+    // A new model takes the mapping of another one.
+    let base = [("models/jar.qed", plain.as_str()), ("models/jar.go", CODE), ("jar.go", CODE), ("jar.attach.yaml", MAPPING)];
+    let taken = places_of(&base, &[base[0], base[1], base[2], base[3], ("jar.qed", &plain)]).unwrap();
+    assert_eq!(taken, ["models/jar.qed:1 Model \"Jar\" has lost its code"]);
+}
+
+#[test]
+fn comments_that_are_not_seen() {
+    let model = "// @qedo.model Jar Jar\n// @qedo.var cookies: 0..2 = 2\n// @qedo.action take take\n// @qedo.enabled cookies > 0\n// @qedo.ensures cookies == old(cookies) - 1\n";
+    let new = "fun f(a: Any) = when (a) {\n    is String if a.length > 1 -> 1\n    else -> 2\n}\n";
+    let code = |more: &str, done: &str| format!("package jar\n\n{model}class Jar {{\n    fun take() {{}}\n}}\n{more}// @qedo.done cookies == {done}\n");
+    let Some(cut) = places_of(&[("jar.kt", &code("", "0"))], &[("jar.kt", &code(new, "0"))]) else { return };
+    assert!(cut.len() == 1 && cut[0].starts_with("gap: Qedo has a problem with jar.kt"), "{cut:?}");
+    // It was so before, and the model is another one.
+    let edited = code(new, "0").replace("0..2 = 2", "0..2 = 1");
+    let still = places_of(&[("jar.kt", &code(new, "0"))], &[("jar.kt", &edited)]).unwrap();
+    assert!(still.len() == 1 && still[0].starts_with("gap: \"Jar\" in jar.kt was not checked"), "{still:?}");
+    // Before, Qedo did not see that nothing says when it may stop.
+    let before = review(&[("jar.kt", &code(new, "0"))], &[("jar.kt", &code("", "1"))]).unwrap();
+    assert!(before.findings.len() == 1 && !before.findings[0].message.contains("It held before"), "{before:?}");
+    // The part in the other file.
+    let part = |more: &str| format!("package jar\n{more}\n// @qedo.part Jar\n// @qedo.done cookies == 0\nval x = 1\n");
+    let root = format!("package jar\n\n{model}class Jar {{\n    fun take() {{}}\n}}\n");
+    let parts = places_of(&[("jar.kt", &root), ("part.kt", &part(""))], &[("jar.kt", &root), ("part.kt", &part(new))]).unwrap();
+    assert!(parts.len() == 1 && parts[0].starts_with("gap: Qedo has a problem with part.kt"), "{parts:?}");
+}
+
+#[test]
+fn models_of_several_files() {
+    let model = COMMENTS.replace("// @qedo.done cookies == 0\n", "");
+    let jar = |done: &str| format!("package jar\n\n{model}{done}type Jar struct{{}}\n\n// @qedo.part Box\n// @qedo.invariant \"few\": lids < 1\nvar x = 1\n");
+    let boxes = "package jar\n\n// @qedo.model Box\n// @qedo.var lids: 0..1 = 1\n// @qedo.action open\n// @qedo.ensures lids == 1 - old(lids)\ntype Box struct{}\n";
+    let Some(review) = review(&[], &[("jar.go", &jar("")), ("box.go", boxes)]) else { return };
+    let of = |name: &str| &review.findings.iter().find(|finding| finding.title.contains(name)).unwrap().message;
+    // A part of another model in its file makes it no module.
+    assert!(of("\"Jar\"").contains("no deadlock") && of("\"Jar\"").contains("`qedo check --model Jar jar.go`"));
+    assert!(of("\"Box\"").contains("`qedo check --model Box .`"));
+}
+
+#[test]
+fn folders_that_qedo_leaves_out() {
+    let code = |most: &str| format!("package jar\n\n{COMMENTS}// @qedo.invariant \"less\": cookies < {most}\ntype Jar struct{{}}\n");
+    let old = "package jar\n\n// @qedo.model Old\n// @qedo.var x: 0..1 = 1\n// @qedo.action go\n// @qedo.ensures x == 1 - old(x)\n// @qedo.invariant \"no\": x < 1\n";
+    let base = [("in/build/x/out/jar.go", code("9")), ("in/build/old.go", old.to_owned())];
+    let base: Vec<_> = base.iter().map(|(file, text)| (*file, text.as_str())).collect();
+    let new = code("2");
+    let Some(review) = review(&base, &[("in/build/x/out/jar.go", &new), base[1]]) else { return };
+    assert!(review.gaps.is_empty() && review.findings.len() == 1 && review.findings[0].title.contains("the rule \"less\" fails"), "{review:?}");
+    assert_eq!(left_out("a/build/x/out/y.go").collect::<Vec<_>>(), ["a/build", "a/build/x/out"]);
+    assert_eq!(left_out("a/build.go").count(), 0);
+}
+
+#[test]
+fn problems_that_were_there_before() {
+    let part = |names: &[&str]| format!("package jar\n{}", names.iter().map(|name| format!("\n// @qedo.part {name}\nvar x{name} = 1\n")).collect::<String>());
+    let Some(renamed) = places_of(&[("a.go", &part(&["P1"]))], &[("b.go", &part(&["P1"]))]) else { return };
+    assert!(renamed.is_empty(), "{renamed:?}");
+    let more = places_of(&[("a.go", &part(&["P1"]))], &[("a.go", &part(&["P2", "P1"]))]).unwrap();
+    assert!(more.len() == 1 && more[0].contains("the part P2"), "{more:?}");
+}
