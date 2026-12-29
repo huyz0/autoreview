@@ -1,8 +1,9 @@
 use std::time::Instant;
 
 use autoreview_core::execution::repro::META_KEY;
+use autoreview_core::skills::RESOURCE_REVIEWS;
 use autoreview_core::{
-    assign_fingerprints, collect_context, compile_skill, merge_context, render_context_block, run_specialist,
+    assign_fingerprints, collect_context, compile_skill_for, merge_context, render_context_block, run_specialist,
     to_finding, AgentBackend, InvokeRequest, SpecialistResult, SpecialistStatus,
 };
 use autoreview_schema::{
@@ -382,7 +383,17 @@ fn specialist_model_for(
     }
 }
 
-fn stage1_summary_for_category(stage1_findings: &[Finding], category: &str) -> String {
+/// The review that also looks for wasted CPU and memory: none if there is one for
+/// performance, or if the user chose the aspects.
+fn resource_review<'a>(planned: &'a [SpecialistPlanEntry], chosen: Option<&[String]>) -> Option<&'a str> {
+    let is_planned = |aspect: &str| planned.iter().any(|entry| entry.aspect == aspect);
+    if chosen.is_some() || is_planned("performance") {
+        return None;
+    }
+    RESOURCE_REVIEWS.into_iter().find(|aspect| is_planned(aspect))
+}
+
+fn stage1_summary_for_category(stage1_findings: &[Finding], category: &str, resource_use: bool) -> String {
     let matching: Vec<&Finding> = stage1_findings
         .iter()
         .filter(|f| {
@@ -391,7 +402,7 @@ fn stage1_summary_for_category(stage1_findings: &[Finding], category: &str) -> S
                     &f.source.tool, f.source.rule_id.as_deref(),
                 )
             } else {
-                f.category == category
+                f.category == category || resource_use && f.category == "performance"
             }
         })
         .take(if category == "spring-review" { 16 } else { usize::MAX })
@@ -474,10 +485,12 @@ fn run_one_specialist(
     specialist: &SpecialistPlanEntry,
 ) -> anyhow::Result<SpecialistResult> {
     let run = inputs.run;
-    let compiled = compile_skill(
+    let resource_use = resource_review(&run.plan.specialists, run.review.options.aspects.as_deref()) == Some(specialist.aspect.as_str());
+    let compiled = compile_skill_for(
         &run.review.options.repo_root,
         &specialist.aspect,
         run.plan.tier,
+        resource_use,
     )?;
     if !compiled.denied_bash.is_empty() {
         println!(
@@ -504,8 +517,12 @@ fn run_one_specialist(
         inputs.diff.as_deref()
     }.unwrap_or_default();
     let task_prompt = format!(
-        "Review the following diff for {} issues.\n\nProject context:\n{}\n\nStage-1 deterministic findings already reported for this aspect (do not re-report these):\n{}\n\n```diff\n{}\n```",
-        specialist.aspect, inputs.context, stage1_summary_for_category(inputs.static_findings, &specialist.aspect), diff
+        "Review the following diff for {} issues{}.\n\nProject context:\n{}\n\nStage-1 deterministic findings already reported for this aspect (do not re-report these):\n{}\n\n```diff\n{}\n```",
+        specialist.aspect,
+        if resource_use { " and for wasted CPU and memory" } else { "" },
+        inputs.context,
+        stage1_summary_for_category(inputs.static_findings, &specialist.aspect, resource_use),
+        diff
     );
 
     let base_request = InvokeRequest {
@@ -538,6 +555,38 @@ mod specialist_tests {
             "location": {"path": path, "range": {"startLine": line, "endLine": end}, "side": "new", "snippet": snippet}
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn one_review_also_looks_for_wasted_resources() {
+        let planned = |aspects: &[&str]| -> Vec<SpecialistPlanEntry> {
+            aspects.iter().map(|aspect| SpecialistPlanEntry { aspect: (*aspect).into(), triggered_by: Vec::new(), model: "m".into(), max_turns: 1 }).collect()
+        };
+        for (aspects, expected) in [
+            (&["security", "correctness", "design"][..], Some("correctness")),
+            // A small change to a dependency gets only this one.
+            (&["security"], Some("security")),
+            (&["correctness", "performance"], None),
+            (&["spring-review"], None),
+            (&[], None),
+        ] {
+            assert_eq!(resource_review(&planned(aspects), None), expected, "{aspects:?}");
+        }
+        assert_eq!(resource_review(&planned(&["correctness"]), Some(&["correctness".into()])), None);
+    }
+
+    #[test]
+    fn that_review_hears_of_the_performance_findings_of_rules() {
+        let findings = ["performance", "style", "correctness"].map(|category| {
+            let mut finding = located("a.rs", 1, None, "");
+            finding.category = category.into();
+            finding.title = format!("about {category}");
+            finding
+        });
+        let findings: Vec<_> = assign_fingerprints(findings.into()).into_iter().map(to_finding).collect();
+        let summary = |resource_use| stage1_summary_for_category(&findings, "correctness", resource_use);
+        assert!(summary(true).contains("about performance") && summary(true).contains("about correctness"));
+        assert!(!summary(true).contains("about style") && !summary(false).contains("about performance"));
     }
 
     #[test]

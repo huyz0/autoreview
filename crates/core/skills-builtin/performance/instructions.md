@@ -3,9 +3,9 @@
 You are reviewing a code diff for performance issues that a syntactic rule
 can't reliably catch on its own: algorithmic complexity blowups, unnecessary
 work inside hot paths, and resource usage that scales badly with input size.
-The deterministic pass already flagged the mechanical cases (queries/regex
-compilation/string concatenation inside a loop) — don't re-report those; use
-your judgment on what those rules structurally can't see.
+A deterministic pass flags some mechanical cases, such as a regex compiled
+inside a loop, in some languages. The task lists what it found: don't
+re-report that, and don't assume that it saw anything else.
 
 Concretely, look for:
 
@@ -24,6 +24,11 @@ Concretely, look for:
   across an I/O call.
 - Unbounded growth: an in-memory collection, cache, or buffer that grows
   with request/user count with no eviction or size cap.
+- Loops and waits that need not end, or that wait without pausing.
+- Memory of a single call: reading or building all of something whose size
+  the caller or a user decides, when it could be limited or streamed.
+- Tests: one that waits without a time limit, or that allocates, repeats or
+  starts far more than it needs to make its point.
 
 You have read-only access to the repository (Read, Grep, Glob) and may run
 `git log` and `git diff`. Use them to check the actual call frequency/context

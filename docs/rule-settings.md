@@ -1114,6 +1114,12 @@ Use `--static-only` to skip both model stages for a run.
 For project-specific specialist checks, edit
 [`.autoreview/skills/<aspect>/instructions.md`](autoreview-directory-layout.md#skills).
 
+The performance specialist runs in the standard and deep tiers when a change
+touches paths that its `skill.yaml` names. Otherwise the correctness specialist also looks for wasted
+CPU and memory, or the security or design one if that doesn't run. This needs
+no extra model call. Your own `instructions.md` for that specialist doesn't replace this part.
+Choosing specialists with `--aspects` leaves it out.
+
 For detector syntax and fixtures, see the [rule authoring reference](../.claude/skills/authoring-rules/reference/rule-dsl.md).
 For a worked example, see the [Go correctness fixes and replay](go-correctness-replay.md).
 

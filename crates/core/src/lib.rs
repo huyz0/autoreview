@@ -141,7 +141,7 @@ pub use skill_evolution::mine::{
 };
 pub use skill_evolution::replay::{compare_replay, ReplayComparison};
 pub use skills::{
-    compile_skill, discover_manifests, materialize_builtin_skill_to_disk, CompiledSkill,
+    compile_skill, compile_skill_for, discover_manifests, materialize_builtin_skill_to_disk, CompiledSkill,
 };
 pub use spec_verify::{draft_spec, parse_spec, run_spec_verify, run_spec_verify_with, DraftedSpec, SpecVerifySettings, SpecVerifyResult};
 pub use storage::{

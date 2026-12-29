@@ -131,8 +131,16 @@ impl Reproduction {
 /// Findings worth a test, best first: findings from the correctness
 /// specialist (by aspect: the model picks its own category, such as
 /// `resource-leak` or `logic`) at `min_severity` or above (never info), in
-/// a language with a test runner.
+/// a language with a test runner. Not those about wasted CPU or memory: a small
+/// test passes, which would argue against them, and a full one is stopped.
 pub fn select_targets(findings: &[Finding], limit: usize, min_severity: Severity) -> Vec<usize> {
+    let mut picked = of_correctness_review(findings, min_severity);
+    picked.retain(|&index| !findings[index].category.eq_ignore_ascii_case("performance"));
+    picked.truncate(limit);
+    picked
+}
+
+fn of_correctness_review(findings: &[Finding], min_severity: Severity) -> Vec<usize> {
     let mut picked: Vec<usize> = findings
         .iter()
         .enumerate()
@@ -146,7 +154,6 @@ pub fn select_targets(findings: &[Finding], limit: usize, min_severity: Severity
         .map(|(index, _)| index)
         .collect();
     picked.sort_by(|&a, &b| worst_first(&findings[a], &findings[b]));
-    picked.truncate(limit);
     picked
 }
 
@@ -163,13 +170,13 @@ fn worst_first(a: &Finding, b: &Finding) -> Ordering {
 }
 
 /// Findings worth a fix by the model, best first: those that a test
-/// reproduced, whoever found them, then the others that `select_targets`
-/// picks. One whose test passed on the changed code is left out, as that
+/// reproduced, whoever found them, then the others of the
+/// correctness review. One whose test passed on the changed code is left out, as that
 /// argues against it, and one in a test file, which the fixer never changes.
 pub fn select_fix_targets(findings: &[Finding], limit: usize, min_severity: Severity) -> Vec<usize> {
     let reproduced = |index: usize| is_reproduced(&findings[index]);
     let disproved = |index: usize| status(&findings[index]) == Some(ReproStatus::NotReproduced);
-    let mut picked = select_targets(findings, findings.len(), min_severity);
+    let mut picked = of_correctness_review(findings, min_severity);
     picked.retain(|&index| !reproduced(index) && !disproved(index));
     let mut proven: Vec<usize> = (0..findings.len()).filter(|&index| reproduced(index)).collect();
     proven.sort_by(|&a, &b| worst_first(&findings[a], &findings[b]));

@@ -6,11 +6,12 @@ review missed.
 
 `--execute repro` backs model findings with code that ran.
 For each finding the correctness specialist reports (whatever category the
-model gives it) at `minSeverity` (default medium)
+model gives it, except `performance`) at `minSeverity` (default medium)
 or above, autoreview asks the model for the smallest test that fails because
 of the finding, runs it, and attaches what happened to the finding. The
 tests are throwaway: they run in scratch checkouts and are never written to
-your working tree.
+your working tree. A finding about wasted CPU or memory gets no test: a small
+one would pass, and a full one would use up the same resources.
 
 A scratch checkout holds the files of its commit. It also has the submodules
 that you have, each at the commit that the reviewed commit names. One that you

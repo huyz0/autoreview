@@ -71,8 +71,10 @@ fn verdicts_for_aspect(
         .findings
         .iter()
         .filter(|finding| {
-            finding.source.kind == FindingSourceKind::Agent
-                && finding.source.aspect.as_deref() == Some(aspect)
+            // What feedback on wasted CPU and memory teaches belongs to the performance
+            // skill, whichever review found it.
+            let owner = if finding.category == "performance" { Some("performance") } else { finding.source.aspect.as_deref() };
+            finding.source.kind == FindingSourceKind::Agent && owner == Some(aspect)
         })
         .map(|finding| finding.fingerprints.primary.as_str())
         .collect();
@@ -325,12 +327,16 @@ mod tests {
         selected.source.kind = FindingSourceKind::Agent;
         let mut other = sample_finding("other", None, Some("design"));
         other.source.kind = FindingSourceKind::Agent;
+        let mut wasteful = sample_finding("wasteful", None, Some("correctness"));
+        wasteful.source.kind = FindingSourceKind::Agent;
+        wasteful.category = "performance".into();
         report.findings = vec![
             selected,
             other,
+            wasteful,
             sample_finding("static", None, Some("correctness")),
         ];
-        let labels = ["selected", "other", "static"]
+        let labels: Vec<_> = ["selected", "other", "static", "wasteful"]
             .into_iter()
             .map(|fingerprint| KnownVerdict {
                 fingerprint: fingerprint.into(),
@@ -339,8 +345,11 @@ mod tests {
                 verdict: "true_positive".into(),
             })
             .collect();
-        let matched = verdicts_for_aspect(&report, "correctness", labels);
+        let matched = verdicts_for_aspect(&report, "correctness", labels.clone());
         assert_eq!(matched.len(), 1);
         assert_eq!(matched[0].fingerprint, "selected");
+        let matched = verdicts_for_aspect(&report, "performance", labels);
+        assert_eq!(matched.len(), 1);
+        assert_eq!(matched[0].fingerprint, "wasteful");
     }
 }
