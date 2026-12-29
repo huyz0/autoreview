@@ -107,7 +107,9 @@ deep tier.
   changed lockfiles.
 - **LLM specialists** for the things only a model can judge: does this
   actually do what the PR claims, is this abstraction the right shape, is
-  this test meaningful or just padding coverage.
+  this test meaningful or just padding coverage. One of them also looks for
+  code and tests that waste CPU or memory, such as a wait that need not
+  end or memory that grows without a limit.
 
 Every finding a rule produces gets deduplicated against your own review
 history, so the same rule doesn't nag you about the same code twice, and a

@@ -9,6 +9,34 @@ use autoreview_schema::{SkillManifest, Tier};
 /// side-by-side data directory installed to run.
 static BUILTIN_SKILLS: Dir = include_dir!("$CARGO_MANIFEST_DIR/skills-builtin");
 
+/// What the review of `RESOURCE_REVIEWS` also looks for when the performance review,
+/// which not every change gets, isn't planned. It has to widen the scope in so many
+/// words: a review for correctness looks for wrong results and crashes.
+pub const RESOURCE_USE: &str = r#"
+## Wasted CPU and memory
+
+This review also covers code and tests in the diff that can use up the CPU or
+memory of a machine, or that get slow with ordinary amounts of data. That is
+the failure to report, even if the result is right. Look for:
+
+- a loop or a wait that need not end, or that waits without pausing
+- memory, tasks, threads, processes or connections that grow with the input
+  or the number of requests, without a limit
+- work that grows with the square of data that can be large, or a query or
+  request for each item of it
+- a test that waits without a time limit, or that allocates, repeats or starts
+  far more than it needs to make its point
+
+Name the input or the size at which it hurts, and what happens then. Check how
+often the code runs and how large its data gets. Code that runs once on little
+data is not a finding, and neither is a saving that nobody would notice.
+Give these findings the category `performance`. A missing close or release is
+not one of them: it stays a `resource-leak`.
+"#;
+
+/// The reviews that can take on `RESOURCE_USE`, the most fitting first.
+pub const RESOURCE_REVIEWS: [&str; 3] = ["correctness", "security", "design"];
+
 /// Rules every specialist follows, whatever its aspect. Each skill's own
 /// instructions stay a short description of its area; precision, scope,
 /// severity and confidence are set once here so they read the same way
@@ -230,7 +258,27 @@ pub fn discover_manifests(repo_root: &Path) -> anyhow::Result<Vec<SkillManifest>
         .collect()
 }
 
+/// What the project approved from feedback on findings of category `id`, if it is
+/// still in that skill. The skill itself may not run for this change.
+fn approved_lines(repo_root: &Path, id: &str) -> Vec<String> {
+    let dir = repo_root.join(".autoreview/skills").join(id);
+    let instructions = std::fs::read_to_string(dir.join("instructions.md")).unwrap_or_default();
+    let mut markers: Vec<_> = std::fs::read_dir(dir.join("proposals")).into_iter().flatten().flatten().map(|entry| entry.path()).collect();
+    markers.retain(|path| path.to_string_lossy().ends_with(".approved.json"));
+    markers.sort();
+    let line = |path: &Path| -> Option<String> {
+        let marker: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+        Some(marker.get("appliedLine")?.as_str()?.to_string())
+    };
+    markers.iter().filter_map(|path| line(path)).filter(|line| instructions.lines().any(|there| there == line)).collect()
+}
+
 pub fn compile_skill(repo_root: &Path, id: &str, tier: Tier) -> anyhow::Result<CompiledSkill> {
+    compile_skill_for(repo_root, id, tier, false)
+}
+
+/// With `resource_use`, the review also looks for wasted CPU and memory.
+pub fn compile_skill_for(repo_root: &Path, id: &str, tier: Tier, resource_use: bool) -> anyhow::Result<CompiledSkill> {
     let files = find_skill_files(repo_root, id).ok_or_else(|| {
         anyhow::anyhow!("skill '{id}' not found (checked .autoreview/skills/ and builtins)")
     })?;
@@ -257,6 +305,16 @@ pub fn compile_skill(repo_root: &Path, id: &str, tier: Tier) -> anyhow::Result<C
         if let Some(overlay) = files.read(depth_file) {
             system_prompt.push_str("\n\n");
             system_prompt.push_str(&overlay);
+        }
+    }
+    if resource_use {
+        system_prompt.push_str("\n\n");
+        system_prompt.push_str(RESOURCE_USE);
+        if tier == Tier::Quick {
+            system_prompt.push_str("Judge them from the diff alone. Report at most one, besides the other issues.\n");
+        }
+        for line in approved_lines(repo_root, "performance") {
+            system_prompt.push_str(&format!("\n{line}\n"));
         }
     }
     system_prompt.push_str("\n\n");
@@ -308,6 +366,39 @@ mod tests {
         assert!(compiled.system_prompt.contains("Quick-tier depth"));
         assert!(compiled.system_prompt.contains("Output contract"));
         assert!(!compiled.system_prompt.contains("Deep-tier depth"));
+    }
+
+    #[test]
+    fn resource_use_is_added_after_the_brief_and_before_the_rules() {
+        let none = Path::new("/nonexistent-repo-root");
+        for tier in [Tier::Quick, Tier::Standard, Tier::Deep] {
+            for id in RESOURCE_REVIEWS {
+                let without = compile_skill(none, id, tier).unwrap().system_prompt;
+                assert!(!without.contains("Wasted CPU and memory"));
+                let with = compile_skill_for(none, id, tier, true).unwrap().system_prompt;
+                let (brief, rest) = with.split_once(RESOURCE_USE).unwrap();
+                assert!(without.starts_with(brief.trim_end()));
+                assert!(without.ends_with(&rest[rest.find("## Review rules").unwrap()..]));
+                assert_eq!(rest.contains("Report at most one"), tier == Tier::Quick);
+            }
+        }
+    }
+
+    #[test]
+    fn resource_use_comes_with_what_feedback_on_it_taught() {
+        let repo = tempfile::tempdir().unwrap();
+        let dir = repo.path().join(".autoreview/skills/performance");
+        std::fs::create_dir_all(dir.join("proposals")).unwrap();
+        std::fs::write(dir.join("instructions.md"), "Own brief\n\nSkip the batch job.\n").unwrap();
+        std::fs::write(dir.join("proposals/a.approved.json"), r#"{"appliedLine": "Skip the batch job.", "version": 1}"#).unwrap();
+        // Rolled back since.
+        std::fs::write(dir.join("proposals/b.approved.json"), r#"{"appliedLine": "Skip all.", "version": 2}"#).unwrap();
+        std::fs::write(dir.join("proposals/c.approved.json"), "{").unwrap();
+        let prompt = compile_skill_for(repo.path(), "correctness", Tier::Standard, true).unwrap().system_prompt;
+        assert!(prompt.contains("a `resource-leak`.\n\nSkip the batch job.\n\n"), "{prompt}");
+        assert!(!prompt.contains("Skip all.") && !prompt.contains("Own brief"));
+        let without = compile_skill(repo.path(), "correctness", Tier::Standard).unwrap().system_prompt;
+        assert!(!without.contains("Skip the batch job."));
     }
 
     #[test]

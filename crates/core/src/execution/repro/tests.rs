@@ -428,6 +428,10 @@ fn targets_are_agent_correctness_findings_by_severity_then_confidence() {
     assert_eq!(select_targets(&findings, 10, Severity::Low), vec![2, 1, 0, 3]);
     assert_eq!(select_targets(&findings, 10, Severity::High), vec![2, 1]);
     assert_eq!(select_targets(&findings, 10, Severity::Info), vec![2, 1, 0, 3], "info findings are never tested");
+    // No small test shows wasted CPU or memory. A fix is possible all the same.
+    findings[2].category = "Performance".into();
+    assert_eq!(select_targets(&findings, 2, Severity::Medium), vec![1, 0]);
+    assert_eq!(select_fix_targets(&findings, 10, Severity::Medium), vec![2, 1, 0]);
 }
 
 #[test]
