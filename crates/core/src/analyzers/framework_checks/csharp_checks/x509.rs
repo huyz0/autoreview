@@ -5,7 +5,7 @@ use tree_sitter::Node;
 
 use super::{
     binding_initializer, binding_type, children, descendants, enclosing_method, identifier,
-    local_receiver, location, member_owner, names::Names, strip_parens, text, Rule,
+    is_trivia, local_receiver, location, member_owner, names::Names, strip_parens, text, Rule,
 };
 
 const NAMESPACE: &str = "System.Security.Cryptography.X509Certificates";
@@ -42,13 +42,7 @@ pub(super) fn inspect(
             }
             let receiver = match access.kind() {
                 "member_access_expression" => member_owner(access, text(property, source), source)?,
-                "member_binding_expression" => {
-                    let parent = access.parent()?;
-                    if parent.kind() != "conditional_access_expression" {
-                        return None;
-                    }
-                    parent.child_by_field_name("condition")?
-                }
+                "member_binding_expression" => conditional_receiver(access)?,
                 _ => return None,
             };
             if name_only(access, source) {
@@ -116,12 +110,12 @@ fn indexed_certificate_type<'tree>(
     let owner = strip_parens(receiver.child_by_field_name("expression")?);
     let ty = binding_type(local_receiver(owner, source)?)?;
     let arguments = receiver.child_by_field_name("subscript")?;
-    let mut arguments = children(arguments).filter(|node| !node.is_extra());
+    let mut arguments = children(arguments).filter(|node| !is_trivia(node));
     let argument = arguments.next()?;
     if arguments.next().is_some() || argument.child_by_field_name("name").is_some() {
         return None;
     }
-    let index = strip_parens(children(argument).find(|node| !node.is_extra())?);
+    let index = strip_parens(children(argument).find(|node| !is_trivia(node))?);
     let scalar_index = match index.kind() {
         "integer_literal" => true,
         "identifier" => local_receiver(index, source)
@@ -167,6 +161,15 @@ fn name_only(node: Node<'_>, source: &str) -> bool {
         })
 }
 
+/// What `.Name` in `value?.Name` belongs to. More can follow it, as in
+/// `value?.Name?.Other` and `value?.Name.Call()`.
+fn conditional_receiver(member: Node<'_>) -> Option<Node<'_>> {
+    std::iter::successors(member.parent(), Node::parent)
+        .filter(|node| node.kind() == "conditional_access_expression")
+        .filter_map(|access| access.child_by_field_name("condition"))
+        .find(|condition| condition.end_byte() <= member.start_byte())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -185,6 +188,9 @@ class KeyUse {
         }
         var local = new X509Certificate2();
         _ = local.PrivateKey;
+        local?.PrivateKey.ToString();
+        _ = local?.PrivateKey?.KeySize;
+        _ = local?.Other(collection)?.PrivateKey;
     }
 }
 "#;
@@ -199,7 +205,7 @@ class KeyUse {
             hits.iter()
                 .map(|hit| hit.location.range.start_line)
                 .collect::<Vec<_>>(),
-            [4, 8, 11],
+            [4, 8, 11, 12, 13],
         );
     }
 }

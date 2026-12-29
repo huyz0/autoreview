@@ -4,7 +4,7 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::{
-    binding_initializer, binding_type, children, compact, descendants, identifier, local_receiver,
+    binding_initializer, binding_type, children, compact, descendants, identifier, is_trivia, local_receiver,
     location, names::Names, strip_parens, text, Rule,
 };
 
@@ -206,7 +206,7 @@ fn single_generic_argument(node: Node<'_>) -> bool {
     node.kind() == "generic_name"
         && children(node)
             .find(|child| child.kind() == "type_argument_list")
-            .is_some_and(|args| children(args).filter(|node| !node.is_extra()).count() == 1)
+            .is_some_and(|args| children(args).filter(|node| !is_trivia(node)).count() == 1)
 }
 
 fn message_argument<'tree>(
@@ -244,7 +244,7 @@ fn message_argument<'tree>(
 
 fn argument_value(argument: Node<'_>) -> Option<Node<'_>> {
     let name = argument.child_by_field_name("name");
-    let mut values = children(argument).filter(|node| !node.is_extra() && Some(*node) != name);
+    let mut values = children(argument).filter(|node| !is_trivia(node) && Some(*node) != name);
     let value = values.next()?;
     values.next().is_none().then(|| strip_parens(value))
 }
@@ -271,7 +271,7 @@ fn argument_type<'tree>(value: Node<'tree>, source: &str) -> Option<Node<'tree>>
     }?;
     if typ.kind() == "nullable_type" {
         typ.child_by_field_name("type")
-            .or_else(|| children(typ).find(|node| !node.is_extra()))
+            .or_else(|| children(typ).find(|node| !is_trivia(node)))
     } else {
         Some(typ)
     }
@@ -282,7 +282,7 @@ fn runtime_interpolation(message: Node<'_>, source: &str) -> bool {
         && children(message)
             .filter(|node| node.kind() == "interpolation")
             .filter_map(|hole| {
-                children(hole).find(|node| !node.is_extra() && node.kind() != "interpolation_brace")
+                children(hole).find(|node| !is_trivia(node) && node.kind() != "interpolation_brace")
             })
             .filter_map(|expression| local_receiver(strip_parens(expression), source))
             .any(|binding| {

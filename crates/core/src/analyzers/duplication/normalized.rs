@@ -228,7 +228,7 @@ fn fingerprint_tokens(
 }
 
 fn comment(node: Node<'_>) -> bool {
-    matches!(node.kind(), "comment" | "line_comment" | "block_comment")
+    matches!(node.kind(), "comment" | "documentation_comment" | "line_comment" | "block_comment")
 }
 
 fn local_value(node: Node<'_>) -> bool {

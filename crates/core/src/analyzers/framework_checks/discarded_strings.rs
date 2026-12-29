@@ -74,7 +74,7 @@ fn discarded(call: Node<'_>, language: Language) -> bool {
         Rust => {
             node.kind() == "expression_statement"
                 && node
-                    .child(node.child_count().saturating_sub(1) as u32)
+                    .child(node.child_count().saturating_sub(1))
                     .is_some_and(|end| end.kind() == ";")
         }
         _ => node.kind() == "expression_statement",

@@ -9,7 +9,7 @@ use super::site::{self, children};
 #[derive(Debug)]
 pub struct Unsupported {
     pub line: u32,
-    pub syntax: &'static str,
+    pub syntax: String,
 }
 
 pub struct LoweredFunction {
@@ -888,7 +888,7 @@ fn captured_operand(node: Node<'_>) -> VarId {
 fn unsupported(node: Node<'_>) -> Unsupported {
     Unsupported {
         line: line(node),
-        syntax: node.kind(),
+        syntax: node.kind().to_string(),
     }
 }
 

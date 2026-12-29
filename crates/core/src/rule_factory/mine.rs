@@ -16,6 +16,8 @@
 
 use std::collections::HashSet;
 
+use sha2::{Digest, Sha256};
+
 use crate::report::dedupe::title_similarity;
 use crate::storage::history_store::MinedFindingRow;
 
@@ -50,14 +52,13 @@ pub struct CandidateSeed {
 }
 
 fn cluster_id_for(category: &str, rule_id_or_aspect: &str, representative_title: &str) -> String {
-    use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
     hasher.update(category.as_bytes());
     hasher.update([0u8]);
     hasher.update(rule_id_or_aspect.as_bytes());
     hasher.update([0u8]);
     hasher.update(representative_title.to_lowercase().as_bytes());
-    format!("{:x}", hasher.finalize())[..16].to_string()
+    crate::hex(hasher.finalize())[..16].to_string()
 }
 
 struct Cluster {

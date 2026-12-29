@@ -29,7 +29,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust
+        run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@v2
 
@@ -39,6 +40,29 @@ jobs:
 
       - name: Build autoreview
         run: cargo build --release --locked -p autoreview-cli
+
+      # A change to a Go module here is reviewed with the Go checks. Without
+      # them such a change always counts as incompletely reviewed.
+      - name: Install Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache-dependency-path: tools/go-review-checks/go.sum
+
+      - name: Build the Go checks
+        env:
+          GOTOOLCHAIN: local
+          BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
+        run: |
+          go build -C tools/go-review-checks -mod=readonly -o "$RUNNER_TEMP/go-review-checks" .
+          # They work offline and read the modules of both sides.
+          for side in "origin/$BASE_REF" HEAD; do
+            modules="$(mktemp -d)"
+            git archive "$side" tools | tar -x -C "$modules"
+            find "$modules" -name go.mod -execdir go mod download \;
+          done
+          echo "AUTOREVIEW_GO_REVIEW_TOOL=$RUNNER_TEMP/go-review-checks" >> "$GITHUB_ENV"
+          echo "AUTOREVIEW_GO_BINARY=$(command -v go)" >> "$GITHUB_ENV"
 
       - name: Review this pull request
         env:

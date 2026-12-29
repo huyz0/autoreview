@@ -39,7 +39,7 @@ pub fn literal_options(arguments: Node<'_>) -> Option<Node<'_>> {
 
 pub struct Unsupported {
     pub line: u32,
-    pub syntax: &'static str,
+    pub syntax: String,
 }
 
 pub struct LoweredFunction {
@@ -133,7 +133,7 @@ where
     fn skipped(&mut self, node: Node<'_>) {
         self.unsupported.push(Unsupported {
             line: line(node),
-            syntax: node.kind(),
+            syntax: node.kind().to_string(),
         });
     }
 

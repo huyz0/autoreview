@@ -59,7 +59,7 @@ pub(super) fn inspect(
     findings.extend(x509::inspect(root, path, source, syntax));
     findings.extend(x509::inspect_callbacks(root, path, source, syntax));
     if !source.contains("Epsilon") {
-        return findings;
+        return without_partly_read(findings, syntax);
     }
     let mut names = StandardNames::default();
     names.observe(syntax, source, true);
@@ -69,7 +69,66 @@ pub(super) fn inspect(
             .filter(|node| tolerance_comparison(*node, source, &names).is_some())
             .map(|node| DOUBLE_EPSILON.finding(location(path, node, source), Vec::new())),
     );
+    without_partly_read(findings, syntax)
+}
+
+/// Drops findings in members of which the grammar skipped a part, from `#else` or
+/// `#elif` on. The checks look at the rest of a member before they report something
+/// in it, such as for a later assignment.
+fn without_partly_read(mut findings: Vec<AgentFinding>, root: Node<'_>) -> Vec<AgentFinding> {
+    if findings.is_empty() {
+        return findings;
+    }
+    let line = |row: usize| row as u32 + 1;
+    let unclear: Vec<_> = descendants(root)
+        .filter(|node| node.kind() == "preproc_else")
+        .filter_map(|skipped| {
+            let member = std::iter::successors(Some(skipped), Node::parent).find(|node| {
+                node.parent().is_some_and(|parent| {
+                    parent == root || is_file_scoped_namespace(parent) || parent.kind() == "declaration_list"
+                })
+            })?;
+            // Before the body of a type, it is about the type and not about its members.
+            let members = member.child_by_field_name("body").filter(|body| body.kind() == "declaration_list");
+            let end = members.map_or(member.end_position(), |members| members.start_position());
+            Some(line(member.start_position().row)..=line(end.row))
+        })
+        .collect();
+    findings.retain(|finding| {
+        !unclear.iter().any(|lines| lines.contains(&finding.location.range.start_line))
+    });
     findings
+}
+
+/// If the grammar skips code from an `#else` or `#elif` on: the file with the code of all
+/// branches, as if there were no conditions. Good enough to see what a file can declare.
+fn with_all_branches(root: Node<'_>, source: &str) -> Option<String> {
+    if !descendants(root).any(|node| node.kind() == "preproc_else") {
+        return None;
+    }
+    let is_condition = |line: &str| {
+        line.trim_start().strip_prefix('#').is_some_and(|directive| {
+            ["if", "elif", "else", "endif"].iter().any(|name| directive.trim_start().starts_with(name))
+        })
+    };
+    Some(source.lines().map(|line| if is_condition(line) { "" } else { line }).collect::<Vec<_>>().join("\n"))
+}
+
+/// The declarations and directives of a file, also those that follow `namespace Name;`.
+fn file_items(root: Node<'_>) -> impl Iterator<Item = Node<'_>> {
+    children(root).flat_map(|node| {
+        let within = is_file_scoped_namespace(node).then(|| children(node));
+        std::iter::once(node).chain(within.into_iter().flatten())
+    })
+}
+
+/// Whether `node` is one of `file_items`.
+fn at_file_level(node: Node<'_>, root: Node<'_>) -> bool {
+    node.parent().is_some_and(|parent| parent == root || is_file_scoped_namespace(parent))
+}
+
+fn is_file_scoped_namespace(node: Node<'_>) -> bool {
+    node.kind() == "file_scoped_namespace_declaration"
 }
 
 #[derive(Default)]
@@ -84,6 +143,16 @@ struct StandardNames {
 
 impl StandardNames {
     fn observe(&mut self, root: Node<'_>, source: &str, current: bool) {
+        self.observe_tree(root, source, current, current);
+        if let Some(all) = with_all_branches(root, source) {
+            if let Some(tree) = parser_for(Language::CSharp).and_then(|mut parser| parser.parse(&all, None)) {
+                // An import under a condition is not in effect for sure.
+                self.observe_tree(tree.root_node(), &all, current, false);
+            }
+        }
+    }
+
+    fn observe_tree(&mut self, root: Node<'_>, source: &str, current: bool, imports: bool) {
         let file_namespace = children(root)
             .find(|node| node.kind() == "file_scoped_namespace_declaration")
             .and_then(|node| node.child_by_field_name("name"))
@@ -100,7 +169,7 @@ impl StandardNames {
             }) {
                 self.local_system = true;
             }
-            if current && node.kind() == "using_directive" && node.parent() == Some(root) {
+            if imports && node.kind() == "using_directive" && at_file_level(node, root) {
                 self.system_import |= matches!(
                     compact(node, source).as_str(),
                     "usingSystem;"
@@ -393,7 +462,7 @@ fn binding_initializer(binding: Node<'_>) -> Option<Node<'_>> {
         .skip_while(|node| node.kind() != "=");
     values.next()?;
     values
-        .find(|node| node.is_named() && !node.is_extra())
+        .find(|node| node.is_named() && !is_trivia(node))
         .map(strip_parens)
 }
 
@@ -453,8 +522,14 @@ fn expression_field<'tree>(node: Node<'tree>, field: &str) -> Option<Node<'tree>
     node.child_by_field_name(field).map(strip_parens)
 }
 
+/// Whether `node` can be passed over: a comment, or a directive that doesn't choose
+/// which code is compiled. With `#if`, what comes before or after is not known.
+fn is_trivia(node: &Node<'_>) -> bool {
+    node.is_extra() && !matches!(node.kind(), "preproc_if" | "preproc_else" | "preproc_endif")
+}
+
 fn sole_child(node: Node<'_>) -> Option<Node<'_>> {
-    let mut values = children(node).filter(|child| child.kind() != "comment");
+    let mut values = children(node).filter(|child| !is_trivia(child));
     let child = values.next()?;
     values.next().is_none().then_some(child)
 }
@@ -486,6 +561,9 @@ class Check {
     }
     bool Reversed(double a, double b) => double.Epsilon >= global::System.Math.Abs(a - b);
     bool Integer(int a, int b) => Math.Abs(a - b) <= double.Epsilon;
+    bool Documented(double a, double b) => (
+        /// The difference.
+        Math.Abs(a - b)) <= double.Epsilon;
 }
 "#;
         let mut parser = parser_for(Language::CSharp).unwrap();
@@ -497,7 +575,7 @@ class Check {
                 .map(|hit| hit.location.range.start_line)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(run(), [3, 5, 11]);
+        assert_eq!(run(), [3, 5, 11, 13]);
         std::fs::write(root.path().join("Peer.cs"), "class Math {} class Double {}").unwrap();
         assert_eq!(run(), [11]);
         std::fs::write(
@@ -538,5 +616,109 @@ class Check {
             .map(|hit| hit.location.range.start_line)
             .collect();
         assert_eq!(lines, [7]);
+    }
+
+    fn rules(files: &[(&str, &str)]) -> Vec<(String, u32)> {
+        let root = tempfile::tempdir().unwrap();
+        for (path, source) in files {
+            std::fs::write(root.path().join(path), source).unwrap();
+        }
+        let (path, source) = files[0];
+        let syntax = parser_for(Language::CSharp).unwrap().parse(source, None).unwrap();
+        assert!(!syntax.root_node().has_error(), "{source}");
+        inspect(root.path(), path, source, syntax.root_node())
+            .into_iter()
+            .map(|hit| (hit.source.rule_id.unwrap(), hit.location.range.start_line))
+            .collect()
+    }
+
+    #[test]
+    fn a_namespace_for_the_whole_file_changes_nothing() {
+        let usings = "using System;\nusing System.Security.Cryptography;\n";
+        let class = "class Check {\n    bool Near(double a, double b) => Math.Abs(a - b) < double.Epsilon;\n    void Encrypt() => DES.Create();\n}\n";
+        let expected = [("csharp-obsolete-symmetric-cipher".to_owned(), 6), (DOUBLE_EPSILON.id.to_owned(), 5)];
+        for source in [format!("\n{usings}{class}"), format!("{usings}namespace App;\n{class}"), format!("namespace App;\n{usings}{class}")] {
+            assert_eq!(rules(&[("Check.cs", &source)]), expected, "{source}");
+        }
+
+        let program = r#"using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Hosting;
+namespace Shop;
+public class Program {
+    public static void Main(string[] args) {
+        Host.CreateDefaultBuilder(args).ConfigureWebHostDefaults(web => web.UseStartup<Startup>()).Build().Run();
+    }
+}
+public class Startup {
+    public void Configure(IApplicationBuilder app, IWebHostEnvironment env) {
+        if (!env.IsDevelopment()) {
+            app.UseDeveloperExceptionPage();
+        }
+    }
+}
+"#;
+        for source in [program.to_owned(), program.replace("namespace Shop;", "")] {
+            assert_eq!(rules(&[("Program.cs", &source)]).len(), 1, "{source}");
+        }
+        let conditional = program.replace("public class Startup", "#if LEGACY\n#endif\npublic class Startup");
+        assert!(rules(&[("Program.cs", &conditional)]).is_empty());
+    }
+
+    #[test]
+    fn code_after_else_can_keep_a_check_quiet() {
+        let key = r#"using System;
+using System.Security.Cryptography;
+class Keys {
+    void Make(Aes aes, RandomNumberGenerator secure) {
+        var random = new Random();
+        byte[] key = new byte[32];
+#if DEBUG
+        random.NextBytes(key);
+#else
+        secure.GetBytes(key);
+#endif
+        aes.Key = key;
+    }
+    void Other() {
+        DES.Create();
+    }
+}
+"#;
+        let cipher = |line| [("csharp-obsolete-symmetric-cipher".to_owned(), line)];
+        assert_eq!(rules(&[("Keys.cs", key)]), cipher(15));
+        assert_eq!(rules(&[("Keys.cs", &key.replace("#else\n        secure.GetBytes(key);\n", ""))]).len(), 2);
+
+        let user = "using System.Security.Cryptography;\nclass User { void Run() => DES.Create(); }\n";
+        assert_eq!(rules(&[("User.cs", user)]), cipher(2));
+        for branch in ["#else", "#elif OTHER", "#elif OTHER\n#else"] {
+            let own = format!("#if MODERN\nclass Unrelated {{ }}\n{branch}\nclass DES {{ }}\n#endif\n");
+            assert!(rules(&[("User.cs", user), ("Own.cs", &own)]).is_empty(), "{branch}");
+        }
+
+        // What is declared there can be a member too.
+        let near = "bool Near(double a, double b) => Math.Abs(a - b) < double.Epsilon;";
+        for member in ["readonly Fuzzy Math = new Fuzzy();", "Fuzzy Math { get; set; }"] {
+            let own = format!("using System;\nclass C {{\n#if A\n    int q;\n#else\n    {member}\n#endif\n    {near}\n}}\n");
+            assert!(rules(&[("C.cs", &own)]).is_empty(), "{member}");
+        }
+        let logs = "using Microsoft.Extensions.Logging;\nclass W {\n    void Run(ILogger output, int count) {\n        output.LogInformation($\"Read {count} items\");\n    }\n}\n";
+        let extension = "static class E {\n#if A\n#else\n    public static void LogInformation(this object log, string text) { }\n#endif\n}\n";
+        assert_eq!(rules(&[("W.cs", logs)]).len(), 1);
+        assert!(rules(&[("W.cs", logs), ("E.cs", extension)]).is_empty());
+        let namespace = "namespace System.Security.Cryptography {\n#if A\nclass Z { }\n#else\nclass DES { }\n#endif\n}\n";
+        let full = "class User { void Run() => System.Security.Cryptography.DES.Create(); }\n";
+        assert_eq!(rules(&[("User.cs", full)]), cipher(1));
+        assert!(rules(&[("User.cs", full), ("Own.cs", namespace)]).is_empty());
+
+        // In a local function of a program without a class.
+        let program = key.replace("class Keys {\n", "").replace("    void Other() {\n        DES.Create();\n    }\n}\n", "");
+        assert!(rules(&[("Program.cs", &program)]).is_empty());
+
+        // In front of a type, it says nothing about the members.
+        for (start, end) in [("namespace N {", "}"), ("namespace N;", ""), ("", "")] {
+            let class = format!("using System.Security.Cryptography;\n{start}\n#if NET\n[Serializable]\n#else\n[Obsolete]\n#endif\npublic class Foo {{\n    void A() {{ DES.Create(); }}\n}}\n{end}\n");
+            assert_eq!(rules(&[("Foo.cs", &class)]), cipher(9), "{start}");
+        }
     }
 }

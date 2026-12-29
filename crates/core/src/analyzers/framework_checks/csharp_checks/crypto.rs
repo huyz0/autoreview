@@ -5,7 +5,7 @@ use tree_sitter::Node;
 
 use super::{
     binding_initializer, binding_type, children, descendants, enclosing_method, expression_field,
-    local_receiver, location, member_owner, strip_parens, text, Rule,
+    is_trivia, local_receiver, location, member_owner, strip_parens, text, Rule,
 };
 
 use super::names::{identifier, Names};
@@ -113,7 +113,7 @@ fn weak_key_randomness(
             let arguments = call.child_by_field_name("arguments")?;
             let key = children(arguments)
                 .find(|node| node.kind() == "argument")
-                .and_then(|argument| children(argument).find(|node| !node.is_extra()))?;
+                .and_then(|argument| children(argument).find(|node| !is_trivia(node)))?;
             if key.kind() != "identifier" {
                 return None;
             }
@@ -202,7 +202,7 @@ fn key_is_changed(
                         node.child_by_field_name("arguments").is_some_and(|arguments| {
                             children(arguments).any(|argument| {
                                 children(argument)
-                                    .find(|child| !child.is_extra())
+                                    .find(|child| !is_trivia(child))
                                     .is_some_and(|value| {
                                         local_receiver(value, source) == Some(binding)
                                     })
@@ -246,7 +246,7 @@ fn is_key_sink(node: Node<'_>, key_binding: Node<'_>, source: &str, crypto: &Nam
     };
     children(arguments)
         .find(|argument| argument.kind() == "argument")
-        .and_then(|argument| children(argument).find(|child| !child.is_extra()))
+        .and_then(|argument| children(argument).find(|child| !is_trivia(child)))
         .is_some_and(|value| {
             value.kind() == "identifier" && local_receiver(value, source) == Some(key_binding)
         })
@@ -382,7 +382,7 @@ fn stable_receiver(binding: Node<'_>, receiver: Node<'_>, source: &str) -> bool 
         let target = match node.kind() {
             "assignment_expression" => expression_field(node, "left"),
             "ref_expression" | "makeref_expression" => {
-                children(node).find(|child| !child.is_extra())
+                children(node).find(|child| !is_trivia(child))
             }
             "argument"
                 if node

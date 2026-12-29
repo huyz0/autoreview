@@ -137,7 +137,7 @@ fn validate_path(path: &str) -> anyhow::Result<()> {
 
 fn cache_path(cache: &Path, url: &str, commit: &str, path: &str) -> PathBuf {
     let digest = Sha256::digest(format!("{url}\0{commit}\0{path}").as_bytes());
-    cache.join("managed-rulepacks").join(format!("{digest:x}"))
+    cache.join("managed-rulepacks").join(crate::hex(digest))
 }
 
 pub fn cached_pack(cache: &Path, url: &str, commit: &str, path: &str) -> anyhow::Result<PathBuf> {

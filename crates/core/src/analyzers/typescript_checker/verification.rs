@@ -139,7 +139,7 @@ fn collect_span_calls(
             continue;
         }
         let Some(path) = file.to_str() else { continue };
-        let digest = format!("{:x}", Sha256::digest(unit.source));
+        let digest = crate::hex(Sha256::digest(unit.source));
         for &(start, end) in sites {
             if start >= end || end > unit.source.len() {
                 continue;
@@ -182,7 +182,7 @@ fn collect_calls(
             continue;
         }
         let Some(path) = file.to_str() else { continue };
-        let digest = format!("{:x}", Sha256::digest(unit.source));
+        let digest = crate::hex(Sha256::digest(unit.source));
         for &start in offsets {
             if start >= unit.source.len() {
                 continue;

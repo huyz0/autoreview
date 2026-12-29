@@ -1425,7 +1425,7 @@ mod budget_tests {
             for (path, expected, digest) in paths {
                 let bytes = std::fs::read(dir.join(path)).unwrap();
                 assert_eq!(
-                    format!("{:x}", Sha256::digest(bytes)),
+                    crate::hex(Sha256::digest(bytes)),
                     digest,
                     "{snapshot}/{path}"
                 );

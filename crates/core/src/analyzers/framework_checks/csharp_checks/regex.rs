@@ -4,7 +4,7 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::{
-    children, descendants, identifier, location, member_owner, names::Names, strip_parens, Rule,
+    children, descendants, identifier, is_trivia, location, member_owner, names::Names, strip_parens, Rule,
 };
 
 const NAMESPACE: &str = "System.Text.RegularExpressions";
@@ -65,7 +65,7 @@ fn timeout_argument<'tree>(creation: Node<'tree>, source: &str) -> Option<Node<'
         return None;
     }
     children(argument)
-        .rfind(|node| !node.is_extra())
+        .rfind(|node| !is_trivia(node))
         .map(strip_parens)
 }
 

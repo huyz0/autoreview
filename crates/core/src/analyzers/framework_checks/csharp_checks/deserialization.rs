@@ -5,7 +5,7 @@ use tree_sitter::Node;
 
 use super::{
     binding_initializer, binding_type, children, descendants, expression_field, identifier,
-    local_receiver, location, member_owner, names::Names, sole_child, strip_parens, text, Rule,
+    is_trivia, local_receiver, location, member_owner, names::Names, sole_child, strip_parens, text, Rule,
 };
 
 mod fastjson;
@@ -186,7 +186,7 @@ fn argument_value<'tree>(
         return None;
     }
     children(argument)
-        .rfind(|node| !node.is_extra())
+        .rfind(|node| !is_trivia(node))
         .map(strip_parens)
 }
 
@@ -207,7 +207,7 @@ fn generic_method(name: Node<'_>) -> Option<(Node<'_>, Node<'_>)> {
     if name.kind() != "generic_name" {
         return None;
     }
-    let mut parts = children(name).filter(|part| !part.is_extra());
+    let mut parts = children(name).filter(|part| !is_trivia(part));
     let method = parts.next()?;
     let arguments = parts
         .next()
@@ -239,7 +239,7 @@ fn adjacent_local_value<'tree>(
         return None;
     }
     let adjacent = std::iter::successors(statement.prev_named_sibling(), Node::prev_named_sibling)
-        .find(|node| !node.is_extra())?;
+        .find(|node| !is_trivia(node))?;
     (previous == adjacent)
         .then(|| binding_initializer(binding))
         .flatten()

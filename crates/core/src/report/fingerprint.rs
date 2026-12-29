@@ -121,7 +121,7 @@ pub fn compute_fingerprint(input: &FingerprintInput) -> String {
     hasher.update(input.normalized_snippet.as_bytes());
     hasher.update([0u8]);
     hasher.update(input.occurrence.to_string().as_bytes());
-    format!("{:x}", hasher.finalize())
+    crate::hex(hasher.finalize())
 }
 
 pub fn finding_id_from_fingerprint(fingerprint: &str) -> String {

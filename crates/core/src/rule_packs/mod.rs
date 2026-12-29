@@ -252,7 +252,7 @@ fn git_cache_dir(cache_root: &Path, url: &str, r#ref: Option<&str>) -> PathBuf {
         hasher.update(r.as_bytes());
     }
     let digest = hasher.finalize();
-    let fingerprint = format!("{digest:x}")[..16].to_string();
+    let fingerprint = crate::hex(digest)[..16].to_string();
     cache_root.join("rulepacks").join(fingerprint)
 }
 

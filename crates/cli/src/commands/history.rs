@@ -73,7 +73,7 @@ pub fn repo_fingerprint(repo_root: &Path, remote_url: Option<&str>) -> String {
             .as_bytes(),
     );
     let digest = hasher.finalize();
-    format!("{digest:x}")[..16].to_string()
+    autoreview_core::hex(digest)[..16].to_string()
 }
 
 pub fn resolve_remote_url(repo_root: &Path) -> Option<String> {

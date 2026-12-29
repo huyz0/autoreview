@@ -14,13 +14,13 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 toml_edit = { version = "0.25", default-features = false, features = ["parse"] }
 serde_yaml = "0.9"
-sha2 = "0.10"
-dirs = "5"
+sha2 = "0.11"
+dirs = "7"
 globset = "0.4"
 anyhow = "1"
 include_dir = "0.7"
 tempfile = "3"
-rusqlite = { version = "0.41", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 tree-sitter.workspace = true
 tree-sitter-bash = "0.25.1"
 tree-sitter-bicep = "=1.1.0"
@@ -34,7 +34,7 @@ keyring-core = "1.0.0"
 roxmltree = "0.21.1"
 yaml-rust2 = { version = "0.13.2", default-features = false }
 semver = "1.0.28"
-jiff = { version = "=0.2.38", default-features = false, features = ["std"] }
+jiff = { version = "=1.1.1", default-features = false, features = ["std"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1.4", features = ["fs", "param", "process", "thread"] }

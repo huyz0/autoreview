@@ -128,7 +128,7 @@ pub(in crate::analyzers) fn manifest(
         .map(|unit| {
             Some(TypeScriptGraphSource {
                 path: root.join(unit.path).to_str()?.to_owned(),
-                sha256: format!("{:x}", Sha256::digest(unit.source)),
+                sha256: crate::hex(Sha256::digest(unit.source)),
             })
         })
         .collect()

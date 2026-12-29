@@ -216,7 +216,7 @@ fn unwrap_parentheses(mut value: Node<'_>) -> Option<Node<'_>> {
     Some(value)
 }
 
-fn return_kind(statement: Node<'_>) -> Option<&'static str> {
+fn return_kind(statement: Node<'_>) -> Option<&str> {
     let value = children(statement).find(|node| !comment(*node))?;
     Some(unwrap_parentheses(value)?.kind())
 }

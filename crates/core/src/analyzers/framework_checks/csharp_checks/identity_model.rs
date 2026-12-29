@@ -4,7 +4,7 @@ use autoreview_schema::AgentFinding;
 use tree_sitter::Node;
 
 use super::names::{identifier, Names};
-use super::{children, descendants, expression_field, location, text, Rule};
+use super::{children, descendants, expression_field, is_trivia, location, text, Rule};
 
 const NAMESPACE: &str = "Microsoft.IdentityModel.Tokens";
 const PARAMETERS: &[&str] = &["TokenValidationParameters"];
@@ -97,7 +97,7 @@ pub(super) fn initializer_properties<'tree, 'source>(
     source: &'source str,
 ) -> Option<HashMap<&'source str, (Node<'tree>, Node<'tree>)>> {
     let mut properties = HashMap::new();
-    for property in children(init).filter(|node| !node.is_extra()) {
+    for property in children(init).filter(|node| !is_trivia(node)) {
         if property.kind() != "assignment_expression"
             || property.child_by_field_name("operator")?.kind() != "="
         {

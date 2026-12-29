@@ -9,6 +9,7 @@ use std::process::Command as StdCommand;
 use assert_cmd::Command;
 use autoreview_test_support::{init_repo, init_repo_with_diff};
 use predicates::prelude::*;
+use sha2::{Digest, Sha256};
 
 fn ast_grep_available() -> bool {
     StdCommand::new("ast-grep")
@@ -1188,7 +1189,6 @@ fn unresolved_kotlin_callback_reaches_review_and_blocks_replay() {
 
 #[test]
 fn kotlin_snapshot_metadata_maps_into_diff_without_resolving_coverage() {
-    use sha2::{Digest, Sha256};
     if !ast_grep_available() {
         return;
     }
@@ -1199,7 +1199,7 @@ fn kotlin_snapshot_metadata_maps_into_diff_without_resolving_coverage() {
     repo.commit(&[("Main.kt", callback)], "register callback");
     let head = current_commit(repo.path());
     let path = repo.path().join("Main.kt").canonicalize().unwrap();
-    let hash = format!("{:x}", Sha256::digest(callback.as_bytes()));
+    let hash = autoreview_core::hex(Sha256::digest(callback.as_bytes()));
     let lambda = "{ runBlocking { work() } }";
     let start = callback.find(lambda).unwrap();
     let first = callback[..start].encode_utf16().count();

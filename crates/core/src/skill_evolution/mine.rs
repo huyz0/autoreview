@@ -32,7 +32,7 @@ fn cluster_id_for(category: &str, representative_title: &str) -> String {
     hasher.update(category.as_bytes());
     hasher.update([0u8]);
     hasher.update(representative_title.to_lowercase().as_bytes());
-    format!("{:x}", hasher.finalize())[..16].to_string()
+    crate::hex(hasher.finalize())[..16].to_string()
 }
 
 struct Cluster {

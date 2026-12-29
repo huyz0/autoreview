@@ -47,6 +47,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 
 use crate::agents::claude_code::{AgentBackend, InvokeRequest};
 use crate::agents::contract::extract_last_fenced_block;
@@ -276,12 +277,11 @@ pub fn verify_proposed_conventions(
 }
 
 fn verified_convention_to_seed(convention: &CallPairConvention) -> CandidateSeed {
-    use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
     hasher.update(convention.call_a.as_bytes());
     hasher.update([0u8]);
     hasher.update(convention.call_b.as_bytes());
-    let cluster_id = format!("{:x}", hasher.finalize())[..16].to_string();
+    let cluster_id = crate::hex(hasher.finalize())[..16].to_string();
     let fingerprint = format!("llm-pair-{}-{}", convention.call_a, convention.call_b);
 
     CandidateSeed {

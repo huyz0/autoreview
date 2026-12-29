@@ -1,0 +1,6 @@
+# The one place that names the Rust version, for local builds and for CI.
+# Without it, a new release with new Clippy lints could turn CI red by itself.
+[toolchain]
+channel = "1.101.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

@@ -16,6 +16,15 @@ pub mod storage;
 pub mod triage;
 pub mod verify;
 
+/// `bytes` in lowercase hexadecimal, as `sha256sum` prints a digest.
+pub fn hex(bytes: impl AsRef<[u8]>) -> String {
+    use std::fmt::Write as _;
+    bytes.as_ref().iter().fold(String::new(), |mut text, byte| {
+        let _ = write!(text, "{byte:02x}");
+        text
+    })
+}
+
 pub use agents::claude_code::*;
 pub use agents::contract::*;
 pub use agents::embedding::{
@@ -145,3 +154,12 @@ pub use verify::{
     run_verify_pass, run_verify_pass_with_budget, select_for_verification, verify_finding,
     VerifyBudget, VerifyEvidence, VerifyOptions, VerifyPassResult, VerifyResult,
 };
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn hexadecimal_keeps_leading_zeros() {
+        assert_eq!(super::hex([0x00, 0x0a, 0xff]), "000aff");
+        assert_eq!(super::hex([]), "");
+    }
+}

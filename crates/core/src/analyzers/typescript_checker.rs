@@ -197,7 +197,7 @@ mod tests {
             path: file.to_string_lossy().into_owned(),
             start: source.rfind("f()").unwrap(),
             end: None,
-            source_sha256: format!("{:x}", Sha256::digest(source.as_bytes())),
+            source_sha256: crate::hex(Sha256::digest(source.as_bytes())),
         }];
         let config = config.to_string_lossy();
         let request = TypeScriptRequest {
@@ -262,7 +262,7 @@ mod tests {
         )
         .unwrap();
         let start = source.rfind("factory()()").unwrap();
-        let digest = format!("{:x}", Sha256::digest(source.as_bytes()));
+        let digest = crate::hex(Sha256::digest(source.as_bytes()));
         let calls: Vec<_> = ["factory()", "factory()()", "factory()()x"]
             .iter()
             .map(|text| TypeScriptCall {
@@ -337,7 +337,7 @@ mod tests {
         )
         .unwrap();
         std::fs::write(&file, source).unwrap();
-        let digest = format!("{:x}", Sha256::digest(source.as_bytes()));
+        let digest = crate::hex(Sha256::digest(source.as_bytes()));
         let calls: Vec<_> = ["text()", "number()", "uncertain()"]
             .into_iter()
             .map(|name| TypeScriptCall {
@@ -379,7 +379,7 @@ mod tests {
         )
         .unwrap();
         std::fs::write(&file, source).unwrap();
-        let digest = format!("{:x}", Sha256::digest(source.as_bytes()));
+        let digest = crate::hex(Sha256::digest(source.as_bytes()));
         let calls: Vec<_> = [
             "callback();",
             "await callback();",
@@ -449,7 +449,7 @@ mod tests {
                 path: file.to_string_lossy().into_owned(),
                 start,
                 end: None,
-                source_sha256: format!("{:x}", Sha256::digest(source.as_bytes())),
+                source_sha256: crate::hex(Sha256::digest(source.as_bytes())),
             })
             .collect();
         let config_path = config.to_str().unwrap();

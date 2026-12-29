@@ -101,7 +101,7 @@ pub(super) fn zero_guard(path: &str, source: &str, node: Node<'_>) -> Option<Age
     Some(TRUTHINESS_REJECTS_ZERO.finding(location(path, node, source), Vec::new()))
 }
 
-pub(super) fn binary(node: Node<'_>) -> Option<(Node<'_>, &'static str, Node<'_>)> {
+pub(super) fn binary(node: Node<'_>) -> Option<(Node<'_>, &str, Node<'_>)> {
     if node.kind() != "comparison_operator" {
         return None;
     }
@@ -117,7 +117,7 @@ pub(super) fn binary(node: Node<'_>) -> Option<(Node<'_>, &'static str, Node<'_>
 pub(super) fn os_name_comparison<'source, 'tree>(
     file: &super::PythonBindings<'source, 'tree>,
     node: Node<'tree>,
-) -> Option<(&'source str, &'static str)> {
+) -> Option<(&'source str, &'tree str)> {
     let (left, operator, right) = binary(unparenthesized(node))?;
     let is_os_name = |node| {
         super::path_literals::stock_target(file, unparenthesized(node))

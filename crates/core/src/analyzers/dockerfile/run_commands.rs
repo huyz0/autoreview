@@ -271,7 +271,7 @@ fn single_shell_statement(root: Node<'_>) -> Option<Node<'_>> {
     statements.next().is_none().then_some(statement)
 }
 
-fn binary_shell_list(node: Node<'_>) -> Option<(Node<'_>, &'static str, Node<'_>)> {
+fn binary_shell_list(node: Node<'_>) -> Option<(Node<'_>, &str, Node<'_>)> {
     let mut cursor = node.walk();
     let mut parts = node
         .children(&mut cursor)

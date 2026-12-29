@@ -3,12 +3,13 @@ use std::path::Path;
 use autoreview_schema::{AgentFinding, Location};
 use tree_sitter::Node;
 
+use super::super::names::{identifier, Names};
 use super::super::{
-    binding_initializer, children, compact, descendants, location, member_owner, parser_for,
-    read_snapshot_file, sole_child, text, Language, Rule,
+    binding_initializer, children, compact, descendants, file_items, is_trivia, location,
+    member_owner, parser_for, read_snapshot_file, sole_child, text, Language, Rule,
 };
+use super::arguments;
 use super::pipeline::{call_owner, owns_zero_argument_call, statement_call, stock_middleware};
-use super::{arguments, identifier, Names};
 
 pub(in crate::analyzers::framework_checks) const RULE: Rule = Rule {
     id: "csharp-aspnet-mvc-cookie-form-missing-antiforgery",
@@ -67,21 +68,25 @@ pub(super) fn findings(
     let Some(app) = hosted_mvc(workspace, Path::new(path)) else {
         return Vec::new();
     };
-    let observe =
-        |namespace| Names::in_directory(namespace, workspace, Path::new(path), tree, source);
-    let mvc = observe(MVC);
-    let auth = observe(AUTHORIZATION);
-    let cookies = observe(COOKIES);
-    let threading = observe(THREADING);
+    let file = Path::new(path);
+    let mvc = Names::in_directory(MVC, workspace, file, tree, source);
+    let auth = Names::in_directory(AUTHORIZATION, workspace, file, tree, source);
+    let cookies = Names::in_directory(COOKIES, workspace, file, tree, source);
+    let threading = Names::in_directory(THREADING, workspace, file, tree, source);
     descendants(tree)
         .filter(|class| {
             class.kind() == "class_declaration"
                 && class.parent().is_some_and(|parent| {
-                    matches!(parent.kind(), "compilation_unit" | "declaration_list")
+                    matches!(
+                        parent.kind(),
+                        "compilation_unit"
+                            | "declaration_list"
+                            | "file_scoped_namespace_declaration"
+                    )
                 })
                 && !std::iter::successors(class.parent(), Node::parent).any(|parent| {
                     parent.kind().ends_with("_declaration")
-                        && parent.kind() != "namespace_declaration"
+                        && !parent.kind().ends_with("namespace_declaration")
                 })
                 && class
                     .child_by_field_name("name")
@@ -187,17 +192,17 @@ fn hosted_mvc(workspace: &Path, controller: &Path) -> Option<HostedMvc> {
     } else {
         (tree, source.as_str())
     };
-    let namespaces =
-        |namespace| Names::in_directory(namespace, workspace, &path, binding_tree, binding_source);
-    let builder_names = namespaces(BUILDER);
-    let service_names = namespaces(SERVICES);
-    let mvc = namespaces(MVC);
+    let builder_names =
+        Names::in_directory(BUILDER, workspace, &path, binding_tree, binding_source);
+    let service_names =
+        Names::in_directory(SERVICES, workspace, &path, binding_tree, binding_source);
+    let mvc = Names::in_directory(MVC, workspace, &path, binding_tree, binding_source);
     let statements = children(tree)
         .filter(|node| node.kind() == "global_statement")
         .map(sole_child)
         .collect::<Option<Vec<_>>>()?;
     if children(tree).any(|node| {
-        !node.is_extra() && !matches!(node.kind(), "using_directive" | "global_statement")
+        !is_trivia(&node) && !matches!(node.kind(), "using_directive" | "global_statement")
     }) {
         return None;
     }
@@ -430,7 +435,7 @@ fn attributes(node: Node<'_>) -> impl Iterator<Item = Node<'_>> {
     children(node)
         .filter(|child| child.kind() == "attribute_list")
         .flat_map(children)
-        .filter(|part| !part.is_extra())
+        .filter(|part| !is_trivia(part))
 }
 
 fn modifiers<'tree, 'source>(
@@ -502,7 +507,7 @@ fn read_filter(attribute: Node<'_>, name: Node<'_>, source: &str, mvc: &Names) -
     let mut filter = stock_filter(name, source, mvc, true)?;
     if let Some(list) = attribute_arguments(attribute) {
         filter.order = match sole_child(list) {
-            None if children(list).all(|node| node.is_extra()) => 1000,
+            None if children(list).all(|node| is_trivia(&node)) => 1000,
             Some(order) => compact(order, source)
                 .strip_prefix("Order=")?
                 .parse()
@@ -532,7 +537,7 @@ fn known_inert_local(name: Node<'_>, tree: Node<'_>, source: &str) -> bool {
     }) {
         return false;
     }
-    children(tree).any(|class| {
+    file_items(tree).any(|class| {
         class.kind() == "class_declaration"
             && class
                 .child_by_field_name("name")
@@ -550,7 +555,7 @@ fn known_inert_local(name: Node<'_>, tree: Node<'_>, source: &str) -> bool {
                 })
             && class
                 .child_by_field_name("body")
-                .is_some_and(|body| children(body).all(|node| node.is_extra()))
+                .is_some_and(|body| children(body).all(|node| is_trivia(&node)))
     })
 }
 
@@ -668,7 +673,7 @@ fn direct_form_mutation<'tree>(
     let value = text(parameter.child_by_field_name("name")?, source);
     let body = method.child_by_field_name("body")?;
     let statements = children(body)
-        .filter(|node| !node.is_extra())
+        .filter(|node| !is_trivia(node))
         .collect::<Vec<_>>();
     let [mutation, response] = statements.as_slice() else {
         return None;
