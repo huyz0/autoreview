@@ -31,7 +31,7 @@ struct Place<'a> {
 fn places(model: &Model) -> Vec<Place<'_>> {
     let own = Place { file: None, links: &model.own };
     let files = model.mappings.iter().map(|mapping| Place { file: Some(&mapping.file), links: &mapping.links });
-    std::iter::once(own).chain(files).filter(|place| *place.links != Mapping::default()).collect()
+    std::iter::once(own).chain(files).filter(|place| place.links.says_something()).collect()
 }
 
 /// An action, and the language of its code. A model can have code in several.

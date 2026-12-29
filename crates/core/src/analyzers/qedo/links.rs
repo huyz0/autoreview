@@ -69,6 +69,12 @@ pub(super) struct Mapping {
     pub link_error: Option<String>,
 }
 
+impl Mapping {
+    pub fn says_something(&self) -> bool {
+        !self.actions.is_empty() || self.link_error.is_some()
+    }
+}
+
 /// An action with its method, or with the reason why there is none.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub(super) struct Action {
