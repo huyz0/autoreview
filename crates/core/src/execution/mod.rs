@@ -104,9 +104,9 @@ impl ExecutionEnv {
             own.push(("npm_config_offline".into(), "true".into()));
             // Cargo's settings can name a wrapper too, such as sccache, whose
             // server can't be reached: then nothing compiles. Empty means none.
-            let wrapper = "RUSTC_WRAPPER";
-            if !self.config.pass_env.iter().any(|passed| passed == wrapper) {
-                own.push((wrapper.into(), "".into()));
+            let wrappers = ["RUSTC_WRAPPER", "CARGO_BUILD_RUSTC_WRAPPER"];
+            if !self.config.pass_env.iter().any(|passed| wrappers.contains(&passed.as_str())) {
+                own.push((wrappers[0].into(), "".into()));
             }
         }
         if self.sandbox == SandboxKind::Bubblewrap {
@@ -518,8 +518,10 @@ mod tests {
             assert_eq!(wrapper(sandbox, ExecutionConfig { network: true, ..config() }), None);
         }
         assert_eq!(wrapper(SandboxKind::None, config()), None);
-        let passed = ExecutionConfig { pass_env: vec!["RUSTC_WRAPPER".into()], ..config() };
-        assert_ne!(wrapper(SandboxKind::Unshare, passed), Some("".into()));
+        for (name, want) in [("RUSTC_WRAPPER", std::env::var_os("RUSTC_WRAPPER")), ("CARGO_BUILD_RUSTC_WRAPPER", None)] {
+            let passed = ExecutionConfig { pass_env: vec![name.into()], ..config() };
+            assert_eq!(wrapper(SandboxKind::Unshare, passed), want);
+        }
 
         let kind = detect_sandbox();
         if !tool("cargo") || kind == SandboxKind::None {

@@ -47,7 +47,7 @@ runs:
         else
           echo "::warning::sccache did not start, so nothing is cached with it"
         fi
-        # sccache-action hands these two to all later steps. Only the server needs
-        # them, and it has them now: tests and build scripts shouldn't be able
-        # to write into main's cache.
+        # sccache-action puts these two into the environment of all later steps.
+        # Only the server needs them, and it has them now. This keeps them from
+        # showing up by accident, not from code that looks for them.
         printf '%s=\n' ACTIONS_RUNTIME_TOKEN ACTIONS_RESULTS_URL >> "$GITHUB_ENV"
