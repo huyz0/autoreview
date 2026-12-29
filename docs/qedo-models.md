@@ -30,10 +30,16 @@ checked only if the change edits its own file.
 - There is one finding for each model, with the shortest run that breaks one of its rules.
 - The report lists every model that was checked, also those that hold: `modelChecks` in
   `report.json`, "Qedo models" in `report.md`, and `autoreview report models`.
-- A model that Qedo did not look at completely, because of its limit for states or of a
-  `max states`, `max depth` or `engine simulate` in the model, is `unfinished` in that
-  list. This is no coverage gap. A `constraint` is part of the model: what it leaves out
-  is named next to `holds`.
+- A model that Qedo did not look at completely is `unfinished` in that list. The reason can
+  be a limit in the model, such as `max depth`, or one that Qedo takes by default, such as
+  that for states or for the range of an `int`. This is no coverage gap. With
+  `explore only where` the model itself says what to look at, so that it can hold, and the
+  list says "within the limits of the check (constraint)".
+- A model that moved to another file and changed is compared with the one of the same name.
+  As that can be another model, a rule that held there and now fails is a finding, medium.
+- All errors in steps fail one check of Qedo, which shows one of them. If it shows another
+  error than before the change, that is a finding, medium.
+- A review checks at most 200 models. More are a coverage gap.
 - If the change edits models and `qedo` is missing or too old, that is a coverage gap.
 
 It is not yet checked whether the code still follows the model.
@@ -48,8 +54,9 @@ qedo:
   timeLimitSec: 180 # for all models of a review together
 ```
 
-The time is never longer than the trusted
-[`execution.linterTimeoutSec`](execution-verified-review.md#limits-of-a-run).
+A time above the trusted
+[`execution.linterTimeoutSec`](execution-verified-review.md#limits-of-a-run) counts as that
+one. A Qedo that does not end by itself then is stopped about ten seconds later.
 
 `--aspects` without `correctness` leaves these checks out.
 

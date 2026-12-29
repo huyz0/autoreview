@@ -42,6 +42,10 @@ const LONGEST: u64 = 24 * 60 * 60;
 /// The most that Qedo may print, as reading it takes several times that memory.
 const MOST_OUTPUT: u64 = 64 << 20;
 
+/// The most models that a review checks, and the most names in one sentence.
+const MOST_MODELS: usize = 200;
+const MOST_NAMES: usize = 10;
+
 /// What a review says about the models that a change edits.
 #[derive(Debug, Default)]
 pub struct Review {
@@ -91,30 +95,37 @@ struct Checker<'a> {
 impl Checker<'_> {
     fn compare(&self, base: &Path, head: &Path, changed: &[String]) -> Review {
         let mut review = Review::default();
-        let sides = [head, base].map(|root| self.links(root, changed));
-        let [after, before] = match sides {
-            [Ok(after), Ok(before)] => [after, before],
-            [Err(gap), _] | [_, Err(gap)] => {
+        // As in the rest of a review, no word about generated files. Before the
+        // change, a model can have been in such a file.
+        let is_written = |path: &str| !autoreview_langsupport::is_not_hand_written(head, path);
+        let written: Vec<_> = changed.iter().filter(|path| is_written(path)).cloned().collect();
+        let sides = self.links(head, &written).and_then(|after| Ok((after, self.links(base, changed)?)));
+        let (after, before) = match sides {
+            Ok(sides) => sides,
+            Err(gap) => {
                 review.gaps.push(gap);
                 return review;
             }
         };
-        for error in after.errors.iter().filter(|error| changed.contains(&error.file)) {
+        for error in after.errors.iter().filter(|error| written.contains(&error.file)) {
             let detail = format!("Qedo cannot read {}: {}", error.file, error.message);
             review.gaps.push(Gap { reason: "model_unreadable", path: Some(error.file.clone()), detail });
         }
         // One that cannot be read uses nothing.
         let used: BTreeSet<_> = after.models.iter().filter(|model| model.errors.is_empty()).flat_map(|model| &model.reads).collect();
-        let pairs = pairs::pairs(&after.models, &before.models);
-        // As in the rest of a review, no word about generated files.
-        let written = pairs.into_iter().filter(|(model, _)| !autoreview_langsupport::is_not_hand_written(head, &model.file));
-        let mut edited: Vec<_> = written.filter(|(model, old)| old.is_none_or(|old| old.digest != model.digest)).collect();
+        let pairs = pairs::pairs(&after.models, &before.models).into_iter();
+        let mut edited: Vec<_> = pairs.filter(|(model, old)| is_written(&model.file) && old.is_none_or(|old| old.digest != model.digest)).collect();
         // A model of the change itself first, then those that only read an
         // edited file.
-        edited.sort_by_key(|(model, _)| (!changed.contains(&model.file), &model.file, model.line));
+        edited.sort_by_key(|(model, _)| (!written.contains(&model.file), &model.file, model.line));
+        if edited.len() > MOST_MODELS {
+            let detail = format!("The change edits {} Qedo models. Only the first {MOST_MODELS} were checked.", edited.len());
+            review.gaps.push(Gap { reason: "check_unfinished", path: None, detail });
+            edited.truncate(MOST_MODELS);
+        }
         let mut late = Vec::new();
         for (at, (model, old)) in edited.iter().enumerate() {
-            let left = self.end.saturating_duration_since(Instant::now());
+            let left = self.left();
             if left.is_zero() {
                 late.push(model.shown());
                 continue;
@@ -122,22 +133,31 @@ impl Checker<'_> {
             let share = (left / (edited.len() - at) as u32).max(LEAST).min(left);
             let mut now = self.check(head, model, share);
             now.only_as_module(used.contains(&model.file));
-            let then = match old {
-                Some(old) if now.is_wrong() => {
-                    let left = self.end.saturating_duration_since(Instant::now());
-                    let mut then = if left.is_zero() { Outcome::Unknown("there was no time left for it".into()) } else { self.check(base, old, share.min(left)) };
-                    then.only_as_module(used.contains(&model.file));
-                    Some(then)
-                }
-                _ => None,
-            };
-            review.add(head, model, now, then);
+            let mut then = None;
+            if now.is_wrong() {
+                let unread = before.errors.iter().find(|error| error.file == model.file);
+                then = match (old, unread) {
+                    (Some(_), _) if self.left().is_zero() => Some(Outcome::Unknown("there was no time left for it".into())),
+                    (Some(old), _) => Some(self.check(base, old, share.min(self.left()))),
+                    (None, Some(error)) => Some(Outcome::Unknown(format!("Qedo could not read the file, as {}", error.message))),
+                    (None, None) => None,
+                };
+            }
+            if let Some(then) = &mut then {
+                then.only_as_module(used.contains(&model.file));
+            }
+            let moved = old.filter(|old| old.file != model.file).map(|old| old.file.as_str());
+            review.add(head, model, now, Before { outcome: then, moved });
         }
         if !late.is_empty() {
-            let detail = format!("Qedo had no time left for {} (qedo.timeLimitSec is {}).", late.join(", "), self.time_limit_sec);
+            let detail = format!("Qedo had no time left for {} (qedo.timeLimitSec is {}).", some(&late), self.time_limit_sec);
             review.gaps.push(Gap { reason: "check_unfinished", path: None, detail });
         }
         review
+    }
+
+    fn left(&self) -> Duration {
+        self.end.saturating_duration_since(Instant::now())
     }
 
     /// Starts Qedo in a checkout. It ends itself after `limit`, or is stopped.
@@ -154,8 +174,12 @@ impl Checker<'_> {
         let named = changed.iter().filter(|path| is_model(path) && root.join(path).symlink_metadata().is_ok());
         let mut arguments: Vec<String> = ["links", "--within", ".", "."].map(str::to_owned).into();
         arguments.extend(named.map(|path| format!("./{path}")));
-        let left = self.end.saturating_duration_since(Instant::now());
+        let left = self.left();
         let gap = |reason, detail: String| Gap { reason, path: None, detail };
+        if left.is_zero() {
+            let detail = format!("Qedo had no time left to list the models, so they were not checked (qedo.timeLimitSec is {}).", self.time_limit_sec);
+            return Err(gap("check_unfinished", detail));
+        }
         let run = match self.run(root, &arguments, left) {
             Ok(run) => run,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -202,17 +226,33 @@ impl Checker<'_> {
         if let Some(why) = &run.stopped {
             return Ok(Outcome::Unknown(format!("Qedo was {}", in_words(why))));
         }
-        outcome::parse(&run.output.stdout, model.line).or_else(|_| Ok(Outcome::Unknown(format!("Qedo ended with {}", run.output.status))))
+        outcome::parse(&run.output.stdout, model.line).or_else(|_| Ok(Outcome::Unknown(format!("Qedo ended with {} and gave no result that autoreview can read", run.output.status))))
     }
 }
 
-/// Without the name of a setting for another tool.
+/// With the setting that limits Qedo, in the place of that for other tools.
 fn in_words(stopped: &str) -> &str {
-    stopped.strip_suffix(" (execution.linterTimeoutSec)").unwrap_or(stopped)
+    if stopped.ends_with("(execution.linterTimeoutSec)") { "stopped, as its time was over (qedo.timeLimitSec)" } else { stopped }
+}
+
+/// The first of many names.
+fn some(names: &[String]) -> String {
+    let more = names.len().saturating_sub(MOST_NAMES);
+    let shown = names[..names.len() - more].join(", ");
+    if more > 0 { format!("{shown} and {more} more") } else { shown }
+}
+
+/// How it was with a model before the change.
+struct Before<'a> {
+    /// None if the model is new, or it does not matter.
+    outcome: Option<Outcome>,
+    /// The file it was in, if that is another one.
+    moved: Option<&'a str>,
 }
 
 impl Review {
-    fn add(&mut self, root: &Path, model: &Model, now: Outcome, then: Option<Outcome>) {
+    fn add(&mut self, root: &Path, model: &Model, now: Outcome, before: Before<'_>) {
+        let then = &before.outcome;
         let (result, detail) = match now {
             Outcome::Unknown(why) => {
                 let detail = format!("{} was not checked: {why}.", model.shown());
@@ -231,34 +271,38 @@ impl Review {
                     let detail = format!("The check of {} did not finish in its time (qedo.timeLimitSec).", model.shown());
                     self.gaps.push(Gap { reason: "check_unfinished", path: Some(model.file.clone()), detail });
                 }
-                let (old, new): (Vec<_>, Vec<_>) = std::mem::take(&mut checked.failures).into_iter().partition(|failure| then.as_ref().is_some_and(|then| then.fails(&failure.rule)));
+                let (old, new): (Vec<_>, Vec<_>) = std::mem::take(&mut checked.failures).into_iter().partition(|failure| then.as_ref().is_some_and(|then| then.fails(failure)));
                 if !new.is_empty() {
                     let detail = names(&new);
-                    self.findings.push(fails(root, model, &new, then.as_ref()));
+                    self.findings.push(fails(root, model, &new, &before));
                     (ModelResult::Fails, detail)
                 } else if !old.is_empty() {
                     (ModelResult::FailedBefore, names(&old))
                 } else if checked.out_of_time {
                     (ModelResult::Unfinished, format!("no rule failed in the {} state(s) that there was time for", checked.states))
                 } else if !checked.unknown.is_empty() {
-                    (ModelResult::Unfinished, format!("undecided: {}", checked.unknown.join(", ")))
+                    (ModelResult::Unfinished, format!("undecided: {}", some(&checked.unknown)))
                 } else if checked.cut_short() {
                     (ModelResult::Unfinished, format!("no rule fails in the {} state(s) that Qedo looks at by default or as the model says ({})", checked.states, checked.bounds.join(", ")))
-                } else if checked.waits {
-                    (ModelResult::Holds, "no rule fails; it can stop for good by itself, which is left to the models that read it".into())
-                } else if !checked.bounds.is_empty() {
-                    (ModelResult::Holds, format!("no rule fails within the limits of the check ({})", checked.bounds.join(", ")))
                 } else {
-                    (ModelResult::Holds, format!("all rules hold in all {} state(s)", checked.states))
+                    let mut detail = match &checked.bounds[..] {
+                        [] if checked.waits => "no rule fails".to_owned(),
+                        [] => format!("all rules hold in all {} state(s)", checked.states),
+                        bounds => format!("no rule fails within the limits of the check ({})", bounds.join(", ")),
+                    };
+                    if checked.waits {
+                        detail += "; it can stop for good by itself, which is left to the models that read it";
+                    }
+                    (ModelResult::Holds, detail)
                 }
             }
         };
-        self.models.push(ModelCheck { name: model.name.as_deref().map(plain), file: plain(&model.file), line: model.line, result, detail: plain(&detail) });
+        self.models.push(ModelCheck { name: model.name.clone().map(|name| plain(&outcome::short(name))), file: plain(&model.file), line: model.line, result, detail: plain(&detail) });
     }
 }
 
 fn names(failures: &[Failure]) -> String {
-    failures.iter().map(|failure| failure.rule.as_str()).collect::<Vec<_>>().join(", ")
+    some(&failures.iter().map(Failure::shown).collect::<Vec<_>>())
 }
 
 /// What to type to see the result, if that is safe: the names are of the
@@ -274,7 +318,9 @@ fn command(model: &Model) -> Option<String> {
         if harmless { text.to_owned() } else { format!("'{}'", text.replace('\'', r"'\''")) }
     };
     let file = if model.file.starts_with('-') { format!("./{}", model.file) } else { model.file.clone() };
-    Some(match model.name.as_ref().filter(|name| model.text.is_some() && !strange(name)) {
+    Some(match model.name.as_ref().filter(|_| model.text.is_some()) {
+        // Without the name, Qedo would read the other models of the file too.
+        Some(name) if strange(name) => return None,
         Some(name) => format!("qedo check --model {} {}", quoted(name), quoted(&file)),
         None => format!("qedo check {}", quoted(&file)),
     })
@@ -282,11 +328,12 @@ fn command(model: &Model) -> Option<String> {
 
 /// Characters that a terminal obeys, or that change the order of the others.
 fn is_hidden(c: char) -> bool {
-    c.is_control() || matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    c.is_control() || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 /// Text of the reviewed change on one line, that neither a terminal obeys nor
-/// Markdown turns into code, HTML, a picture, a link or a mention of someone.
+/// Markdown turns into code, HTML, a picture, a link with another text or a
+/// mention of someone. A plain address stays one.
 /// Other text, such as `a < b`, stays as it is.
 pub fn plain(text: &str) -> String {
     let mut plain = String::with_capacity(text.len());
@@ -307,25 +354,33 @@ pub fn plain(text: &str) -> String {
     plain
 }
 
-fn fails(root: &Path, model: &Model, failures: &[Failure], then: Option<&Outcome>) -> AgentFinding {
+fn fails(root: &Path, model: &Model, failures: &[Failure], before: &Before<'_>) -> AgentFinding {
+    let then = before.outcome.as_ref();
     let held = |failure: &Failure| then.is_some_and(|then| then.held(&failure.rule));
     // One that held before says most, and the shortest run is the easiest to follow.
     let first = failures.iter().min_by_key(|failure| (!held(failure), failure.length)).expect("a rule failed");
-    let before = match then {
-        None => NEW.to_owned(),
-        Some(_) if held(first) => "It held before this change.".to_owned(),
-        Some(Outcome::Checked(then)) if then.held.contains(&first.rule) => format!("No run broke it before this change, but that check did not look at everything ({}).", then.limits()),
-        Some(Outcome::Checked(_)) => "The rule is new or has a new name, or was not decided before this change.".to_owned(),
-        Some(Outcome::Mistake { .. }) => "Before this change, Qedo could not read the model.".to_owned(),
-        Some(Outcome::Unknown(why)) => format!("Whether it held before this change is not known: {why}."),
+    let was = match (then, before.moved) {
+        (None, _) => NEW.to_owned(),
+        (Some(_), Some(file)) if held(first) => format!("It held in the model of that name in {file} before this change."),
+        (Some(_), None) if held(first) => "It held before this change.".to_owned(),
+        (Some(Outcome::Checked(then)), _) if then.held.contains(&first.rule) => {
+            format!("No run broke it before this change, but that check did not look at everything ({}).", then.limits())
+        }
+        (Some(then @ Outcome::Checked(_)), _) => match then.failure_like(first).and_then(|failure| failure.reason.as_ref()) {
+            Some(reason) => format!("Before this change it failed for another reason: {reason}."),
+            None => "The rule is new or has a new name, or was not decided before this change.".to_owned(),
+        },
+        (Some(Outcome::Mistake { .. }), _) => "Before this change, Qedo could not read the model.".to_owned(),
+        (Some(Outcome::Unknown(why)), _) => format!("Whether it held before this change is not known: {why}."),
     };
-    let mut message = format!("In the model {}, {} fails. {before}\n\n{}", model.shown(), first.rule, first.run);
-    let others: Vec<_> = failures.iter().filter(|failure| failure.rule != first.rule).map(|failure| failure.rule.as_str()).collect();
+    let mut message = format!("In the model {}, {} fails. {was}\n\n{}", model.shown(), first.shown(), first.run);
+    let others: Vec<_> = failures.iter().filter(|failure| failure.rule != first.rule).map(Failure::shown).collect();
     if !others.is_empty() {
-        message += &format!("\n\nAlso failing since this change: {}.", others.join(", "));
+        message += &format!("\n\nAlso failing since this change: {}.", some(&others));
     }
-    let title = format!("Model {}: {} fails", model.title(), first.rule);
-    let severity = if held(first) { Severity::High } else { Severity::Medium };
+    let title = format!("Model {}: {} fails", model.title(), first.shown());
+    // Another model can have the same name.
+    let severity = if held(first) && before.moved.is_none() { Severity::High } else { Severity::Medium };
     // A check of Qedo's own has no line, so that its reason tells it from another one.
     let instead = first.reason.as_deref().filter(|_| first.line.is_none());
     finding(root, model, FAILS, severity, title, message, first.line.unwrap_or(model.line), instead)

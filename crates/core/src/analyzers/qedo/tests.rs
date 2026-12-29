@@ -182,7 +182,7 @@ mod fake {
         let late = checked("\"time\"", "holds");
         assert_eq!(gap(&late).0, "check_unfinished");
         assert_eq!(results(&late), [("jar.qed", "unfinished")]);
-        for (incomplete, verdict, result) in [("\"constraint\"", "holds", "holds"), ("\"max states\"", "holds", "unfinished"), ("\"depth\"", "holds", "unfinished"), ("\"simulation\", \"int\"", "holds", "unfinished"), ("", "unknown", "unfinished"), ("", "witnessed", "holds")] {
+        for (incomplete, verdict, result) in [("\"constraint\"", "holds", "holds"), ("\"max states\"", "holds", "unfinished"), ("\"depth\"", "holds", "unfinished"), ("\"simulation\"", "holds", "unfinished"), ("\"int\"", "holds", "unfinished"), ("\"constraint\", \"list\"", "holds", "unfinished"), ("", "unknown", "unfinished"), ("", "witnessed", "holds")] {
             let review = checked(incomplete, verdict);
             assert_eq!(results(&review), [("jar.qed", result)]);
             assert!(review.gaps.is_empty() && review.findings.is_empty());
@@ -192,6 +192,8 @@ mod fake {
     #[test]
     fn the_time_is_for_all_models() {
         let review = with(&format!("{LIST}\n[ $1 = links ] && {{ sleep 1; list; }} || exit 0"), 1);
+        assert_eq!(gap(&review), ("check_unfinished", "Qedo had no time left to list the models, so they were not checked (qedo.timeLimitSec is 1)."));
+        let review = with(&format!("{LIST}\n[ $1 = links ] && {{ sleep 0.6; list; }} || exit 0"), 1);
         assert_eq!(gap(&review), ("check_unfinished", "Qedo had no time left for \"Jar\" in jar.qed (qedo.timeLimitSec is 1)."));
         assert!(review.models.is_empty());
     }
@@ -233,6 +235,9 @@ fn a_model_that_waits_for_its_readers() {
     let Some(read) = review(&[], &[("part.qed", part), ("all.qed", reader)]) else { return };
     assert_eq!(results(&read), [("all.qed", "holds"), ("part.qed", "holds")]);
     assert!(read.models[1].detail.contains("can stop for good by itself"));
+    let bound = format!("{part}check:\n    explore only where x < 1\n");
+    let bound = review(&[], &[("part.qed", &bound), ("all.qed", reader)]).unwrap();
+    assert!(bound.models[1].detail.contains("(constraint)"), "{:?}", bound.models);
     let alone = review(&[], &[("part.qed", part), ("all.qed", broken)]).unwrap();
     assert_eq!(results(&alone), [("all.qed", "mistake"), ("part.qed", "fails")]);
 }
@@ -276,6 +281,79 @@ fn names_that_a_terminal_would_obey() {
     assert!(shown.contains("J [2J ar") && !shown.contains(['\u{1b}', '\u{202e}']), "{shown:?}");
 }
 
+/// The severity of the only finding and its text.
+fn only(review: &Review) -> (Severity, &str) {
+    let [finding] = &review.findings[..] else { panic!("{review:?}") };
+    (finding.severity, &finding.message)
+}
+
+#[test]
+fn a_range_that_qedo_takes_by_default() {
+    let base = "model \"C\"\nvar x: int = 0\naction up:\n    x += 1\nexpect \"small\": always x < 10\n";
+    let Some(wide) = review(&[("c.qed", base)], &[("c.qed", &format!("{base}check:\n    int in 0..20\n"))]) else { return };
+    let (severity, message) = only(&wide);
+    assert!(severity == Severity::Medium && message.contains("did not look at everything (int)"), "{message}");
+    assert_eq!(results(&review(&[("c.qed", base)], &[("c.qed", &base.replace("+= 1", "+= 2"))]).unwrap()), [("c.qed", "unfinished")]);
+}
+
+#[test]
+fn rules_and_checks_are_told_apart() {
+    // By more than their first letters.
+    let long = "n".repeat(210);
+    let two = |second: usize| JAR.replace("expect \"sum\": always cookies + eaten == 2", &format!("expect \"{long}a\": always cookies == 2\nexpect \"{long}b\": always cookies >= {second}"));
+    let Some(hidden) = review(&[("jar.qed", &two(0))], &[("jar.qed", &two(1))]) else { return };
+    let (severity, message) = only(&hidden);
+    assert!(severity == Severity::High && message.len() < 600, "{message}");
+    // A rule with the name of a check that failed before.
+    let named = |most: usize| format!("model \"D\"\nvar x: 0..3 = 0\naction up:\n    when x < 2\n    x += 1\nexpect \"no deadlock\": always x <= {most}\n");
+    let rule = review(&[("d.qed", &named(3))], &[("d.qed", &named(1))]).unwrap();
+    assert!(only(&rule).1.contains("the rule \"no deadlock\" fails. It held before this change."), "{}", only(&rule).1);
+    // Another error in a step, and the same one with another number.
+    let steps = |a: &str, b: &str| format!("model \"E\"\nvar x: 0..2 = 0\nvar y: 0..2 = 0\naction a:\n    x {a}\naction b:\n    y {b}\n");
+    let other = review(&[("e.qed", &steps("= 1", "+= 1"))], &[("e.qed", &steps("+= 1", "= 1"))]).unwrap();
+    assert!(only(&other).1.contains("Before this change it failed for another reason: b tried a step"), "{}", only(&other).1);
+    let same = review(&[("e.qed", &steps("= 1", "+= 1"))], &[("e.qed", &steps("= 1", "+= 2"))]).unwrap();
+    assert_eq!(results(&same), [("e.qed", "failed-before")]);
+}
+
+#[test]
+fn a_model_that_was_elsewhere_or_unreadable() {
+    let wrong = JAR.replace("eaten += 1", "eaten += 0");
+    // Another model of the same name.
+    let Some(other) = review(&[("x/q.qed", JAR)], &[("y/q.qed", &wrong)]) else { return };
+    let (severity, message) = only(&other);
+    assert!(severity == Severity::Medium && message.contains("in x/q.qed before this change"), "{message}");
+    // A good one above the one that failed before.
+    let good = format!("{JAR}\n{wrong}");
+    let two = review(&[("jar.qed", &wrong)], &[("jar.qed", &good)]).unwrap();
+    assert!(two.findings.is_empty(), "{two:?}");
+    // Out of a folder that a review leaves out.
+    let vendored = review(&[("vendor/a.qed", &wrong)], &[("a.qed", &wrong)]).unwrap();
+    assert!(vendored.findings.is_empty() && vendored.models.is_empty(), "{vendored:?}");
+    // No text before the change.
+    let (base, head) = (checkout(&[]), checkout(&[("jar.qed", &wrong)]));
+    std::fs::write(base.path().join("jar.qed"), [wrong.as_bytes(), b"# \xe9\n"].concat()).unwrap();
+    let unread = compare(base.path(), head.path(), &["jar.qed".into()], 60, &ExecutionConfig::default());
+    assert!(only(&unread).1.contains("is not known: Qedo could not read the file, as "), "{}", only(&unread).1);
+}
+
+#[test]
+fn many_names_are_cut() {
+    let names: Vec<_> = (0..12).map(|name| name.to_string()).collect();
+    assert_eq!(some(&names), "0, 1, 2, 3, 4, 5, 6, 7, 8, 9 and 2 more");
+    assert_eq!(some(&names[..2]), "0, 1");
+    let small: String = (0..=MOST_MODELS).map(|name| format!("model \"M{name}\"\nvar x: = 0\n")).collect();
+    let Some(many) = review(&[], &[("many.qed", &small)]) else { return };
+    assert_eq!((many.models.len(), many.gaps.len()), (MOST_MODELS, 1));
+}
+
+#[test]
+fn a_long_value_still_changes() {
+    let list = "model \"L\"\nvar l: list of 0..1 max 80 = []\naction add:\n    when len(l) < 80\n    l = l + [1]\ndone when len(l) == 80\nexpect \"short\": always len(l) < 75\n";
+    let Some(long) = review(&[], &[("l.qed", list)]) else { return };
+    assert!(only(&long).1.contains("75. add: l = [1, ") && !only(&long).1.contains("nothing changes"), "{}", only(&long).1);
+}
+
 fn model(name: &str, file: &str, several: bool) -> Model {
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let digest = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed).to_string();
@@ -314,7 +392,8 @@ fn commands_are_safe_to_paste() {
     assert_eq!(shown("It's; rm x", "a b.qed", true), r"qedo check --model 'It'\''s; rm x' 'a b.qed'");
     assert_eq!(shown("Jar", "-x$(id).qed", false), "qedo check './-x$(id).qed'");
     // Nothing that a backtick would end or a terminal would obey.
-    assert_eq!(shown("a`;id;`", "a.qed", true), "qedo check a.qed");
+    assert_eq!(shown("a`;id;`", "a.qed", true), "");
+    assert_eq!(shown("a`;id;`", "a.qed", false), "qedo check a.qed");
     assert_eq!(shown("Jar", "a`b.qed", false), "");
     assert_eq!(shown("Jar", "a\nb.qed", false), "");
 }

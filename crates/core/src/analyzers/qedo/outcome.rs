@@ -14,9 +14,12 @@ const MOST_LETTERS: usize = 200;
 /// The most values that a step shows, and the most letters of a run.
 const MOST_VALUES: usize = 40;
 const MOST_OF_RUN: usize = 12_000;
-/// Limits of a check that leave out states a model really has. The others are
-/// part of what the model says, such as a constraint.
-const CUT_SHORT: [&str; 3] = ["depth", "max states", "simulation"];
+/// The limit that is part of what a model says (`explore only where`). All others leave out states that
+/// it really has, also the range of an `int` and the length of a `list` that Qedo
+/// takes when the model names none.
+const OWN_LIMIT: &str = "constraint";
+/// Qedo's own checks, which come after the rules of the model.
+const NO_ERRORS: &str = "no runtime errors";
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Outcome {
@@ -33,7 +36,7 @@ pub(super) struct Checked {
     /// Rules that no failing run was found for.
     pub held: BTreeSet<String>,
     pub unknown: Vec<String>,
-    /// Limits of the check besides the time, such as `constraint`.
+    /// Limits that the check met besides the time, such as `constraint`.
     pub bounds: Vec<String>,
     pub out_of_time: bool,
     /// Whether it stops by itself, which is left to the models that read it.
@@ -74,8 +77,19 @@ impl Outcome {
         }
     }
 
-    pub fn fails(&self, rule: &str) -> bool {
-        matches!(self, Self::Checked(checked) if checked.failures.iter().any(|failure| failure.rule == rule))
+    /// How the rule of `failure` failed here, if it did.
+    pub fn failure_like(&self, failure: &Failure) -> Option<&Failure> {
+        match self {
+            Self::Checked(checked) => checked.failures.iter().find(|other| other.rule == failure.rule),
+            _ => None,
+        }
+    }
+
+    /// Whether `failure` was there already. All errors in steps fail one check, so
+    /// they have to be the same one, apart from the numbers in it.
+    pub fn fails(&self, failure: &Failure) -> bool {
+        let same = |other: &Failure| failure.line.is_some() || other.kind_of_reason() == failure.kind_of_reason();
+        self.failure_like(failure).is_some_and(same)
     }
 
     pub fn held(&self, rule: &str) -> bool {
@@ -95,6 +109,26 @@ impl Outcome {
     }
 }
 
+impl Failure {
+    /// The rule in words that are not too long.
+    pub fn shown(&self) -> String {
+        short(self.rule.clone())
+    }
+
+    fn kind_of_reason(&self) -> Option<String> {
+        let reason = self.reason.as_ref()?;
+        let mut kind = String::new();
+        for c in reason.chars() {
+            // The digit of a name such as `x1` stays.
+            let in_name = kind.ends_with(|c: char| c.is_alphanumeric() || c == '_');
+            if (c != '-' && !c.is_ascii_digit()) || in_name {
+                kind.push(c);
+            }
+        }
+        Some(kind)
+    }
+}
+
 impl Checked {
     /// What ended the check early, or was left out of it.
     pub fn limits(&self) -> String {
@@ -104,7 +138,7 @@ impl Checked {
 
     /// Whether there are states that Qedo did not look at.
     pub fn cut_short(&self) -> bool {
-        self.bounds.iter().any(|bound| CUT_SHORT.contains(&bound.as_str()))
+        self.bounds.iter().any(|bound| bound != OWN_LIMIT)
     }
 }
 
@@ -278,11 +312,13 @@ pub(super) fn parse(output: &[u8], header: u32) -> anyhow::Result<Outcome> {
             }
         }
         let constants: Vec<_> = model.sweep.iter().map(|constant| format!("{} = {}", constant.name, constant.value)).collect();
-        for result in model.check.results {
-            let line = model.properties.iter().find(|property| property.name == result.name).map(|property| property.line);
+        // A rule can have the name of one of Qedo's checks.
+        let own = model.check.results.iter().rposition(|result| result.name == NO_ERRORS).unwrap_or(usize::MAX);
+        for (at, result) in model.check.results.into_iter().enumerate() {
+            let line = model.properties.iter().find(|property| at < own && property.name == result.name).map(|property| property.line);
             // Those without a line are Qedo's own.
             let kind = if line.is_some() { "rule" } else { "check" };
-            let rule = format!("the {kind} \"{}\"", short(result.name));
+            let rule = format!("the {kind} \"{}\"", result.name);
             match result.verdict.as_str() {
                 "fails" => {
                     let length = result.trace.as_ref().map_or(0, |trace| trace.steps.len());
@@ -319,7 +355,7 @@ fn describe(constants: &[String], binding: &str, trace: Option<&Trace>) -> Strin
     let left_out = trace.steps.len().saturating_sub(FIRST_STEPS + LAST_STEPS);
     for (at, step) in trace.steps.iter().enumerate() {
         let now = values(&step.state);
-        let mut changed: Vec<_> = now.iter().filter(|(name, value)| before.get(*name) != Some(*value)).map(|(name, value)| format!("{name} = {value}")).collect();
+        let mut changed: Vec<_> = now.iter().filter(|(name, value)| before.get(*name) != Some(*value)).map(|(name, value)| format!("{} = {}", short(name.clone()), short(value.clone()))).collect();
         if changed.len() > MOST_VALUES {
             let more = changed.len() - MOST_VALUES;
             changed.truncate(MOST_VALUES);
@@ -349,11 +385,11 @@ fn describe(constants: &[String], binding: &str, trace: Option<&Trace>) -> Strin
 fn values(state: &State) -> BTreeMap<String, String> {
     let mut all = BTreeMap::new();
     for (name, value) in state.globals.iter().chain(&state.monitors) {
-        all.insert(name.clone(), short(value.to_string()));
+        all.insert(name.clone(), value.to_string());
     }
     for actor in &state.actors {
         for (name, value) in &actor.vars {
-            all.insert(format!("{}.{name}", actor.copy), short(value.to_string()));
+            all.insert(format!("{}.{name}", actor.copy), value.to_string());
         }
         if let Some(at) = &actor.at {
             all.insert(format!("{} is at", actor.copy), at.clone());
@@ -361,7 +397,7 @@ fn values(state: &State) -> BTreeMap<String, String> {
     }
     for channel in &state.channels {
         let messages: Vec<_> = channel.messages.iter().map(Value::to_string).collect();
-        all.insert(channel.name.clone(), short(format!("[{}]", messages.join(", "))));
+        all.insert(channel.name.clone(), format!("[{}]", messages.join(", ")));
     }
     all
 }

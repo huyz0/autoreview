@@ -8,12 +8,14 @@ use super::links::Model;
 pub(super) fn pairs<'a>(after: &'a [Model], before: &'a [Model]) -> Vec<(&'a Model, Option<&'a Model>)> {
     let mut found = vec![None; after.len()];
     let mut taken = vec![false; before.len()];
-    // First by file and name, then by the same text elsewhere, then a model that
+    // First what did not change, then by file and name, then by the same text elsewhere, then a model that
     // moved to another file, then the only one left of a file, with a new name.
+    let unchanged = |model: &Model| Some((Some(model.file.clone()), Some(format!("{} {}", model.digest, model.name.as_deref().unwrap_or_default()))));
     let whole = |model: &Model| Some((Some(model.file.clone()), model.name.clone()));
     let same = |model: &Model| Some((None, Some(model.digest.clone())));
     let alone = |model: &Model| Some((Some(model.file.clone()), None));
     let moved = |model: &Model| model.name.clone().map(|name| (None, Some(name)));
+    match_by(&unchanged, true, after, before, &mut found, &mut taken);
     match_by(&whole, true, after, before, &mut found, &mut taken);
     match_by(&same, true, after, before, &mut found, &mut taken);
     match_by(&moved, false, after, before, &mut found, &mut taken);

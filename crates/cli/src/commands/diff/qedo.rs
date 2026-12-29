@@ -22,8 +22,7 @@ pub(super) fn append_findings(
     let execution = super::super::execution_settings::load_execution(&run.options.repo_root, &facts.base_ref, &facts.head_ref);
     let execution = execution.map(|(execution, _)| execution).unwrap_or_default();
     // Both names of a model that moved, as each side is looked at by name.
-    let sides = super::super::revision::changed_paths(&run.options.repo_root, &facts.base_ref, &facts.head_ref).and_then(|mut changed| {
-        changed.retain(|path| !autoreview_langsupport::is_not_hand_written(run.source_root, path));
+    let sides = super::super::revision::changed_paths(&run.options.repo_root, &facts.base_ref, &facts.head_ref).and_then(|changed| {
         Ok((changed, super::super::revision::merge_base_snapshot(&run.options.repo_root, &facts.base_ref, &facts.head_ref)?))
     });
     let review = match sides {
