@@ -102,6 +102,12 @@ impl ExecutionEnv {
         if self.sandbox != SandboxKind::None && !self.config.network {
             // npx would retry for minutes when a program is not installed.
             own.push(("npm_config_offline".into(), "true".into()));
+            // Cargo's settings can name a wrapper too, such as sccache, whose
+            // server can't be reached: then nothing compiles. Empty means none.
+            let wrapper = "RUSTC_WRAPPER";
+            if !self.config.pass_env.iter().any(|passed| passed == wrapper) {
+                own.push((wrapper.into(), "".into()));
+            }
         }
         if self.sandbox == SandboxKind::Bubblewrap {
             // New and empty for each run, so that no run finds the files of
@@ -496,6 +502,35 @@ mod tests {
                 assert_eq!(run.outcome, want, "{side:?} in {order:?}: {}", run.output);
             }
         }
+    }
+
+    /// The user's own settings can name one as well as the project's.
+    #[test]
+    fn a_wrapper_for_rustc_that_cannot_work_offline_is_left_out() {
+        let scratch = tempfile::tempdir().unwrap();
+        let wrapper = |sandbox, config| {
+            let built = env(scratch.path(), sandbox, config).env(scratch.path(), Vec::new());
+            built.into_iter().find(|(name, _)| name == "RUSTC_WRAPPER").map(|(_, value)| value)
+        };
+        let config = ExecutionConfig::default;
+        for sandbox in [SandboxKind::Bubblewrap, SandboxKind::Unshare] {
+            assert_eq!(wrapper(sandbox, config()), Some("".into()));
+            assert_eq!(wrapper(sandbox, ExecutionConfig { network: true, ..config() }), None);
+        }
+        assert_eq!(wrapper(SandboxKind::None, config()), None);
+        let passed = ExecutionConfig { pass_env: vec!["RUSTC_WRAPPER".into()], ..config() };
+        assert_ne!(wrapper(SandboxKind::Unshare, passed), Some("".into()));
+
+        let kind = detect_sandbox();
+        if !tool("cargo") || kind == SandboxKind::None {
+            return;
+        }
+        let env = env(scratch.path(), kind, config());
+        rust_package(&env.head, "#[test]\nfn t() {}\n");
+        std::fs::create_dir(env.head.join(".cargo")).unwrap();
+        std::fs::write(env.head.join(".cargo/config.toml"), "[build]\nrustc-wrapper = \"no-such-program\"\n").unwrap();
+        let run = env.run(Side::Head, "src/lib.rs", "t", false).unwrap().1;
+        assert_eq!(run.outcome, TestOutcome::Passed, "{}", run.output);
     }
 
     /// In every sandbox kind, "none" included. `CARGO_MANIFEST_DIR` stands

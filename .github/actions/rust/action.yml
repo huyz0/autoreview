@@ -1,9 +1,9 @@
 name: Rust with caches
 description: >
   Installs the Rust that rust-toolchain.toml names, restores compiled
-  dependencies (rust-cache), and has rustc run through sccache, which keeps
-  single crates and shares them between jobs. A change to one dependency then
-  no longer compiles all of them again.
+  dependencies (rust-cache), and has rustc run through sccache. That also keeps
+  the crates of this repository that a change leaves alone, which rust-cache
+  drops, and shares crates between jobs.
 
 runs:
   using: composite
@@ -14,6 +14,10 @@ runs:
 
     - name: Cache cargo
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        # What a pull request stores can't be read by others, and it would push
+        # main's entries out of the 10 GB that the repository has.
+        save-if: ${{ github.ref == 'refs/heads/main' }}
 
     # If the download fails, or GitHub's cache is down so that the server does
     # not start, rustc runs alone: a problem with sccache never fails a build.
@@ -27,8 +31,8 @@ runs:
       shell: bash
       env:
         SCCACHE_GHA_ENABLED: 'true'
-        # Others can't read what a pull request stores, and it would push
-        # main's crates out of the 10 GB that the repository has.
+        # As above. The job's summary then counts what is not stored as
+        # "write errors".
         SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
         # The tests run for longer than the ten minutes after which it stops.
         SCCACHE_IDLE_TIMEOUT: '0'
@@ -43,3 +47,7 @@ runs:
         else
           echo "::warning::sccache did not start, so nothing is cached with it"
         fi
+        # sccache-action hands these two to all later steps. Only the server needs
+        # them, and it has them now: tests and build scripts shouldn't be able
+        # to write into main's cache.
+        printf '%s=\n' ACTIONS_RUNTIME_TOKEN ACTIONS_RESULTS_URL >> "$GITHUB_ENV"
