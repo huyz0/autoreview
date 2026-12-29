@@ -107,7 +107,8 @@ deep tier.
   changed lockfiles.
 - **Qedo models** (`.qed`) that the change edits are checked with `qedo check`,
   before and after the change. A rule that held and now fails is reported with
-  the run that breaks it. See [Qedo models](docs/qedo-models.md).
+  the run that breaks it. A change to code that a model no longer finds is
+  reported too. See [Qedo models](docs/qedo-models.md).
 - **LLM specialists** for the things only a model can judge: does this
   actually do what the PR claims, is this abstraction the right shape, is
   this test meaningful or just padding coverage. One of them also looks for

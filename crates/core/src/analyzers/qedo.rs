@@ -19,11 +19,13 @@ use autoreview_schema::{
 
 use crate::execution::{run_linter_printing, LinterRun};
 
+mod broken;
 mod links;
 mod outcome;
 mod pairs;
 
-use links::{Links, Model};
+pub use broken::RULE as BROKEN;
+use links::{Links, Model, Unread};
 use outcome::{Failure, Outcome};
 
 pub const TOOL: &str = "qedo";
@@ -66,9 +68,49 @@ pub struct Gap {
     pub detail: String,
 }
 
-/// Whether a change can edit a model, so that the review has to look.
-pub fn edits_models(changed: &[String]) -> bool {
-    changed.iter().any(|path| is_model(path))
+/// Whether a change can edit a model or a mapping file. `text` gives a file of code
+/// before the change, if it was there, and `root` is the checkout after it.
+pub fn edits_models(root: &Path, changed: &[String], text: impl Fn(&str) -> Option<Vec<u8>>) -> bool {
+    let edits = |path: &String| {
+        is_model(path) || is_mapping(path) || is_code(path) && {
+            let now = comments(&root.join(path));
+            !now.is_empty() && now != in_text(&text(path).unwrap_or_default())
+        }
+    };
+    changed.iter().any(edits)
+}
+
+/// The folders around this file that Qedo leaves out, unless somebody names them.
+fn left_out(path: &str) -> impl Iterator<Item = &str> {
+    let folders = path.match_indices('/').map(|(at, _)| &path[..at]);
+    folders.filter(|folder| matches!(folder.rsplit('/').next(), Some("target" | "build" | "dist" | "out" | ".gradle" | ".idea")))
+}
+
+fn is_mapping(path: &str) -> bool {
+    path.ends_with(".attach.yaml") || path.ends_with(".attach.yml")
+}
+
+/// The languages of the code that Qedo knows.
+pub const LANGUAGES: [&str; 5] = ["go", "rs", "kt", "ts", "java"];
+/// What a line of a model in the comments of code starts with.
+pub const COMMENT: &str = "// @qedo.";
+
+/// Whether models can have links to the file.
+pub fn is_code(path: &str) -> bool {
+    Path::new(path).extension().is_some_and(|ext| LANGUAGES.iter().any(|known| ext == *known))
+}
+
+/// The lines of a file that can be of a model.
+fn comments(file: &Path) -> Vec<String> {
+    // Qedo reads no longer ones.
+    let small = file.symlink_metadata().is_ok_and(|file| file.is_file() && file.len() <= 1 << 20);
+    let text = small.then(|| std::fs::read(file).ok()).flatten();
+    in_text(&text.unwrap_or_default())
+}
+
+fn in_text(text: &[u8]) -> Vec<String> {
+    let text = String::from_utf8_lossy(text);
+    text.lines().map(str::trim).filter(|line| line.starts_with(COMMENT)).map(str::to_owned).collect()
 }
 
 fn is_model(path: &str) -> bool {
@@ -99,7 +141,11 @@ impl Checker<'_> {
         // change, a model can have been in such a file.
         let is_written = |path: &str| !autoreview_langsupport::is_not_hand_written(head, path);
         let written: Vec<_> = changed.iter().filter(|path| is_written(path)).cloned().collect();
-        let sides = self.links(head, &written).and_then(|after| Ok((after, self.links(base, changed)?)));
+        // The same of both sides, or old models would look new.
+        let marked = |path: &str| is_code(path) && [head, base].iter().any(|root| !comments(&root.join(path)).is_empty());
+        let concerned = written.iter().filter(|path| is_model(path) || is_mapping(path) || marked(path));
+        let folders: BTreeSet<_> = concerned.flat_map(|path| left_out(path)).collect();
+        let sides = self.links(head, &written, &folders).and_then(|after| Ok((after, self.links(base, changed, &folders)?)));
         let (after, before) = match sides {
             Ok(sides) => sides,
             Err(gap) => {
@@ -107,14 +153,34 @@ impl Checker<'_> {
                 return review;
             }
         };
-        for error in after.errors.iter().filter(|error| written.contains(&error.file)) {
-            let detail = format!("Qedo cannot read {}: {}", error.file, error.message);
+        // One that cannot be read uses nothing.
+        // One in comments reads its own parts, and not other models.
+        let used: BTreeSet<_> = after.models.iter().filter(|model| model.errors.is_empty() && !model.in_comments()).flat_map(|model| &model.reads).collect();
+        let pairs = pairs::pairs(&after.models, &before.models);
+        // A model of which Qedo did not see all, as it does not know the syntax of the code.
+        let cut: BTreeSet<_> = after.errors.iter().filter(|error| error.is_cut()).map(|error| error.file.as_str()).collect();
+        let was_cut: BTreeSet<_> = before.errors.iter().filter(|error| error.is_cut()).map(|error| error.file.as_str()).collect();
+        let is_cut = |model: &Model, old: Option<&Model>| !cut.is_empty() && (model.is_in(&cut) || old.is_some_and(|old| old.is_in(&cut)));
+        let sides = broken::Sides { after: &after, before: &before, pairs: &pairs };
+        let told = broken::add(&mut review, head, &sides, |model, old| is_written(&model.file) && !is_cut(model, Some(old)));
+        // Code and mapping files can have had the same problem before, also with another name.
+        let same: BTreeSet<_> = before.errors.iter().map(|old| (old.words(), &old.file)).collect();
+        let gone: BTreeSet<_> = before.errors.iter().filter(|old| head.join(&old.file).symlink_metadata().is_err()).map(Unread::words).collect();
+        let known = |error: &Unread| !is_model(&error.file) && (gone.contains(&error.words()) || same.contains(&(error.words(), &error.file)));
+        for error in after.errors.iter().filter(|error| written.contains(&error.file) && !told.contains(error.file.as_str()) && !known(error)) {
+            let what = if is_model(&error.file) { "cannot read" } else { "has a problem with" };
+            let detail = format!("Qedo {what} {}: {}", plain(&error.file), plain(&error.message));
             review.gaps.push(Gap { reason: "model_unreadable", path: Some(error.file.clone()), detail });
         }
-        // One that cannot be read uses nothing.
-        let used: BTreeSet<_> = after.models.iter().filter(|model| model.errors.is_empty()).flat_map(|model| &model.reads).collect();
-        let pairs = pairs::pairs(&after.models, &before.models).into_iter();
-        let mut edited: Vec<_> = pairs.filter(|(model, old)| is_written(&model.file) && old.is_none_or(|old| old.digest != model.digest)).collect();
+        let edited: Vec<_> = pairs.into_iter().filter(|(model, old)| is_written(&model.file) && old.is_none_or(|old| old.digest != model.digest)).collect();
+        let (unseen, mut edited): (Vec<_>, Vec<_>) = edited.into_iter().partition(|(model, old)| is_cut(model, *old));
+        let told_cut: BTreeSet<_> = after.errors.iter().filter(|error| error.is_cut() && written.contains(&error.file) && !known(error)).map(|error| error.file.as_str()).collect();
+        for (model, old) in unseen {
+            if !model.is_in(&told_cut) && !old.is_some_and(|old| old.is_in(&told_cut)) {
+                let detail = format!("{} was not checked, as Qedo cannot parse all of its code and may miss some of its comments.", model.shown());
+                review.gaps.push(Gap { reason: "model_unreadable", path: Some(model.file.clone()), detail });
+            }
+        }
         // A model of the change itself first, then those that only read an
         // edited file.
         edited.sort_by_key(|(model, _)| (!written.contains(&model.file), &model.file, model.line));
@@ -137,6 +203,7 @@ impl Checker<'_> {
             if now.is_wrong() {
                 let unread = before.errors.iter().find(|error| error.file == model.file);
                 then = match (old, unread) {
+                    (Some(old), _) if old.is_in(&was_cut) => Some(Outcome::Unknown("Qedo could not parse all of the code around it".into())),
                     (Some(_), _) if self.left().is_zero() => Some(Outcome::Unknown("there was no time left for it".into())),
                     (Some(old), _) => Some(self.check(base, old, share.min(self.left()))),
                     (None, Some(error)) => Some(Outcome::Unknown(format!("Qedo could not read the file, as {}", error.message))),
@@ -168,12 +235,13 @@ impl Checker<'_> {
         run_linter_printing(MOST_OUTPUT, command.args(arguments).current_dir(root), root, &config)
     }
 
-    /// The models of a checkout. The changed ones are also given by name, as
-    /// Qedo leaves out folders such as `build`.
-    fn links(&self, root: &Path, changed: &[String]) -> Result<Links, Gap> {
+    /// The models of a checkout. The changed ones are also given by name, and
+    /// `folders` that Qedo leaves out else.
+    fn links(&self, root: &Path, changed: &[String], folders: &BTreeSet<&str>) -> Result<Links, Gap> {
         let named = changed.iter().filter(|path| is_model(path) && root.join(path).symlink_metadata().is_ok());
         let mut arguments: Vec<String> = ["links", "--within", ".", "."].map(str::to_owned).into();
         arguments.extend(named.map(|path| format!("./{path}")));
+        arguments.extend(folders.iter().filter(|folder| root.join(folder).is_dir()).map(|folder| format!("./{folder}")));
         let left = self.left();
         let gap = |reason, detail: String| Gap { reason, path: None, detail };
         if left.is_zero() {
@@ -183,7 +251,7 @@ impl Checker<'_> {
         let run = match self.run(root, &arguments, left) {
             Ok(run) => run,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Err(gap("tool_unavailable", "The change edits Qedo models, but `qedo` is not installed, so they were not checked.".into()))
+                return Err(gap("tool_unavailable", "The change concerns Qedo models, but `qedo` is not installed, so they were not checked.".into()))
             }
             Err(error) => return Err(gap("tool_failed", format!("Qedo could not start: {error}"))),
         };
@@ -191,7 +259,7 @@ impl Checker<'_> {
             return Err(gap("tool_failed", format!("Qedo was {} while it listed the models, so they were not checked.", in_words(why))));
         }
         if run.output.status.code() == Some(2) {
-            return Err(gap("tool_unavailable", "This version of `qedo` has no `qedo links`, so the models that the change edits were not checked. Install a newer one.".into()));
+            return Err(gap("tool_unavailable", "This version of `qedo` has no `qedo links`, so the models that the change concerns were not checked. Install a newer one.".into()));
         }
         links::parse(&run.output.stdout).map_err(|error| gap("tool_failed", format!("Qedo could not list the models: {error:#}")))
     }
@@ -203,7 +271,7 @@ impl Checker<'_> {
 
     fn try_check(&self, root: &Path, model: &Model, limit: Duration) -> anyhow::Result<Outcome> {
         if let Some(error) = model.errors.first() {
-            return Ok(Outcome::unread(error, model.line));
+            return Ok(Outcome::unread(error, model));
         }
         // One of several models is checked by itself, beside its file, so that
         // it finds the files that it names.
@@ -226,7 +294,8 @@ impl Checker<'_> {
         if let Some(why) = &run.stopped {
             return Ok(Outcome::Unknown(format!("Qedo was {}", in_words(why))));
         }
-        outcome::parse(&run.output.stdout, model.line).or_else(|_| Ok(Outcome::Unknown(format!("Qedo ended with {} and gave no result that autoreview can read", run.output.status))))
+        let outcome = outcome::parse(&run.output.stdout, model.line).map(|outcome| if model.in_comments() { outcome.at(model.line) } else { outcome });
+        outcome.or_else(|_| Ok(Outcome::Unknown(format!("Qedo ended with {} and gave no result that autoreview can read", run.output.status))))
     }
 }
 
@@ -314,10 +383,18 @@ fn command(model: &Model) -> Option<String> {
         return None;
     }
     let quoted = |text: &str| {
-        let harmless = text.starts_with(|c: char| c.is_ascii_alphanumeric()) && text.chars().all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c));
+        let harmless = text == "." || text.starts_with(|c: char| c.is_ascii_alphanumeric()) && text.chars().all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c));
         if harmless { text.to_owned() } else { format!("'{}'", text.replace('\'', r"'\''")) }
     };
-    let file = if model.file.starts_with('-') { format!("./{}", model.file) } else { model.file.clone() };
+    let mut file = model.file.as_str();
+    // The parts are found only if Qedo looks at their folder.
+    if model.in_comments() && !model.reads.is_empty() {
+        let folder = file.rsplit_once('/').map_or("", |(folder, _)| folder);
+        if model.reads.iter().all(|part| folder.is_empty() || part.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))) {
+            file = if folder.is_empty() { "." } else { folder };
+        }
+    }
+    let file = if file.starts_with('-') { format!("./{file}") } else { file.to_owned() };
     Some(match model.name.as_ref().filter(|_| model.text.is_some()) {
         // Without the name, Qedo would read the other models of the file too.
         Some(name) if strange(name) => return None,
@@ -402,7 +479,8 @@ fn mistake(root: &Path, model: &Model, line: u32, message: &str, then: Option<&O
 fn finding(root: &Path, model: &Model, rule: &str, severity: Severity, title: String, message: String, line: u32, instead: Option<&str>) -> AgentFinding {
     // The text is of the reviewed change. It keeps its lines.
     let mut message = message.lines().map(plain).collect::<Vec<_>>().join("\n");
-    if let Some(command) = command(model) {
+    // It would not show a link.
+    if let Some(command) = command(model).filter(|_| rule != BROKEN) {
         message += &format!("\n\nTo see it: `{command}`");
     }
     let snippet = match instead {

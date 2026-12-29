@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
+use super::links;
+
 /// Qedo's name for the rule that something can always happen.
 const DEADLOCK: &str = "the check \"no deadlock\"";
 /// The most steps of a run that are shown, from its start and from its end.
@@ -57,10 +59,42 @@ pub(super) struct Failure {
     pub reason: Option<String>,
 }
 
+/// Without each ` (line 5)`.
+fn without_lines(text: &str) -> String {
+    let mut parts = text.split(" (line ");
+    let mut kept = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        match part.split_once(')') {
+            Some((number, rest)) if number.chars().all(|c| c.is_ascii_digit()) => kept += rest,
+            _ => kept.extend([" (line ", part]),
+        }
+    }
+    kept
+}
+
 impl Outcome {
-    /// `error` is of `qedo links`, such as `line 3: expected a name`.
-    pub fn unread(error: &str, line: u32) -> Self {
-        let placed = error.strip_prefix("line ").and_then(|rest| rest.split_once(": "));
+    /// All of it at one line, for a model whose text is not in its file as it is.
+    pub fn at(mut self, place: u32) -> Self {
+        match &mut self {
+            Self::Checked(checked) => {
+                for failure in &mut checked.failures {
+                    failure.line = None;
+                    failure.run = without_lines(&failure.run);
+                    failure.reason = failure.reason.as_deref().map(without_lines);
+                }
+            }
+            Self::Mistake { line, .. } => *line = place,
+            Self::Unknown(_) => (),
+        }
+        self
+    }
+
+    /// `error` is of `qedo links`, such as `line 3: expected a name`, or
+    /// `jar.go:3: …` for a model in comments.
+    pub fn unread(error: &str, model: &links::Model) -> Self {
+        let line = model.line;
+        let own = format!("{}:", model.file);
+        let placed = error.strip_prefix("line ").or_else(|| error.strip_prefix(&own)).and_then(|rest| rest.split_once(": "));
         let placed = placed.and_then(|(line, message)| Some((line.parse().ok()?, message)));
         let (line, message) = placed.unwrap_or((line, error));
         // autoreview chose the folder, and the file may just not be there.
