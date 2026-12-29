@@ -9,8 +9,14 @@ const DEADLOCK: &str = "the check \"no deadlock\"";
 /// The most steps of a run that are shown, from its start and from its end.
 const FIRST_STEPS: usize = 10;
 const LAST_STEPS: usize = 20;
-/// The most of a value that is shown.
+/// The most of a value or a name that is shown.
 const MOST_LETTERS: usize = 200;
+/// The most values that a step shows, and the most letters of a run.
+const MOST_VALUES: usize = 40;
+const MOST_OF_RUN: usize = 12_000;
+/// Limits of a check that leave out states a model really has. The others are
+/// part of what the model says, such as a constraint.
+const CUT_SHORT: [&str; 3] = ["depth", "max states", "simulation"];
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Outcome {
@@ -30,6 +36,8 @@ pub(super) struct Checked {
     /// Limits of the check besides the time, such as `constraint`.
     pub bounds: Vec<String>,
     pub out_of_time: bool,
+    /// Whether it stops by itself, which is left to the models that read it.
+    pub waits: bool,
     /// Whether anything can happen in it. If not, it is a list of definitions.
     acts: bool,
 }
@@ -42,6 +50,8 @@ pub(super) struct Failure {
     pub line: Option<u32>,
     pub length: usize,
     pub run: String,
+    /// What Qedo says went wrong at its end.
+    pub reason: Option<String>,
 }
 
 impl Outcome {
@@ -50,7 +60,9 @@ impl Outcome {
         let placed = error.strip_prefix("line ").and_then(|rest| rest.split_once(": "));
         let placed = placed.and_then(|(line, message)| Some((line.parse().ok()?, message)));
         let (line, message) = placed.unwrap_or((line, error));
-        Self::Mistake { line, message: message.into() }
+        // autoreview chose the folder, and the file may just not be there.
+        let message = message.replace("it is not in the folder of `--within`", "there is no such file in the repository");
+        Self::Mistake { line, message }
     }
 
     /// Whether the change can be at fault, so that it matters how it was before.
@@ -67,7 +79,7 @@ impl Outcome {
     }
 
     pub fn held(&self, rule: &str) -> bool {
-        matches!(self, Self::Checked(checked) if !checked.out_of_time && checked.held.contains(rule))
+        matches!(self, Self::Checked(checked) if !checked.out_of_time && !checked.cut_short() && checked.held.contains(rule))
     }
 
     /// A module can wait for steps of the models that use it, and a list of
@@ -75,9 +87,24 @@ impl Outcome {
     pub fn only_as_module(&mut self, used: bool) {
         if let Self::Checked(checked) = self {
             if used || !checked.acts {
+                let all = checked.failures.len();
                 checked.failures.retain(|failure| failure.rule != DEADLOCK);
+                checked.waits = checked.acts && checked.failures.len() < all;
             }
         }
+    }
+}
+
+impl Checked {
+    /// What ended the check early, or was left out of it.
+    pub fn limits(&self) -> String {
+        let time = self.out_of_time.then_some("time");
+        time.into_iter().chain(self.bounds.iter().map(String::as_str)).collect::<Vec<_>>().join(", ")
+    }
+
+    /// Whether there are states that Qedo did not look at.
+    pub fn cut_short(&self) -> bool {
+        self.bounds.iter().any(|bound| CUT_SHORT.contains(&bound.as_str()))
     }
 }
 
@@ -255,13 +282,14 @@ pub(super) fn parse(output: &[u8], header: u32) -> anyhow::Result<Outcome> {
             let line = model.properties.iter().find(|property| property.name == result.name).map(|property| property.line);
             // Those without a line are Qedo's own.
             let kind = if line.is_some() { "rule" } else { "check" };
-            let rule = format!("the {kind} \"{}\"", result.name);
+            let rule = format!("the {kind} \"{}\"", short(result.name));
             match result.verdict.as_str() {
                 "fails" => {
                     let length = result.trace.as_ref().map_or(0, |trace| trace.steps.len());
                     if failures.get(&rule).is_none_or(|known| length < known.length) {
                         let run = describe(&constants, &result.binding, result.trace.as_ref());
-                        failures.insert(rule.clone(), Failure { rule, line, length, run });
+                        let reason = result.trace.and_then(|trace| trace.failure);
+                        failures.insert(rule.clone(), Failure { rule, line, length, run, reason });
                     }
                 }
                 "unknown" => drop(unknown.insert(rule)),
@@ -291,7 +319,12 @@ fn describe(constants: &[String], binding: &str, trace: Option<&Trace>) -> Strin
     let left_out = trace.steps.len().saturating_sub(FIRST_STEPS + LAST_STEPS);
     for (at, step) in trace.steps.iter().enumerate() {
         let now = values(&step.state);
-        let changed: Vec<_> = now.iter().filter(|(name, value)| before.get(*name) != Some(*value)).map(|(name, value)| format!("{name} = {value}")).collect();
+        let mut changed: Vec<_> = now.iter().filter(|(name, value)| before.get(*name) != Some(*value)).map(|(name, value)| format!("{name} = {value}")).collect();
+        if changed.len() > MOST_VALUES {
+            let more = changed.len() - MOST_VALUES;
+            changed.truncate(MOST_VALUES);
+            changed.push(format!("and {more} more"));
+        }
         let changed = if changed.is_empty() { "nothing changes".into() } else { changed.join(", ") };
         before = now;
         if left_out > 0 && at == FIRST_STEPS {
@@ -305,7 +338,12 @@ fn describe(constants: &[String], binding: &str, trace: Option<&Trace>) -> Strin
         lines.push(format!("From here it goes on as after step {start}, forever."));
     }
     lines.extend(trace.failure.iter().chain(&trace.waiting).cloned());
-    lines.join("\n")
+    let run = lines.join("\n");
+    match run.char_indices().nth(MOST_OF_RUN) {
+        // The reason stays.
+        Some((end, _)) => format!("{}…\n{}", &run[..end], short(trace.failure.clone().unwrap_or_default())),
+        None => run,
+    }
 }
 
 fn values(state: &State) -> BTreeMap<String, String> {
@@ -328,7 +366,7 @@ fn values(state: &State) -> BTreeMap<String, String> {
     all
 }
 
-fn short(text: String) -> String {
+pub(super) fn short(text: String) -> String {
     match text.char_indices().nth(MOST_LETTERS) {
         Some((end, _)) => format!("{}…", &text[..end]),
         None => text,

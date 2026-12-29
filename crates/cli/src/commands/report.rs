@@ -83,6 +83,11 @@ enum ReportAction {
         #[command(flatten)]
         page: PageArgs,
     },
+    /// List the Qedo models that the change edits, with the result of each
+    Models {
+        #[command(flatten)]
+        page: PageArgs,
+    },
     /// List analyzer warnings from the selected run
     Warnings {
         #[command(flatten)]
@@ -280,6 +285,7 @@ pub(crate) fn run(repo: &Path, args: ReportArgs) -> anyhow::Result<()> {
                 page: page.select(rows)?,
             })
         }
+        ReportAction::Models { page } => page.render(report.model_checks),
         ReportAction::Warnings { page } => page.render(report.analyzer_warnings),
     }
 }

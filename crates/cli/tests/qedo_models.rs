@@ -46,6 +46,15 @@ fn a_change_that_breaks_a_model() {
         assert_eq!(checks, [("defs.qed", "holds"), ("jar.qed", "fails"), ("moved.qed", "holds"), ("user.qed", "fails")]);
         assert!(printed.contains("[qedo] moved.qed:1 holds: all rules hold in all 3 state(s)"), "{printed}");
     }
+    let home = tempfile::tempdir().unwrap();
+    let mut command = Command::cargo_bin("autoreview").unwrap();
+    command.env("HOME", home.path()).env_remove("XDG_CONFIG_HOME").env_remove("XDG_CACHE_HOME").current_dir(repo.path());
+    let run = command.args(["diff", "--base", "HEAD~1", "--head", "HEAD", "--static-only"]).assert().success();
+    let printed = String::from_utf8(run.get_output().stdout.clone()).unwrap();
+    let report = printed.split_whitespace().find(|word| word.ends_with("report.json")).unwrap_or_else(|| panic!("{printed}"));
+    let beside = |name: &str| std::fs::read_to_string(std::path::Path::new(report).with_file_name(name)).unwrap();
+    assert!(beside("report.md").contains("- `jar.qed:1` Jar **fails** · the rule \"sum\"\n"), "{}", beside("report.md"));
+    assert!(beside("index.md").contains("Qedo models: fails: 2 | holds: 2\n"));
     let (_, report) = review(repo.path(), &["--aspects", "security"]);
     assert!(report["modelChecks"].is_null() && of_qedo(&report).is_empty());
 }

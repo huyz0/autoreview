@@ -34,6 +34,7 @@ pub use command::{build_test_command, project_command, ProjectCommand, check_rel
 pub use runner::{classify, run_test, TestOutcome, TestRun};
 use runner::was_skipped;
 pub use sandbox::{detect as detect_sandbox, SandboxKind};
+pub(crate) use linter::run_linter_printing;
 pub use linter::{run_linter, LinterRun};
 pub use watch::{Limits, Stop};
 pub use workspace::{keep_test, place_test, PlaceMode, PlacedTest};

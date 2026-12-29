@@ -64,6 +64,7 @@ const CODE_ONLY_ANALYZER_TOOLS: &[&str] = &[
     "autoreview-symindex",
     "autoreview-churn",
     "autoreview-cargo",
+    autoreview_core::analyzers::qedo::TOOL,
 ];
 
 /// `autoreview-dataflow`'s own rule ids are a MIX: `run_loaded_taint_rules`

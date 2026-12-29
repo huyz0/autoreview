@@ -21,7 +21,7 @@ fn review(base: &[(&str, &str)], head: &[(&str, &str)]) -> Option<Review> {
     changed.sort();
     changed.dedup();
     let (before, after) = (checkout(base), checkout(head));
-    let review = compare(before.path(), after.path(), &changed, 60, &ExecutionConfig::default()).unwrap();
+    let review = compare(before.path(), after.path(), &changed, 60, &ExecutionConfig::default());
     let left: Vec<_> = std::fs::read_dir(after.path()).unwrap().map(|entry| entry.unwrap().file_name()).filter(|name| name.to_string_lossy().starts_with("autoreview-")).collect();
     assert!(left.is_empty(), "{left:?}");
     Some(review)
@@ -67,8 +67,8 @@ fn new_rules_models_and_mistakes() {
     let Some(review) = review(&base, &head) else { return };
     let found: Vec<_> = review.findings.iter().map(|finding| (finding.location.path.as_str(), finding.location.range.start_line, finding.severity, finding.source.rule_id.as_deref().unwrap())).collect();
     assert_eq!(found, [("mistake.qed", 2, Severity::Medium, MISTAKE), ("new.qed", 1, Severity::Medium, FAILS), ("rule.qed", 10, Severity::Medium, FAILS)]);
-    assert!(review.findings[0].message.contains("there is no type named `Foo`. Qedo could check it before this change."));
-    assert!(review.findings[1].message.contains("the check \"no deadlock\" fails. The model is new."));
+    assert!(review.findings[0].message.contains("there is no type named 'Foo'. Qedo could check it before this change."));
+    assert!(review.findings[1].message.contains("the check \"no deadlock\" fails. The model is new, or has a new name and place."));
     assert!(review.findings[1].message.contains("no step is possible here"));
     assert!(review.findings[2].message.contains("The rule is new"));
 }
@@ -118,6 +118,8 @@ fn nothing_outside_is_quoted() {
     let Some(review) = review(&[], &[("m.qed", &named), ("build/ok.qed", JAR)]) else { return };
     assert_eq!(results(&review), [("build/ok.qed", "holds"), ("m.qed", "mistake")]);
     assert!(!format!("{review:?}").contains("hunter2"));
+    // The command would quote it.
+    assert!(review.findings[0].message.contains("there is no such file in the repository. ") && !review.findings[0].message.contains("To see it"));
 }
 
 #[test]
@@ -146,7 +148,7 @@ mod fake {
     fn run(program: &str, base: &tempfile::TempDir, head: &tempfile::TempDir, time_limit_sec: u64) -> Review {
         let end = Instant::now() + Duration::from_secs(time_limit_sec);
         let checker = Checker { program, execution: &ExecutionConfig::default(), end, time_limit_sec };
-        checker.compare(base.path(), head.path(), &["jar.qed".into()]).unwrap()
+        checker.compare(base.path(), head.path(), &["jar.qed".into()])
     }
 
     fn gap(review: &Review) -> (&str, &str) {
@@ -180,7 +182,7 @@ mod fake {
         let late = checked("\"time\"", "holds");
         assert_eq!(gap(&late).0, "check_unfinished");
         assert_eq!(results(&late), [("jar.qed", "unfinished")]);
-        for (incomplete, verdict, result) in [("\"constraint\"", "holds", "holds"), ("\"max states\"", "holds", "unfinished"), ("", "unknown", "unfinished"), ("", "witnessed", "holds")] {
+        for (incomplete, verdict, result) in [("\"constraint\"", "holds", "holds"), ("\"max states\"", "holds", "unfinished"), ("\"depth\"", "holds", "unfinished"), ("\"simulation\", \"int\"", "holds", "unfinished"), ("", "unknown", "unfinished"), ("", "witnessed", "holds")] {
             let review = checked(incomplete, verdict);
             assert_eq!(results(&review), [("jar.qed", result)]);
             assert!(review.gaps.is_empty() && review.findings.is_empty());
@@ -196,6 +198,77 @@ mod fake {
 }
 
 #[test]
+fn a_check_that_was_cut_short_before() {
+    let base = "model \"C\"\nvar x: 0..200 = 0\naction up:\n    when x < 200\n    x += 1\ndone when x == 200\nexpect \"small\": always x <= 100\ncheck:\n    max states 50\n";
+    let Some(cut) = review(&[("c.qed", base)], &[("c.qed", &base.replace("50", "900"))]) else { return };
+    assert_eq!(cut.findings[0].severity, Severity::Medium);
+    assert!(cut.findings[0].message.contains("did not look at everything (max states)"), "{}", cut.findings[0].message);
+    // And one that is cut short now does not hold.
+    for limit in ["max states 40", "max depth 3"] {
+        let cut = review(&[("c.qed", base)], &[("c.qed", &base.replace("max states 50", limit))]).unwrap();
+        assert_eq!(results(&cut), [("c.qed", "unfinished")], "{limit}");
+        assert!(cut.findings.is_empty());
+    }
+    // A rule that held says more than one that is new and has a shorter run.
+    let rules = JAR.replace("eaten += 1", "eaten += 0").replace("expect", "expect \"new\": always cookies < 2\nexpect");
+    let both = review(&[("jar.qed", JAR)], &[("jar.qed", &rules)]).unwrap();
+    assert!(both.findings[0].title.contains("\"sum\"") && both.findings[0].severity == Severity::High);
+}
+
+#[test]
+fn a_failure_that_moves_with_its_model_is_no_finding() {
+    let wrong = JAR.replace("eaten += 1", "eaten += 0");
+    let new = JAR.replace("Jar", "New");
+    let Some(moved) = review(&[("a.qed", &wrong)], &[("a.qed", &new), ("b.qed", &wrong)]) else { return };
+    assert_eq!(results(&moved), [("a.qed", "holds")]);
+    // The new one in its place did not hold before.
+    let moved = review(&[("a.qed", JAR)], &[("a.qed", &new.replace("eaten += 1", "eaten += 0")), ("b.qed", JAR)]).unwrap();
+    assert_eq!(moved.findings[0].severity, Severity::Medium);
+}
+
+#[test]
+fn a_model_that_waits_for_its_readers() {
+    let part = "model \"Part\"\nvar x: 0..1 = 0\naction go:\n    when x == 0\n    x = 1\n";
+    let (reader, broken) = ("use \"part.qed\" as P\nmodel \"All\"\nvar y: 0..1 = 0\naction back:\n    y = 1 - y\n", "use \"part.qed\" as P\nmodel \"All\"\nvar y: = 0\n");
+    let Some(read) = review(&[], &[("part.qed", part), ("all.qed", reader)]) else { return };
+    assert_eq!(results(&read), [("all.qed", "holds"), ("part.qed", "holds")]);
+    assert!(read.models[1].detail.contains("can stop for good by itself"));
+    let alone = review(&[], &[("part.qed", part), ("all.qed", broken)]).unwrap();
+    assert_eq!(results(&alone), [("all.qed", "mistake"), ("part.qed", "fails")]);
+}
+
+#[test]
+fn errors_in_steps_differ() {
+    let snippet = |step: &str| {
+        let text = format!("model \"M\"\nvar x: 0..2 = 0\nvar y: 0..2 = 0\naction go:\n    {step}\n");
+        review(&[], &[("m.qed", &text)]).map(|review| review.findings[0].location.snippet.clone())
+    };
+    let Some(first) = snippet("x += 1") else { return };
+    assert!(first.contains("'x'"), "{first}");
+    assert_ne!(Some(first), snippet("y += 1"));
+}
+
+#[test]
+fn generated_models_and_huge_limits() {
+    let wrong = format!("# Code generated by x. DO NOT EDIT.\n{}", JAR.replace("eaten += 1", "eaten += 0"));
+    let Some(review) = review(&[], &[("gen.qed", &wrong), ("jar.qed", JAR)]) else { return };
+    assert_eq!(results(&review), [("jar.qed", "holds")]);
+    let (base, head) = (checkout(&[]), checkout(&[("jar.qed", JAR)]));
+    for linter_timeout_sec in [0, u64::MAX] {
+        let execution = ExecutionConfig { linter_timeout_sec, ..ExecutionConfig::default() };
+        assert_eq!(compare(base.path(), head.path(), &["jar.qed".into()], u64::MAX, &execution).models.len(), 1);
+    }
+}
+
+#[test]
+fn text_of_a_change_stays_text() {
+    assert_eq!(plain("![x](http://e/a.png) <img> </b> `c` @team"), "![x] (http://e/a.png) < img> < /b> 'c' @ team");
+    for same in ["a < b <= c", "x[1] (2)", "{a: [1, 2]}", "a@ b", "é[0]"] {
+        assert_eq!(plain(same), same);
+    }
+}
+
+#[test]
 fn names_that_a_terminal_would_obey() {
     let named = JAR.replace("\"Jar\"", "\"J\u{1b}[2J\u{202e}ar\"").replace("eaten += 1", "eaten += 0");
     let Some(review) = review(&[], &[("jar.qed", &named)]) else { return };
@@ -204,7 +277,9 @@ fn names_that_a_terminal_would_obey() {
 }
 
 fn model(name: &str, file: &str, several: bool) -> Model {
-    Model { name: Some(name.into()), file: file.into(), text: several.then(String::new), ..Model::default() }
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let digest = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed).to_string();
+    Model { name: Some(name.into()), file: file.into(), digest, text: several.then(String::new), ..Model::default() }
 }
 
 #[test]
@@ -214,23 +289,34 @@ fn pairs_by_file_and_name_first() {
     };
     let some = |text: &str| Some(text.to_owned());
     let (a, b) = (|file| model("A", file, false), |file| model("B", file, false));
-    // The names changed places.
-    assert_eq!(shown(&[a("1"), b("2")], &[b("1"), a("2")]), [some("1:B"), some("2:A")]);
+    // The files changed places.
+    assert_eq!(shown(&[a("1"), b("2")], &[b("1"), a("2")]), [some("2:A"), some("1:B")]);
     // Moved.
     assert_eq!(shown(&[a("3"), b("2")], &[a("1"), b("2")]), [some("1:A"), some("2:B")]);
     // Two could be it.
     assert_eq!(shown(&[a("3"), a("4")], &[a("1")]), [None, None]);
+    // Moved, and another model is in its old place.
+    assert_eq!(shown(&[model("New", "1", false), a("2")], &[a("1")]), [None, some("1:A")]);
+    // The same text goes before the same name.
+    let text = |name, file, digest: &str| Model { digest: digest.into(), ..model(name, file, false) };
+    assert_eq!(shown(&[text("A", "3", "x"), text("A", "4", "y")], &[text("A", "1", "y"), text("A", "2", "z")]), [some("2:A"), some("1:A")]);
     // Several of one name in one file, one of them new.
     let two = |name| model(name, "1", true);
     assert_eq!(shown(&[two("A"), two("A"), two("C")], &[two("A"), two("B")]), [some("1:A"), None, None]);
+    // One of several has a new name.
+    assert_eq!(shown(&[two("A"), two("C")], &[two("A"), two("B")]), [some("1:A"), some("1:B")]);
 }
 
 #[test]
 fn commands_are_safe_to_paste() {
-    let shown = |name: &str, file: &str, several| command(&model(name, file, several));
+    let shown = |name: &str, file: &str, several| command(&model(name, file, several)).unwrap_or_default();
     assert_eq!(shown("Jar", "a/jar.qed", false), "qedo check a/jar.qed");
     assert_eq!(shown("It's; rm x", "a b.qed", true), r"qedo check --model 'It'\''s; rm x' 'a b.qed'");
     assert_eq!(shown("Jar", "-x$(id).qed", false), "qedo check './-x$(id).qed'");
+    // Nothing that a backtick would end or a terminal would obey.
+    assert_eq!(shown("a`;id;`", "a.qed", true), "qedo check a.qed");
+    assert_eq!(shown("Jar", "a`b.qed", false), "");
+    assert_eq!(shown("Jar", "a\nb.qed", false), "");
 }
 
 #[test]

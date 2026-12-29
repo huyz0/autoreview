@@ -2,6 +2,8 @@
 
 use serde::Deserialize;
 
+use super::outcome::short;
+
 /// The format that is read here.
 const VERSION: u64 = 1;
 
@@ -39,14 +41,14 @@ pub(super) struct Model {
 impl Model {
     pub fn title(&self) -> String {
         match &self.name {
-            Some(name) => format!("\"{name}\""),
+            Some(name) => format!("\"{}\"", short(name.clone())),
             None => self.file.clone(),
         }
     }
 
     pub fn shown(&self) -> String {
         match &self.name {
-            Some(name) => format!("\"{name}\" in {}", self.file),
+            Some(_) => format!("{} in {}", self.title(), self.file),
             None => self.file.clone(),
         }
     }
