@@ -105,6 +105,9 @@ deep tier.
   See [Go review setup](docs/go-review.md) for the rule pack, configuration, and CI evidence.
 - **Rust dependency advisories** via optional offline `cargo audit` for
   changed lockfiles.
+- **Qedo models** (`.qed`) that the change edits are checked with `qedo check`,
+  before and after the change. A rule that held and now fails is reported with
+  the run that breaks it. See [Qedo models](docs/qedo-models.md).
 - **LLM specialists** for the things only a model can judge: does this
   actually do what the PR claims, is this abstraction the right shape, is
   this test meaningful or just padding coverage. One of them also looks for
@@ -165,7 +168,7 @@ cargo build --release
 The binary lands at `target/release/autoreview`.
 
 Whichever route you take, run `autoreview doctor` afterwards: several
-analyzers shell out to tools (`ast-grep`, `golangci-lint`) that aren't
+analyzers shell out to tools (`ast-grep`, `golangci-lint`, `qedo`) that aren't
 bundled. The review reports missing or failed tools so you can see when
 coverage was reduced.
 

@@ -37,6 +37,11 @@ fn written_by_linters(dir: &Path) -> Vec<PathBuf> {
 /// group, so that Ctrl-C ends it too. What it leaves behind goes on, such as the
 /// server of a compiler cache, unless it is stopped.
 pub fn run_linter(command: &mut Command, dir: &Path, config: &ExecutionConfig) -> std::io::Result<LinterRun> {
+    run_linter_printing(MOST_OUTPUT, command, dir, config)
+}
+
+/// As [`run_linter`], for one that prints at most `most_output` bytes.
+pub(crate) fn run_linter_printing(most_output: u64, command: &mut Command, dir: &Path, config: &ExecutionConfig) -> std::io::Result<LinterRun> {
     let (mut stdout, mut stderr) = (tempfile::tempfile()?, tempfile::tempfile()?);
     let limits = Limits::for_linter(&config.limits, written_by_linters(dir));
     let timeout = Some(config.linter_timeout_sec).filter(|limit| *limit > 0);
@@ -53,8 +58,8 @@ pub fn run_linter(command: &mut Command, dir: &Path, config: &ExecutionConfig) -
         }
         let stop = if timeout.is_some_and(|limit| started.elapsed() >= Duration::from_secs(limit)) {
             Some(format!("stopped, as it took longer than {} s (execution.linterTimeoutSec)", config.linter_timeout_sec))
-        } else if stdout.metadata()?.len().max(stderr.metadata()?.len()) > MOST_OUTPUT {
-            Some(format!("stopped, as it printed more than {} MB", MOST_OUTPUT >> 20))
+        } else if stdout.metadata()?.len().max(stderr.metadata()?.len()) > most_output {
+            Some(format!("stopped, as it printed more than {} MB", most_output >> 20))
         } else {
             watch.look().map(|stop| stop.to_string())
         };
@@ -70,7 +75,7 @@ pub fn run_linter(command: &mut Command, dir: &Path, config: &ExecutionConfig) -
         file.rewind()?;
         file.take(most).read_to_end(&mut bytes).map(|_| bytes)
     };
-    let output = Output { status, stdout: read(&mut stdout, MOST_OUTPUT)?, stderr: read(&mut stderr, MOST_MESSAGES)? };
+    let output = Output { status, stdout: read(&mut stdout, most_output)?, stderr: read(&mut stderr, MOST_MESSAGES)? };
     Ok(LinterRun { output, stopped })
 }
 

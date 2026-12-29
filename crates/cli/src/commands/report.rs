@@ -83,6 +83,11 @@ enum ReportAction {
         #[command(flatten)]
         page: PageArgs,
     },
+    /// List the Qedo models that the change edits, with the result of each
+    Models {
+        #[command(flatten)]
+        page: PageArgs,
+    },
     /// List analyzer warnings from the selected run
     Warnings {
         #[command(flatten)]
@@ -181,6 +186,7 @@ fn summarize(report: &ReviewReport) -> serde_json::Value {
         "bySeverity": report.summary.by_severity, "byCategory": report.summary.by_category, "gate": report.summary.gate,
         "warningCount": report.analyzer_warnings.len(), "coverageGaps": coverage, "criterionVerdicts": verdicts,
         "invariantVerdicts": counts(report.invariant_verdicts.iter().map(|item| item.verdict.label())),
+        "modelChecks": counts(report.model_checks.iter().map(|item| item.result.label())),
     })
 }
 
@@ -279,6 +285,7 @@ pub(crate) fn run(repo: &Path, args: ReportArgs) -> anyhow::Result<()> {
                 page: page.select(rows)?,
             })
         }
+        ReportAction::Models { page } => page.render(report.model_checks),
         ReportAction::Warnings { page } => page.render(report.analyzer_warnings),
     }
 }

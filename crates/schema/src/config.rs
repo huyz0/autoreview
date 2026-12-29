@@ -650,6 +650,31 @@ pub struct SpringDeadline {
     pub max_ms: u64,
 }
 
+/// `qedo`: checks of the Qedo models (`.qed`) that a change edits.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QedoConfig {
+    #[serde(default = "enabled_by_default")]
+    pub enabled: bool,
+    /// For all models of a review together.
+    #[serde(default = "default_qedo_time_limit_sec")]
+    pub time_limit_sec: u64,
+}
+
+fn enabled_by_default() -> bool {
+    true
+}
+
+fn default_qedo_time_limit_sec() -> u64 {
+    180
+}
+
+impl Default for QedoConfig {
+    fn default() -> Self {
+        Self { enabled: enabled_by_default(), time_limit_sec: default_qedo_time_limit_sec() }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AutoreviewConfig {
@@ -683,4 +708,6 @@ pub struct AutoreviewConfig {
     pub auth: crate::auth_config::AuthConfig,
     #[serde(default)]
     pub execution: crate::execution_config::ExecutionConfig,
+    #[serde(default)]
+    pub qedo: QedoConfig,
 }

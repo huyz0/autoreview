@@ -32,6 +32,7 @@ pub(super) fn finish(
     let mut findings = reconcile(&mut model, static_results.suppressed);
     let mut analyzer_warnings = static_results.warnings;
     let mut coverage = static_results.coverage;
+    let model_checks = static_results.model_checks;
     match collect_shadow_rules(
         run,
         &history,
@@ -79,7 +80,7 @@ pub(super) fn finish(
             println!("  [review incomplete] {condition}");
         }
     }
-    let report = build_report(
+    let mut report = build_report(
         run,
         &identity,
         model,
@@ -88,6 +89,7 @@ pub(super) fn finish(
         coverage,
         gate,
     );
+    report.model_checks = model_checks;
     persist(run, &history, &report)?;
     if run.options.require_complete || run.options.expected_head.is_some() {
         let gate = report
@@ -509,6 +511,7 @@ fn build_report(
         summary,
         spec_verdicts: model.criteria,
         invariant_verdicts: model.invariant_verdicts,
+        model_checks: vec![],
     }
 }
 

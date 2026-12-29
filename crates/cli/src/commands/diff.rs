@@ -4,6 +4,7 @@ mod go_project;
 mod ecosystem_contracts;
 mod kubernetes_release;
 mod model;
+mod qedo;
 mod react;
 mod results;
 mod rust_performance;
@@ -102,6 +103,7 @@ impl ReviewRun<'_> {
         self.matches_selection(finding)
             && (!self.options.changed_lines
                 || finding.source.tool == autoreview_core::analyzers::go_project::TOOL
+                || finding.source.tool == autoreview_core::analyzers::qedo::TOOL
                 || finding.source.rule_id.as_deref()
                     == Some(autoreview_core::analyzers::openapi_contract::RULE_ID)
                 // The React comparison reports only newly reachable client/server paths.
@@ -165,6 +167,7 @@ struct StaticFindings {
     warnings: Vec<String>,
     coverage: Vec<autoreview_schema::AnalysisCoverageIssue>,
     credential_redaction: super::static_review::CredentialRedaction,
+    model_checks: Vec<autoreview_schema::ModelCheck>,
 }
 
 pub fn run_diff(options: DiffCommandOptions) -> anyhow::Result<()> {
@@ -379,6 +382,7 @@ fn run_static_analyzers(run: &ReviewRun<'_>) -> (Vec<Finding>, StaticFindings) {
     go_project::remove_duplicate_findings(&mut findings, &diff_findings, run);
     append_java_nullability_findings(run, &mut diff_findings, &mut warnings);
     append_evidence_findings(run, &mut diff_findings, &mut warnings, &mut coverage);
+    let model_checks = qedo::append_findings(run, &mut diff_findings, &mut warnings, &mut coverage);
     credential_redaction.redact_excerpts(&mut diff_findings);
     findings.retain(|finding| {
         if baseline
@@ -448,6 +452,7 @@ fn run_static_analyzers(run: &ReviewRun<'_>) -> (Vec<Finding>, StaticFindings) {
             warnings,
             coverage,
             credential_redaction,
+            model_checks,
         },
     )
 }

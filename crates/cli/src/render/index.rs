@@ -70,6 +70,14 @@ pub fn render_index(report: &ReviewReport) -> String {
             .join(" | ");
         out.push_str(&format!("invariants: {counts}\n\n"));
     }
+    if !report.model_checks.is_empty() {
+        let mut counts = BTreeMap::new();
+        for item in &report.model_checks {
+            *counts.entry(item.result.label()).or_insert(0) += 1;
+        }
+        let counts: Vec<_> = counts.into_iter().map(|(result, count)| format!("{result}: {count}")).collect();
+        out.push_str(&format!("Qedo models: {}\n\n", counts.join(" | ")));
+    }
     render_analyzer_warnings(&mut out, &report.analyzer_warnings);
 
     if report.findings.is_empty() {

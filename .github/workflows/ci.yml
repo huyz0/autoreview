@@ -175,6 +175,10 @@ jobs:
       - name: Install ast-grep
         run: cargo install ast-grep --version 0.51.4 --locked
 
+      # The tests of Qedo models skip without it. Pinned as ast-grep is.
+      - name: Install Qedo
+        run: cargo install --git https://github.com/huyz0/qedo --rev 98cdcd7de68c59d8cd9cece1aebb1442b5788916 --locked qedo-checker
+
       - name: Install Node for checker tests
         uses: actions/setup-node@v7
         with:

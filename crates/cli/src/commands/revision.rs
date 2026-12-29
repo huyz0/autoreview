@@ -74,6 +74,13 @@ pub(super) fn compare_protobuf(
     autoreview_core::run_protobuf_policy(snapshot.path(), head_root, &changed, globs)
 }
 
+/// The files that differ between the merge base and `head`, with both names of
+/// one that moved.
+pub(super) fn changed_paths(repo: &Path, base: &str, head: &str) -> anyhow::Result<Vec<String>> {
+    let paths = git_path_value(repo, &["diff", "--name-only", "--no-renames", "-z", &format!("{base}...{head}"), "--"])?;
+    Ok(paths.split_terminator('\0').map(str::to_owned).collect())
+}
+
 pub(super) fn compare_postgres_required_columns(
     repo: &Path,
     head_root: &Path,

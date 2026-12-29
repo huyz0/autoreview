@@ -201,6 +201,44 @@ pub struct InvariantResult {
     pub evidence: String,
 }
 
+/// What a review found out about a Qedo model that the change edits.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelCheck {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub file: String,
+    pub line: u32,
+    pub result: ModelResult,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ModelResult {
+    Holds,
+    /// Something fails that did not before the change.
+    Fails,
+    /// What fails also failed before the change.
+    FailedBefore,
+    Mistake,
+    MistakeBefore,
+    Unfinished,
+}
+
+impl ModelResult {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Holds => "holds",
+            Self::Fails => "fails",
+            Self::FailedBefore => "failed-before",
+            Self::Mistake => "mistake",
+            Self::MistakeBefore => "mistake-before",
+            Self::Unfinished => "unfinished",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewReport {
@@ -226,4 +264,7 @@ pub struct ReviewReport {
     pub spec_verdicts: Vec<CriterionResult>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub invariant_verdicts: Vec<InvariantResult>,
+    /// The Qedo models that the change edits.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub model_checks: Vec<ModelCheck>,
 }

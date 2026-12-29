@@ -48,6 +48,7 @@ pub mod postgres_migrations;
 pub mod practices;
 mod process;
 pub mod protobuf_schema;
+pub mod qedo;
 pub mod rule_pack;
 pub mod rust_review;
 pub mod sarif;
