@@ -663,6 +663,24 @@ Tests that depend on `ast-grep`, `golangci-lint`, or npm skip themselves cleanly
 when those tools aren't on `PATH`, printing what they skipped rather than
 failing.
 
+[sccache](https://github.com/mozilla/sccache) is optional. It keeps compiled
+crates, so a new checkout or worktree reuses most of them. Turn it on once for
+every Rust project on your computer:
+
+```sh
+cargo install sccache --locked
+```
+
+```toml
+# ~/.cargo/config.toml (on Windows, %USERPROFILE%\.cargo\config.toml)
+[build]
+rustc-wrapper = "sccache"
+```
+
+`sccache --show-stats` tells what it reused. It is not in this repository's own
+settings, because then nobody could build autoreview without it. CI uses it
+through [`.github/actions/rust`](.github/actions/rust/action.yml).
+
 To check selected builtin pattern and taint rules against their positive and
 negative fixtures, set `AUTOREVIEW_FIXTURE_RULE_IDS` to a comma-separated list
 of exact IDs and run the focused conformance test. For example, in PowerShell:

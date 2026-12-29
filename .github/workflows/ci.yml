@@ -34,8 +34,8 @@ jobs:
           - version: '2.3.21'
             sha256: 'a8cfc1d62cd4d0de4d04f42575e40135bd620588c17d568a20eb9c7c259af14f'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
@@ -45,7 +45,7 @@ jobs:
           echo '${{ matrix.sha256 }}  '"$RUNNER_TEMP/kotlin.zip" | sha256sum --check
           unzip -q "$RUNNER_TEMP/kotlin.zip" -d "$RUNNER_TEMP/kotlin"
       # Maven Central refuses downloads from busy runners now and then (HTTP 429).
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/sshd
           key: apache-sshd-2.17.1
@@ -72,8 +72,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
@@ -101,13 +101,10 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Install Rust
-        run: rustup toolchain install
-
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+      - name: Install Rust with caches
+        uses: ./.github/actions/rust
 
       # Go and golangci-lint back two of autoreview's own analyzers
       # (crates/core/src/analyzers/golangci_lint.rs) and the Go-language
@@ -117,7 +114,7 @@ jobs:
       # a clear message rather than failing when it's absent, so CI stays
       # green either way, but installing them here gets real coverage).
       - name: Install Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version: '1.27.4'
           cache-dependency-path: |
@@ -179,7 +176,7 @@ jobs:
         run: cargo install ast-grep --version 0.51.4 --locked
 
       - name: Install Node for checker tests
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '22'
 
@@ -240,13 +237,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Install Rust
-        run: rustup toolchain install
-
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+      - name: Install Rust with caches
+        uses: ./.github/actions/rust
 
       - name: Build
         run: cargo build --workspace --tests --locked
@@ -268,13 +262,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
-      - name: Install Rust
-        run: rustup toolchain install
-
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
+      - name: Install Rust with caches
+        uses: ./.github/actions/rust
 
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked

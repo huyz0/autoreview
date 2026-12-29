@@ -1,0 +1,53 @@
+name: Rust with caches
+description: >
+  Installs the Rust that rust-toolchain.toml names, restores compiled
+  dependencies (rust-cache), and has rustc run through sccache. That also keeps
+  the crates of this repository that a change leaves alone, which rust-cache
+  drops, and shares crates between jobs.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Rust
+      shell: bash
+      run: rustup toolchain install
+
+    - name: Cache cargo
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        # What a pull request stores can't be read by others, and it would push
+        # main's entries out of the 10 GB that the repository has.
+        save-if: ${{ github.ref == 'refs/heads/main' }}
+
+    # If the download fails, or GitHub's cache is down so that the server does
+    # not start, rustc runs alone: a problem with sccache never fails a build.
+    - name: Install sccache
+      uses: Mozilla-Actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      continue-on-error: true
+      with:
+        version: v0.23.0
+
+    - name: Start sccache
+      shell: bash
+      env:
+        SCCACHE_GHA_ENABLED: 'true'
+        # As above. The job's summary then counts what is not stored as
+        # "write errors".
+        SCCACHE_GHA_RW_MODE: ${{ github.ref == 'refs/heads/main' && 'READ_WRITE' || 'READ_ONLY' }}
+        # The tests run for longer than the ten minutes after which it stops.
+        SCCACHE_IDLE_TIMEOUT: '0'
+      run: |
+        if sccache --start-server; then
+          {
+            echo "RUSTC_WRAPPER=sccache"
+            echo "SCCACHE_GHA_ENABLED=true"
+            echo "SCCACHE_GHA_RW_MODE=$SCCACHE_GHA_RW_MODE"
+            echo "SCCACHE_IGNORE_SERVER_IO_ERROR=1"
+          } >> "$GITHUB_ENV"
+        else
+          echo "::warning::sccache did not start, so nothing is cached with it"
+        fi
+        # sccache-action puts these two into the environment of all later steps.
+        # Only the server needs them, and it has them now. This keeps them from
+        # showing up by accident, not from code that looks for them.
+        printf '%s=\n' ACTIONS_RUNTIME_TOKEN ACTIONS_RESULTS_URL >> "$GITHUB_ENV"

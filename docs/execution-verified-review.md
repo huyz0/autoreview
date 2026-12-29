@@ -520,6 +520,9 @@ A test run executes code from the reviewed change, build scripts included.
   runners shorten and split long values. Values shorter than 6 characters
   stay, and a test that encodes the value or prints it as bytes can still
   show it, so pass only test credentials.
+- Without a network, Rust is compiled without the `rustc-wrapper` that Cargo's
+  settings name, because one such as sccache can't reach its server there. Name
+  `RUSTC_WRAPPER` in `passEnv` to keep it.
 - `bwrap` hides `~/.cargo/config.toml` too, as it can hold tokens. A build gets only
   what says where packages come from: `source`, and the `index` of each entry in
   `registries`. An address that seems to hold a password or token is left out,
