@@ -61,6 +61,7 @@ pub fn sample_review_report() -> autoreview_schema::ReviewReport {
         analysis_coverage: vec![],
         spec_verdicts: vec![],
         invariant_verdicts: vec![],
+        model_checks: vec![],
     }
 }
 

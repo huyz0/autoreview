@@ -181,6 +181,7 @@ fn summarize(report: &ReviewReport) -> serde_json::Value {
         "bySeverity": report.summary.by_severity, "byCategory": report.summary.by_category, "gate": report.summary.gate,
         "warningCount": report.analyzer_warnings.len(), "coverageGaps": coverage, "criterionVerdicts": verdicts,
         "invariantVerdicts": counts(report.invariant_verdicts.iter().map(|item| item.verdict.label())),
+        "modelChecks": counts(report.model_checks.iter().map(|item| item.result.label())),
     })
 }
 

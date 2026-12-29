@@ -175,6 +175,7 @@ pub fn run_doctor(repo_root: &Path) {
         check_local_llm(),
         check_binary("ast-grep"),
         check_binary("golangci-lint"),
+        check_binary("qedo"),
         check_command("clippy", "cargo", &["clippy", "--version"]),
         check_auth_github(),
         check_auth_bitbucket(),

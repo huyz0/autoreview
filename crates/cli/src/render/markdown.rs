@@ -171,6 +171,14 @@ pub fn render_markdown(report: &ReviewReport) -> String {
         }
         out.push('\n');
     }
+    if !report.model_checks.is_empty() {
+        out.push_str("## Qedo models\n\n");
+        for item in &report.model_checks {
+            let name = item.name.as_deref().unwrap_or("without a name");
+            out.push_str(&format!("- `{}:{}` {} **{}** · {}\n", item.file, item.line, name.replace(['*', '_', '`', '<', '['], " "), item.result.label(), item.detail.replace(['`', '<', '['], " ")));
+        }
+        out.push('\n');
+    }
 
     if report.findings.is_empty() {
         out.push_str("No findings.\n");
