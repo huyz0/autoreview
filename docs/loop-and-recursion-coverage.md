@@ -1,7 +1,7 @@
 # Loop and recursion rules
 
 Autoreview checks specific control-flow and collection patterns in Go, Java,
-Kotlin, JavaScript, TypeScript, TSX, and Rust. JSX uses the JavaScript grammar.
+Kotlin, JavaScript, TypeScript, TSX, Python, and Rust. JSX uses the JavaScript grammar.
 TypeScript rules also run against TSX. The checks identify local syntax and
 selected receiver types. They can point to work that repeats, even when the
 cost, termination, or effect on callers needs runtime evidence.
@@ -11,12 +11,13 @@ cost, termination, or effect on callers needs runtime evidence.
 | Stack | Control flow and correctness | Repeated work |
 | --- | --- | --- |
 | Go | Detects a counter moving away from its bound and a zero-based loop that indexes a slice with an inclusive length bound. Detects a bare loop with a sole `select` and empty `default`. Existing checks cover capture on older Go versions, defers that outlive their iteration, and cancellation. | Detects `slices.Contains` on an identifier with the current range value. Existing checks cover selected nested linear searches, explicit queries, regular expression compilation, and HTTP client construction in loops. |
-| Java | Detects the same counter direction problem and inclusive array length with indexing. | Detects `contains` on a fully qualified `java.util.ArrayList` parameter with the enhanced-for item. Existing rules cover explicit query-in-loop, selected Hibernate N+1, nested linear search, and some eager stream work. |
-| Kotlin | Detects an inclusive `0..items.size` range that indexes the same collection using the loop variable. | Detects `contains` on a `List` parameter with the current for-loop item. Existing checks cover spread copying, repeated queries, nested linear search, eager sequence materialization, and blocking `Thread.sleep` in suspend functions. |
-| JavaScript, TypeScript, TSX | Detects wrong counter direction, inclusive length plus indexed access, inline async callbacks passed to `forEach`, and supported named React Hooks imported from React and called in a loop. React's `use` API is allowed in loops. | Detects `includes` with a current `for…of` item, strict field equality between two nested `for…of` bindings, and repeated `shift()` from the array driving a length-based `while` loop. |
+| Java | Detects the same counter direction problem and inclusive array length with indexing. Detects loops that only check a condition. | Detects `contains` on a fully qualified `java.util.ArrayList` parameter with the enhanced-for item. Existing rules cover explicit query-in-loop, selected Hibernate N+1, nested linear search, and some eager stream work. |
+| Kotlin | Detects an inclusive `0..items.size` range that indexes the same collection using the loop variable. Detects loops that only check a condition. | Detects `contains` on a `List` parameter with the current for-loop item. Existing checks cover spread copying, repeated queries, nested linear search, eager sequence materialization, and blocking `Thread.sleep` in suspend functions. |
+| JavaScript, TypeScript, TSX | Detects wrong counter direction, inclusive length plus indexed access, inline async callbacks passed to `forEach`, and supported named React Hooks imported from React and called in a loop. React's `use` API is allowed in loops. Detects loops that only check a condition, which also keep the event loop from running. | Detects `includes` with a current `for…of` item, strict field equality between two nested `for…of` bindings, and repeated `shift()` from the array driving a length-based `while` loop. Detects a `reduce` callback that spreads its result so far into a new array or a new object with changing keys. |
+| Python | Detects loops that only check a condition. | Detects `pop(0)` from a list that the same `while` loop also adds to. |
 | Rust | Detects indexing with the induction variable from `0..=items.len()`. | Detects repeated membership scans on shared slice parameters, field-equality joins between nested loop bindings, and `Vec::remove(0)` from a typed parameter in a drain loop. Existing checks cover selected per-row SQLx calls, Reqwest client creation, and eager iterator materialization. |
 
-Every stack in the table checks direct self-recursion in selected single-call
+Every stack in the table but Python checks direct self-recursion in selected single-call
 bodies and a two-branch recurrence with a Fibonacci-shaped base case and
 return expression. The direct rules match selected zero-argument and
 single-argument declarations. The recurrence rules are performance hints.
@@ -47,9 +48,13 @@ replacements.
   shutdown path. An empty Go `select` default immediately retries when no
   channel is ready. Rust supports bounded optimistic spinning before blocking.
   Kotlin coroutine cancellation is cooperative and a long CPU loop without
-  suspension can use `ensureActive` or check `isActive`. General busy-wait and
-  cancellation rules need to follow the work path and distinguish blocking,
-  yielding, and checks hidden in helpers.
+  suspension can use `ensureActive` or check `isActive`. The busy-wait rules
+  match only a loop with an empty body whose condition reads names or
+  a state such as `isDone()`. Loops that wait for a clock are left out, because
+  published code uses them on purpose. In Rust, Clippy reports `loop {}` and
+  empty loops that load some atomics. More general
+  busy-wait and cancellation rules need to follow the work path and distinguish
+  blocking, yielding, and checks hidden in helpers.
   [Go select statements](https://go.dev/ref/spec#Select_statements) ·
   [Go pipelines and cancellation](https://go.dev/blog/pipelines) ·
   [Rust spin_loop](https://doc.rust-lang.org/std/hint/fn.spin_loop.html) ·
@@ -73,7 +78,7 @@ replacements.
 | Pattern | When a rule has enough evidence | What changes the recommendation |
 | --- | --- | --- |
 | Nested joins and membership scans | Two distinct loop bindings compared by field equality, or a known scan API called with the current item. A list scan inside a traversal over another input can do work proportional to the product of their lengths. | An index must preserve equality, duplicate matches, and encounter order. Account for construction and memory costs. A fixed-size inner loop, shrinking search window, early exit, or true Cartesian product may be appropriate. |
-| Front-removal and loop mutation | A length-driven drain repeatedly calls array `shift` or Rust `Vec::remove(0)`. | Confirm how callers observe the original collection. A head index can retain references unless consumed entries are cleared or the buffer is compacted. Use a deque for long-lived FIFO workloads. Mutation during a traversal needs the iterator's contract and the receiver's identity. |
+| Front-removal and loop mutation | A length-driven drain repeatedly calls array `shift` or Rust `Vec::remove(0)`, or a Python loop calls `pop(0)` on a list that it also adds to. | Confirm how callers observe the original collection. A head index can retain references unless consumed entries are cleared or the buffer is compacted. Use a deque for long-lived FIFO workloads. Mutation during a traversal needs the iterator's contract and the receiver's identity. |
 | Overlapping recursion | An additive recurrence calls itself on both `n - 1` and `n - 2` after the base case. | Cache by the full state or compute bottom-up if calls are pure and recomputation is material. Divide-and-conquer over disjoint ranges can be efficient without memoization. |
 | Repeated allocation and copying | Known expensive API, immutable inputs, and proof that the same work repeats. Reviewed examples include serialization, compiling regexes, string building, and constructing HTTP clients. | Measure execution count, allocated bytes, and allocation lifetime. Moving work can change evaluation order or reuse mutable state. Collection preallocation can waste memory if a filter keeps few elements. |
 | Short-circuiting and iterator fusion | A collection is immediately consumed by an existence test or another operation that can stop early. See the [collection coverage](collection-coverage.md) for existing adapters and early-result rules. | Fewer callback executions can change side effects. Kotlin sequences add overhead for small or simple pipelines. JVM streams, Kotlin sequences, and Rust iterators can still buffer for sorting and other stateful stages. |
@@ -102,9 +107,8 @@ For task loops, check in-flight work and cancellation latency. For I/O, count
 actual round trips. Add output equivalence cases for duplicates, ordering,
 partial failure, and early termination. [Go diagnostics](https://go.dev/doc/diagnostics)
 
-Python and SQL files lack a standalone parser in the current Autoreview rule
-engine. Python's `list.pop(0)` and PostgreSQL recursive CTEs have related
-patterns. A Python rule would need list identity. A PostgreSQL rule needs
+SQL files lack a standalone parser in the current Autoreview rule engine.
+PostgreSQL recursive CTEs have related patterns. A PostgreSQL rule needs
 query structure and, for graph cycles, knowledge of the key that identifies
 a visited row. The host-language query checks in the table are the current
 SQL-related coverage. [Python deque](https://docs.python.org/3/library/collections.html#collections.deque) ·

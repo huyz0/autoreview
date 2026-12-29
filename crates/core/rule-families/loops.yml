@@ -73,6 +73,147 @@ busy-select-loop:
   languages:
     Go: {}
 
+# Loops that wait for a clock are left out: in published code, they block on purpose.
+busy-wait-loop:
+  note: >-
+    A test that starts a worker and then runs while (!ready) {} keeps one processor
+    fully busy, so the worker it waits for gets less of it. Wait on something the worker
+    signals. Sleep between checks if there is nothing to wait on.
+  category: performance
+  severity: warning
+  message: >-
+    This loop does nothing but check its condition, so it uses a whole processor until
+    something else changes the result. Block on a latch, condition or future, or sleep
+    between checks. For a wait that is known to be very short, call Thread.onSpinWait() in
+    the loop.
+  metadata:
+    references: ["https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Thread.html#onSpinWait()"]
+  languages:
+    Java:
+      rule:
+        any: [{kind: while_statement}, {kind: do_statement}]
+        all:
+          - has: {field: body, regex: &empty_loop_body '^(;|continue;?|\{(?:\s|/\*(?:[^*]|\*+[^*/])*\*+/|//[^\n]*\n)*(?:(?:continue;?|;)\s*)?\})$'}
+          - has: {field: condition, has: {kind: identifier, stopBy: end}}
+        not:
+          has:
+            stopBy: end
+            any:
+              - kind: method_invocation
+                not:
+                  any:
+                    - regex: &jvm_instant_calls '^(Thread\.currentThread|Thread\.currentThread\(\)\.isInterrupted|[\w.]+\.(isDone|isTerminated|isShutdown|isAlive|isCompleted|isInterrupted))\(\)$'
+                    # The get() of a buffer moves on, and that of a future blocks.
+                    - any: [{pattern: this.$FLAG.get()}, {pattern: $FLAG.get()}]
+                      inside:
+                        kind: program
+                        has:
+                          regex: &jvm_atomic '\bAtomic(Boolean|Integer|Long|Reference)\b'
+                          any:
+                            - {kind: formal_parameter, has: {field: name, pattern: $FLAG}}
+                            - any: [{kind: field_declaration}, {kind: local_variable_declaration}]
+                              has: {kind: variable_declarator, has: {field: name, pattern: $FLAG}}
+                          stopBy: end
+                        stopBy: end
+              - kind: object_creation_expression
+              - kind: assignment_expression
+              - kind: update_expression
+    Kotlin:
+      message: >-
+        This loop does nothing but check its condition, so it uses a whole processor until
+        something else changes the result. Block on a latch or future, or suspend in a
+        coroutine with join or delay. For a wait that is known to be very short, call
+        Thread.onSpinWait() in the loop.
+      rule:
+        any: [{kind: while_statement}, {kind: do_while_statement}]
+        has: {kind: simple_identifier, stopBy: end}
+        not:
+          any:
+            - has: {kind: control_structure_body, not: {regex: *empty_loop_body}}
+            - has:
+                stopBy: end
+                any:
+                  - kind: call_expression
+                    not:
+                      any:
+                        - regex: *jvm_instant_calls
+                        - any: [{pattern: this.$FLAG.get()}, {pattern: $FLAG.get()}]
+                          inside:
+                            kind: source_file
+                            has:
+                              regex: *jvm_atomic
+                              any:
+                                - kind: property_declaration
+                                  has: {kind: variable_declaration, has: {kind: simple_identifier, pattern: $FLAG}}
+                                - any: [{kind: class_parameter}, {kind: parameter}]
+                                  has: {kind: simple_identifier, pattern: $FLAG}
+                              stopBy: end
+                            stopBy: end
+                  - any: [{kind: prefix_expression}, {kind: postfix_expression}]
+                    regex: '^(\+\+|--)|(\+\+|--)$'
+    JavaScript: &web_busy_wait
+      note: >-
+        A test that sets loaded in a callback and then runs while (!loaded) {} hangs, because
+        the callback never gets its turn. Await a promise that the callback resolves.
+      message: >-
+        This loop does nothing but check its condition. It uses a whole processor, and no
+        timer, event or promise of this thread can run until it ends, so a flag that one of
+        them sets never changes. Await a timer, an event or a promise instead, or call
+        Atomics.wait in a worker.
+      metadata:
+        references: ["https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop"]
+      rule:
+        any: [{kind: while_statement}, {kind: do_statement}]
+        all:
+          - has: {field: body, regex: *empty_loop_body}
+          - has:
+              field: condition
+              has: {any: [{kind: identifier}, {kind: property_identifier}], stopBy: end}
+        not:
+          has:
+            stopBy: end
+            any:
+              - kind: call_expression
+                not: {regex: '^Atomics\.load\([\w.]+, *\w+\)$'}
+              - kind: new_expression
+              - kind: assignment_expression
+              - kind: augmented_assignment_expression
+              - kind: update_expression
+              - kind: await_expression
+              - kind: yield_expression
+    TypeScript: *web_busy_wait
+    Python:
+      note: >-
+        A test that starts a thread and then runs while not started: pass keeps one processor
+        fully busy and holds the interpreter lock most of the time. Use threading.Event and
+        wait(timeout=5), which also ends the test when the thread fails.
+      message: >-
+        This loop does nothing but check its condition, so it uses a whole processor until
+        something else changes the result. Use Event.wait, Thread.join or a queue with a
+        timeout, or sleep between checks. In async code, await an asyncio.Event, because
+        nothing else can run during this loop.
+      metadata:
+        references: ["https://docs.python.org/3/library/threading.html#event-objects"]
+      rule:
+        kind: while_statement
+        all:
+          - has:
+              field: body
+              # Not `...`, a placeholder in examples.
+              regex: '^(#[^\n]*\s+)*(pass|continue)\s*(#[^\n]*\s*)*$'
+          - has:
+              field: condition
+              any: [{kind: identifier}, {has: {kind: identifier, stopBy: end}}]
+        not:
+          has:
+            stopBy: end
+            any:
+              - kind: call
+                not: {regex: '^(len\([\w.]+\)|[\w.]+\.(is_alive|is_set|done|empty)\(\))$'}
+              - kind: named_expression
+              - kind: await
+              - kind: yield
+
 direct-unconditional-recursion:
   note: >-
     A wrapper renamed during refactoring can accidentally call itself when it meant to
@@ -322,7 +463,8 @@ includes-per-iteration:
   semantic: true
   message: >-
     If this receiver is an array, includes can scan it for every input element. Consider a Set
-    built once for repeated membership tests against an unchanged array.
+    built once for repeated membership tests against an unchanged array, or a Set kept beside an
+    array that grows in this loop.
   metadata:
     references: ["https://tc39.es/ecma262/multipage/indexed-collections.html#sec-array.prototype.includes"]
   rule:
@@ -336,6 +478,45 @@ includes-per-iteration:
     HAYSTACK: {kind: identifier}
     ITEM: {kind: identifier}
   languages: {JavaScript: {}, TypeScript: {}}
+
+front-removal-while-draining-list:
+  note: >-
+    A graph walk that takes its next node with queue.pop(0) moves all waiting nodes each
+    time. A collections.deque with popleft() keeps the order without moving anything.
+  category: performance
+  severity: info
+  semantic: true
+  message: >-
+    Each removal of the first element moves all others, so working through a long queue takes
+    time that grows with the square of its length. Use collections.deque and popleft().
+  metadata:
+    references: ["https://docs.python.org/3/library/collections.html#collections.deque"]
+  rule:
+    pattern: "$QUEUE.pop(0)"
+    inside:
+      kind: while_statement
+      all:
+        - has:
+            field: condition
+            any:
+              - pattern: "$QUEUE"
+              - pattern: "len($QUEUE)"
+              - pattern: "len($QUEUE) > 0"
+              - pattern: "len($QUEUE) != 0"
+        # Without additions it is often a short list, such as a command's arguments.
+        - has:
+            any:
+              - pattern: "$QUEUE.append($$$)"
+              - pattern: "$QUEUE.extend($$$)"
+              - pattern: "$QUEUE += $_"
+            stopBy: end
+      # A deque can't be sorted.
+      not: {has: {pattern: "$QUEUE.sort($$$)", stopBy: end}}
+      stopBy: {any: [{kind: function_definition}, {kind: lambda}]}
+  constraints:
+    QUEUE: {regex: '^[\w.]+$'}
+  languages:
+    Python: {}
 
 inclusive-len-index-loop:
   note: >-
@@ -669,6 +850,59 @@ react-hook-in-loop:
       regex: "^use(State|Effect|LayoutEffect|InsertionEffect|Reducer|Memo|Callback|Ref|Context|Id|ImperativeHandle|SyncExternalStore|Transition|DeferredValue|DebugValue|ActionState|Optimistic|EffectEvent)$"
   languages: {JavaScript: {}, TypeScript: {}}
 
+result-copied-per-reduce-step:
+  note: >-
+    users.reduce((byId, user) => ({...byId, [user.id]: user}), {}) copies every entry so
+    far for each user. Assign to one object in a loop, or use Object.fromEntries.
+  category: performance
+  severity: info
+  semantic: true
+  message: >-
+    Each step copies the whole result so far, so the time grows with the square of the number of
+    elements. Add to one array or object in a for…of loop, or use map, flatMap or
+    Object.fromEntries.
+  metadata:
+    references: ["https://biomejs.dev/linter/rules/no-accumulating-spread/"]
+  rule:
+    kind: spread_element
+    pattern: {context: "[...$RESULT]", selector: spread_element}
+    inside:
+      any:
+        # An element is added: not [...all].sort() or [...all].filter(…).
+        - kind: array
+          has: {nthChild: 2}
+          not: {inside: {kind: member_expression, has: {field: property, regex: ^slice$}}}
+        # With fixed keys only, the object itself stays small.
+        - kind: object
+          has:
+            any:
+              - {kind: pair, has: {field: key, kind: computed_property_name}}
+              - kind: spread_element
+                not:
+                  any:
+                    - pattern: {context: "[...$RESULT]", selector: spread_element}
+                    - has: {kind: pair, stopBy: {kind: call_expression}}
+                      not: {has: {kind: computed_property_name, stopBy: end}}
+      inside:
+        any: [{kind: arrow_function}, {kind: function_expression}]
+        stopBy: {any: [{kind: arrow_function}, {kind: function_expression}, {kind: method_definition}]}
+        has:
+          field: parameters
+          has:
+            nthChild: 1
+            any:
+              - {kind: identifier, pattern: $RESULT}
+              - has: {field: pattern, pattern: $RESULT}
+        inside:
+          kind: arguments
+          inside:
+            kind: call_expression
+            has:
+              field: function
+              has: {field: property, regex: "^reduce(Right)?$"}
+  constraints: {RESULT: {kind: identifier}}
+  languages: {JavaScript: {}, TypeScript: {}}
+
 slice-membership-per-iteration:
   note: >-
     For repeated lookups of string IDs against an unchanged slice, build a membership
@@ -682,7 +916,8 @@ slice-membership-per-iteration:
     Go:
       message: >-
         slices.Contains scans the slice for each range value. For many lookups against the
-        same unchanged slice, consider building a membership map once outside the loop.
+        same unchanged slice, consider building a membership map once outside the loop. Keep a
+        map beside a slice that grows in this loop.
       metadata:
         references: ["https://go.dev/src/slices/slices.go"]
       rule:

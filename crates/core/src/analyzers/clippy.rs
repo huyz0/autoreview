@@ -163,9 +163,11 @@ fn diagnostic_category(code: Option<&str>) -> &'static str {
         ) => "correctness",
         Some(
             "box_collection"
+            | "empty_loop"
             | "iter_overeager_cloned"
             | "large_enum_variant"
             | "manual_memcpy"
+            | "missing_spin_loop"
             | "readonly_write_lock"
             | "redundant_allocation"
             | "regex_creation_in_loops"
@@ -665,6 +667,14 @@ pub fn tells(input: TokenStream) -> TokenStream {
     fn maps_known_clippy_categories_without_guessing_unknown_ids() {
         assert_eq!(
             diagnostic_category(Some("clippy::regex_creation_in_loops")),
+            "performance"
+        );
+        assert_eq!(
+            diagnostic_category(Some("clippy::missing_spin_loop")),
+            "performance"
+        );
+        assert_eq!(
+            diagnostic_category(Some("clippy::empty_loop")),
             "performance"
         );
         assert_eq!(
