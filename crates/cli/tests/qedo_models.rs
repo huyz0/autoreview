@@ -34,7 +34,7 @@ fn a_change_that_breaks_a_model() {
     let repo = init_repo(&[("jar.qed", JAR), ("user.qed", user), ("defs.qed", "model \"Defs\"\ndef most = 2\n"), ("old/moved.qed", &JAR.replace("Jar", "Moved"))]);
     let moved = format!("{}expect \"few\": always cookies <= 2\n", JAR.replace("Jar", "Moved"));
     let wrong = JAR.replace("eaten += 1", "eaten += 0");
-    std::fs::remove_file(repo.path().join("old/moved.qed")).unwrap();
+    std::fs::rename(repo.path().join("old/moved.qed"), repo.path().join("moved.qed")).unwrap();
     repo.commit(&[("jar.qed", &wrong), ("defs.qed", "model \"Defs\"\ndef most = 3\n"), ("moved.qed", &moved)], "break");
     // The failing rules are on lines that the change leaves alone, and one is in another file.
     for scope in [&[][..], &["--changed-lines"], &["--changed-lines", "--new-findings"]] {
