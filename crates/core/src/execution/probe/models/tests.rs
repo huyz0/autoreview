@@ -1,4 +1,4 @@
-use super::super::tests::{go_env, judge, scripted, options};
+use super::super::tests::{changed, go_env, judge, scripted, options};
 use super::*;
 
 const QUEUE: &str = "package demo\n\ntype Queue struct {\n\titems  []int\n\tclosed bool\n}\n\nfunc (q *Queue) Put(id int) bool {\n\tif q.closed {\n\t\treturn false\n\t}\n\tq.items = append(q.items, id)\n\treturn true\n}\n\nfunc (q *Queue) Take() int {\n\tif len(q.items) == 0 {\n\t\treturn 0\n\t}\n\tid := q.items[0]\n\tq.items = q.items[1:]\n\treturn id\n}\n\nfunc (q *Queue) Close() {\n\tq.closed = true\n\tq.items = nil\n}\n";
@@ -40,7 +40,7 @@ fn run_queue<const N: usize>(closes: &str, each: [&[String]; N]) -> Option<[(Mod
     let (_scratch, env) = go_env().filter(|_| steps::is_installed())?;
     std::fs::write(env.base.join("queue.go"), QUEUE).unwrap();
     std::fs::write(env.head.join("queue.go"), QUEUE.replace("\tq.items = nil\n", closes)).unwrap();
-    let change = Change { diff: "+++ b/queue.go\n", diff_about: &|_, _| "the diff".into(), intent: Some("Simplify Close\n\nItems stay in a queue\nthat is closed.") };
+    let change = Change { diff: "+++ b/queue.go\n", files: &[changed("queue.go")], diff_about: &|_, _| "the diff".into(), intent: Some("Simplify Close\n\nItems stay in a queue\nthat is closed.") };
     Some(each.map(|answers| {
         let backend = scripted(answers);
         // The file of the unit counts, and not what most of the change is in.
@@ -135,22 +135,26 @@ fn a_model_is_wanted_only_if_orders_of_calls_matter() {
     }
 }
 
-/// With the line numbers that the writer gets. What the change removes says nothing on
-/// what it means.
 #[test]
 fn a_quote_is_looked_up_in_what_the_change_leaves() {
-    let Some((_scratch, env)) = go_env() else { return };
+    let Some((scratch, env)) = go_env() else { return };
+    std::fs::write(env.head.join("a.py"), "# - Items are kept\n# They are excluded\n# from the hash.\nx = 1\n").unwrap();
+    std::fs::write(env.head.join("README.md"), "The queue is *always* sorted.\n").unwrap();
+    std::fs::write(scratch.path().join("outside.txt"), "root of the computer\n").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(scratch.path().join("outside.txt"), env.head.join("link.txt")).unwrap();
     let backend = scripted(&[]);
     let options = options();
     let session = Session { backend: &backend, env: &env, options: &options, usage: Usage::default(), created: HashMap::new(), any_test: HashMap::new(), gaps: Vec::new() };
-    let numbered = "+++ b/a.py\n@@ -50,3 +50,4 @@\n    50   # - Items are kept\n    51 + # They are excluded\n    52 + # from the hash.\n       - # The order\n       - # always counts.\n    53   x = 1\n";
-    let plain = "+++ b/a.py\n@@ -50,3 +50,4 @@\n # - Items are kept\n+# They are excluded\n+# from the hash.\n-# The order\n-# always counts.\n x = 1\n";
-    for diff in [numbered, plain] {
-        let change = Change { diff, diff_about: &|_, _| String::new(), intent: None };
-        for (quote, found) in [("They are excluded from the hash", true), ("Items are kept", true), ("The order always counts", false), ("always counts", false), ("They are included", false)] {
-            assert_eq!(session.is_written(&change, "diff", quote), found, "{quote} in {diff}");
-        }
-    }
+    let files = [changed("a.py"), changed("gone.py"), changed("../outside.txt")];
+    let change = Change { diff: "       - # The order\n       - # always counts.\n", files: &files, diff_about: &|_, _| String::new(), intent: Some("Drop the order\n\nNobody needs it.") };
+    let is_written = |source: &str, quote: &str| session.is_written(&change, source, quote);
+    assert!(is_written("diff", "They are excluded from the hash") && is_written("a.py:1", "Items are kept"));
+    assert!(is_written("author", "nobody needs it") && is_written("README.md:1", "the queue is always sorted"));
+    assert!(!is_written("diff", "The queue is always sorted"), "that file is not named and not changed");
+    assert!(!is_written("diff", "The order always counts"), "the change takes that out");
+    assert!(!is_written("a.py", "They are included") && !is_written("a.py", "x = 1"));
+    assert!(!is_written("link.txt", "root of the computer") && !is_written("../outside.txt", "root of the computer"));
 }
 
 /// The judge decides, and a file that is there already is for the writer to correct.

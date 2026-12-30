@@ -73,8 +73,13 @@ pub(super) fn go_env() -> Option<(tempfile::TempDir, ExecutionEnv)> {
     Some((scratch, env))
 }
 
+pub(super) fn changed(path: &str) -> FileChange {
+    FileChange { path: path.into(), old_path: None, additions: 1, deletions: 0 }
+}
+
 fn run_on_change(backend: &Scripted, env: &ExecutionEnv, diff: &str, intent: &str) -> ProbeRun {
-    let change = Change { diff, diff_about: &|path, line| format!("the diff around {path}:{line}"), intent: Some(intent) };
+    let files: Vec<_> = diff.lines().filter_map(|line| line.strip_prefix("+++ b/")).map(changed).collect();
+    let change = Change { diff, files: &files, diff_about: &|path, line| format!("the diff around {path}:{line}"), intent: Some(intent) };
     run_probes(backend, env, &change, &options())
 }
 
@@ -231,7 +236,7 @@ fn a_probe_that_fails_on_base_too_stays_dismissed_if_no_time_is_left() {
         std::fs::create_dir_all(dir).unwrap();
     }
     let backend = scripted(&[plan(vec![wrong_double()])]);
-    let change = Change { diff: "", diff_about: &|_, _| String::new(), intent: None };
+    let change = Change { diff: "", files: &[], diff_about: &|_, _| String::new(), intent: None };
     let deadline = Some(Instant::now() + std::time::Duration::from_secs(2));
     let run = run_probes(&backend, &env, &change, &ProbeOptions { deadline, ..options() });
     assert_eq!(run.results[0].reason, "also fails on the base commit", "{:?}", run.results);
@@ -429,7 +434,7 @@ fn no_plan_means_no_probes() {
     let run = run_on_change(&scripted(&[plan(vec![])]), &env, "", "");
     assert!(run.results.is_empty() && run.gaps.is_empty(), "no risk is an answer: {:?}", run.gaps);
     let late = ProbeOptions { deadline: Some(Instant::now()), ..options() };
-    let change = Change { diff: "", diff_about: &|_, _| String::new(), intent: None };
+    let change = Change { diff: "", files: &[], diff_about: &|_, _| String::new(), intent: None };
     let run = run_probes(&scripted(&[plan(vec![appended("TestA", ""), appended("TestB", "")])]), &env, &change, &late);
     assert_eq!(run.gaps, ["Time ran out before 2 of 2 probe tests ran."]);
 }
@@ -536,7 +541,7 @@ fn a_malformed_probe_beyond_the_limit_is_not_missing() {
     let Some((_scratch, env)) = go_env() else { return };
     let below = go_test("TestBelow", "\tif Clamp(1, 5) != 1 {\n\t\tt.Fatal()\n\t}");
     let answer = plan(vec![probe("Below", "below_test.go", "TestBelow", &below, 5, ""), serde_json::json!({"title": "cut off"})]);
-    let change = Change { diff: "", diff_about: &|_, _| String::new(), intent: None };
+    let change = Change { diff: "", files: &[], diff_about: &|_, _| String::new(), intent: None };
     for (max_probes, gaps) in [(1, 0), (2, 1)] {
         backend.responses.lock().unwrap().push(answer.clone());
         let run = run_probes(&backend, &env, &change, &ProbeOptions { max_probes, ..options() });
@@ -573,7 +578,7 @@ fn a_probe_without_its_code_is_asked_for_once_more() {
 
 #[test]
 fn guides_follow_the_changed_languages() {
-    let guides = guides_for("+++ b/a.go\n+++ b/b.go\n+++ b/c.py\n+++ b/README.md\n");
+    let guides = guides_for(&["a.go", "b.go", "c.py", "README.md"].map(changed));
     assert!(guides.contains("Go:") && guides.contains("Python:") && !guides.contains("Rust:"));
 }
 
@@ -687,7 +692,7 @@ fn a_probe_that_uses_too_much_only_on_the_change_gets_a_version_with_a_limit() {
     assert_eq!((reproduction.attempts, reproduction.retries), (2, vec![RetryReason::StoppedOnHead]));
     // Why it was stopped is also said if no time is left.
     let options = ProbeOptions { deadline: Some(Instant::now() + std::time::Duration::from_secs(1)), ..options() };
-    let change = Change { diff: "", diff_about: &|_, _| String::new(), intent: None };
+    let change = Change { diff: "", files: &[], diff_about: &|_, _| String::new(), intent: None };
     let run = run_probes(&scripted(&[plan(vec![first.clone()])]), &env, &change, &options);
     assert!(run.gaps[0].contains("the change (the run was stopped, as it used more than 300 MB") && run.gaps[0].contains("time ran out"), "{:?}", run.gaps);
     // Without a better version it stays open, and one that uses too much on
@@ -753,7 +758,7 @@ fn a_probe_that_hangs_is_a_gap_if_no_time_is_left() {
     env.config.run_timeout_sec = 6;
     env.config.commands = [("python".to_string(), "if [ -e slow ]; then sleep 30; else sleep 4; fi".to_string())].into();
     let backend = scripted(&[plan(vec![wait.clone()]), plan(vec![wait.clone(), wait])]);
-    let change = Change { diff: "", diff_about: &|_, _| String::new(), intent: None };
+    let change = Change { diff: "", files: &[], diff_about: &|_, _| String::new(), intent: None };
     // It ends during the run on base, or already during the one on the change.
     let run_until = |secs| run_probes(&backend, &env, &change, &ProbeOptions { deadline: Some(Instant::now() + std::time::Duration::from_secs(secs)), ..options() });
     let run = run_until(2);
@@ -800,7 +805,7 @@ fn a_probe_that_is_killed_shows_no_bug() {
 #[test]
 fn a_unit_for_a_model_is_only_asked_for_if_models_are_on() {
     let Some((_scratch, env)) = go_env() else { return };
-    let change = Change { diff: "+++ b/clamp.go\n", diff_about: &|_, _| String::new(), intent: None };
+    let change = Change { diff: "+++ b/clamp.go\n", files: &[changed("clamp.go")], diff_about: &|_, _| String::new(), intent: None };
     let with = |models: bool, model: serde_json::Value| {
         let mut json: serde_json::Value = serde_json::from_str(&plan(vec![]).replace("```json", "").replace("```", "")).unwrap();
         json["unit"] = model;
@@ -816,4 +821,14 @@ fn a_unit_for_a_model_is_only_asked_for_if_models_are_on() {
     assert!(!with(false, unit));
     assert!(!with(true, serde_json::Value::Null));
     assert!(!with(true, serde_json::json!("not needed")));
+}
+
+/// The diff of a large change is only a list of its files.
+#[test]
+fn the_writer_of_a_large_change_is_told_how_tests_look_too() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let backend = scripted(&[plan(vec![])]);
+    let change = Change { diff: "The diff is too large. Changed files:\n- src/a.ts\n", files: &[changed("src/a.ts")], diff_about: &|_, _| String::new(), intent: None };
+    run_probes(&backend, &env, &change, &options());
+    assert!(backend.prompts.lock().unwrap()[0].contains(language_guide(TestLanguage::TypeScript)));
 }

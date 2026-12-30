@@ -15,7 +15,6 @@ use super::super::steps::{self, has_loop, with_loop, Compares, Difference, Loop,
 use super::*;
 use crate::execution::fix::is_test_file;
 use crate::execution::repro::run_on_base;
-use crate::FileChange;
 
 const MODELER: &str = "You write models of what code has to do, and small drivers that run the code by them.";
 /// How often the writer may correct what it wrote.
@@ -151,6 +150,9 @@ enum Verdict {
 
 /// The fewest letters of a quote that says something.
 const SHORTEST_QUOTE: usize = 12;
+
+/// The most changed files in which a quote is looked up.
+const MOST_FILES: usize = 200;
 
 /// Why an attempt with a draft led to nothing.
 enum Trouble {
@@ -331,15 +333,6 @@ pub fn language_of(files: &[FileChange]) -> Option<TestLanguage> {
         }
     }
     lines.into_iter().filter(|(_, count)| *count > 0).max_by_key(|(_, count)| *count).map(|(language, _)| language)
-}
-
-/// A line of a diff as git gives it. Before that, the ones that the writer gets have
-/// the line number in the new file, or spaces, and end the sign with a space.
-fn without_number(line: &str) -> &str {
-    match line.split_at_checked(7) {
-        Some((number, rest)) if number.ends_with(' ') && number.bytes().all(|byte| byte == b' ' || byte.is_ascii_digit()) => rest,
-        _ => line,
-    }
 }
 
 /// A text of a checkout, which can have links that lead out of it.
@@ -586,11 +579,13 @@ impl Session<'_> {
         if quote.len() < SHORTEST_QUOTE {
             return false;
         }
-        let file = source.trim().split(':').next().unwrap_or_default();
-        let file = check_relative_path(file).ok().and_then(|()| read_small(&self.env.head, file));
-        // What the change takes out speaks for the old behavior.
-        let diff: Vec<_> = change.diff.lines().map(without_number).filter(|line| !line.starts_with('-')).collect();
-        [change.intent.unwrap_or_default(), &diff.join("\n"), &file.unwrap_or_default()].iter().any(|text| words(text).contains(&quote))
+        let named = source.trim().split(':').next().unwrap_or_default();
+        // The diff isn't used: it has what the change takes out as well, which speaks for
+        // the old behavior, and of a large change it is only a list.
+        let changed = change.files.iter().map(|file| file.path.as_str()).take(MOST_FILES);
+        let mut files = std::iter::once(named).chain(changed).filter(|file| check_relative_path(file).is_ok());
+        let says = |text: &str| words(text).contains(&quote);
+        change.intent.is_some_and(says) || files.any(|file| read_small(&self.env.head, file).is_some_and(|text| says(&text)))
     }
 
     /// Has a difference explained, and checks it as a probe of only its calls.

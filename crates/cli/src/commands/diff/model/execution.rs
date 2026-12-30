@@ -321,7 +321,7 @@ fn with_writer<T>(
         models: wants_models,
     };
     let (diff, intent) = (run.diff(), stated_intent(run));
-    let change = probe::Change { diff: &diff, diff_about: &|path, line| run.diff_about(path, line), intent: intent.as_deref() };
+    let change = probe::Change { diff: &diff, files: &run.review.facts.files, diff_about: &|path, line| run.diff_about(path, line), intent: intent.as_deref() };
     ask(backend.as_ref(), &change, &options)
 }
 

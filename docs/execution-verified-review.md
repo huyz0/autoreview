@@ -194,7 +194,7 @@ This is rare on purpose, as a model costs several times as much as the probes:
 An order of calls becomes a finding only if the code before the change does
 what the model says and the changed code doesn't, or the two versions differ in
 another way. A difference is dismissed as meant only with a quote from the
-commit messages, the diff or a file, which autoreview looks up. autoreview then
+commit messages or a file, which autoreview looks up. autoreview then
 cuts it down to the few calls that matter and writes a plain test with only these, which must meet
 all that a probe must: it fails on head, passes on the merge base, and the
 judge agrees. That test needs no Qedo. The finding is like

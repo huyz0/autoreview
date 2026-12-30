@@ -27,6 +27,7 @@ use super::workspace::PlaceMode;
 use super::{ExecutionEnv, Side, Stop};
 use crate::agents::claude_code::{AgentBackend, InvokeRequest, Usage};
 use crate::agents::contract::{extract_last_fenced_block, read_verdict};
+use crate::FileChange;
 
 mod models;
 pub use models::{language_of, run_model, ModelRun, Wanted};
@@ -58,6 +59,8 @@ pub struct Change<'a> {
     /// For the writer, who can read the files. A large change may only be
     /// a list of them.
     pub diff: &'a str,
+    /// All of its files.
+    pub files: &'a [FileChange],
     /// What to show of the change to someone who is asked about a line of a
     /// file, for the judge, who can't read files.
     pub diff_about: &'a dyn Fn(&str, u32) -> String,
@@ -393,10 +396,10 @@ fn judge_prompt(
 }
 
 /// The language guides for the changed files' languages.
-fn guides_for(diff: &str) -> String {
+fn guides_for(files: &[FileChange]) -> String {
     let mut seen = Vec::new();
-    for path in diff.lines().filter_map(|line| line.strip_prefix("+++ b/")) {
-        if let Some(language) = language_for_path(path.trim()) {
+    for file in files {
+        if let Some(language) = language_for_path(&file.path) {
             if !seen.contains(&language) {
                 seen.push(language);
             }
@@ -463,7 +466,7 @@ impl Session<'_> {
     fn complete(&mut self, change: &Change<'_>, malformed: &[(serde_json::Value, String)], complete: &[Probe]) -> Vec<Probe> {
         let wanted = malformed.len().min(self.options.max_probes - complete.len());
         let Some((_, problem)) = malformed.first().filter(|_| wanted > 0) else { return Vec::new() };
-        let prompt = incomplete_prompt(change, &malformed[..wanted], &guides_for(change.diff));
+        let prompt = incomplete_prompt(change, &malformed[..wanted], &guides_for(change.files));
         let answer = self.ask_writer(prompt, self.options.max_turns);
         let (mut probes, why) = match answer.map(|text| read_plan(&text)) {
             Ok(Ok(plan)) => (plan.probes, String::new()),
@@ -884,7 +887,7 @@ pub fn run_probes(
         usage: Usage::default(),
     };
     let stated = change.intent.unwrap_or("(no commit message; infer the intent from the change)");
-    let prompt = plan_prompt(change.diff, stated, options.max_probes, &guides_for(change.diff), options.models);
+    let prompt = plan_prompt(change.diff, stated, options.max_probes, &guides_for(change.files), options.models);
     match session.plan(prompt) {
         Ok(Plan { intent, mut probes, malformed, wanted }) => {
             run.intent = intent;
