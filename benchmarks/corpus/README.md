@@ -388,7 +388,7 @@ before the changes that its reviews led to, only the direction that brings the b
 
 | | Bugs of `state-tests.yaml` (46) | Ordinary changes (80) |
 | --- | ---: | ---: |
-| Got a model | | 23 |
+| A model was asked for | | 23 (22 could be run) |
 | Found by a probe | 28 | |
 | Found only by a model | 6 | 3 |
 
