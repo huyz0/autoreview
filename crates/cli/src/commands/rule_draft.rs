@@ -296,11 +296,11 @@ fn prepare(yaml: &str, finding: &Finding, language: Language) -> anyhow::Result<
         };
     ensure!(
         string_field(&rule, "language")? == format!("{expected_language:?}"),
-        "proposal language does not match the finding"
+        "proposal language does not match the finding, it has to be {expected_language:?}"
     );
     ensure!(
         string_field(&rule, "category")? == finding.category,
-        "proposal category does not match the finding"
+        "proposal category does not match the finding, it has to be {}", finding.category
     );
     ensure!(
         matches!(
