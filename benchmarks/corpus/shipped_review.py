@@ -37,7 +37,8 @@ repro,fix`. shipped_fixes.py then judges the fixes by the tests that shipped.
 
 With --models it is `--execute repro,qedo`: a change for which the probes find nothing
 can get a Qedo model, see state-tests.yaml. `model` in the result says whether one was
-written and why, and `model_results` what came of it. A run for --replay with
+asked for and why, and `model_results` what came of it. `model` is empty if that was
+never decided, for which `gaps` mostly has the reason. A run for --replay with
 --probes-only must have had --models as well, or no model is asked for.
 
 With --repro-only no probes are written. compare_repro.py compares such runs.
@@ -87,9 +88,9 @@ MODEL_STAGE = (*PROBE_STAGE, "You write models of what code has to do")
 # The same for all stages after the reviewers and those who check their findings.
 LATER_STAGES = (*MODEL_STAGE, "You write minimal, deterministic regression tests", "You judge whether a failing test demonstrates", "You fix reported bugs")
 NO_PROBES = "\n    ? no probes: "
-# Whether a Qedo model was made, and why.
+# Whether a Qedo model was asked for, and why. The writer can still decline.
 MODEL = re.compile(r"^  qedo:  +(.*)$", re.M)
-MODEL_WRITTEN = "writing a model"
+MODEL_ASKED = "writing a model"
 PROBE = re.compile(r"^    (?:✓|·|\?) (caught|passed|dismissed|inconclusive): (.*)$", re.M)
 
 # Starts the model's program where the answers can't be seen, and keeps what it says.
@@ -482,7 +483,7 @@ def facts(pair, known):
         refused = any(finding["status"] == "not_reproduced" and finding["head"] == "failed" for finding in findings)
         ran = [*row.get("probes", []), *row.get("model_results", [])]
         found.update({
-            f"{direction} model": any(why.startswith(MODEL_WRITTEN) for why in row.get("model", [])),
+            f"{direction} model": any(why.startswith(MODEL_ASKED) for why in row.get("model", [])),
             f"{direction} finding": bool(findings),
             f"{direction} confirmed": bool(confirmed),
             f"{direction} confirmed without a run on the base": any(finding["base"] is None for finding in confirmed),
@@ -541,7 +542,7 @@ def score(args):
     print(f"{len(cases)} cases in both directions ({', '.join(f'{count} {name}' for name, count in sorted(languages.items()))}), "
           f"{len(pairs) - len(whole)} in only one, which are left out")
     print("rates with 95% intervals, drawn by repository, none if there are less than 5\n")
-    models = [("a Qedo model was written", "bug model", "control model")] if any("model" in row for row in rows) else []
+    models = [("a Qedo model was asked for", "bug model", "control model")] if any("model" in row for row in rows) else []
     for title, bug, control in (
             *models,
             ("the bug is confirmed", "bug confirmed bug", None),

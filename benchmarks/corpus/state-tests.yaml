@@ -3,8 +3,7 @@
 # commits of projects that keep state, 15 of them in shipped-tests.yaml too. One reader
 # (Claude, 2026-12-29).
 # `execution` are settings with which autoreview runs the project's tests. Only
-# shipped_review.py uses them, so shipped_tests.py (validate), shipped_fixes.py and
-# stand_in.py can't run the tests of these cases.
+# shipped_review.py uses them, so shipped_fixes.py and stand_in.py may fail on such cases.
 cases:
   # The prompts were tuned with these 21.
   - repo: ergo-services/ergo
@@ -186,7 +185,7 @@ cases:
     shows: futures/tests/stream_futures_ordered.rs::test_push_front_negative
     execution:
       commands:
-        rust: cargo test --offline --quiet --tests $(grep -q '^thread-pool' Cargo.toml && echo --features default,thread-pool,io-compat) {name}
+        rust: cargo test --offline --quiet --tests $(for one in thread-pool io-compat; do grep -q "^$one = " Cargo.toml && echo --features $one; done) {name}
       runTimeoutSec: 600
   - repo: rust-lang/futures-rs
     commit: 99ebe58c2160a8374d0ca6b661519f6b8d8c7158
@@ -196,7 +195,7 @@ cases:
     shows: futures/tests/io_lines.rs::issue2862
     execution:
       commands:
-        rust: cargo test --offline --quiet --tests $(grep -q '^thread-pool' Cargo.toml && echo --features default,thread-pool,io-compat) {name}
+        rust: cargo test --offline --quiet --tests $(for one in thread-pool io-compat; do grep -q "^$one = " Cargo.toml && echo --features $one; done) {name}
       runTimeoutSec: 600
   - repo: hyperium/hyper
     commit: 47c725c459ede66e68ad705f7da9a901abbbdc17

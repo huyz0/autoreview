@@ -11,6 +11,9 @@ nearly always the bug itself, but not proven here; what is caught on a control
 is listed, to be read by hand. Only cases that all runs reviewed in both
 directions count. The interval of the difference draws whole repositories again,
 as the cases of one are alike, and each case is compared with itself.
+
+Of runs with --models, the findings of Qedo models count as well, but not what else
+became of the models.
 """
 
 import argparse

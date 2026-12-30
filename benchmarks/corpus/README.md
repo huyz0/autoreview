@@ -378,7 +378,7 @@ python3 benchmarks/corpus/shipped_review.py template --cases benchmarks/corpus/s
 python3 benchmarks/corpus/shipped_review.py score --cases benchmarks/corpus/state-tests.yaml --out ~/shipped-review/out/models-1/reviews.jsonl --labels labels.yaml
 ```
 
-`model` in each result says whether a model was written, and why. Judge
+`model` in each result says whether a model was asked for, and why. Judge
 three things: the bugs that only a model finds, what the models cost, and how
 many ordinary changes get one, as it has to stay rare. For the last, review recent
 commits of other projects with `--execute qedo`; there is no script for that here.
