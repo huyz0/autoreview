@@ -11,7 +11,7 @@ use autoreview_core::execution::repro::{self, Reproduction, ReproStatus};
 use autoreview_core::execution::setup::Setups;
 use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
 use autoreview_core::{FileChange, Usage};
-use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Finding, SandboxMode};
+use autoreview_schema::{AnalysisCoverageIssue, Finding, SandboxMode};
 
 use super::super::super::revision::{git_path_value, merge_base};
 use super::super::super::execution_settings::load_execution;
@@ -30,8 +30,6 @@ struct Prepared {
     source: String,
     targets: Vec<usize>,
     probe: bool,
-    /// Whether a model may be written.
-    qedo: bool,
     _dirs: Vec<tempfile::TempDir>,
 }
 
@@ -47,7 +45,7 @@ pub(super) fn run_execution(
     coverage: &mut Vec<AnalysisCoverageIssue>,
 ) -> Vec<Finding> {
     let options = run.review.options;
-    if !(options.execute.repro || options.execute.probe || options.execute.qedo || options.execute.fix) || options.static_only {
+    if !(options.execute.repro || options.execute.probe || options.execute.fix) || options.static_only {
         return findings;
     }
     let Some(prepared) = prepare(run, &findings, costs, coverage) else {
@@ -60,7 +58,7 @@ pub(super) fn run_execution(
     );
     // Before the clock starts: the first build can take long.
     let prepared = check_setup(run, prepared, &mut findings);
-    if prepared.targets.is_empty() && !prepared.probe && !prepared.qedo && !options.execute.fix {
+    if prepared.targets.is_empty() && !prepared.probe && !options.execute.fix {
         return findings;
     }
     let config = run.review.config;
@@ -93,15 +91,6 @@ pub(super) fn run_execution(
             findings.extend(probe_change(run, &prepared, &models, deadline, &mut usage, coverage));
         }
     }
-    if prepared.qedo {
-        if costs.at_limit_with(options.max_usd, &usage) {
-            record_gap(coverage, STAGE, "budget_exhausted", "No model was made.".into());
-        } else {
-            // One model, with some more runs than a probe.
-            let deadline = Instant::now() + Duration::from_secs(per_target * 3);
-            findings.extend(model_change(run, &prepared, &models, deadline, &mut usage, coverage));
-        }
-    }
     if options.execute.fix {
         // The checks of a suggested patch, then the fixer. Without the fixer,
         // the checks still get the time for one finding.
@@ -117,9 +106,9 @@ pub(super) fn run_execution(
 /// Leaves out the targets that no test can run for, and the probes if that
 /// is so for all changed files. No model is asked about these.
 fn check_setup(run: &ModelRun<'_>, prepared: Prepared, findings: &mut [Finding]) -> Prepared {
-    let Prepared { env, source, targets, mut probe, mut qedo, _dirs } = prepared;
+    let Prepared { env, source, targets, mut probe, _dirs } = prepared;
     let mut setups = Setups::new(&env);
-    if !targets.is_empty() || probe || qedo {
+    if !targets.is_empty() || probe {
         println!("  setup:          checking that tests can run...");
     }
     let mut testable = Vec::new();
@@ -132,7 +121,7 @@ fn check_setup(run: &ModelRun<'_>, prepared: Prepared, findings: &mut [Finding])
         println!("    ? inconclusive: {} — {problem}", finding.title);
         repro::attach(finding, &Reproduction::inconclusive(problem, 0));
     }
-    if probe || qedo {
+    if probe {
         let was_deleted = |file: &FileChange| file.additions == 0 && !env.head.join(&file.path).exists();
         let files = run.review.facts.files.iter().filter(|file| !was_deleted(file));
         // All of them, as this also builds their projects. One file without
@@ -141,10 +130,10 @@ fn check_setup(run: &ModelRun<'_>, prepared: Prepared, findings: &mut [Finding])
         let problems: Option<Vec<_>> = problems.into_iter().collect();
         if let Some(problem) = problems.as_ref().and_then(|problems| problems.first()) {
             println!("    ? no probes: {problem}");
-            (probe, qedo) = (false, false);
+            probe = false;
         }
     }
-    Prepared { env, source, targets: testable, probe, qedo, _dirs }
+    Prepared { env, source, targets: testable, probe, _dirs }
 }
 
 /// Loads trusted settings, decides what to run and makes the checkouts,
@@ -171,8 +160,7 @@ fn prepare(
         Vec::new()
     };
     let probe = review.options.execute.probe && config.probe_tiers.contains(&run.plan.tier);
-    let qedo = review.options.execute.qedo && config.probe_tiers.contains(&run.plan.tier);
-    if targets.is_empty() && !probe && !qedo && !review.options.execute.fix {
+    if targets.is_empty() && !probe && !review.options.execute.fix {
         return None;
     }
     let blocked = if !run.backend_available() {
@@ -214,7 +202,7 @@ fn prepare(
         let more = add_without_submodules(&mut env, repo, head);
         dirs.extend(more.map_err(|err| record_gap(coverage, STAGE, "checkout_failed", format!("{err:#}"))).ok()?);
     }
-    Some(Prepared { env, source: source.to_string(), targets, probe, qedo, _dirs: dirs })
+    Some(Prepared { env, source: source.to_string(), targets, probe, _dirs: dirs })
 }
 
 /// Records which packages of the workspace tests can't get as reviewed.
@@ -305,56 +293,18 @@ fn probe_change(
     let result = probe::run_probes(backend.as_ref(), &prepared.env, &change, &options);
     usage.add(&result.usage);
     for item in &result.results {
-        println!("    {}: {} — {}", marker(item.outcome), item.title, item.reason);
+        let marker = match item.outcome {
+            ProbeOutcome::Caught => "✓ caught",
+            ProbeOutcome::Passed => "· passed",
+            ProbeOutcome::Dismissed => "· dismissed",
+            ProbeOutcome::Inconclusive => "? inconclusive",
+        };
+        println!("    {marker}: {} — {}", item.title, item.reason);
     }
-    place(run, result.findings, result.gaps, coverage)
-}
-
-/// Has a model written of what the changed code has to do, if that fits, and
-/// runs the code by it. Returns what it caught, as findings.
-fn model_change(
-    run: &ModelRun<'_>,
-    prepared: &Prepared,
-    models: &Models,
-    deadline: Instant,
-    usage: &mut Usage,
-    coverage: &mut Vec<AnalysisCoverageIssue>,
-) -> Vec<Finding> {
-    println!("  qedo:           deciding whether the change is worth a model...");
-    let backend = build_backend(run.kind, run.review.config);
-    let options = probe::ProbeOptions {
-        writer_model: &models.writer,
-        judge_model: &models.judge,
-        max_turns: WRITER_TURNS,
-        deadline: Some(deadline),
-        max_probes: 1,
-    };
-    let (diff, intent) = (run.diff(), stated_intent(run));
-    let change = probe::Change { diff: &diff, diff_about: &|path, line| run.diff_about(path, line), intent: intent.as_deref() };
-    let result = probe::run_model(backend.as_ref(), &prepared.env, &change, &run.review.facts.files, &options);
-    usage.add(&result.usage);
-    match &result.result {
-        Some(item) => println!("    {}: {} — {}", marker(item.outcome), item.title, item.reason),
-        None => println!("    {}", result.note),
-    }
-    place(run, result.findings, result.gaps, coverage)
-}
-
-fn marker(outcome: ProbeOutcome) -> &'static str {
-    match outcome {
-        ProbeOutcome::Caught => "✓ caught",
-        ProbeOutcome::Passed => "· passed",
-        ProbeOutcome::Dismissed => "· dismissed",
-        ProbeOutcome::Inconclusive => "? inconclusive",
-    }
-}
-
-/// The findings of tests that are on the change, and the gaps.
-fn place(run: &ModelRun<'_>, found: Vec<AgentFinding>, gaps: Vec<String>, coverage: &mut Vec<AnalysisCoverageIssue>) -> Vec<Finding> {
-    for gap in gaps {
+    for gap in result.gaps {
         record_gap(coverage, STAGE, "probes_missing", gap);
     }
-    let (findings, dropped) = super::specialists::place_findings(run.review, found);
+    let (findings, dropped) = super::specialists::place_findings(run.review, result.findings);
     if dropped > 0 {
         record_gap(
             coverage,
