@@ -16,7 +16,8 @@ This covers features, skills, instruction files, setup steps and docs.
 - If something works with one agent only, say so in the docs.
 
 In this repository, instructions go in this file. `CLAUDE.md` and `GEMINI.md`
-only import it, because Claude Code and Gemini CLI look for those names.
+only import it: `CLAUDE.md` for the versions and sessions of Claude Code that
+don't read `AGENTS.md` themselves, and `GEMINI.md` for Gemini CLI.
 A skill goes in `.agents/skills/<name>/`, with a file of the same name and
 description in `.claude/skills/<name>/` that points to it. A test compares them.
 

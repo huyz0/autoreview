@@ -12,11 +12,21 @@ fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display())).replace("\r\n", "\n")
 }
 
+/// The files that Git tracks, so that a developer's own notes and skills don't count.
+fn tracked(paths: &[&str]) -> Vec<String> {
+    let output = Command::new("git").arg("-C").arg(root()).args(["ls-files", "-z", "--"]).args(paths).output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let files = String::from_utf8(output.stdout).unwrap();
+    files.split('\0').filter(|file| !file.is_empty() && root().join(file).exists()).map(str::to_string).collect()
+}
+
+/// The names of the skills in a folder.
 fn names(folder: &str) -> Vec<String> {
-    let entries = std::fs::read_dir(root().join(folder)).unwrap();
-    let folders = entries.map(|entry| entry.unwrap()).filter(|entry| entry.path().is_dir());
-    let mut names = folders.map(|entry| entry.file_name().into_string().unwrap()).collect::<Vec<_>>();
+    let files = tracked(&[folder]);
+    let below = files.iter().filter_map(|file| file.strip_prefix(folder)?.strip_prefix('/')?.split_once('/'));
+    let mut names = below.map(|(name, _)| name.to_string()).collect::<Vec<_>>();
     names.sort();
+    names.dedup();
     names
 }
 
@@ -44,15 +54,6 @@ fn agents_with_their_own_file_name_get_the_shared_instructions() {
     assert_eq!(read(&root().join("GEMINI.md")).trim(), "@./AGENTS.md");
 }
 
-/// The Markdown files that Git tracks, so that notes of a developer don't count.
-fn tracked_documents() -> Vec<PathBuf> {
-    let paths = ["AGENTS.md", "README.md", ".agents/*.md", ".claude/*.md", "docs/*.md"];
-    let output = Command::new("git").arg("-C").arg(root()).args(["ls-files", "-z", "--"]).args(paths).output().unwrap();
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    let files = String::from_utf8(output.stdout).unwrap();
-    files.split('\0').filter(|file| !file.is_empty()).map(|file| root().join(file)).filter(|file| file.exists()).collect()
-}
-
 fn without_code_blocks(text: &str) -> String {
     let mut in_code = false;
     let outside = text.lines().filter(|line| {
@@ -64,19 +65,23 @@ fn without_code_blocks(text: &str) -> String {
 }
 
 #[test]
-fn links_in_instructions_and_skills_lead_to_files() {
-    let files = tracked_documents();
+fn links_in_documents_lead_to_files() {
+    let files = tracked(&["*.md"]);
     assert!(files.len() > 5);
     let mut broken = Vec::new();
     for file in files {
-        let text = without_code_blocks(&read(&file));
+        let text = without_code_blocks(&read(&root().join(&file)));
         for link in text.split("](").skip(1).filter_map(|rest| rest.split(')').next()) {
             let target = link.split('#').next().unwrap_or_default();
             if target.is_empty() || target.contains("://") || target.contains(char::is_whitespace) || target.starts_with("mailto:") {
                 continue;
             }
-            if !file.parent().unwrap().join(target).exists() {
-                broken.push(format!("{}: {link}", file.display()));
+            let path = root().join(&file).parent().unwrap().join(target);
+            // People copy the skills into their own project.
+            let leaves_skills = file.starts_with(".agents/skills/")
+                && !path.canonicalize().is_ok_and(|path| path.starts_with(root().join(".agents/skills").canonicalize().unwrap()));
+            if !path.exists() || leaves_skills {
+                broken.push(format!("{file}: {link}"));
             }
         }
     }

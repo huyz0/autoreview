@@ -452,13 +452,7 @@ and the evidence needed to expand them.
 
 ## Driving autoreview from a coding agent
 
-This repo ships three skills in `.agents/skills/`, the folder that Codex,
-Cursor, GitHub Copilot, Gemini CLI and others share. Claude Code finds them
-through short files in `.claude/skills/`. For another agent, ask it to read the
-`SKILL.md`. An agent that reads both folders may list a skill twice, and either
-entry leads to the same text. To use the skills in your own project, copy all
-three folders, which link to each other, from `.agents/skills/` to the same
-place there, or to `.claude/skills/` for Claude Code:
+This repo ships three skills in `.agents/skills/`:
 
 - [`running-reviews`](.agents/skills/running-reviews/SKILL.md) — run a
   review and act on it: interpret the report, explain why a finding fired,
@@ -470,6 +464,15 @@ place there, or to `.claude/skills/` for Claude Code:
 - [`discover-invariants`](.agents/skills/discover-invariants/SKILL.md) — find
   conventions in the instruction files and skills of any coding agent, related
   docs, and enforced contracts in code or configuration, for a path or a topic.
+
+Codex, Cursor, GitHub Copilot, Gemini CLI and others find them there. Claude Code
+finds them through short files in `.claude/skills/`. An agent that reads both
+folders may list a skill twice, and either entry leads to the same text. If your
+agent reads neither, ask it to read the skill's `SKILL.md`.
+
+To use the skills in your own project, copy all three folders, which link to each
+other, from `.agents/skills/` to the same place there, or to `.claude/skills/`
+for Claude Code.
 
 Name the skill in your request, such as "use discover-invariants". Some agents
 also have a shortcut, such as `$discover-invariants` in Codex and
@@ -497,7 +500,7 @@ optional `index.md` can group sources by subsystem for discovery. For a large
 PR archive, search the archive by subsystem, issue, or changed path and export
 the relevant sources into the directory.
 
-For discovery in Codex, give the directory alongside the repository scope.
+For discovery, give your coding agent the directory alongside the repository scope.
 For example, ask “Discover storage invariants using the evidence in
 `D:\review-context\storage`.” Discovery can read sources in batches and check
 which historical decisions still apply to the reviewed revision.
