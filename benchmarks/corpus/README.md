@@ -369,18 +369,22 @@ answer, which the guides for each language belong to.
 
 `--models` reviews with `--execute qedo`, so a change for which the probes find
 nothing can get a Qedo model. It needs `qedo` on the PATH of the machine.
-`state-tests.yaml` holds bugs that show only after a certain order of calls:
+`state-tests.yaml` holds 46 bugs, most of which show only after a certain order of
+calls. Both directions of all cases cost about $21:
 
 ```sh
-python3 benchmarks/corpus/shipped_review.py review --probes-only --models --cases benchmarks/corpus/state-tests.yaml --workdir ~/shipped-review/work --out ~/shipped-review/out/models-1/reviews.jsonl --hide ~/shipped-review/out
+python3 benchmarks/corpus/shipped_review.py review --probes-only --models --cases benchmarks/corpus/state-tests.yaml --workdir ~/shipped-review/work --out ~/shipped-review/out/models-1/reviews.jsonl --hide ~/shipped-review/out --max-usd 30
+python3 benchmarks/corpus/shipped_review.py template --cases benchmarks/corpus/state-tests.yaml --out ~/shipped-review/out/models-1/reviews.jsonl > labels.yaml
+python3 benchmarks/corpus/shipped_review.py score --cases benchmarks/corpus/state-tests.yaml --out ~/shipped-review/out/models-1/reviews.jsonl --labels labels.yaml
 ```
 
-`model` in each result says whether a model was made and what it showed. Judge
+`model` in each result says whether a model was written, and why. Judge
 three things: the bugs that only a model finds, what the models cost, and how
-many ordinary changes get one, as it has to stay rare.
+many ordinary changes get one, as it has to stay rare. For the last, review recent
+commits of other projects with `--execute qedo`; there is no script for that here.
 
 Last full run (2026-12-30, `claude-code` with the default models, each change once,
-before the changes that its reviews led to):
+before the changes that its reviews led to, only the direction that brings the bug in):
 
 | | Bugs of `state-tests.yaml` (46) | Ordinary changes (80) |
 | --- | ---: | ---: |

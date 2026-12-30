@@ -35,6 +35,11 @@ which costs nothing. compare_probes.py compares such runs.
 With --fixes only the changes that bring the bug in are reviewed, with `--execute
 repro,fix`. shipped_fixes.py then judges the fixes by the tests that shipped.
 
+With --models it is `--execute repro,qedo`: a change for which the probes find nothing
+can get a Qedo model, see state-tests.yaml. `model` in the result says whether one was
+written and why, and `model_results` what came of it. A run for --replay with
+--probes-only must have had --models as well, or no model is asked for.
+
 With --repro-only no probes are written. compare_repro.py compares such runs.
 
 --replay takes the answers from another run where the question isn't what is compared.
@@ -84,6 +89,7 @@ LATER_STAGES = (*MODEL_STAGE, "You write minimal, deterministic regression tests
 NO_PROBES = "\n    ? no probes: "
 # Whether a Qedo model was made, and why.
 MODEL = re.compile(r"^  qedo:  +(.*)$", re.M)
+MODEL_WRITTEN = "writing a model"
 PROBE = re.compile(r"^    (?:✓|·|\?) (caught|passed|dismissed|inconclusive): (.*)$", re.M)
 
 # Starts the model's program where the answers can't be seen, and keeps what it says.
@@ -291,11 +297,7 @@ def review_direction(run, case, direction, lock):
             good, bad = sides(repo, record, record["parent"])
             commits = two_commits(repo, (good, bad) if direction == "bug" else (bad, good), project)
             caches = args.workdir.resolve() / "caches" / case["repo"].replace("/", "__")
-            sandbox = Sandbox(project, caches)
-            problem = INSTALL[case["language"]](sandbox, test_files(record))
-            if not problem and case.get("prepare"):
-                code, text = sandbox.run(case["prepare"], timeout=900)
-                problem = None if code == 0 else text
+            problem = INSTALL[case["language"]](Sandbox(project, caches), test_files(record))
         if problem:
             raise NotStarted(f"can't be installed: {problem[-1400:]}")
         # They can name programs to start and a place to push to.
@@ -306,7 +308,8 @@ def review_direction(run, case, direction, lock):
         settings = (args.claude, hidden_dirs(args), str(project), str(files / "calls"), MODEL_STAGE if args.probes_only else None, plan,
                     str(earlier / "calls") if earlier and not args.probes_only else None, LATER_STAGES)
         write_programs(project.parent / "bin", RECORDER.replace("SETTINGS", repr(settings)))
-        # autoreview's own limits add up to three hours, if every test takes all of its time.
+        # autoreview's own limits add up to three hours, if every test takes all of its time
+        # (and to more for a case with a longer time limit of its own).
         probes = "qedo" if args.models else "probe"
         stages = probes if args.probes_only else "repro,fix" if args.fixes else "repro" if args.repro_only else f"repro,{probes}"
         report, output = review(args, project, commits, caches, ["--tier", "deep", "--execute", stages], timeout=4 * 3600, settings=case.get("execution"))
@@ -332,7 +335,7 @@ def review_direction(run, case, direction, lock):
             return {**result, "error": f"{gap['analyzer']}: {gap.get('detail')} {result['limits']}"}
     probes, _, model = output.partition("\n  probe: ")[2].partition("\n  qedo: ")
     return {**result, "findings": [kept(finding) for finding in report["findings"]], "probes": PROBE.findall(probes),
-            "gaps": gaps, **({"model": MODEL.findall(output) + [" ".join(what) for what in PROBE.findall(model)]} if args.models else {})}
+            "gaps": gaps, **({"model": MODEL.findall(output), "model_results": PROBE.findall(model)} if args.models else {})}
 
 
 class Run:
@@ -477,14 +480,16 @@ def facts(pair, known):
         findings = [{**finding, "verdict": known.get(key_of(row, finding), "unread")} for finding in row.get("findings", []) if finding["kind"] == "agent"]
         confirmed = [finding for finding in findings if finding["status"] == "reproduced"]
         refused = any(finding["status"] == "not_reproduced" and finding["head"] == "failed" for finding in findings)
+        ran = [*row.get("probes", []), *row.get("model_results", [])]
         found.update({
+            f"{direction} model": any(why.startswith(MODEL_WRITTEN) for why in row.get("model", [])),
             f"{direction} finding": bool(findings),
             f"{direction} confirmed": bool(confirmed),
             f"{direction} confirmed without a run on the base": any(finding["base"] is None for finding in confirmed),
-            f"{direction} refused by the judge": refused or any(kind == "dismissed" and "— judge:" in text for kind, text in row.get("probes", [])),
+            f"{direction} refused by the judge": refused or any(kind == "dismissed" and "— judge:" in text for kind, text in ran),
             f"{direction} error": "error" in row,
             f"{direction} inconclusive": any(finding["status"] == "inconclusive" for finding in findings)
-            or any(kind == "inconclusive" for kind, _ in row.get("probes", [])),
+            or any(kind == "inconclusive" for kind, _ in ran),
             f"{direction} limit": bool(row.get("limits")),
             f"{direction} gap": bool(row.get("gaps")),
             f"{direction} unread": any(finding["verdict"] == "unread" for finding in findings),
@@ -536,7 +541,9 @@ def score(args):
     print(f"{len(cases)} cases in both directions ({', '.join(f'{count} {name}' for name, count in sorted(languages.items()))}), "
           f"{len(pairs) - len(whole)} in only one, which are left out")
     print("rates with 95% intervals, drawn by repository, none if there are less than 5\n")
+    models = [("a Qedo model was written", "bug model", "control model")] if any("model" in row for row in rows) else []
     for title, bug, control in (
+            *models,
             ("the bug is confirmed", "bug confirmed bug", None),
             ("the bug is found, confirmed or not", "bug found bug", None),
             ("something is confirmed", "bug confirmed", "control confirmed"),
@@ -587,6 +594,10 @@ def main():
     args = parser.parse_args()
     if args.step == "review" and not (args.workdir and shutil.which("bwrap")):
         parser.error("review needs --workdir and bubblewrap (bwrap)")
+    if args.models and (args.fixes or args.repro_only):
+        parser.error("--models needs the probes, which --fixes and --repro-only leave out")
+    if args.models and args.step == "review" and not shutil.which("qedo", path=args.path):
+        parser.error("--models needs qedo on the PATH")
     if args.replay and args.replay.resolve() == args.out.resolve().parent:
         parser.error("--replay needs another run than --out, whose files are replaced")
     {"review": review_all, "template": template, "score": score}[args.step](args)

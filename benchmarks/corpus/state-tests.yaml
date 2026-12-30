@@ -1,9 +1,10 @@
-# Bug fixes that shipped a test, where the bug shows only after a certain order of calls, for
-# measuring `--execute qedo` (shipped_review.py --models). Found by reading the commits of
-# projects that keep state, then checked by shipped_tests.py (validate), as the cases of
-# shipped-tests.yaml are, 15 of which are here again. One reader (Claude, 2026-12-29).
-# `execution` are settings that the project's tests need, `prepare` is a command that
-# builds what they need.
+# Bug fixes that shipped a test, most of them for a bug that shows only after a certain order
+# of calls, for measuring `--execute qedo` (shipped_review.py --models). Found by reading the
+# commits of projects that keep state, 15 of them in shipped-tests.yaml too. One reader
+# (Claude, 2026-12-29).
+# `execution` are settings with which autoreview runs the project's tests. Only
+# shipped_review.py uses them, so shipped_tests.py (validate), shipped_fixes.py and
+# stand_in.py can't run the tests of these cases.
 cases:
   # The prompts were tuned with these 21.
   - repo: ergo-services/ergo
@@ -303,21 +304,30 @@ cases:
     split: train
     bug: A spy whose mockRestore was called is restored again by restoreAllMocks, which overwrites a method that was assigned since.
     shows: packages/jest-mock/src/__tests__/index.test.ts::moduleMocker generateFromMetadata keeps a method assigned after mockRestore when restoring all mocks
-    prepare: node ./scripts/build.mjs
+    execution:
+      commands:
+        typescript: cd ../.. && node ./scripts/build.mjs > /dev/null && npx --no-install jest packages/$(basename "$OLDPWD")/{file} -t '{name}'
+        javascript: cd ../.. && node ./scripts/build.mjs > /dev/null && npx --no-install jest packages/$(basename "$OLDPWD")/{file} -t '{name}'
   - repo: jestjs/jest
     commit: 873e0be4aebf4eb0bd78c78a3d0cd15502563065
     language: TypeScript/JavaScript
     split: train
     bug: After a restart for idle memory the worker runs a task a second time.
     shows: packages/jest-worker/src/workers/__tests__/ChildProcessWorker.test.ts::leaves no SIGKILL timer behind when a memory restart exits the process
-    prepare: node ./scripts/build.mjs
+    execution:
+      commands:
+        typescript: cd ../.. && node ./scripts/build.mjs > /dev/null && npx --no-install jest packages/$(basename "$OLDPWD")/{file} -t '{name}'
+        javascript: cd ../.. && node ./scripts/build.mjs > /dev/null && npx --no-install jest packages/$(basename "$OLDPWD")/{file} -t '{name}'
   - repo: jestjs/jest
     commit: 78c732ef69d31a3ba6c93c962914781395a638a0
     language: TypeScript/JavaScript
     split: train
     bug: The snapshot file is written again though no snapshot has changed.
     shows: packages/jest-snapshot/src/__tests__/State.test.ts::does not save when a `test.failing` test compares a snapshot
-    prepare: node ./scripts/build.mjs
+    execution:
+      commands:
+        typescript: cd ../.. && node ./scripts/build.mjs > /dev/null && npx --no-install jest packages/$(basename "$OLDPWD")/{file} -t '{name}'
+        javascript: cd ../.. && node ./scripts/build.mjs > /dev/null && npx --no-install jest packages/$(basename "$OLDPWD")/{file} -t '{name}'
   - repo: anthdm/hollywood
     commit: d1993846be1e9e579730d62f344870c20e22b436
     language: Go
