@@ -11,9 +11,10 @@ use autoreview_langsupport::{language_for_path, Language};
 use autoreview_schema::{Finding, RuleDraft};
 
 use super::super::credentials::Credentials;
-use super::model::Author;
+use super::model::{readable, Author};
+use super::saved::is_free;
 use super::suggested_fix::fix_of;
-use super::{ensure_new, overlaps, prompt_evidence, reach, scan, source_at, write_pack, Case, Draft, TestedOn};
+use super::{ensure_new, overlaps, prepare, prompt_evidence, reach, scan, source_at, write_pack, Case, Draft, Proposal, TestedOn};
 
 /// A rule that matches more places than this is about a habit, not a mistake.
 const MAX_OTHER_PLACES: usize = 20;
@@ -68,6 +69,20 @@ impl Suggester<'_> {
         (judged, usage)
     }
 
+    /// Tests a rule again that an earlier review suggested for `finding`.
+    pub(crate) fn recheck(&self, saved: &RuleDraft, finding: &Finding) -> anyhow::Result<TestedRule> {
+        let (case, _) = self.prepare(finding)?;
+        let (draft, tested_on) = case.check(&Proposal { yaml: saved.yaml.clone(), fix: saved.fix.clone() }).map_err(readable)?;
+        self.accept(&case, draft, tested_on)
+    }
+
+    /// Whether a rule that was suggested for another finding reports this one too.
+    pub(crate) fn is_covered(&self, saved: &RuleDraft, finding: &Finding) -> bool {
+        let language = rule_language(&finding.location.path);
+        let draft = language.and_then(|language| prepare(&saved.yaml, finding, language).ok());
+        draft.is_some_and(|draft| reports(&draft, self.root, finding).unwrap_or(false))
+    }
+
     fn prepare<'a>(&'a self, finding: &'a Finding) -> anyhow::Result<(Case<'a>, serde_json::Value)> {
         let path = &finding.location.path;
         let language = rule_language(path).context("rules can't be written for this language")?;
@@ -86,8 +101,7 @@ impl Suggester<'_> {
             TestedOn::Commit | TestedOn::SuggestedFix => None,
         };
         ensure_new(&draft.id, self.repo, self.packs)?;
-        // They are shown in a terminal, and to someone who decides by reading.
-        let is_plain = |text: &str| !text.replace("\r\n", "\n").contains(|c| is_hidden(c) && !matches!(c, '\n' | '\t'));
+        ensure!(is_free(self.repo, &draft.id, &case.finding.id), "a rule that was suggested earlier has the ID '{}'", draft.id);
         ensure!(is_plain(&draft.yaml) && fix.as_deref().is_none_or(is_plain), "the answer has characters that can't be seen");
         let path = &case.finding.location.path;
         ensure!(
@@ -111,11 +125,20 @@ impl Suggester<'_> {
 impl TestedRule {
     /// Whether the rule that was drafted for one finding also reports another.
     pub(crate) fn reports(&self, root: &Path, finding: &Finding) -> anyhow::Result<bool> {
-        let staging = tempfile::tempdir()?;
-        let pack = write_pack(staging.path(), "rule-draft", &self.draft, &finding.id)?;
-        let found = scan(&self.draft, &pack, root, &finding.location.path)?;
-        Ok(found.iter().any(|other| overlaps(other.location.range, finding.location.range)))
+        reports(&self.draft, root, finding)
     }
+}
+
+fn reports(draft: &Draft, root: &Path, finding: &Finding) -> anyhow::Result<bool> {
+    let staging = tempfile::tempdir()?;
+    let pack = write_pack(staging.path(), "rule-draft", draft, &finding.id)?;
+    let found = scan(draft, &pack, root, &finding.location.path)?;
+    Ok(found.iter().any(|other| overlaps(other.location.range, finding.location.range)))
+}
+
+/// Whether a terminal and a reader see all of `text`.
+pub(super) fn is_plain(text: &str) -> bool {
+    !text.replace("\r\n", "\n").contains(|c| is_hidden(c) && !matches!(c, '\n' | '\t'))
 }
 
 #[cfg(test)]

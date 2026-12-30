@@ -11,7 +11,8 @@ use std::path::Path;
 
 use autoreview_schema::{Finding, FindingSourceKind, RuleDraft};
 
-use super::history::{find_finding_with_target, history_dir_for};
+use super::history::history_dir_for;
+use super::rule_draft::saved::find_reported;
 
 fn print_finding_summary(finding: &Finding) {
     println!(
@@ -198,7 +199,7 @@ fn no_definition_found_message(tool: &str, rule_id: &str) -> String {
 
 pub fn run_explain(repo_root: &Path, finding_id: &str) -> anyhow::Result<()> {
     let history_dir = history_dir_for(repo_root);
-    let (finding, run_id) = match find_finding_with_target(&history_dir, finding_id, None)? {
+    let (finding, run_id) = match find_reported(repo_root, &history_dir, finding_id, None)? {
         Some((finding, _, run_id)) => (finding, run_id),
         None => {
             println!("No finding with id '{finding_id}' was found in this repo's recorded run reports at {}.", history_dir.display());

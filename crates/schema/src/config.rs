@@ -670,11 +670,14 @@ pub struct QedoConfig {
 pub struct RuleSuggestionsConfig {
     #[serde(default = "enabled_by_default")]
     pub enabled: bool,
+    /// Whether to write them to `.autoreview/rules/suggested/`.
+    #[serde(default = "enabled_by_default")]
+    pub save: bool,
 }
 
 impl Default for RuleSuggestionsConfig {
     fn default() -> Self {
-        Self { enabled: enabled_by_default() }
+        Self { enabled: enabled_by_default(), save: enabled_by_default() }
     }
 }
 

@@ -405,6 +405,32 @@ in shadow mode. Read the rule first: the tests can't show that it is right for
 other code. An AI agent that runs reviews should show you the suggestion, and
 take the rule over only if you say so.
 
+Each suggestion is also saved in the repository, so that it isn't lost when
+the reports in the cache are:
+
+```text
+.autoreview/rules/suggested/
+├── .gitignore               # ignores this folder
+└── <rule-id>/
+    ├── rule.yaml            # the rule. You can edit it
+    └── suggestion.json      # the finding, its commits, and the tested fix
+```
+
+- **Nothing in this folder is used as a rule.** `autoreview rules draft` takes
+  a rule from it and saves the result in `.autoreview/rules/drafts/`.
+- Git ignores the folder, so a review leaves `git status` as it was. To commit
+  the suggestions, empty the `.gitignore` in it and commit that too.
+- A later review with the same finding tests the saved rule again and doesn't
+  ask the model for one. It also asks for none where a saved rule already
+  reports the mistake.
+- Delete the folder of a rule that you don't want.
+- On a CI machine, keep the folder as an artifact, or commit it. To use a
+  suggestion from there, copy its folder to the same place in your clone.
+  `actions/upload-artifact` leaves out folders that start with a dot unless you
+  set `include-hidden-files: true`.
+- A review of a bare repository saves none. `save: false` under
+  `ruleSuggestions` turns the saving off.
+
 The cost is in the report as `rule-suggestions`. A quick review, one with
 `--static-only`, or one that has used up `--max-usd` or its time, suggests nothing. To turn it
 off, put this in `.autoreview/config.yaml`:

@@ -12,6 +12,7 @@ use autoreview_schema::{
 
 use super::super::history::{history_dir_for, hostname};
 use super::super::static_review::CredentialRedaction;
+use super::super::rule_draft::saved::save_suggested;
 use super::model::rule_suggestions::{suggest, Reported};
 use super::{model::ModelReview, ReviewRun, StaticFindings};
 
@@ -96,6 +97,10 @@ pub(super) fn finish(
         gate,
     );
     report.model_checks = model_checks;
+    // A bare repository has no files that belong to the user.
+    if run.config.rule_suggestions.save && !super::config::is_bare(&run.options.repo_root).unwrap_or(true) {
+        save_suggested(&run.options.repo_root, &report, &static_results.credential_redaction.credentials);
+    }
     persist(run, &history, &report)?;
     if run.options.require_complete || run.options.expected_head.is_some() {
         let gate = report

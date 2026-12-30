@@ -1,5 +1,6 @@
 mod model;
 mod reach;
+pub(crate) mod saved;
 mod suggest;
 mod suggested_fix;
 
@@ -17,7 +18,7 @@ use serde_yaml::Value;
 
 use super::backend::{backend_available, build_backend};
 use super::fix::take_saved_fix;
-use super::history::{find_finding_with_target, history_dir_for};
+use super::history::history_dir_for;
 use super::replay::rule::Tool;
 use super::revision::{checkout_snapshot, resolve_commit};
 use super::rules::{resolved_packs_for_mining, standard_model_for, validate_rule_file};
@@ -43,8 +44,8 @@ pub(crate) fn run(
         "expected a finding ID such as f-0123456789abcdef"
     );
     let history = history_dir_for(repo);
-    let (mut finding, target, run_id) = find_finding_with_target(&history, finding_id, run)?
-        .with_context(|| format!("no surfaced finding '{finding_id}' in retained reports"))?;
+    let (mut finding, target, run_id) = saved::find_reported(repo, &history, finding_id, run)?
+        .with_context(|| format!("no surfaced finding '{finding_id}' in retained reports, and no rule in {} for it", saved::FOLDER))?;
     if let (None, Err(err)) = (fixed, take_saved_fix(&history.join("runs").join(&run_id), &mut finding)) {
         println!("The fix that was saved for this finding is not used: {err:#}");
     }
@@ -84,7 +85,9 @@ pub(crate) fn run(
         suggested,
     };
     // One that the review tested, so that it needs no model again.
-    let saved = RuleDraft::of(&finding).filter(|_| proposal.is_none() && invariant.is_none()).and_then(|saved| {
+    // The one in the repository is the same, or the user edited it.
+    let in_repo = saved::load(repo).into_iter().find(|saved| saved.finding_id() == finding_id).map(|saved| saved.draft);
+    let saved = in_repo.or(RuleDraft::of(&finding)).filter(|_| proposal.is_none() && invariant.is_none()).and_then(|saved| {
         let checked = case.check(&Proposal { yaml: saved.yaml, fix: saved.fix });
         checked.inspect_err(|why| println!("The rule that the review drafted no longer passes: {why:#}. Asking for a new one.")).ok()
     });
