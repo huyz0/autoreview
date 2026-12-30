@@ -242,8 +242,11 @@ pub fn find_pattern_rule_lines(repo_root: &Path, paths: &[String], rule: &str) -
         return Ok(None);
     };
     let place = |hit: &serde_json::Value| {
-        let line = |end: &str| hit.pointer(&format!("/range/{end}/line"))?.as_u64().and_then(|line| u32::try_from(line + 1).ok());
-        Some((hit.get("file")?.as_str()?.to_owned(), line("start")?, line("end")?))
+        let number = |end: &str, part: &str| hit.pointer(&format!("/range/{end}/{part}"))?.as_u64().and_then(|number| u32::try_from(number).ok());
+        let (start, end) = (number("start", "line")?, number("end", "line")?);
+        // One that ends with a newline ends at the start of the next line.
+        let end = if number("end", "column")? == 0 { end.saturating_sub(1).max(start) } else { end };
+        Some((hit.get("file")?.as_str()?.to_owned(), start + 1, end + 1))
     };
     Ok(Some(matches.iter().filter_map(place).collect()))
 }

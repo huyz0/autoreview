@@ -41,7 +41,9 @@ pub(crate) fn run(
     let history = history_dir_for(repo);
     let (mut finding, target, run_id) = find_finding_with_target(&history, finding_id, run)?
         .with_context(|| format!("no surfaced finding '{finding_id}' in retained reports"))?;
-    let saved = take_saved_fix(&history.join("runs").join(&run_id), &mut finding);
+    if let (None, Err(err)) = (fixed, take_saved_fix(&history.join("runs").join(&run_id), &mut finding)) {
+        println!("The fix that was saved for this finding is not used: {err:#}");
+    }
     let invariant_record = invariant.map(|id| super::invariants::saved::saved_candidate(repo, id)).transpose()?;
     let bad_commit = resolve_commit(repo, finding_commit(&finding.location, &target)?)?;
     let bad = checkout_snapshot(repo, &bad_commit)?;
@@ -65,7 +67,7 @@ pub(crate) fn run(
         .map(|dir| source_at(dir.path(), path, language))
         .transpose()?;
     let suggested = if fixed.is_some() { None } else {
-        match saved.and_then(|()| SuggestedFix::build(repo, &bad_commit, &finding, language)) {
+        match SuggestedFix::build(repo, &bad_commit, &finding, language) {
             Ok(suggested) => Some(suggested),
             Err(why) => {
                 println!("No fixed code to test the rule on: {why:#}. Pass --fixed <commit> once the finding is fixed.");
@@ -391,6 +393,15 @@ fn scan(
                     .and_then(|value| value.as_str())
                     == Some(pack.id.as_str())
         })
+        .map(|mut item| {
+            // A match that ends with a newline ends at the start of the next line.
+            let range = &mut item.location.range;
+            if range.end_col == Some(1) {
+                range.end_line = range.end_line.map(|end| (end - 1).max(range.start_line));
+                range.end_col = None;
+            }
+            item
+        })
         .collect())
 }
 
@@ -542,6 +553,26 @@ mod tests {
         let fix = |new: &str| format!("--- a/p.go\n+++ b/p.go\n@@ -90,3 +90,3 @@\n func a(s []int) int {{\n-\treturn s[len(s)]\n{new} }}\n");
         let too_broad = "rule: {pattern: \"$A[$$$]\"}\n";
         let right = "rule: {pattern: \"$A[len($A)]\"}\n";
+        // Matches here end with the newline.
+        let includes = autoreview_test_support::init_repo(&[("p.c", "#include <bad.h>\n#include <bad.h>\n#include <x.h>\n#include <bad2.h>\n")]);
+        let head = resolve_commit(includes.path(), "HEAD").unwrap();
+        for (line, patch, elsewhere) in [
+            (1, "@@ -1,3 +1,3 @@\n-#include <bad.h>\n+#include <good.h>\n #include <bad.h>\n #include <x.h>\n", "p.c:2\n  p.c:4"),
+            (2, "@@ -1,3 +1,3 @@\n #include <bad.h>\n-#include <bad.h>\n+#include <good.h>\n #include <x.h>\n", "p.c:1\n  p.c:4"),
+            // Whichever of two equal lines goes, the other one stays.
+            (1, "@@ -1,3 +1,2 @@\n-#include <bad.h>\n #include <bad.h>\n #include <x.h>\n", "p.c:2\n  p.c:4"),
+            (2, "@@ -1,3 +1,2 @@\n #include <bad.h>\n-#include <bad.h>\n #include <x.h>\n", "p.c:1\n  p.c:4"),
+        ] {
+            let mut finding = finding("p.c", line, "correctness");
+            finding.suggestion = Some(serde_json::from_value(serde_json::json!({"description": "d", "patch": format!("--- a/p.c\n+++ b/p.c\n{patch}"), "safety": "needs-review"})).unwrap());
+            let fix = SuggestedFix::build(includes.path(), &head, &finding, Language::C).unwrap();
+            let draft = prepare("id: bad-include\nlanguage: C\ncategory: correctness\nseverity: warning\nmessage: m\nrule: {kind: preproc_include, regex: bad}\n", &finding, Language::C).unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            let pack = write_pack(dir.path(), "test-pack", &draft, &finding.id).unwrap();
+            verify(&draft, &pack, &finding.location, includes.path(), FixedCode::Suggested(&fix)).unwrap_or_else(|err| panic!("{patch}: {err:#}"));
+            let reach = reach::describe(&draft, Language::C, &finding.location, includes.path());
+            assert!(reach.ends_with(elsewhere), "{reach}");
+        }
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink("q.go", repo.path().join("link.go")).unwrap();

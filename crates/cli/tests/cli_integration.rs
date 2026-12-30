@@ -3466,7 +3466,8 @@ fn finding_draft_replays_commits_and_only_persists_a_matching_rule() {
     std::fs::write(fixes.join(format!("{id}.json")), r#"{"label": "builds", "checks": [{"kind": "applies", "status": "passed"}]}"#).unwrap();
     draft(None).failure().stderr(predicate::str::contains("after the suggested fix"));
     std::fs::write(fixes.join(format!("{id}.json")), "{").unwrap();
-    draft(None).success().stdout(predicate::str::contains("No fixed code to test the rule on: cannot read"));
+    draft(None).success().stdout(predicate::str::contains("is not used: cannot read"));
+    draft(Some(&fix("func Equal(a, b int) bool { return b == b }"))).failure().stderr(predicate::str::contains("after the suggested fix"));
     std::fs::remove_dir_all(&fixes).unwrap();
     draft(None).success().stdout(predicate::str::contains("the finding has no suggested patch").and(predicate::str::contains("Fixed-file evidence was not supplied")));
 }
