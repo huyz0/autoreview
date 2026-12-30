@@ -1,4 +1,4 @@
-use crate::execution::probe::tests::{changed, go_env, judge, options, scripted};
+use crate::execution::probe::tests::*;
 use super::*;
 
 const QUEUE: &str = "package demo\n\ntype Queue struct {\n\titems  []int\n\tclosed bool\n}\n\nfunc (q *Queue) Put(id int) bool {\n\tif q.closed {\n\t\treturn false\n\t}\n\tq.items = append(q.items, id)\n\treturn true\n}\n\nfunc (q *Queue) Take() int {\n\tif len(q.items) == 0 {\n\t\treturn 0\n\t}\n\tid := q.items[0]\n\tq.items = q.items[1:]\n\treturn id\n}\n\nfunc (q *Queue) Close() {\n\tq.closed = true\n\tq.items = nil\n}\n";

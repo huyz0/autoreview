@@ -411,14 +411,6 @@ fn order(differences: &mut [Difference]) {
     differences.sort_by_key(|found| (failed(&found.before), !found.is_by_model, found.sequence.0.len()));
 }
 
-/// Removes the results of the last run, if there are any.
-fn remove_old(results: &Path) -> std::io::Result<()> {
-    match std::fs::remove_file(results) {
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        done => done,
-    }
-}
-
 impl Session<'_> {
     fn draft(&mut self, prompt: String, max_turns: u32) -> anyhow::Result<Draft> {
         self.answer(prompt, max_turns, ANSWER)?.map_err(|problem| anyhow::anyhow!("the model's answer can't be read: {problem}"))
@@ -453,9 +445,10 @@ impl Session<'_> {
     /// Runs the driver with `table` on one side. The run, and what became of each
     /// sequence, if the driver got to run.
     fn run_table(&self, draft: &Draft, language: TestLanguage, table: &Table, side: Side) -> anyhow::Result<Result<(TestRun, Vec<Went>), String>> {
-        let results = self.env.cache.join("autoreview-steps.txt");
-        remove_old(&results)?;
-        let code = match with_loop(&draft.code, language, &table.text, Loop::Writes(&results)) {
+        // A new one for each run, which is removed at the end.
+        let results = tempfile::Builder::new().prefix("autoreview-steps-").tempfile_in(&self.env.cache)?;
+        let results = results.path();
+        let code = match with_loop(&draft.code, language, &table.text, steps::Loop::Writes(results)) {
             Ok(code) => code,
             Err(problem) => return Ok(Err(problem)),
         };
@@ -483,7 +476,7 @@ impl Session<'_> {
             self.clean_up(side)?;
         }
         // A test wrote that, so it can be anything.
-        let written = if results.symlink_metadata().is_ok_and(|file| file.is_file() && file.len() < 8 << 20) { std::fs::read(&results).unwrap_or_default() } else { Vec::new() };
+        let written = if results.symlink_metadata().is_ok_and(|file| file.is_file() && file.len() < 8 << 20) { std::fs::read(results).unwrap_or_default() } else { Vec::new() };
         let written = String::from_utf8_lossy(&written);
         if written.is_empty() {
             return Ok(Err(format!("{:?}:\n{}", run.outcome, excerpt(&run))));
