@@ -35,8 +35,8 @@ fn counter() -> Steps {
 #[test]
 fn sequences_take_every_step_and_are_the_same_each_time() {
     let steps = counter();
-    let sequences = steps.sequences(1000);
-    assert_eq!(sequences, steps.sequences(1000));
+    let sequences = steps.sequences(vec![], 1000);
+    assert_eq!(sequences, steps.sequences(vec![], 1000));
     assert_eq!(steps.covered(&sequences), (steps.states() * 3, steps.states() * 3));
     let table = steps.table(sequences, true);
     let lines = table.text.lines().count();
@@ -197,7 +197,7 @@ fn went(language: TestLanguage, code: &str, table: &Table) -> Option<Vec<Went>> 
 fn check_language(language: TestLanguage, code: &str, right: &str, wrong: &str) {
     let steps = counter();
     let observed = ["n".to_string(), "last".to_string()];
-    let table = steps.table(steps.sequences(600), true);
+    let table = steps.table(steps.sequences(vec![], 600), true);
     let Some(all) = went(language, code, &table) else { return };
     assert!(all[..table.checks_from].iter().all(|went| *went == Went::AsExpected), "{language:?}: {all:?}");
     assert!(all[table.checks_from..].iter().all(|went| matches!(went, Went::Otherwise(..))), "{language:?}: {all:?}");
@@ -243,7 +243,7 @@ fn javascript_drivers_run() {
 #[test]
 fn a_test_that_does_not_compare_is_found() {
     let steps = counter();
-    let table = steps.table(steps.sequences(100), true);
+    let table = steps.table(steps.sequences(vec![], 100), true);
     let lazy = PYTHON.replace("[unit['n'], unit['last']]", "autoreview_expected.split(' | ')");
     if let Some(all) = went(TestLanguage::Python, &lazy, &table) {
         assert!(table.unchecked(&all, &["n".into(), "last".into()]).unwrap().contains("compare `n`"));
@@ -321,7 +321,6 @@ fn models_are_checked_and_read() {
         ("action a:\n    x = y\n", "x", "can't read"),
         ("action a:\n    x += 1\n", "x", "own rules"),
         ("action a:\n    x = 1\nexpect \"zero\": always x == 0\n", "x", "own rules"),
-        ("action a:\n    when x == 0\n    x = 1\naction b:\n    x = 0\n", "x", "`a` can't happen"),
         ("action a:\n    pick y from 0..1\n    x = y\n", "x", "choice"),
         ("action a:\n    s = {}\n", "x", "Nothing ever changes"),
         (fine, "s", "only variables"),
@@ -330,5 +329,14 @@ fn models_are_checked_and_read() {
         let found = problem(rest, &[observed]);
         assert!(found.contains(expected), "{rest}: {found}");
     }
+    // A call that the model leaves out is in no sequence, also where none is left.
+    let steps = read(&format!("{start}action a(n: 1..2):\n    when x + n <= 2\n    x += n\n"), &["x"]).unwrap();
+    let words: Vec<_> = steps.sequences(vec![], 60).iter().map(|sequence| steps.in_words(sequence)).collect();
+    assert_eq!(words, ["a 1, a 1", "a 2"]);
+    assert_eq!(steps.covered(&steps.sequences(vec![], 60)), (3, 3));
+    let named = |text: &str| steps.sequence(text).map(|sequence| steps.in_words(&sequence));
+    assert_eq!(named("new, a 1,  a  1").as_deref(), Some("a 1, a 1"));
+    assert_eq!((named("a 2, a 1"), named("a 1, b")), (None, None));
+    assert_eq!(steps.shorter(&steps.sequence("a 1, a 1").unwrap(), 9), [steps.sequence("a 1").unwrap()]);
     assert!(problem(fine, &[]).contains("names no variable"));
 }

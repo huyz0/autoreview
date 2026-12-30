@@ -24,8 +24,8 @@ mod loops;
 pub use loops::{has_loop, with_loop, Loop, LOOP_MARKER};
 
 /// The most states and steps of a model, and the most lines of a table.
-const MOST_STATES: usize = 2000;
-const MOST_EDGES: usize = 50_000;
+const MOST_STATES: usize = 10_000;
+const MOST_EDGES: usize = 100_000;
 pub const MOST_LINES: usize = 5000;
 /// How many calls a random sequence has.
 const WALK: usize = 14;
@@ -52,8 +52,8 @@ pub struct Steps {
     seen: Vec<Vec<String>>,
     /// Such as `push 1 true`.
     calls: Vec<String>,
-    /// By state and call.
-    next: Vec<Vec<usize>>,
+    /// By state and call. None if the model leaves the call out there.
+    next: Vec<Vec<Option<usize>>>,
 }
 
 /// Calls of a new unit, by their numbers.
@@ -217,7 +217,7 @@ pub fn read_model(model: &str, observed: &[String], config: &ExecutionConfig) ->
     }
     let tool = |err: anyhow::Error| Unusable::Tool(format!("{err:#}"));
     let dir = tempfile::tempdir().context("make a directory for the model").map_err(tool)?;
-    std::fs::write(dir.path().join("model.qed"), model).context("write the model").map_err(tool)?;
+    std::fs::write(dir.path().join("model.qed"), format!("{model}\n\ncheck:\n    deadlock off\n")).context("write the model").map_err(tool)?;
     let (limit, states) = (format!("{TIME_LIMIT_SEC}s"), (MOST_STATES + 1).to_string());
     let run = qedo(dir.path(), &["check", "--json", "--time-limit", &limit, "--max-states", &states, "model.qed"], config)?;
     let report: Report = serde_json::from_slice(&run.output.stdout).with_context(|| format!("read what `qedo check` says: {}", said(&run))).map_err(tool)?;
@@ -229,7 +229,7 @@ pub fn read_model(model: &str, observed: &[String], config: &ExecutionConfig) ->
         return Err(Unusable::Model("Write exactly one model.".into()));
     };
     if check.states > MOST_STATES || check.steps > MOST_EDGES {
-        return Err(Unusable::Model(format!("The model has more than {MOST_STATES} states or {MOST_EDGES} steps. Use fewer or smaller values.")));
+        return Err(Unusable::Model(format!("The model has more than {MOST_STATES} states or {MOST_EDGES} steps. Leave out what the changed lines don't depend on: first a key, a value, a call or a variable that only repeats what others say. Keep the number of items and the calls that the changed lines need to go wrong.")));
     }
     if !check.all_hold || !check.incomplete.is_empty() {
         let plain = qedo(dir.path(), &["check", "--time-limit", &limit, "--max-states", &states, "model.qed"], config)?;
@@ -328,13 +328,9 @@ impl Steps {
         if first != Some(0) {
             return Err("The model has no first state.".into());
         }
-        let mut next = vec![vec![0; calls.len()]; seen.len()];
-        for (state, row) in next.iter_mut().enumerate() {
-            for (call, to) in row.iter_mut().enumerate() {
-                *to = *edges.get(&(state, call)).ok_or_else(|| {
-                    format!("`{}` can't happen in each state. A test can make every call at any time, so an action has no `when` and no `fail`: it says in a variable that the call was refused, and what a caller then sees.", calls[call])
-                })?;
-            }
+        let mut next = vec![vec![None; calls.len()]; seen.len()];
+        for ((state, call), to) in edges {
+            next[state][call] = Some(to);
         }
         Ok(Self { seen, calls, next })
     }
@@ -343,13 +339,41 @@ impl Steps {
         self.seen.len()
     }
 
-    /// The states that a sequence goes through, from the first.
-    fn path(&self, sequence: &Sequence) -> Vec<usize> {
+    /// The states that a sequence goes through, from the first, if the model has it.
+    fn try_path(&self, sequence: &Sequence) -> Option<Vec<usize>> {
         let mut path = vec![0];
         for &call in &sequence.0 {
-            path.push(self.next[path[path.len() - 1]][call]);
+            path.push(self.next[path[path.len() - 1]][call]?);
         }
-        path
+        Some(path)
+    }
+
+    /// As [`Self::try_path`], for one that was made from the model.
+    fn path(&self, sequence: &Sequence) -> Vec<usize> {
+        self.try_path(sequence).unwrap_or_else(|| vec![0])
+    }
+
+    /// The steps of a sequence, as state and call.
+    fn taken(&self, sequence: &Sequence) -> Vec<(usize, usize)> {
+        self.path(sequence).into_iter().zip(sequence.0.iter().copied()).collect()
+    }
+
+    /// The calls that a state has, with where they lead.
+    fn calls_in(&self, state: usize) -> impl Iterator<Item = (usize, usize)> + '_ {
+        self.next[state].iter().enumerate().filter_map(|(call, to)| to.map(|to| (call, to)))
+    }
+
+    /// The calls that a new unit has, such as `push 1, pop`.
+    pub fn first_calls(&self) -> String {
+        self.calls_in(0).take(30).map(|(call, _)| self.calls[call].as_str()).collect::<Vec<_>>().join(", ")
+    }
+
+    /// The sequence that a text such as `new, push 1, pop` names, if the model has it.
+    pub fn sequence(&self, text: &str) -> Option<Sequence> {
+        let calls = text.split(',').map(|call| call.split_whitespace().collect::<Vec<_>>().join(" "));
+        let calls = calls.enumerate().filter(|(at, call)| !(*at == 0 && call == "new") && !call.is_empty());
+        let sequence = Sequence(calls.map(|(_, call)| self.calls.iter().position(|known| *known == call)).collect::<Option<_>>()?);
+        self.try_path(&sequence).map(|_| sequence)
     }
 
     /// Such as `push 1, pop`.
@@ -388,33 +412,49 @@ impl Steps {
         lines.into_iter().map(|line| format!("{line}\n")).collect::<String>() + &format!("{call} | {seen}\n")
     }
 
-    /// All sequences of the longest length for which they fit into a third of
-    /// `lines`, then random ones, which prefer calls that no sequence has made in
-    /// that state. The same each time.
-    pub fn sequences(&self, lines: usize) -> Vec<Sequence> {
-        let count = self.calls.len();
-        let mut all = vec![Sequence(Vec::new())];
-        let mut used = 1;
-        while all.len() * count * (all[0].0.len() + 2) <= lines / 3 {
-            all = all.iter().flat_map(|begin| (0..count).map(|call| Sequence([begin.0.as_slice(), &[call]].concat()))).collect();
-            used = all.len() * (all[0].0.len() + 1);
+    /// `first`, then all sequences of the longest length for which they fit into a
+    /// third of `lines`, then random ones, which prefer calls that no sequence has
+    /// made in that state. The same each time.
+    pub fn sequences(&self, first: Vec<Sequence>, lines: usize) -> Vec<Sequence> {
+        let size = |sequences: &[Sequence]| sequences.iter().map(|sequence| sequence.0.len() + 1).sum::<usize>();
+        let mut every = vec![Sequence(Vec::new())];
+        loop {
+            // One after which nothing can be called stays as it is.
+            let longer: Vec<_> = every
+                .iter()
+                .flat_map(|begin| {
+                    let state = self.path(begin)[begin.0.len()];
+                    let next: Vec<_> = self.calls_in(state).map(|(call, _)| Sequence([begin.0.as_slice(), &[call]].concat())).collect();
+                    if next.is_empty() { vec![begin.clone()] } else { next }
+                })
+                .take(lines)
+                .collect();
+            if size(&longer) > lines / 3 || longer == every {
+                break;
+            }
+            every = longer;
         }
-        if all[0].0.is_empty() {
-            all.clear();
-        }
-        let mut made: HashSet<(usize, usize)> = all.iter().flat_map(|sequence| self.path(sequence).into_iter().zip(sequence.0.clone()).collect::<Vec<_>>()).collect();
+        let mut all = first;
+        all.extend(every.into_iter().filter(|sequence| !sequence.0.is_empty()));
+        let mut used = size(&all);
+        let mut made: HashSet<(usize, usize)> = all.iter().flat_map(|sequence| self.taken(sequence)).collect();
         let mut random = Random(0x9E37_79B9_7F4A_7C15);
         while used + WALK < lines {
             let (mut state, mut calls) = (0, Vec::new());
             for _ in 0..WALK {
-                let new: Vec<_> = (0..count).filter(|&call| !made.contains(&(state, call))).collect();
-                let call = if new.is_empty() || random.below(3) == 0 { random.below(count) } else { new[random.below(new.len())] };
+                let here: Vec<_> = self.calls_in(state).collect();
+                if here.is_empty() {
+                    break;
+                }
+                let new: Vec<_> = here.iter().copied().filter(|&(call, _)| !made.contains(&(state, call))).collect();
+                let among = if new.is_empty() || random.below(3) == 0 { &here } else { &new };
+                let (call, to) = among[random.below(among.len())];
                 made.insert((state, call));
                 calls.push(call);
-                state = self.next[state][call];
+                state = to;
             }
+            used += calls.len() + 1;
             all.push(Sequence(calls));
-            used += WALK + 1;
         }
         let mut found = HashSet::new();
         all.retain(|sequence| found.insert(sequence.clone()));
@@ -423,8 +463,8 @@ impl Steps {
 
     /// How many of the model's steps the sequences take, and of how many.
     pub fn covered(&self, sequences: &[Sequence]) -> (usize, usize) {
-        let taken: HashSet<(usize, usize)> = sequences.iter().flat_map(|sequence| self.path(sequence).into_iter().zip(sequence.0.clone()).collect::<Vec<_>>()).collect();
-        (taken.len(), self.seen.len() * self.calls.len())
+        let taken: HashSet<(usize, usize)> = sequences.iter().flat_map(|sequence| self.taken(sequence)).collect();
+        (taken.len(), (0..self.seen.len()).map(|state| self.calls_in(state).count()).sum())
     }
 
     /// The table of `sequences`. With `checks`, sequences follow that must fail: for
@@ -462,7 +502,7 @@ impl Steps {
         while at < order.len() {
             let state = order[at];
             at += 1;
-            for (call, &to) in self.next[state].iter().enumerate() {
+            for (call, to) in self.calls_in(state) {
                 if shortest[to].is_none() {
                     let begin = shortest[state].clone().map(|sequence| sequence.0).unwrap_or_default();
                     shortest[to] = Some(Sequence([begin.as_slice(), &[call]].concat()));
@@ -492,7 +532,7 @@ impl Steps {
         }
         found.sort_by_key(|sequence| sequence.0.len());
         let mut known = HashSet::new();
-        found.retain(|sequence| known.insert(sequence.clone()));
+        found.retain(|sequence| self.try_path(sequence).is_some() && known.insert(sequence.clone()));
         found.truncate(most);
         found
     }

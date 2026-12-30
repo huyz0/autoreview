@@ -27,6 +27,7 @@ const FEWER_LINES: usize = 400;
 /// The most shorter sequences that one run tries.
 const MOST_SHORTER: usize = 150;
 const SHOWN: usize = 4;
+const MOST_SUSPECTS: usize = 20;
 /// What is seen of a call that has no end.
 const HANGS: &str = "it doesn't finish";
 
@@ -67,6 +68,9 @@ struct Draft {
     observe: Vec<String>,
     #[serde(default)]
     sources: serde_json::Value,
+    /// Calls that the writer thinks show a bug.
+    #[serde(default)]
+    suspects: Vec<String>,
     #[serde(default)]
     file: String,
     #[serde(default)]
@@ -135,7 +139,7 @@ fn driver_guide(language: TestLanguage) -> &'static str {
     }
 }
 
-const ANSWER: &str = "{\"skip\": false, \"reason\": \"<why, if you skip>\", \"intent\": \"<what the change is meant to do, one sentence>\", \"sources\": {\"<action>\": \"<what says that this is right: a file and line, a name, the description>\"}, \"model\": \"<the text of the model>\", \"observe\": [\"<variables that the driver gives, in order>\"], \"file\": \"<repo-relative test path>\", \"mode\": \"create\"|\"append\", \"name\": \"<test name>\", \"code\": \"<the complete file, or the code to append, with the line AUTOREVIEW_LOOP>\"}";
+const ANSWER: &str = "{\"skip\": false, \"reason\": \"<why, if you skip>\", \"intent\": \"<what the change is meant to do, one sentence>\", \"sources\": {\"<action>\": \"<what says that this is right: a file and line, a name, the description>\"}, \"model\": \"<the text of the model>\", \"suspects\": [\"<calls with arguments that could show a mistake in the changed lines, such as `take, give 1, give 1`>\"], \"observe\": [\"<variables that the driver gives, in order>\"], \"file\": \"<repo-relative test path>\", \"mode\": \"create\"|\"append\", \"name\": \"<test name>\", \"code\": \"<the complete file, or the code to append, with the line AUTOREVIEW_LOOP>\"}";
 
 fn model_prompt(change: &Change<'_>, choice: &Choice, language: TestLanguage) -> String {
     let (diff, stated) = (change.diff, change.intent.unwrap_or("(nothing, there is no commit message)"));
@@ -150,7 +154,10 @@ fn model_prompt(change: &Change<'_>, choice: &Choice, language: TestLanguage) ->
         - Read the unit, its callers, its documentation and its tests first. You can only read: no command that runs or builds something is allowed, and autoreview does that for you.\n\
         - Decide what is right from the old code, the author's words, the documentation, the names, the callers and the tests. The changed lines can be the mistake, so they are never a source. Where the author says that a behavior is meant to change, model the new one.\n\
         - Look at the changed lines and ask which earlier calls, values or sizes decide whether they are right. The model must be able to reach that: the state that they read, both sides of each condition, and the calls that lead there. If a size matters, choose the smallest one with which it shows.\n\
-        - One action for each call that a caller can make, also at a wrong time or twice, with few small arguments. Leave out calls that don't matter for the change: at most 6 actions, and at most about 12 different calls with their arguments. At most 2000 states: 20 to 300 are good.\n\
+        - One action for each call that a caller can make, also at a wrong time or twice, with few small arguments. Leave out calls that don't matter for the change: at most 6 actions, and at most about 12 different calls with their arguments. 20 to 500 states are good, 10,000 are the most. If it gets too large, leave out keys, values and calls that the changed lines don't depend on, never the number of items that they need.\n\
+        - Write into `suspects` up to 10 orders of calls, with the arguments as the actions have them, that could show a mistake in the changed lines. Follow each through the old and the new lines by hand first. If you already see a mistake, the calls that show it come first, and the model must have them. They run first.\n\
+        - If your actions would only be fixed examples, each with its expected result, this is no model: skip.\n\
+        - A call from inside of a callback of the same unit counts only if real code outside of the tests does that. Name its file and line in `sources`.\n\
         - What a call returns is a variable that this action sets. Observe that, and what a caller can ask the unit for at any time. Observe internal fields only if nothing else shows the behavior. Observed variables can be true or false, numbers, names, names with one value such as `gave(1)`, a list of these, or `none`. The order in a list counts. The arguments reach the driver in the order in which the action has them.\n\
         - One to four rules (`expect`) that say what must never happen, not how the code works.\n\
         - A waker, listener or callback that has to be called is part of what is seen: count its calls, up to a small number.\n\
@@ -214,6 +221,7 @@ impl Draft {
             model: text(other.model, &self.model),
             observe: if other.observe.is_empty() { self.observe.clone() } else { other.observe },
             sources: if other.sources.is_null() { self.sources.clone() } else { other.sources },
+            suspects: if other.suspects.is_empty() { self.suspects.clone() } else { other.suspects },
             mode: other.mode.or(self.mode),
             file: text(other.file, &self.file),
             name: text(other.name, &self.name),
@@ -305,14 +313,18 @@ impl Session<'_> {
         if draft.file.is_empty() || draft.name.is_empty() {
             return trouble("`file` and `name` of the driver are missing.".into());
         }
-        let mut table = steps.table(steps.sequences(MOST_LINES), true);
+        let suspects: Vec<_> = draft.suspects.iter().take(MOST_SUSPECTS).filter_map(|calls| steps.sequence(calls)).collect();
+        if suspects.is_empty() && !draft.suspects.is_empty() && !accept {
+            return trouble(format!("The model has none of the calls in `suspects`, with these arguments and in this order. Its calls are, on a new unit: {}.", steps.first_calls()));
+        }
+        let mut table = steps.table(steps.sequences(suspects.clone(), MOST_LINES), true);
         let mut head = self.run_table(draft, language, &table, Side::Head)?;
         if let Err(problem) = head {
             return trouble(format!("The driver doesn't run on the changed code: {problem}"));
         }
         let mut base = self.run_table(draft, language, &table, Side::Base)?;
         if matches!(&base, Ok((run, _)) if run.outcome.was_stopped()) {
-            table = steps.table(steps.sequences(FEWER_LINES), true);
+            table = steps.table(steps.sequences(suspects, FEWER_LINES), true);
             head = self.run_table(draft, language, &table, Side::Head)?;
             base = self.run_table(draft, language, &table, Side::Base)?;
         }

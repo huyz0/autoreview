@@ -40,7 +40,7 @@ expect "a closed pool gives nothing": always not (closed and (some i in 1..2: re
 expect "no connection is free twice": always (all i, j in 0..cap - 1: i < j and j < len(free) implies free[i] != free[j])
 ```
 
-- Declarations: `model`, `const`, `type`, `var`, `def`, `action`, `expect`. Nothing else is allowed here: no `actor`, `process`, `channel`, `monitor`, `scenario`, `check`, `use`, `fair`.
+- Declarations: `model`, `const`, `type`, `var`, `def`, `action`, `expect`. Nothing else is allowed here (deadlocks are not looked for): no `actor`, `process`, `channel`, `monitor`, `scenario`, `check`, `use`, `fair`.
 - Types: `bool`; a range such as `0..3` (leaving it is an error, so clamp or choose it large enough); `type Name = a | b | c(n: 0..2)`; `set of T`; `list of T max N`; `map K to V` (total, first value `{k: 0 for k in K}`); `T or none`; a record `type R = { a: bool, b: 0..2 }`, made with `R { a: true, b: 0 }`.
 - These words can't be names: action actor all always and any as assert assume broadcast case channel check conserved const def elif else enabled eventually expect fail false for from if implies in is let list loop map match mod model monitor never none not of on or pick possible process receive scenario send set some spawn stop then true type until use var view was when where. So write `nothing` for a result, and `stopped`, `sent`. A name of a value belongs to one type only.
 - There are no texts: use names such as `a`, `b` of a type for keys and values.
@@ -50,4 +50,4 @@ expect "no connection is free twice": always (all i, j in 0..cap - 1: i < j and 
 - Built in: `len`, `min`, `max`, `first`, `last`, `rest(l)` (without the first), `append(l, x)`, `with(s, x)`, `without(s, x)`, `keys(m)`, `range(a, b)`. `l[0]` is the first item; an index outside of the list is an error. A list made by `[x for x in l if x != y]`.
 - `def full = len(free) == cap` or `def cost(n: 0..3) = n * 2` names an expression. A `def` can't be observed, only a `var`.
 - A rule is `expect "words": always …`. Use no other kind.
-- An action has no `when`: a test can make each call at any time, so say what happens then.
+- An action can begin with `when P`. Where P is false, the call is not made. Use it only to keep the model small, as in `when len(free) < cap` for a list that the real code lets grow. A call that the real code refuses or ignores gets no `when`: the model says what is seen then.
