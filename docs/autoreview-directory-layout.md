@@ -324,14 +324,16 @@ that is. It needs no setup:
   has to name, and Copilot rules with `excludeAgent: "code-review"`, are left
   out.
 - **`@file` imports** are followed four levels deep to `.md`, `.mdc` and `.txt`
-  files in the repository. A `CLAUDE.md` with only `@AGENTS.md`, or a link to
+  files in the repository, up to 40 for the files of one folder. A `CLAUDE.md` with only `@AGENTS.md`, or a link to
   it, adds nothing twice.
 - **Repeated text** is left out: a section that an earlier file already gave,
   under the same headings and for the same files, is not given again.
 - **A pull request can't write its own rules.** All these files are read from
   the commit that the change started from. What the change adds, edits, moves
   or removes in them counts from the next review on. This does not hold for
-  `docs` providers, so not for `.autoreview/context/`.
+  `config.yaml` and the documents of `docs` providers, such as
+  `.autoreview/context/`. Documents there that the change adds or edits come
+  after all others.
 - **Order when space is short** (4,000 characters for a document, 12,000 for
   all with their labels): documents for a part of the code, up to two thirds of
   the space, the deepest folder first; then the top folder's `REVIEW.md`,

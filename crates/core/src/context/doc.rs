@@ -25,8 +25,8 @@ pub(super) struct Doc {
     /// Written for a part of the code.
     pub(super) scoped: bool,
     pub(super) rank: Rank,
-    /// Read as it was before the change. Text that the change may have written
-    /// must not take the place of such a document.
+    /// The change did not write any of it. Text that the change may have
+    /// written must not take the place of such a document.
     pub(super) before_change: bool,
     /// How many folders deep the part of the code is.
     pub(super) depth: usize,
@@ -41,7 +41,7 @@ impl Doc {
             covers: (0..facts.files.len()).collect(),
             scoped: false,
             rank: Rank::Other,
-            before_change: false,
+            before_change: true,
             depth: 0,
             limit: MAX_ITEM_CHARS,
         }

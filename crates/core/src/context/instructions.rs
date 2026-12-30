@@ -80,6 +80,7 @@ const COPILOT_FOLDER: &str = ".github/instructions";
 const MAX_RULE_FILES: usize = 200;
 /// How far `@file` imports are followed, as in Claude Code.
 const MAX_IMPORT_DEPTH: usize = 4;
+/// How many files the documents of one folder can import.
 const MAX_IMPORTS: usize = 40;
 
 /// Whether `path` is an instruction file of a coding agent. This knows more
@@ -148,53 +149,68 @@ fn join(folder: &str, path: &str) -> String {
 struct Collector<'a> {
     base: Base,
     facts: &'a DiffFacts,
-    /// What was read already, and for which changed files.
-    seen: Vec<(String, Vec<usize>)>,
+    seen: Vec<Seen>,
+    /// How many files the current folder imported.
     imports: usize,
     docs: Vec<Doc>,
 }
 
-/// Where a document was found and how it is presented.
+/// A file that was read already.
+struct Seen {
+    path: String,
+    covers: Vec<usize>,
+    rank: Rank,
+}
+
+/// Where a document was found, and when it applies.
 #[derive(Clone)]
 struct Place<'a> {
     folder: &'a str,
     covers: Vec<usize>,
-    imported_by: Option<String>,
+    scoped: bool,
     rank: Rank,
+    /// What the label says about when the document applies.
+    notes: Vec<String>,
+    imported_by: Option<String>,
     /// How many imports lead here.
     imports: usize,
 }
 
+type Queue<'a> = Vec<(String, Place<'a>)>;
+
 impl Collector<'_> {
     fn folder(&mut self, folder: &str) {
-        let covers = self.covered(folder);
-        let place = |rank| Place { folder, covers: covers.clone(), imported_by: None, rank, imports: 0 };
-        let mut imports = Vec::new();
+        let covers = self.matching(folder, None);
+        let scoped = !folder.is_empty();
+        let notes = if scoped { vec![format!("for files under {folder}/")] } else { Vec::new() };
+        let main = Place { folder, covers, scoped, rank: Rank::Main, notes, imported_by: None, imports: 0 };
+        let other = Place { rank: Rank::Other, ..main.clone() };
+        let mut queue = Vec::new();
+        self.imports = 0;
         for row in FOLDER_FILES {
-            let rank = if row.contains(&"GEMINI.md") { Rank::Other } else { Rank::Main };
+            let place = if row.contains(&"GEMINI.md") { &other } else { &main };
             for file in *row {
-                if self.document(&join(folder, file), &place(rank), &mut imports) {
+                if self.document(&join(folder, file), When::Paths, place, &mut queue) {
                     break;
                 }
             }
         }
         if folder.is_empty() {
             for file in TOP_FILES {
-                self.document(file, &place(Rank::Other), &mut imports);
+                self.document(file, When::Paths, &other, &mut queue);
             }
         }
         for rules in RULE_FOLDERS.iter().filter(|rules| rules.nested || folder.is_empty()) {
-            self.rules(folder, rules);
+            let has_ending = |path: &str| rules.endings.iter().any(|ending| path.ends_with(ending));
+            for path in self.base.below(&join(folder, rules.path), MAX_RULE_FILES, has_ending) {
+                self.document(&path, rules.when, &other, &mut queue);
+            }
         }
         let mut next = 0;
-        while let Some((path, place)) = imports.get(next).cloned() {
-            self.document(&path, &place, &mut imports);
+        while let Some((path, place)) = queue.get(next).cloned() {
+            self.document(&path, When::Paths, &place, &mut queue);
             next += 1;
         }
-    }
-
-    fn covered(&self, folder: &str) -> Vec<usize> {
-        self.matching(folder, None)
     }
 
     /// The changed files below `folder` that match. Agents differ in whether
@@ -215,117 +231,89 @@ impl Collector<'_> {
             .collect()
     }
 
-    fn is_new(&mut self, path: &str, covers: &[usize]) -> bool {
-        let known = self
-            .seen
-            .iter()
-            .any(|(seen, before)| seen == path && covers.iter().all(|file| before.contains(file)));
-        if !known {
-            self.seen.push((path.to_string(), covers.to_vec()));
+    /// Notes that a file is read. Returns false if it was already, for at
+    /// least the same changed files. A copy that applies only if its
+    /// description fits does not stand for one that always applies.
+    fn is_new(&mut self, path: &str, place: &Place<'_>) -> bool {
+        let is_known = self.seen.iter().any(|seen| {
+            seen.path == path
+                && (seen.rank != Rank::Last || place.rank == Rank::Last)
+                && place.covers.iter().all(|file| seen.covers.contains(file))
+        });
+        if !is_known {
+            self.seen.push(Seen { path: path.to_string(), covers: place.covers.clone(), rank: place.rank });
         }
-        !known
+        !is_known
     }
 
-    /// Adds a document without rules about when it applies. Returns whether
-    /// it has text. Files it imports go to `imports`, unless they are all it
-    /// has: then they take its place.
-    fn document<'p>(&mut self, path: &str, place: &Place<'p>, imports: &mut Vec<(String, Place<'p>)>) -> bool {
-        let Some((real, text)) = self.base.read(path) else {
+    /// Adds a document if it applies. Returns whether it has text. Files it
+    /// imports go to `queue`, unless they are all it has: then they take its
+    /// place.
+    fn document<'p>(&mut self, path: &str, when: When, place: &Place<'p>, queue: &mut Queue<'p>) -> bool {
+        let Some((real, text)) = self.base.read(path).filter(|(_, text)| !text.trim_matches(is_blank).is_empty()) else {
             return false;
         };
-        let text = text.trim_start_matches('\u{feff}');
-        if text.trim().is_empty() {
-            return false;
-        }
-        if !self.is_new(&real, &place.covers) {
+        let (applies, body) = front_matter(when, text.trim_start_matches('\u{feff}'));
+        let Some(place) = self.narrowed(place, applies) else {
+            return true;
+        };
+        if body.trim().is_empty() || !self.is_new(&real, &place) {
             return true;
         }
-        let (targets, only_imports) = self.imports(&real, text);
+        let (targets, only_imports) = self.imports(&real, &body);
         let targets = targets.into_iter().filter(|_| place.imports < MAX_IMPORT_DEPTH).map(|target| {
             let imported_by = Some(path.to_string());
-            let rank = if only_imports { place.rank } else { Rank::Other };
+            let rank = if only_imports { place.rank } else { place.rank.max(Rank::Other) };
             (target, Place { imported_by, imports: place.imports + 1, rank, ..place.clone() })
         });
         if only_imports {
             for (target, place) in targets.collect::<Vec<_>>() {
-                self.document(&target, &place, imports);
+                self.document(&target, When::Paths, &place, queue);
             }
             return true;
         }
-        imports.extend(targets);
-
-        let mut notes = Vec::new();
-        if let Some(importer) = &place.imported_by {
-            notes.push(format!("imported by {importer}"));
-        }
-        let (applies, body) = front_matter(When::Paths, text);
-        let mut covers = place.covers.clone();
-        let mut scoped = !place.folder.is_empty();
-        if scoped {
-            notes.push(format!("for files under {}/", place.folder));
-        }
-        if let Applies::Files(patterns) = applies {
-            let matching = self.matching(place.folder, Some(&compile_patterns(&patterns)));
-            if matching.is_empty() {
-                return true;
-            }
-            notes.push(format!("for files matching {}", listed(&patterns)));
-            (covers, scoped) = (matching, true);
-        }
-        self.push(path, &notes, body, Placement { covers, scoped, rank: place.rank, folder: place.folder });
+        queue.extend(targets);
+        self.add(path, body, place);
         true
     }
 
-    fn rules(&mut self, folder: &str, rules: &RuleFolder) {
-        let has_ending = |path: &str| rules.endings.iter().any(|ending| path.ends_with(ending));
-        for path in self.base.below(&join(folder, rules.path), MAX_RULE_FILES, has_ending) {
-            self.rule(folder, rules, &path);
-        }
-    }
-
-    fn rule(&mut self, folder: &str, rules: &RuleFolder, path: &str) {
-        let Some((real, text)) = self.base.read(path) else {
-            return;
-        };
-        let (applies, body) = front_matter(rules.when, text.trim_start_matches('\u{feff}'));
-        let mut notes = Vec::new();
-        if !folder.is_empty() {
-            notes.push(format!("for files under {folder}/"));
-        }
-        let mut rank = Rank::Other;
-        let (covers, scoped) = match applies {
-            Applies::Always => (self.covered(folder), !folder.is_empty()),
+    /// The place with what the front matter says about when a rule applies.
+    /// `None` when it does not apply to the change.
+    fn narrowed<'p>(&self, place: &Place<'p>, applies: Applies) -> Option<Place<'p>> {
+        let mut place = place.clone();
+        match applies {
+            Applies::Always => {}
             Applies::Files(patterns) => {
-                let covers = self.matching(folder, Some(&compile_patterns(&patterns)));
-                if covers.is_empty() {
-                    return;
+                let matching = self.matching(place.folder, Some(&compile_patterns(&patterns)));
+                place.covers.retain(|file| matching.contains(file));
+                if place.covers.is_empty() {
+                    return None;
                 }
-                notes.push(format!("for files matching {}", listed(&patterns)));
-                (covers, true)
+                place.notes.push(format!("for files matching {}", listed(&patterns)));
+                place.scoped = true;
             }
             Applies::OnRequest(description) => {
-                let description = description.split_whitespace().collect::<Vec<_>>().join(" ");
-                notes.push(format!("only if this fits the change: {}", listed(&[description])));
-                rank = Rank::Last;
-                (self.covered(folder), false)
+                place.notes.push(format!("only if this fits the change: {}", listed(&[description])));
+                place.scoped = false;
+                place.rank = Rank::Last;
             }
-            Applies::Never => return,
-        };
-        if !body.trim().is_empty() && self.is_new(&real, &covers) {
-            self.push(path, &notes, body, Placement { covers, scoped, rank, folder });
+            Applies::Never => return None,
         }
+        Some(place)
     }
 
-    fn push(&mut self, path: &str, notes: &[String], body: String, placement: Placement<'_>) {
+    fn add(&mut self, path: &str, body: String, place: Place<'_>) {
+        let imported = place.imported_by.map(|importer| format!("imported by {importer}"));
+        let notes = imported.into_iter().chain(place.notes).collect::<Vec<_>>();
         let label = if notes.is_empty() { path.to_string() } else { format!("{path} ({})", notes.join("; ")) };
         self.docs.push(Doc {
             label,
             body,
-            covers: placement.covers,
-            scoped: placement.scoped,
-            rank: placement.rank,
+            covers: place.covers,
+            scoped: place.scoped,
+            rank: place.rank,
             before_change: true,
-            depth: if placement.folder.is_empty() { 0 } else { placement.folder.split('/').count() },
+            depth: if place.folder.is_empty() { 0 } else { place.folder.split('/').count() },
             limit: super::MAX_ITEM_CHARS,
         });
     }
@@ -368,11 +356,8 @@ impl Collector<'_> {
     }
 }
 
-struct Placement<'a> {
-    covers: Vec<usize>,
-    scoped: bool,
-    rank: Rank,
-    folder: &'a str,
+fn is_blank(character: char) -> bool {
+    character.is_whitespace() || character == '\u{feff}'
 }
 
 /// Each line of a Markdown text, or `None` for a line of a code block.

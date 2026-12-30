@@ -143,7 +143,7 @@ fn split_patterns(text: &str) -> Vec<String> {
 /// `description: Rules: read first`, but neither is valid YAML.
 fn quoted(header: &str) -> String {
     let mut lines = Vec::new();
-    let mut source = header.lines();
+    let mut source = header.lines().peekable();
     while let Some(line) = source.next() {
         let is_item = line.trim_start().starts_with("- ");
         let split = if is_item {
@@ -157,30 +157,45 @@ fn quoted(header: &str) -> String {
             lines.push(line.to_string());
             continue;
         };
-        let mut value = value.trim().to_string();
-        // A list in brackets can go on in the next lines.
-        while value.starts_with('[') && !value.contains(']') {
-            let Some(next) = source.next() else { break };
-            value.push_str(next.trim());
+        let mut value = without_comment(value).to_string();
+        if value.is_empty() || value.starts_with(['|', '>']) {
+            lines.push(line.to_string());
+            continue;
         }
-        lines.push(if is_plain_yaml(&value) {
+        // A list in brackets can go on in the next lines, and so can a text
+        // when they are indented.
+        while let Some(next) = source.peek() {
+            let in_list = value.starts_with('[') && !value.ends_with(']');
+            let in_text = next.starts_with([' ', '\t']) && !next.trim_start().starts_with("- ");
+            if !in_list && !in_text {
+                break;
+            }
+            value = format!("{value} {}", without_comment(next));
+            source.next();
+        }
+        lines.push(if in_quotes(&value) {
             format!("{start}{value}")
         } else {
-            let value = value.split(" #").next().unwrap_or(&value).trim();
             let list = value.strip_prefix('[').and_then(|value| value.strip_suffix(']'));
-            format!("{start}'{}'", list.unwrap_or(value).replace('\'', "''"))
+            format!("{start}'{}'", list.unwrap_or(&value).replace('\'', "''"))
         });
     }
     lines.join("\n")
 }
 
-/// Whether the value is one that can stay: none, one in quotes, or the start of
-/// a text block.
-fn is_plain_yaml(value: &str) -> bool {
-    let in_quotes = |quote: char| {
-        value.strip_prefix(quote).and_then(|value| value.strip_suffix(quote)).is_some_and(|value| !value.contains(quote))
-    };
-    value.is_empty() || value.starts_with(['|', '>', '#']) || in_quotes('"') || in_quotes('\'')
+fn without_comment(value: &str) -> &str {
+    let value = value.trim();
+    if in_quotes(value) || value.starts_with('#') {
+        return if value.starts_with('#') { "" } else { value };
+    }
+    value.split(" #").next().unwrap_or(value).trim_end()
+}
+
+/// Whether the value is one text in quotes.
+fn in_quotes(value: &str) -> bool {
+    ['"', '\''].iter().any(|quote| {
+        value.strip_prefix(*quote).and_then(|value| value.strip_suffix(*quote)).is_some_and(|value| !value.contains(*quote))
+    })
 }
 
 /// Compiles an agent's patterns. As in `.gitignore`, a pattern without `/` matches in
@@ -307,6 +322,12 @@ mod tests {
             (When::Cursor, "globs: \"*.py\", \"*.pyi\"", files(&["*.py", "*.pyi"])),
             (When::Cursor, "globs: [\n  *.py,\n  *.pyi\n]\nalwaysApply: false", files(&["*.py", "*.pyi"])),
             (When::Copilot, "applyTo: '**/*.py', '**/*.pyi'", files(&["**/*.py", "**/*.pyi"])),
+            (When::Cursor, "description: How to write\n  tests\nglobs: *.ts", files(&["*.ts"])),
+            (When::Cursor, "description: >\n  How to: write\n  tests\nglobs: *.ts", files(&["*.ts"])),
+            (When::Cursor, "globs: [ # these\n  app/[id]/*.ts, # pages\n  *.py\n]", files(&["app/[id]/*.ts", "*.py"])),
+            (When::Cursor, "globs:\n  - *.ts\n  - \"*.py\" # all\nalwaysApply: false # no", files(&["*.ts", "*.py"])),
+            (When::Trigger, "trigger: \"glob\" # x\nglobs: *.ts", files(&["*.ts"])),
+            (When::Trigger, "trigger: 'model_decision' # x\ndescription: Use: for SQL", on_request.clone()),
             (When::Cursor, "globs: \"*.ts\"\ndescription: a: b", files(&["*.ts"])),
             (When::Cursor, "globs: *.ts\nalwaysApply: true", Applies::Always),
             (When::Cursor, "globs: a\nalwaysApply: true", Applies::Always),

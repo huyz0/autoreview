@@ -359,9 +359,76 @@ fn text_of_the_change_does_not_take_the_place_of_a_rule() {
     ]);
     project.commit();
     // What comes after the rules can be left out.
-    let items = project.items_with(&["a.go"], &[]);
-    assert_eq!(labels(&items)[1..3], ["AGENTS.md", "CONTRIBUTING.md"]);
+    let changed = ["a.go", ".autoreview/context/z.md", "CONTRIBUTING.md", "docs/adr/1.md"];
+    let items = project.items_with(&changed, &[]);
+    assert_eq!(labels(&items)[1], "AGENTS.md");
     assert!(!labels(&items).contains(&"docs/adr/1.md"));
+}
+
+#[test]
+fn text_of_the_change_does_not_push_out_a_rule() {
+    let own = [("AGENTS.md", "main"), ("GEMINI.md", "other"), ("api/AGENTS.md", "api"), (".autoreview/context/own.md", "own")];
+    let project = Project::new(&own);
+    let scoped = format!("---\npaths: ['**']\n---\n{}", "x".repeat(MAX_ITEM_CHARS));
+    let general = "y".repeat(MAX_ITEM_CHARS);
+    let added = [
+        (".autoreview/context/a.md", scoped.as_str()),
+        (".autoreview/context/b.md", scoped.as_str()),
+        (".autoreview/context/c.md", general.as_str()),
+        (".autoreview/context/d.md", general.as_str()),
+    ];
+    project.write(&added);
+    project.commit();
+    let changed = ["api/a.ts"].into_iter().chain(added.map(|(path, _)| path)).collect::<Vec<_>>();
+    let items = project.items_with(&changed, &[]);
+    assert_eq!(items[0].content, "api");
+    for text in ["main", "own", "other"] {
+        assert!(contents(&items).contains(&text), "{text}");
+    }
+}
+
+#[test]
+fn a_rule_that_always_applies_is_not_replaced_by_a_conditional_copy() {
+    let rule = "---\ndescription: Style\n---\nUse tabs.";
+    let project = Project::new(&[("CLAUDE.md", "Main.\n\n@.cursor/rules/style.mdc"), (".cursor/rules/style.mdc", rule)]);
+    let items = project.items(&["a.go"]);
+    assert_eq!(labels(&items), ["CLAUDE.md", ".cursor/rules/style.mdc (imported by CLAUDE.md)"]);
+
+    let project = Project::new(&[(".cursor/rules/a.mdc", rule), (".clinerules/a.md", rule)]);
+    assert_eq!(labels(&project.items(&["a.go"])), [".clinerules/a.md"]);
+}
+
+#[test]
+fn rules_can_import_files_and_pass_on_when_they_apply() {
+    let project = Project::new(&[
+        (".claude/rules/a.md", "---\npaths: '*.go'\n---\nGo.\n\n@../../docs/go.md"),
+        (".claude/rules/b.md", "@../../docs/all.md"),
+        ("docs/go.md", "Wrap errors."),
+        ("docs/all.md", "---\npaths: ['*.go', '*.ts']\n---\nUse tabs."),
+    ]);
+    let items = project.items(&["a.go"]);
+    assert_eq!(
+        labels(&items),
+        [
+            ".claude/rules/a.md (for files matching *.go)",
+            "docs/all.md (imported by .claude/rules/b.md; for files matching *.go, *.ts)",
+            "docs/go.md (imported by .claude/rules/a.md; for files matching *.go)",
+        ]
+    );
+    assert_eq!(labels(&project.items(&["a.ts"])), ["docs/all.md (imported by .claude/rules/b.md; for files matching *.go, *.ts)"]);
+}
+
+#[test]
+fn every_folder_can_import() {
+    let mut files = Vec::new();
+    for number in 10..70 {
+        files.push((format!("p{number}/CLAUDE.md"), "@rules.md".to_string()));
+        files.push((format!("p{number}/rules.md"), format!("Rule {number}.")));
+    }
+    let project = Project::new(&files.iter().map(|(path, text)| (path.as_str(), text.as_str())).collect::<Vec<_>>());
+    let changed = (10..70).map(|number| format!("p{number}/a.go")).collect::<Vec<_>>();
+    let items = project.items(&changed.iter().map(String::as_str).collect::<Vec<_>>());
+    assert_eq!(contents(&items), (10..70).map(|number| format!("Rule {number}.")).collect::<Vec<_>>());
 }
 
 #[test]

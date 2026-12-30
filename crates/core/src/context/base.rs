@@ -78,12 +78,16 @@ impl Base {
             above.push(real);
             let inside = self.entries.range(start.clone()..).take_while(|(path, _)| path.starts_with(&start));
             let inside = inside.map(|(path, entry)| (path[start.len()..].to_string(), entry.is_link)).collect::<Vec<_>>();
+            // Links to files that are not documents lead to nothing.
+            links += usize::from(above.len() > 1 && !inside.is_empty());
+            if links > MAX_LINKS {
+                break;
+            }
             for (rest, is_link) in inside {
                 let path = format!("{shown}/{rest}");
                 if !is_link || self.has(&path) {
                     found.extend(Some(path).filter(|path| wanted(path)));
-                } else if links < MAX_LINKS {
-                    links += 1;
+                } else {
                     folders.push((path, above.clone()));
                 }
             }

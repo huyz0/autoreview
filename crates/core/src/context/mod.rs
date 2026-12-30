@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 use std::fs::File;
-use std::io::Read;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -21,7 +21,7 @@ mod repeats;
 mod scope;
 
 pub(crate) use instructions::is_instruction_file;
-use doc::Doc;
+use doc::{Doc, Rank};
 use files::{read_inside, walk_files};
 use repeats::Given;
 use scope::{scope_doc, ScopedDoc};
@@ -78,15 +78,23 @@ fn default_providers() -> Vec<ContextProviderConfig> {
     ]
 }
 
+/// A document of the checkout.
+struct Read {
+    path: String,
+    /// The path without links in it.
+    real: String,
+    contents: String,
+}
+
 /// Reads one plainly named document (no glob metacharacters), so a bare
 /// "CONTRIBUTING.md" doesn't need glob-walking the whole tree.
-fn read_named_doc(repo_root: &Path, canonical_repo_root: &Path, pattern: &str) -> Option<(String, String)> {
-    let (_, contents) = read_inside(canonical_repo_root, &repo_root.join(pattern))?;
-    Some((pattern.to_string(), contents))
+fn read_named_doc(repo_root: &Path, canonical_repo_root: &Path, pattern: &str) -> Option<Read> {
+    let (real, contents) = read_inside(canonical_repo_root, &repo_root.join(pattern))?;
+    Some(Read { path: pattern.to_string(), real, contents })
 }
 
 /// Reads every document under `repo_root` that `pattern` matches.
-fn read_glob_docs(canonical_repo_root: &Path, pattern: &str) -> Vec<(String, String)> {
+fn read_glob_docs(canonical_repo_root: &Path, pattern: &str) -> Vec<Read> {
     let Ok(glob) = Glob::new(pattern) else {
         return Vec::new();
     };
@@ -99,8 +107,8 @@ fn read_glob_docs(canonical_repo_root: &Path, pattern: &str) -> Vec<(String, Str
             if !matcher.is_match(&relative) {
                 return None;
             }
-            let (_, contents) = read_inside(canonical_repo_root, &entry)?;
-            Some((relative, contents))
+            let (real, contents) = read_inside(canonical_repo_root, &entry)?;
+            Some(Read { path: relative, real, contents })
         })
         .collect()
 }
@@ -126,12 +134,18 @@ fn collect_docs(repo_root: &Path, canonical_repo_root: &Path, glob_patterns: &[S
         } else {
             read_named_doc(repo_root, canonical_repo_root, pattern).into_iter().collect()
         };
-        for (label, contents) in docs {
+        for Read { path: label, real, contents } in docs {
+            // The change may have turned a folder on the way into a link.
+            let is_changed = |path: &str| {
+                changed_paths.iter().any(|changed| path.strip_prefix(changed).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')))
+            };
+            let before_change = !is_changed(&label) && !is_changed(&real);
             match scope_doc(&contents, &changed_paths) {
-                ScopedDoc::Unscoped(content) => collected.push(Doc::general(label, content, facts)),
+                ScopedDoc::Unscoped(content) => collected.push(Doc { before_change, ..Doc::general(label, content, facts) }),
                 ScopedDoc::Matched { content, paths, files } => collected.push(Doc {
                     covers: files,
                     scoped: true,
+                    before_change,
                     ..Doc::general(format!("{label} (review rules for files matching {})", listed(&paths)), content, facts)
                 }),
                 ScopedDoc::Skipped => {}
@@ -303,8 +317,10 @@ fn fit(external: &[ContextItem], docs: Vec<Doc>) -> Vec<ContextItem> {
         true
     };
 
-    let (scoped, mut general): (Vec<_>, Vec<_>) = docs.into_iter().partition(|doc| doc.scoped);
-    general.sort_by_key(|doc| doc.rank);
+    let (mut scoped, mut general): (Vec<_>, Vec<_>) = docs.into_iter().partition(|doc| doc.scoped);
+    // What the change itself wrote must not push out what was there before.
+    scoped.sort_by_key(|doc| !doc.before_change);
+    general.sort_by_key(|doc| (doc.rank != Rank::Main, !doc.before_change, doc.rank));
     let share = remaining * SCOPED_SHARE.0 / SCOPED_SHARE.1;
     let mut space = share;
     // Only the first is cut. Others can wait for the space that is left.
