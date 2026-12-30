@@ -77,9 +77,13 @@ PROBE_RESULT = " A probe test that asserts the intended behavior fails on this c
 LIMITS = {"error_max_turns", "error_max_budget_usd", "error_max_structured_output_retries"}
 # How the instructions of the stage that writes probes begin, see WRITER and JUDGE in execution/probe.rs.
 PROBE_STAGE = ("You write minimal, deterministic tests that check whether a code change", "You judge whether a failing test shows")
+# The same of the stage that writes models, see CHOOSER and MODELER in execution/probe/models.rs.
+MODEL_STAGE = ("You decide whether a code change is worth checking with a model", "You write models of what code has to do", *PROBE_STAGE)
 # The same for all stages after the reviewers and those who check their findings.
 LATER_STAGES = (*PROBE_STAGE, "You write minimal, deterministic regression tests", "You judge whether a failing test demonstrates", "You fix reported bugs")
 NO_PROBES = "\n    ? no probes: "
+# What became of the question whether the change is worth a model, up to the next stage.
+MODEL_NOTE = re.compile(r"^  qedo:  .*\n    (.*)$", re.M)
 PROBE = re.compile(r"^    (?:✓|·|\?) (caught|passed|dismissed|inconclusive): (.*)$", re.M)
 
 # Starts the model's program where the answers can't be seen, and keeps what it says.
@@ -295,17 +299,17 @@ def review_direction(run, case, direction, lock):
             raise NotStarted("brings its own settings for autoreview")
         if run.interrupted:
             raise Interrupted("interrupted while installing")
-        settings = (args.claude, hidden_dirs(args), str(project), str(files / "calls"), PROBE_STAGE if args.probes_only else None, plan,
+        settings = (args.claude, hidden_dirs(args), str(project), str(files / "calls"), MODEL_STAGE if args.models_only else PROBE_STAGE if args.probes_only else None, plan,
                     str(earlier / "calls") if earlier and not args.probes_only else None, LATER_STAGES)
         write_programs(project.parent / "bin", RECORDER.replace("SETTINGS", repr(settings)))
         # autoreview's own limits add up to three hours, if every test takes all of its time.
-        stages = "probe" if args.probes_only else "repro,fix" if args.fixes else "repro" if args.repro_only else "repro,probe"
+        stages = "qedo" if args.models_only else "probe" if args.probes_only else "repro,fix" if args.fixes else "repro" if args.repro_only else "repro,probe"
         report, output = review(args, project, commits, caches, ["--tier", "deep", "--execute", stages], timeout=4 * 3600)
         (files / "output.txt").write_text(output, encoding="utf-8")
         (files / "report.json").write_text(json.dumps(report), encoding="utf-8")
     result.update(calls_of(files), seconds=round(time.monotonic() - started))
     # A project that doesn't build gets no probes, which is a result.
-    if not result["calls"] and not (args.probes_only and report and NO_PROBES in output):
+    if not result["calls"] and not ((args.probes_only or args.models_only) and report and NO_PROBES in output):
         raise NotStarted(output[-1500:])
     if args.replay and args.probes_only and result["calls"] and not plan:
         raise NotStarted("the run to replay never asked the model, so there was nothing to replay")
@@ -321,8 +325,8 @@ def review_direction(run, case, direction, lock):
             raise Abandoned(str(gap.get("detail")))
         if gap["reason"] == "specialist_failed":
             return {**result, "error": f"{gap['analyzer']}: {gap.get('detail')} {result['limits']}"}
-    return {**result, "findings": [kept(finding) for finding in report["findings"]], "probes": PROBE.findall(output.partition("\n  probe: ")[2]),
-            "gaps": gaps}
+    return {**result, "findings": [kept(finding) for finding in report["findings"]], "probes": PROBE.findall(output.partition("\n  qedo: " if args.models_only else "\n  probe: ")[2]),
+            "gaps": gaps, **({"model": MODEL_NOTE.findall(output)} if args.models_only else {})}
 
 
 class Run:
@@ -569,6 +573,7 @@ def main():
     parser.add_argument("--seed", type=int, default=1)
     stages = parser.add_mutually_exclusive_group()
     stages.add_argument("--probes-only", action="store_true", help="ask the model only for probes")
+    stages.add_argument("--models-only", action="store_true", help="ask the model only for a Qedo model of the changed code")
     stages.add_argument("--fixes", action="store_true", help="review only the bugs, and have them fixed")
     stages.add_argument("--repro-only", action="store_true", help="write tests for the findings, but no probes")
     parser.add_argument("--replay", type=Path, help="directory of another run, whose answers are used again to compare what is done with them: the reviewers', or with --probes-only the tests that the model wrote first, whose cost counts again")

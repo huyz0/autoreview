@@ -886,5 +886,8 @@ pub fn run_probes(
     run
 }
 
+mod models;
+pub use models::{run_model, ModelRun};
+
 #[cfg(test)]
 mod tests;

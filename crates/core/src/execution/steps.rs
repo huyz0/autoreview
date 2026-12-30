@@ -1,0 +1,508 @@
+//! Runs real code in the orders of calls that a Qedo model allows. The model says
+//! what each call does to the state of a unit, and what a caller sees after it.
+//! `qedo` checks the model and gives all of its states; from these come sequences
+//! of calls with what must be seen after each. A test in the project's language
+//! runs them, so that it can be seen where the code does something else.
+//!
+//! The text of a model comes from an AI that has read a stranger's change. So
+//! only declarations are allowed that name no other file, and Qedo runs within
+//! limits.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
+use std::process::Command;
+
+use anyhow::Context as _;
+use autoreview_schema::ExecutionConfig;
+use serde::Deserialize;
+use serde_json::Value;
+
+use super::linter::{run_linter_printing, LinterRun};
+
+mod loops;
+
+pub use loops::{has_loop, with_loop, Loop, LOOP_MARKER};
+
+/// The most states and steps of a model, and the most lines of a table.
+const MOST_STATES: usize = 2000;
+const MOST_EDGES: usize = 50_000;
+pub const MOST_LINES: usize = 5000;
+/// How many calls a random sequence has.
+const WALK: usize = 14;
+const TIME_LIMIT_SEC: u64 = 20;
+const MOST_OUTPUT: u64 = 64 << 20;
+/// All else could name a file, or has no meaning for calls in a fixed order.
+const ALLOWED: [&str; 7] = ["model", "const", "type", "var", "def", "action", "expect"];
+/// A call that no unit has. The test must not take it.
+pub const UNKNOWN: &str = "autoreview_unknown";
+
+/// Why a model can't be used.
+#[derive(Debug)]
+pub enum Unusable {
+    /// The writer can correct that.
+    Model(String),
+    /// Qedo isn't there, or can't run.
+    Tool(String),
+}
+
+/// The states of a model and what each call does.
+#[derive(Debug)]
+pub struct Steps {
+    /// What a caller sees in each state, as text, one for each observed variable.
+    seen: Vec<Vec<String>>,
+    /// Such as `push 1 true`.
+    calls: Vec<String>,
+    /// By state and call.
+    next: Vec<Vec<usize>>,
+}
+
+/// Calls of a new unit, by their numbers.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Sequence(pub Vec<usize>);
+
+/// What a test runs: sequences one after the other, each with a line for the new
+/// unit and one for each call.
+#[derive(Debug)]
+pub struct Table {
+    pub text: String,
+    /// The sequence and its step (0 is the new unit) of each line, from line 1.
+    places: Vec<(usize, usize)>,
+    pub sequences: Vec<Sequence>,
+    /// How many of `sequences` are of the model. Those after them must fail, or
+    /// else the test doesn't compare.
+    pub checks_from: usize,
+}
+
+/// What became of a sequence.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Went {
+    AsExpected,
+    /// The step where it was not, and what was seen instead.
+    Otherwise(usize, String),
+    /// The run ended before it, or in it for another reason.
+    NotRun,
+}
+
+#[derive(Deserialize)]
+struct Report {
+    #[serde(default)]
+    models: Vec<Checked>,
+    #[serde(default)]
+    errors: Vec<Mistake>,
+}
+
+#[derive(Deserialize)]
+struct Mistake {
+    #[serde(default)]
+    text: String,
+    message: String,
+}
+
+#[derive(Deserialize)]
+struct Checked {
+    check: Check,
+}
+
+#[derive(Deserialize)]
+struct Check {
+    states: usize,
+    steps: usize,
+    incomplete: Vec<Value>,
+    all_hold: bool,
+}
+
+#[derive(Deserialize)]
+struct Generated {
+    types: BTreeMap<String, Value>,
+    tests: Vec<Test>,
+}
+
+#[derive(Deserialize)]
+struct Test {
+    steps: Vec<Step>,
+}
+
+#[derive(Deserialize)]
+struct Step {
+    #[serde(default)]
+    init: bool,
+    #[serde(default)]
+    step: String,
+    #[serde(default)]
+    args: serde_json::Map<String, Value>,
+    #[serde(default)]
+    open: Value,
+    state: BTreeMap<String, Value>,
+}
+
+/// Whether `qedo` can be started.
+pub fn is_installed() -> bool {
+    Command::new("qedo").arg("--version").stdin(std::process::Stdio::null()).output().is_ok_and(|output| output.status.success())
+}
+
+/// Why the text of a model has something that isn't allowed.
+fn forbidden(model: &str) -> Option<String> {
+    let starts = model.lines().filter(|line| line.starts_with(|c: char| !c.is_whitespace() && !matches!(c, '#' | ')' | ']' | '}')));
+    let mut words = starts.map(|line| line.split(|c: char| !c.is_alphanumeric() && c != '_').next().unwrap_or(""));
+    let word = words.find(|word| !ALLOWED.contains(word))?;
+    Some(format!("A line starts with `{word}`, but only these declarations are allowed: {}.", ALLOWED.join(", ")))
+}
+
+fn qedo(dir: &Path, arguments: &[&str], config: &ExecutionConfig) -> Result<LinterRun, Unusable> {
+    let mut config = config.clone();
+    config.linter_timeout_sec = 3 * TIME_LIMIT_SEC;
+    let run = run_linter_printing(MOST_OUTPUT, Command::new("qedo").args(arguments).current_dir(dir), dir, &config);
+    let run = run.map_err(|err| Unusable::Tool(format!("`qedo` could not start: {err}")))?;
+    match run.stopped {
+        Some(why) => Err(Unusable::Model(format!("The model is too large for Qedo, which was {why}. Use fewer or smaller values."))),
+        None => Ok(run),
+    }
+}
+
+/// The end of what Qedo says about a model that is wrong.
+fn said(run: &LinterRun) -> String {
+    let text = format!("{}{}", String::from_utf8_lossy(&run.output.stdout), String::from_utf8_lossy(&run.output.stderr));
+    text.chars().take(4000).collect()
+}
+
+/// Checks a model and reads its states. `observed` are the variables that a caller
+/// sees.
+pub fn read_model(model: &str, observed: &[String], config: &ExecutionConfig) -> Result<Steps, Unusable> {
+    if let Some(problem) = forbidden(model) {
+        return Err(Unusable::Model(problem));
+    }
+    let tool = |err: anyhow::Error| Unusable::Tool(format!("{err:#}"));
+    let dir = tempfile::tempdir().context("make a directory for the model").map_err(tool)?;
+    std::fs::write(dir.path().join("model.qed"), model).context("write the model").map_err(tool)?;
+    let (limit, states) = (format!("{TIME_LIMIT_SEC}s"), (MOST_STATES + 1).to_string());
+    let run = qedo(dir.path(), &["check", "--json", "--time-limit", &limit, "--max-states", &states, "model.qed"], config)?;
+    let report: Report = serde_json::from_slice(&run.output.stdout).with_context(|| format!("read what `qedo check` says: {}", said(&run))).map_err(tool)?;
+    if !report.errors.is_empty() {
+        let errors: Vec<_> = report.errors.iter().take(8).map(|error| if error.text.is_empty() { &error.message } else { &error.text }).map(String::as_str).collect();
+        return Err(Unusable::Model(format!("Qedo can't read the model:\n{}", errors.join("\n"))));
+    }
+    let [Checked { check }] = report.models.as_slice() else {
+        return Err(Unusable::Model("Write exactly one model.".into()));
+    };
+    if check.states > MOST_STATES || check.steps > MOST_EDGES {
+        return Err(Unusable::Model(format!("The model has more than {MOST_STATES} states or {MOST_EDGES} steps. Use fewer or smaller values.")));
+    }
+    if !check.all_hold || !check.incomplete.is_empty() {
+        let plain = qedo(dir.path(), &["check", "--time-limit", &limit, "--max-states", &states, "model.qed"], config)?;
+        return Err(Unusable::Model(format!("Qedo finds that the model doesn't keep its own rules, or can't follow all of it:\n{}", said(&plain))));
+    }
+    let run = qedo(dir.path(), &["tests", "--cover", "transitions", "--max", "1000000", "model.qed"], config)?;
+    match serde_json::from_slice::<Generated>(&run.output.stdout) {
+        Ok(generated) => Steps::new(generated, observed).map_err(Unusable::Model),
+        Err(_) => Err(Unusable::Model(format!("Qedo can't make tests of the model:\n{}", said(&run)))),
+    }
+}
+
+/// A value as the test writes it, or `None` for one that it has no way to write.
+fn text(value: &Value) -> Option<String> {
+    match value {
+        Value::Null => Some("none".into()),
+        Value::Bool(_) | Value::Number(_) => Some(value.to_string()),
+        Value::String(name) if name.chars().all(|c| c.is_alphanumeric() || c == '_') => Some(name.clone()),
+        Value::Array(items) => Some(format!("[{}]", items.iter().map(text).collect::<Option<Vec<_>>>()?.join(","))),
+        // `gave(v: 1)` is written `gave(1)`.
+        Value::Object(variant) if variant.len() == 1 => {
+            let (name, fields) = variant.iter().next()?;
+            let fields = fields.as_object().filter(|fields| fields.len() == 1)?;
+            Some(format!("{name}({})", text(fields.values().next()?)?))
+        }
+        _ => None,
+    }
+}
+
+/// Whether [`text`] can write all values of a type, without a doubt about their
+/// order.
+fn has_text(kind: &Value) -> bool {
+    match kind {
+        Value::String(_) => true,
+        Value::Object(kind) => match kind.iter().next() {
+            Some((name, of)) if name == "list" || name == "optional" => has_text(of),
+            Some((name, of)) if name == "variant" => {
+                let mut fields = of.as_object().into_iter().flat_map(|variants| variants.values());
+                fields.all(|fields| fields.as_object().is_some_and(|fields| fields.len() <= 1 && fields.values().all(has_text)))
+            }
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+impl Steps {
+    fn new(generated: Generated, observed: &[String]) -> Result<Self, String> {
+        if observed.is_empty() {
+            return Err("`observe` names no variable.".into());
+        }
+        for name in observed {
+            let kind = generated.types.get(name).ok_or_else(|| format!("`observe` names `{name}`, which is no variable of the model."))?;
+            if !has_text(kind) {
+                return Err(format!("`observe` names `{name}`, but only variables can be observed that are true or false, a number, a name, a name with one value such as `gave(v: 1..2)`, a list of these, or `none`. Leave it out, or observe something simpler."));
+            }
+        }
+        let mut states: HashMap<String, usize> = HashMap::new();
+        let (mut seen, mut calls, mut numbers) = (Vec::new(), Vec::<String>::new(), HashMap::<String, usize>::new());
+        let mut edges: HashMap<(usize, usize), usize> = HashMap::new();
+        let mut first = None;
+        for test in generated.tests {
+            let mut at = 0;
+            for step in test.steps {
+                if !matches!(step.open, Value::Null | Value::Bool(false)) {
+                    return Err(format!("The action `{}` has a choice of its own. What happens must follow from the state and the arguments: make the choice an argument.", step.step));
+                }
+                let key = serde_json::to_string(&step.state).unwrap_or_default();
+                let to = *states.entry(key).or_insert(seen.len());
+                if to == seen.len() {
+                    seen.push(observed.iter().map(|name| step.state.get(name).and_then(text).unwrap_or_default()).collect());
+                }
+                if step.init {
+                    if *first.get_or_insert(to) != to {
+                        return Err("The model has several first states. Give each variable one first value.".into());
+                    }
+                } else {
+                    let arguments = step.args.values().map(text).collect::<Option<Vec<_>>>();
+                    let arguments = arguments.filter(|all| all.iter().all(|one| !one.contains(' ')));
+                    let arguments = arguments.ok_or_else(|| format!("The arguments of `{}` have to be simple values: true or false, numbers or names.", step.step))?;
+                    let call = [vec![step.step.clone()], arguments].concat().join(" ");
+                    let number = *numbers.entry(call.clone()).or_insert(calls.len());
+                    if number == calls.len() {
+                        calls.push(call);
+                    }
+                    if *edges.entry((at, number)).or_insert(to) != to {
+                        return Err(format!("`{}` can lead to several states. What happens must follow from the state and the arguments.", calls[number]));
+                    }
+                }
+                at = to;
+            }
+        }
+        if calls.is_empty() || seen.len() < 2 {
+            return Err("Nothing ever changes in the model.".into());
+        }
+        if first != Some(0) {
+            return Err("The model has no first state.".into());
+        }
+        let mut next = vec![vec![0; calls.len()]; seen.len()];
+        for (state, row) in next.iter_mut().enumerate() {
+            for (call, to) in row.iter_mut().enumerate() {
+                *to = *edges.get(&(state, call)).ok_or_else(|| {
+                    format!("`{}` can't happen in each state. A test can make every call at any time, so an action has no `when` and no `fail`: it says in a variable that the call was refused, and what a caller then sees.", calls[call])
+                })?;
+            }
+        }
+        Ok(Self { seen, calls, next })
+    }
+
+    pub fn states(&self) -> usize {
+        self.seen.len()
+    }
+
+    /// The states that a sequence goes through, from the first.
+    fn path(&self, sequence: &Sequence) -> Vec<usize> {
+        let mut path = vec![0];
+        for &call in &sequence.0 {
+            path.push(self.next[path[path.len() - 1]][call]);
+        }
+        path
+    }
+
+    /// Such as `push 1, pop`.
+    pub fn in_words(&self, sequence: &Sequence) -> String {
+        sequence.0.iter().map(|&call| self.calls[call].as_str()).collect::<Vec<_>>().join(", ")
+    }
+
+    /// What is seen at the end of a sequence, by the model.
+    pub fn end_of(&self, sequence: &Sequence) -> String {
+        self.seen[self.path(sequence)[sequence.0.len()]].join(" | ")
+    }
+
+    /// All sequences of the longest length for which they fit into a third of
+    /// `lines`, then random ones, which prefer calls that no sequence has made in
+    /// that state. The same each time.
+    pub fn sequences(&self, lines: usize) -> Vec<Sequence> {
+        let count = self.calls.len();
+        let mut all = vec![Sequence(Vec::new())];
+        let mut used = 1;
+        while all.len() * count * (all[0].0.len() + 2) <= lines / 3 {
+            all = all.iter().flat_map(|begin| (0..count).map(|call| Sequence([begin.0.as_slice(), &[call]].concat()))).collect();
+            used = all.len() * (all[0].0.len() + 1);
+        }
+        if all[0].0.is_empty() {
+            all.clear();
+        }
+        let mut made: HashSet<(usize, usize)> = all.iter().flat_map(|sequence| self.path(sequence).into_iter().zip(sequence.0.clone()).collect::<Vec<_>>()).collect();
+        let mut random = Random(0x9E37_79B9_7F4A_7C15);
+        while used + WALK < lines {
+            let (mut state, mut calls) = (0, Vec::new());
+            for _ in 0..WALK {
+                let new: Vec<_> = (0..count).filter(|&call| !made.contains(&(state, call))).collect();
+                let call = if new.is_empty() || random.below(3) == 0 { random.below(count) } else { new[random.below(new.len())] };
+                made.insert((state, call));
+                calls.push(call);
+                state = self.next[state][call];
+            }
+            all.push(Sequence(calls));
+            used += WALK + 1;
+        }
+        let mut found = HashSet::new();
+        all.retain(|sequence| found.insert(sequence.clone()));
+        all
+    }
+
+    /// How many of the model's steps the sequences take, and of how many.
+    pub fn covered(&self, sequences: &[Sequence]) -> (usize, usize) {
+        let taken: HashSet<(usize, usize)> = sequences.iter().flat_map(|sequence| self.path(sequence).into_iter().zip(sequence.0.clone()).collect::<Vec<_>>()).collect();
+        (taken.len(), self.seen.len() * self.calls.len())
+    }
+
+    /// The table of `sequences`. With `checks`, sequences follow that must fail: for
+    /// each observed variable one with another value than the model's at its last
+    /// step, and one with an unknown call.
+    pub fn table(&self, sequences: Vec<Sequence>, checks: bool) -> Table {
+        let mut table = Table { text: String::new(), places: Vec::new(), checks_from: sequences.len(), sequences };
+        for number in 0..table.sequences.len() {
+            let path = self.path(&table.sequences[number]);
+            table.add(number, self, &path, None);
+        }
+        if checks {
+            for (variable, sequence) in self.changing() {
+                table.sequences.push(sequence);
+                let number = table.sequences.len() - 1;
+                let path = self.path(&table.sequences[number]);
+                table.add(number, self, &path, Some(variable));
+            }
+            table.sequences.push(Sequence(Vec::new()));
+            let number = table.sequences.len() - 1;
+            table.add(number, self, &[0], None);
+            table.text.push_str(&format!("{UNKNOWN} | {}\n", self.seen[0].join(" | ")));
+            table.places.push((number, 1));
+        }
+        table
+    }
+
+    /// For each observed variable the shortest sequence after which it is
+    /// another than at first, or an empty one if it never changes.
+    fn changing(&self) -> Vec<(usize, Sequence)> {
+        let mut shortest: Vec<Option<Sequence>> = vec![None; self.seen.len()];
+        shortest[0] = Some(Sequence(Vec::new()));
+        let mut order = vec![0];
+        let mut at = 0;
+        while at < order.len() {
+            let state = order[at];
+            at += 1;
+            for (call, &to) in self.next[state].iter().enumerate() {
+                if shortest[to].is_none() {
+                    let begin = shortest[state].clone().map(|sequence| sequence.0).unwrap_or_default();
+                    shortest[to] = Some(Sequence([begin.as_slice(), &[call]].concat()));
+                    order.push(to);
+                }
+            }
+        }
+        let find = |variable: usize| order.iter().find(|&&state| self.seen[state][variable] != self.seen[0][variable]).and_then(|&state| shortest[state].clone());
+        (0..self.seen[0].len()).map(|variable| (variable, find(variable).unwrap_or(Sequence(Vec::new())))).collect()
+    }
+
+    /// Shorter sequences than `sequence`, which failed at its last step: without one
+    /// or several calls before that, shortest first.
+    pub fn shorter(&self, sequence: &Sequence, most: usize) -> Vec<Sequence> {
+        let last = sequence.0.len().saturating_sub(1);
+        let mut found = Vec::new();
+        for size in (1..=last).rev() {
+            for from in 0..=last - size {
+                found.push(Sequence([&sequence.0[..from], &sequence.0[from + size..]].concat()));
+            }
+        }
+        // Two that need not be next to each other.
+        for one in 0..last {
+            for other in one + 2..last {
+                found.push(Sequence(sequence.0.iter().enumerate().filter(|(at, _)| *at != one && *at != other).map(|(_, &call)| call).collect()));
+            }
+        }
+        found.sort_by_key(|sequence| sequence.0.len());
+        let mut known = HashSet::new();
+        found.retain(|sequence| known.insert(sequence.clone()));
+        found.truncate(most);
+        found
+    }
+}
+
+/// A value that is not this one, and that no code prints.
+const CHANGED: &str = "autoreview_changed";
+
+impl Table {
+    fn add(&mut self, number: usize, steps: &Steps, path: &[usize], changed: Option<usize>) {
+        for (step, &state) in path.iter().enumerate() {
+            let call = if step == 0 { "new" } else { steps.calls[self.sequences[number].0[step - 1]].as_str() };
+            let mut seen = steps.seen[state].clone();
+            if let Some(variable) = changed.filter(|_| step + 1 == path.len()) {
+                seen[variable] = CHANGED.into();
+            }
+            self.text.push_str(&format!("{call} | {}\n", seen.join(" | ")));
+            self.places.push((number, step));
+        }
+    }
+
+    /// What became of each sequence, from what the loop wrote.
+    pub fn results(&self, written: &str, stopped: &str) -> Vec<Went> {
+        let mut went = vec![Went::NotRun; self.sequences.len()];
+        let place = |line: &str| line.parse::<usize>().ok().and_then(|line| self.places.get(line.checked_sub(1)?)).copied();
+        let mut last = None;
+        let mut ended = false;
+        for line in written.lines() {
+            let mut parts = line.splitn(3, ' ');
+            match (parts.next(), parts.next()) {
+                (Some("at"), Some(at)) => {
+                    let Some((sequence, step)) = place(at) else { continue };
+                    if step == 0 {
+                        if let Some((before, _)) = last.filter(|&(before, _): &(usize, usize)| went[before] == Went::NotRun) {
+                            went[before] = Went::AsExpected;
+                        }
+                    }
+                    last = Some((sequence, step));
+                }
+                (Some("differs"), Some(at)) => {
+                    let Some((sequence, step)) = place(at) else { continue };
+                    went[sequence] = Went::Otherwise(step, parts.next().unwrap_or("").to_string());
+                }
+                (Some("end"), None) => ended = true,
+                _ => {}
+            }
+        }
+        if let Some((sequence, step)) = last.filter(|&(sequence, _)| went[sequence] == Went::NotRun) {
+            went[sequence] = if ended { Went::AsExpected } else { Went::Otherwise(step, stopped.to_string()) };
+        }
+        went
+    }
+
+    /// Why the test doesn't look at what it is told, if so: a sequence that had to
+    /// fail at its last step went well, or failed before.
+    pub fn unchecked(&self, went: &[Went], observed: &[String]) -> Option<String> {
+        for number in self.checks_from..self.sequences.len() {
+            let is_unknown = number + 1 == self.sequences.len();
+            match &went[number] {
+                // One that fails before its last step does so without the wrong value too.
+                Went::Otherwise(..) | Went::NotRun => {}
+                Went::AsExpected if is_unknown => return Some(format!("The test takes the call `{UNKNOWN}`, which doesn't exist, without an error. It must throw, panic or raise for a call that it doesn't know.")),
+                Went::AsExpected => return Some(format!("The test doesn't compare `{}`: it went well with a wrong value there.", observed[number - self.checks_from])),
+            }
+        }
+        None
+    }
+}
+
+/// Numbers that look random and are the same each time.
+struct Random(u64);
+
+impl Random {
+    fn below(&mut self, most: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        ((self.0 >> 11) % most as u64) as usize
+    }
+}
+
+#[cfg(test)]
+mod tests;
