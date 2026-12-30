@@ -50,6 +50,14 @@ pub(super) fn cheap_model_for(
     }
 }
 
+/// The same for work that is too hard for the cheap model.
+pub(super) fn standard_model_for(kind: AgentBackendKind, config: &autoreview_schema::AutoreviewConfig) -> &str {
+    match kind {
+        AgentBackendKind::ClaudeCode | AgentBackendKind::Pi => &config.budgets.models.standard,
+        AgentBackendKind::LocalLlm | AgentBackendKind::OpenAiCompatible => cheap_model_for(kind, config),
+    }
+}
+
 /// Resolves every registered rule pack (`.autoreview/rulepacks.yaml`),
 /// same warn-and-skip-on-failure convention `diff.rs` uses for a full
 /// review run — a pack that fails to resolve shouldn't block a mining

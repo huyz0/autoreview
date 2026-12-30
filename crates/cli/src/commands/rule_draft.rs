@@ -20,7 +20,7 @@ use super::fix::take_saved_fix;
 use super::history::{find_finding_with_target, history_dir_for};
 use super::replay::rule::Tool;
 use super::revision::{checkout_snapshot, resolve_commit};
-use super::rules::{cheap_model_for, validate_rule_file};
+use super::rules::{standard_model_for, validate_rule_file};
 use model::{Author, Proposal};
 pub(crate) use suggest::{can_test_rules, rule_language, Suggester, TestedRule};
 use suggested_fix::SuggestedFix;
@@ -102,7 +102,7 @@ pub(crate) fn run(
                 evidence["invariant"] = serde_json::json!({"id": invariant, "rule": record.rule, "conditions": record.conditions});
             }
             let backend = build_backend(kind, &config);
-            let author = Author { backend: backend.as_ref(), model: cheap_model_for(kind, &config), deadline: None, thresholds: finding.category == "design" };
+            let author = Author { backend: backend.as_ref(), model: standard_model_for(kind, &config), deadline: None, is_wanted: true };
             author.write(&evidence, &mut |proposal| case.check(proposal)).0?
         }
     };

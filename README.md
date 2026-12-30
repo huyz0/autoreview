@@ -380,15 +380,17 @@ pinned to a release tag can remove the registration and re-add it with
 ### Rules that a review suggests
 
 Some mistakes that a model finds could be found by a fixed rule, for free and
-every time. So at its end, a review asks the cheap model for a rule for up to
-five likely findings, the most severe first. It suggests a rule, for up to
-three findings, only if the rule passes these tests:
+every time. So at its end, a review asks the standard model for a rule for up to
+four likely findings, the most severe first. It suggests a rule only if the
+rule passes these tests:
 
 - It matches the reported lines, and no longer does with the fix. That is the
   fix suggested for the finding. If there is none, the model has to write one
   along with the rule.
 - It matches at most 20 other places in the repository. Only pattern rules are
   tested for this.
+- A second question to the model says that other people would make the same
+  mistake in other code, and that the rule would find it there.
 - No rule that already runs reports the same lines, and the rule shows no
   credential.
 
@@ -400,8 +402,8 @@ in shadow mode. Read the rule first: the tests can't show that it is right for
 other code. An AI agent that runs reviews should show you the suggestion, and
 take the rule over only if you say so.
 
-The cost is in the report as `rule-suggestions`. A review with `--static-only`,
-or one that has used up `--max-usd` or its time, suggests nothing. To turn it
+The cost is in the report as `rule-suggestions`. A quick review, one with
+`--static-only`, or one that has used up `--max-usd` or its time, suggests nothing. To turn it
 off, put this in `.autoreview/config.yaml`:
 
 ```yaml

@@ -31,6 +31,8 @@ if "Draft one Autoreview YAML rule" in prompt:
         log.write("again\n" if "it matches nothing in the file" in prompt else "first\n")
     fix = "```diff\n--- a/copy.js\n+++ b/copy.js\n@@ -90,3 +90,3 @@\n export function save(from, to) {\n-  copyAll(from, from);\n+  copyAll(from, to);\n }\n```\n" if "marked diff" in prompt else ""
     text = fix + "```yaml\n" + rule % ("copyAll" if "matches nothing" in prompt else "other") + "```"
+elif "skeptical maintainer of a linter" in system:
+    text = '```json\n{"keep": %s, "reason": "one place"}\n```' % ("false" if os.environ.get("JUDGE") == "no" else "true")
 else:
     findings = []
     if "# Correctness review" in system:
@@ -49,6 +51,7 @@ struct Review {
     repo: TestRepo,
     bin: tempfile::TempDir,
     config: tempfile::TempDir,
+    judge: &'static str,
 }
 
 impl Review {
@@ -65,7 +68,7 @@ impl Review {
         let path = bin.path().join("claude");
         std::fs::write(&path, FAKE_CLAUDE).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-        Some(Self { repo, bin, config: tempfile::tempdir().unwrap() })
+        Some(Self { repo, bin, config: tempfile::tempdir().unwrap(), judge: "yes" })
     }
 
     /// Returns what it printed, and what the model was asked about rules.
@@ -77,6 +80,7 @@ impl Review {
             .current_dir(self.repo.path())
             .env("PATH", format!("{}:{}", self.bin.path().display(), std::env::var("PATH").unwrap()))
             .env("ASKED", &asked)
+            .env("JUDGE", self.judge)
             .env("XDG_CONFIG_HOME", self.config.path())
             .args(args)
             .output()
@@ -88,8 +92,9 @@ impl Review {
 
     fn review(&self, extra: &[&str]) -> (String, String, Value) {
         let report = self.config.path().join("report.json");
-        let args = ["diff", "--base", "HEAD~1", "--tier", "standard", "--aspects", "correctness", "--report-json", report.to_str().unwrap()];
-        let (printed, asked) = self.run(&[&args, extra].concat());
+        let tier: &[&str] = if extra.contains(&"--tier") { &[] } else { &["--tier", "standard"] };
+        let args = ["diff", "--base", "HEAD~1", "--aspects", "correctness", "--report-json", report.to_str().unwrap()];
+        let (printed, asked) = self.run(&[&args, tier, extra].concat());
         (printed, asked, serde_json::from_slice(&std::fs::read(report).unwrap()).unwrap())
     }
 }
@@ -103,7 +108,7 @@ fn a_tested_rule_is_suggested_and_can_be_taken_over() {
     let draft = &finding["meta"]["ruleDraft"];
     assert_eq!((&draft["ruleId"], &draft["otherPlaces"]), (&"copy-onto-itself".into(), &1.into()), "{printed}");
     assert!(draft["fix"].as_str().unwrap().contains("+  copyAll(from, to);"));
-    assert_eq!(report["costs"]["perStage"]["rule-suggestions"]["usd"], 0.5);
+    assert_eq!(report["costs"]["perStage"]["rule-suggestions"]["usd"], 0.75);
     let stages = report["costs"]["perStage"].as_object().unwrap().values().map(|stage| stage["usd"].as_f64().unwrap_or(0.0)).sum::<f64>();
     assert_eq!(report["costs"]["total"]["usd"], stages);
 
@@ -129,11 +134,17 @@ fn a_tested_rule_is_suggested_and_can_be_taken_over() {
 }
 
 #[test]
-fn no_rule_is_drafted_when_it_is_off_or_the_money_is_spent() {
-    let Some(review) = Review::new() else { return };
+fn no_rule_is_suggested_without_need() {
+    let Some(mut review) = Review::new() else { return };
+    let (_, asked, _) = review.review(&["--tier", "quick"]);
+    assert_eq!(asked, "");
     let (_, asked, report) = review.review(&["--max-usd", "0.25"]);
     assert_eq!(asked, "");
     assert!(report["findings"][0]["meta"]["ruleDraft"].is_null(), "{report}");
+    review.judge = "no";
+    let (printed, asked, report) = review.review(&[]);
+    assert_eq!(asked, "first\nagain\n");
+    assert!(report["findings"][0]["meta"]["ruleDraft"].is_null() && printed.contains("only fits the code it came from"), "{printed}");
     let config = review.repo.path().join(".autoreview");
     std::fs::create_dir_all(&config).unwrap();
     std::fs::write(config.join("config.yaml"), "ruleSuggestions:\n  enabled: false\n").unwrap();

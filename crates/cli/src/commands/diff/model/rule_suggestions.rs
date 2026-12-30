@@ -1,25 +1,24 @@
-//! Suggests fixed rules at the end of a review: for a finding of a model, a
-//! cheap model drafts a rule that would report the same mistake without a
-//! model. Only a draft that passes the tests in `rule_draft` is stored on the
-//! finding, as `meta.ruleDraft`. The user decides whether it becomes a rule.
+//! Suggests fixed rules at the end of a review: for a finding of a model,
+//! a model drafts a rule that would report the same mistake without a model.
+//! Only a draft that passes the tests in `rule_draft` is stored on the finding,
+//! as `meta.ruleDraft`. The user decides whether it becomes a rule.
 
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use autoreview_core::execution::repro::{rank, ReproStatus, Reproduction};
 use autoreview_core::Usage;
-use autoreview_schema::{CostEntry, Finding, FindingSourceKind, RunCosts, Side, RULE_DRAFT_META_KEY};
+use autoreview_schema::{CostEntry, Finding, FindingSourceKind, RunCosts, Side, Tier, RULE_DRAFT_META_KEY};
 
 use super::super::super::backend::{backend_available, build_backend};
 use super::super::super::credentials::Credentials;
 use super::super::super::rule_draft::{can_test_rules, rule_language, Suggester, TestedRule};
-use super::super::super::rules::cheap_model_for;
+use super::super::super::rules::standard_model_for;
 use super::super::ReviewRun;
 use super::{max_concurrency, ModelReview};
 
 /// How many findings a model is asked about.
-const MAX_ASKED: usize = 5;
-const MAX_SUGGESTED: usize = 3;
+const MAX_ASKED: usize = 4;
 const MIN_CONFIDENCE: f64 = 0.7;
 const TIME_LIMIT: Duration = Duration::from_secs(180);
 
@@ -42,7 +41,9 @@ pub(in super::super) fn suggest(run: &ReviewRun<'_>, review: &mut ModelReview, r
         spent.add(pending);
         autoreview_core::should_stop_for_budget(spent.usd.unwrap_or_default(), spent.usd.is_some(), run.options.max_usd)
     };
-    if run.options.static_only || !run.config.rule_suggestions.enabled || at_limit(&Usage::default()) {
+    // A quick review costs less than this.
+    let is_quick = review.plan.tier == Tier::Quick;
+    if run.options.static_only || is_quick || !run.config.rule_suggestions.enabled || at_limit(&Usage::default()) {
         return;
     }
     let candidates = candidates(findings, &suppressed, credentials, run.source_root);
@@ -61,7 +62,7 @@ pub(in super::super) fn suggest(run: &ReviewRun<'_>, review: &mut ModelReview, r
         repo: &run.options.repo_root,
         commit: &run.facts.head_ref,
         root: run.source_root,
-        model: cheap_model_for(kind, run.config),
+        model: standard_model_for(kind, run.config),
         deadline,
         credentials,
     };
@@ -125,9 +126,6 @@ fn keep_distinct(tested: Vec<(usize, TestedRule)>, findings: &mut [Finding], run
     let mut kept: Vec<TestedRule> = Vec::new();
     let mut ids = BTreeSet::new();
     for (index, rule) in tested {
-        if kept.len() == MAX_SUGGESTED {
-            break;
-        }
         let is_covered = kept.iter().any(|earlier| earlier.reports(run.source_root, &findings[index]).unwrap_or(false));
         if is_covered || !ids.insert(rule.saved.rule_id.clone()) {
             continue;
@@ -197,7 +195,7 @@ mod tests {
         };
         assert_eq!(chosen(&findings), ["worst", "plain"]);
         let many: Vec<_> = (0..9).map(|line| finding(&line.to_string(), 100 + line, json!({}))).collect();
-        assert_eq!(chosen(&many), ["0", "1", "2", "3", "4"]);
+        assert_eq!(chosen(&many), ["0", "1", "2", "3"]);
     }
 
     #[test]

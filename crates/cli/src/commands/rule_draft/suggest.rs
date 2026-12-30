@@ -49,11 +49,16 @@ impl Suggester<'_> {
             Ok(ready) => ready,
             Err(err) => return (Err(err), Usage::default()),
         };
-        let author = Author { backend, model: self.model, deadline: Some(self.deadline), thresholds: false };
-        author.write(&evidence, &mut |proposal| {
+        let author = Author { backend, model: self.model, deadline: Some(self.deadline), is_wanted: false };
+        let (rule, mut usage) = author.write(&evidence, &mut |proposal| {
             let (draft, tested_on) = case.check(proposal)?;
             self.accept(&case, draft, tested_on)
-        })
+        });
+        let judged = rule.and_then(|rule| {
+            let reported = serde_json::json!({"line": evidence["reportedLine"], "startLine": evidence["excerptStartLine"], "code": evidence["reportedCode"]});
+            author.judge(&rule.saved.yaml, &reported, &mut usage).map(|()| rule)
+        });
+        (judged, usage)
     }
 
     fn prepare<'a>(&'a self, finding: &'a Finding) -> anyhow::Result<(Case<'a>, serde_json::Value)> {
