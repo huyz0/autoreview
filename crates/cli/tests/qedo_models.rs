@@ -121,6 +121,10 @@ fn code_without_qedo() {
         let output = command.args(["diff", "--base", "HEAD~1", "--head", "HEAD", "--static-only", "--report-json"]).arg(&report).output().unwrap();
         let printed = String::from_utf8_lossy(&output.stdout);
         assert_eq!(printed.contains("'qedo' is not installed"), warned, "{printed}");
-        assert!(!std::fs::read_to_string(report).unwrap().contains("\"analyzer\":\"qedo\""));
+        let report: serde_json::Value = serde_json::from_slice(&std::fs::read(report).unwrap()).unwrap();
+        // Either would make the review incomplete.
+        for list in ["analyzerWarnings", "analysisCoverage"] {
+            assert!(!report[list].to_string().to_lowercase().contains("qedo"), "{report}");
+        }
     }
 }

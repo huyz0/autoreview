@@ -68,11 +68,12 @@ pub(super) fn append_findings(
     for mut gap in review.gaps {
         gap.detail = qedo::plain(&gap.detail);
         println!("  [warn] {}", gap.detail);
-        warnings.push(gap.detail.clone());
         // Nobody needs Qedo for code that may have nothing to do with a model.
+        // A warning in the report would make the review incomplete.
         if !edits && gap.reason == "tool_unavailable" {
             continue;
         }
+        warnings.push(gap.detail.clone());
         let scope = if gap.path.is_some() { "file" } else { "analyzer" };
         coverage.push(AnalysisCoverageIssue { analyzer: qedo::TOOL.into(), reason: gap.reason.into(), scope: scope.into(), path: gap.path, line: None, rule: None, detail: gap.detail });
     }

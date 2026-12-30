@@ -230,6 +230,27 @@ pub fn run_ast_grep_scoped(
     Ok(PatternReviewResult { findings, coverage })
 }
 
+/// The first and last line of every place in `paths` that the pattern rule
+/// `rule` hits, without any other rule. `None` if ast-grep isn't installed.
+pub fn find_pattern_rule_lines(repo_root: &Path, paths: &[String], rule: &str) -> anyhow::Result<Option<Vec<(String, u32, u32)>>> {
+    // A link would count the places in its file twice.
+    let is_file = |path: &str| repo_root.join(path).symlink_metadata().is_ok_and(|file| file.is_file());
+    let present: Vec<&str> = paths.iter().map(String::as_str).filter(|path| is_relevant_source_file(path) && is_file(path)).collect();
+    let temp_dir = tempfile::tempdir()?;
+    super::rule_pack::write_rule_file(&temp_dir.path().join("rules/rule.yml"), rule)?;
+    let Some(matches) = run_ast_grep_scan(temp_dir.path(), repo_root, &present)? else {
+        return Ok(None);
+    };
+    let place = |hit: &serde_json::Value| {
+        let number = |end: &str, part: &str| hit.pointer(&format!("/range/{end}/{part}"))?.as_u64().and_then(|number| u32::try_from(number).ok());
+        let (start, end) = (number("start", "line")?, number("end", "line")?);
+        // One that ends with a newline ends at the start of the next line.
+        let end = if number("end", "column")? == 0 { end.saturating_sub(1).max(start) } else { end };
+        Some((hit.get("file")?.as_str()?.to_owned(), start + 1, end + 1))
+    };
+    Ok(Some(matches.iter().filter_map(place).collect()))
+}
+
 /// Maps each registered pack's own declared rule ids back to the pack's
 /// id — stamped into `AgentFinding.meta["rulePackId"]` so a pack-sourced
 /// finding is identifiable in a report. Worth doing precisely because
