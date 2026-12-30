@@ -164,6 +164,22 @@ enum Verdict {
 /// The fewest words of a quote that says something.
 const SHORTEST_QUOTE: usize = 4;
 
+/// Where a quote that shows that a change is meant was found.
+#[derive(Debug, PartialEq, Eq)]
+enum Quoted {
+    /// In the author's words or the documentation.
+    Stated,
+    /// In this file, in a comment or in the code itself, which can be the mistake.
+    InCode(String),
+    Nowhere,
+}
+
+/// Whether a file is text for people.
+fn is_prose(file: &str) -> bool {
+    let ending = Path::new(file).extension().and_then(|ending| ending.to_str()).unwrap_or_default().to_lowercase();
+    matches!(ending.as_str(), "md" | "markdown" | "mdx" | "rst" | "adoc" | "txt")
+}
+
 /// The most changed files in which a quote is looked up.
 const MOST_FILES: usize = 200;
 
@@ -218,9 +234,8 @@ impl Kind {
     }
 }
 
-/// One difference of each kind, first those that differ in another place, and how many
-/// these are.
-fn by_kind<'a>(steps: &Steps, differences: &'a [Difference]) -> (Vec<&'a Difference>, usize) {
+/// One difference of each kind, first those that differ in another place.
+fn by_kind<'a>(steps: &Steps, differences: &'a [Difference]) -> Vec<&'a Difference> {
     let mut kinds: Vec<Kind> = Vec::new();
     let (mut first, mut more) = (Vec::new(), Vec::new());
     for found in differences {
@@ -232,9 +247,8 @@ fn by_kind<'a>(steps: &Steps, differences: &'a [Difference]) -> (Vec<&'a Differe
         list.push(found);
         kinds.push(kind);
     }
-    let count = first.len();
     first.append(&mut more);
-    (first, count)
+    first
 }
 
 /// Whether what is seen is that the call failed as a whole, see the loops.
@@ -580,10 +594,14 @@ impl Session<'_> {
             note.push_str("; it isn't known whether the driver compares everything, as the code before the change went otherwise there");
         }
         let missing = head[..count].iter().filter(|went| **went == Went::NotRun).count();
+        // Each stops where it goes otherwise than the model.
+        let cut = table.sequences[..count].iter().zip(&head).filter(|(sequence, went)| matches!(went, Went::Otherwise(at, _) if *at < sequence.0.len())).count();
         let lacks = if missing > 0 {
             Some(format!("{missing} of {count} sequences of calls didn't run on the changed code, as the test ended before them"))
         } else if wrong.len() * 2 > count {
             Some(format!("the code before the change went otherwise than the model in {} of {count} sequences, whose other calls were not made", wrong.len()))
+        } else if cut * 2 > count {
+            Some(format!("{cut} of {count} sequences of calls ended early, at a first difference on the changed code, so what comes after it wasn't compared"))
         } else {
             None
         };
@@ -666,15 +684,12 @@ impl Session<'_> {
         };
         let Attempt { steps, differences, note, lacks } = &written.attempt;
         // One that is meant must not hide another.
-        let (kinds, places) = by_kind(steps, differences);
+        let kinds = by_kind(steps, differences);
         let mut results: Vec<ProbeResult> = Vec::new();
         for (number, found) in kinds.iter().enumerate() {
             let why = if number >= MOST_KINDS { Some("there were too many") } else { self.is_over().filter(|_| number > 0) };
             if let Some(why) = why {
-                // Those that only have other values mostly have the same cause.
-                if number < places {
-                    self.gaps.push(format!("{} differences that a Qedo model showed were not looked at: {why}", places - number));
-                }
+                self.gaps.push(format!("{} more differences that the {unit} showed were not looked at: {why}", kinds.len() - number));
                 break;
             }
             match self.check_difference(change, &written, language, found, &unit) {
@@ -703,28 +718,34 @@ impl Session<'_> {
         })
     }
 
-    /// Whether the quote is where it is said to be. Without that, the judge decides.
-    fn is_written(&self, change: &Change<'_>, source: &str, quote: &str) -> bool {
+    /// Where the quote is. Without that, or if it is only in code, the judge decides.
+    fn find_quote(&self, change: &Change<'_>, source: &str, quote: &str) -> Quoted {
         // Comments go over several lines.
         let words = |text: &str| {
             let words = text.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty());
             words.map(str::to_lowercase).collect::<Vec<_>>().join(" ")
         };
+        let words_of_quote = words(quote);
         // Code says what it does and not that it has to.
-        if quote.contains(['=', ';', '{', '}']) {
-            return false;
+        if quote.contains(['=', ';', '{', '}']) || words_of_quote.split(' ').count() < SHORTEST_QUOTE {
+            return Quoted::Nowhere;
         }
-        let quote = words(quote);
-        if quote.split(' ').count() < SHORTEST_QUOTE {
-            return false;
+        let says = |text: &str| words(text).contains(&words_of_quote);
+        if change.intent.is_some_and(says) {
+            return Quoted::Stated;
         }
         let named = source.trim().split(':').next().unwrap_or_default();
         // The diff isn't used: it has what the change takes out as well, which speaks for
         // the old behavior, and of a large change it is only a list.
         let changed = change.files.iter().map(|file| file.path.as_str()).take(MOST_FILES);
-        let mut files = std::iter::once(named).chain(changed).filter(|file| check_relative_path(file).is_ok());
-        let says = |text: &str| words(text).contains(&quote);
-        change.intent.is_some_and(says) || files.any(|file| read_small(&self.env.head, file).is_some_and(|text| says(&text)))
+        let files = std::iter::once(named).chain(changed).filter(|file| check_relative_path(file).is_ok());
+        let mut found = files.filter(|file| read_small(&self.env.head, file).is_some_and(|text| says(&text))).peekable();
+        let first = found.peek().map(|file| file.to_string());
+        if found.any(is_prose) {
+            Quoted::Stated
+        } else {
+            first.map_or(Quoted::Nowhere, Quoted::InCode)
+        }
     }
 
     /// Has a difference explained, and checks it as a probe of only its calls.
@@ -742,12 +763,14 @@ impl Session<'_> {
         let prompt = explain_prompt(change, draft, &calls, &found, first.as_deref());
         // One that can't be read says nothing, and the judge decides.
         let explained: Explained = self.answer(prompt, FOLLOW_UP_TURNS, EXPLANATION)?.unwrap_or_default();
-        let is_meant = explained.verdict == Verdict::Meant && self.is_written(change, &explained.source, &explained.quote);
-        // Nobody else says so, so the judge gets it as an opinion.
-        let doubt = match explained.verdict {
-            Verdict::Bug => String::new(),
-            Verdict::Meant => format!("\nOn this test it says, without a proof, that the new behavior is meant: {}", explained.reason),
-            Verdict::Misuse => format!("\nOn this test it says that the test does what no caller may do: {}", explained.reason),
+        let quoted = self.find_quote(change, &explained.source, &explained.quote);
+        let is_meant = explained.verdict == Verdict::Meant && quoted == Quoted::Stated;
+        // No author says so, so the judge gets it as an opinion.
+        let doubt = match (&explained.verdict, &quoted) {
+            (Verdict::Bug, _) => String::new(),
+            (Verdict::Meant, Quoted::InCode(file)) => format!("\nOn this test it says that the new behavior is meant: {} It quotes `{file}`: \"{}\"", explained.reason, explained.quote),
+            (Verdict::Meant, _) => format!("\nOn this test it says, without a proof, that the new behavior is meant: {}", explained.reason),
+            (Verdict::Misuse, _) => format!("\nOn this test it says that the test does what no caller may do: {}", explained.reason),
         };
         let intent = format!("{}{doubt}", draft.intent);
         let Explained { reason, mut title, mut risk, location, .. } = explained;
@@ -765,10 +788,21 @@ impl Session<'_> {
         let table = steps.table_of(&found.sequence, &found.before);
         let code = with_loop(&draft.code, language, &table, Loop::Fails).map_err(anyhow::Error::msg)?;
         let probe = Probe { title, risk, file: draft.file.clone(), mode: draft.mode, name: draft.name.clone(), code, location };
-        let (result, mut finding) = match self.check(change, &intent, probe, None)? {
+        let (mut result, mut finding) = match self.check(change, &intent, probe, None)? {
             Ran::Decided(result, finding) => (result, finding),
             Ran::Unclear(first) => self.run_second(change, &intent, &first),
         };
+        // The two did differ, only not in this test.
+        let is_open = match result.outcome {
+            ProbeOutcome::Passed => true,
+            ProbeOutcome::Dismissed => !result.reason.starts_with(JUDGED),
+            ProbeOutcome::Caught | ProbeOutcome::Inconclusive => false,
+        };
+        if is_open {
+            result.outcome = ProbeOutcome::Inconclusive;
+            result.reason = format!("after `{calls}` the change does something else, but a test of only these calls doesn't show it ({}), so it may depend on other objects or on chance", result.reason);
+            self.gaps.push(format!("The {unit} shows a difference that wasn't settled: {}", result.reason));
+        }
         if let Some(finding) = &mut finding {
             let (model, observed) = (draft.model.trim().replace("```", "'''"), draft.observe.join(" | "));
             let (after, before) = (found.after.replace('`', "'"), found.before.replace('`', "'"));

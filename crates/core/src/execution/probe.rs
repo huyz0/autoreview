@@ -91,6 +91,9 @@ pub enum ProbeOutcome {
     Inconclusive,
 }
 
+/// How the reason of a result begins that the judge gave.
+const JUDGED: &str = "judge: ";
+
 pub struct ProbeRun {
     pub intent: String,
     pub findings: Vec<AgentFinding>,
@@ -459,7 +462,7 @@ impl Session<'_> {
             again
                 .ok()
                 .and_then(|text| read_plan(&text).ok())
-                .filter(|plan| !plan.probes.is_empty() || !plan.malformed.is_empty())
+                .filter(|plan| !plan.probes.is_empty() || !plan.malformed.is_empty() || self.options.models && matches!(plan.wanted, Ok(Some(_))))
                 .ok_or_else(|| format!("No probe tests were run, as the model's answer could not be read: {problem}"))
         })
     }
@@ -792,7 +795,7 @@ impl Session<'_> {
             .judge(change, intent, &probe, first, &failure, base.as_ref().map(|run| run.outcome))
             .context("it fails on the change, but could not be judged")?;
         if !judgement.bug {
-            return decided(ProbeOutcome::Dismissed, format!("judge: {}", judgement.reason));
+            return decided(ProbeOutcome::Dismissed, format!("{JUDGED}{}", judgement.reason));
         }
         let reproduction = Reproduction {
             status: ReproStatus::Reproduced,

@@ -806,18 +806,23 @@ fn a_probe_that_is_killed_shows_no_bug() {
 fn a_unit_for_a_model_is_only_asked_for_if_models_are_on() {
     let Some((_scratch, env)) = go_env() else { return };
     let change = Change { diff: "+++ b/clamp.go\n", files: &[changed("clamp.go")], diff_about: &|_, _| String::new(), intent: None };
-    let with = |models: bool, model: serde_json::Value| {
+    let ask = |models: bool, model: serde_json::Value, slips: bool| {
         let mut json: serde_json::Value = serde_json::from_str(&plan(vec![]).replace("```json", "").replace("```", "")).unwrap();
         json["unit"] = model;
-        let backend = scripted(&[format!("```json\n{json}\n```")]);
+        let answer = format!("```json\n{json}\n```");
+        // Also if the answer has to be asked for again.
+        let answers = if slips { vec![answer.replacen('{', "{,", 1), answer] } else { vec![answer] };
+        let backend = scripted(&answers);
         let run = run_probes(&backend, &env, &change, &ProbeOptions { models, ..options() });
         assert!(run.gaps.is_empty(), "{:?}", run.gaps);
         let asked = backend.prompts.lock().unwrap()[0].contains("`touched`");
         assert_eq!(asked, models);
         run.wanted
     };
+    let with = |models: bool, model: serde_json::Value| ask(models, model, false);
     let unit = serde_json::json!({"name": "Queue", "touched": "items", "setters": ["Put", "Take"], "orders": [{"calls": ["Put", "Take"]}], "existed": true, "alone": true});
     assert!(with(true, unit.clone()).unwrap().is_some());
+    assert!(ask(true, unit.clone(), true).unwrap().is_some());
     assert!(with(false, unit).unwrap().is_none());
     assert!(with(true, serde_json::json!({"name": "clamp"})).unwrap().is_none());
     assert!(with(true, serde_json::Value::Null).is_err() && with(true, serde_json::json!("not needed")).is_err());

@@ -72,7 +72,7 @@ fn a_difference_that_is_meant_or_no_bug_is_dismissed() {
         "\t// Take gives what is\n\t// left after Close.\n",
         [
             &[draft(MODEL), meant("author", "items stay in a queue that is closed")],
-            &[draft(MODEL), meant("queue.go:28", "Take gives what is left after Close.")],
+            &[draft(MODEL), meant("queue.go:28", "Take gives what is left after Close."), judge(false)],
             &[draft(MODEL), bug(), judge(false)],
             &[draft(MODEL), explained("misuse", "", ""), judge(false)],
             // Nobody wrote that, or what is written says nothing.
@@ -83,10 +83,10 @@ fn a_difference_that_is_meant_or_no_bug_is_dismissed() {
     for (number, (run, prompts)) in runs.into_iter().flatten().enumerate() {
         assert_eq!(run.result.outcome, ProbeOutcome::Dismissed, "{:?}", run.result);
         assert!(run.findings.is_empty() && run.gaps.is_empty(), "{:?}", run.gaps);
-        assert_eq!(prompts.len(), if number < 2 { 2 } else { 3 }, "{number}: the judge is asked if nobody wrote that it is meant");
-        let opinion = ["", "", "", "does what no caller may do: The author says so", "without a proof, that", "without a proof, that"][number];
+        assert_eq!(prompts.len(), if number == 0 { 2 } else { 3 }, "{number}: the judge is asked if nobody wrote that it is meant");
+        let opinion = ["", "It quotes `queue.go`: \"Take gives", "", "does what no caller may do: The author says so", "without a proof, that", "without a proof, that"][number];
         assert!(prompts.last().unwrap().contains(opinion), "{number}");
-        assert_eq!(prompts.last().unwrap().contains("On this test it says"), number > 2, "{number}");
+        assert_eq!(prompts.last().unwrap().contains("On this test it says"), number == 1 || number > 2, "{number}");
     }
 }
 
@@ -154,14 +154,22 @@ fn a_quote_is_looked_up_in_what_the_change_leaves() {
     let session = Session { backend: &backend, env: &env, options: &options, usage: Usage::default(), created: HashMap::new(), any_test: HashMap::new(), gaps: Vec::new() };
     let files = [changed("a.py"), changed("gone.py"), changed("../outside.txt")];
     let change = Change { diff: "       - # The order\n       - # always counts.\n", files: &files, diff_about: &|_, _| String::new(), intent: Some("Drop the order\n\nNobody needs it.") };
-    let is_written = |source: &str, quote: &str| session.is_written(&change, source, quote);
-    assert!(is_written("diff", "They are excluded from the hash") && is_written("a.py:1", "Items are kept. They"));
-    assert!(is_written("author", "the order nobody needs it") && is_written("README.md:1", "the queue is always sorted"));
-    assert!(!is_written("diff", "The queue is always sorted"), "that file is not named and not changed");
-    assert!(!is_written("diff", "The order always counts"), "the change takes that out");
-    assert!(!is_written("a.py", "They are included in the hash") && !is_written("a.py", "from the hash"), "wrong, and too short");
-    assert!(!is_written("a.py", "from the hash.\nx = 1"), "code");
-    assert!(!is_written("link.txt", "root of the computer") && !is_written("../outside.txt", "root of the computer"));
+    let find = |source: &str, quote: &str| session.find_quote(&change, source, quote);
+    let in_code = || Quoted::InCode("a.py".into());
+    assert_eq!((find("diff", "They are excluded from the hash"), find("a.py:1", "Items are kept. They")), (in_code(), in_code()));
+    assert_eq!((find("author", "the order nobody needs it"), find("README.md:1", "the queue is always sorted")), (Quoted::Stated, Quoted::Stated));
+    let others = [
+        ("diff", "The queue is always sorted", "that file is not named and not changed"),
+        ("diff", "The order always counts", "the change takes that out"),
+        ("a.py", "They are included in the hash", "wrong"),
+        ("a.py", "from the hash", "too short"),
+        ("a.py", "from the hash.\nx = 1", "code"),
+        ("link.txt", "root of the computer", "a link"),
+        ("../outside.txt", "root of the computer", "outside"),
+    ];
+    for (source, quote, why) in others {
+        assert_eq!(find(source, quote), Quoted::Nowhere, "{why}");
+    }
 }
 
 /// The judge decides, and a file that is there already is for the writer to correct.
@@ -291,4 +299,74 @@ fn a_model_ends_with_the_budget() {
     let meant = explained("meant", "author", "Taking from an empty queue gives two");
     let (run, prompts) = run_python(&[], &[KEEPS, two], &spent, &[python_draft(MODEL, PYTHON_DRIVER), meant]).unwrap();
     assert_eq!((run.result.outcome, prompts.len()), (ProbeOutcome::Dismissed, 2), "{:?}", run.gaps);
+    assert!(run.gaps.iter().any(|gap| gap.contains("1 more differences") && gap.contains("the budget is used up")), "{:?}", run.gaps);
+}
+
+/// Seen only while other objects are there.
+#[cfg(unix)]
+#[test]
+fn a_difference_that_a_test_alone_does_not_show_is_a_gap() {
+    let shared = ("    def __init__(self):\n        self.items, self.closed = [], False", "    items = []\n    def __init__(self):\n        self.closed = False");
+    let clears = ("self.closed, self.items = True, []", "self.closed = True; self.items.clear()");
+    let mut answers = vec![python_draft(MODEL, PYTHON_DRIVER)];
+    answers.extend(vec![bug(); MOST_KINDS]);
+    let Some((run, _)) = run_python(&[], &[shared, clears], &options(), &answers) else { return };
+    assert_eq!(run.result.outcome, ProbeOutcome::Inconclusive, "{:?}", run.result);
+    assert!(run.gaps.iter().any(|gap| gap.contains("wasn't settled") && gap.contains("other objects")), "{:?}", run.gaps);
+}
+
+#[cfg(unix)]
+#[test]
+fn calls_after_a_difference_that_is_meant_are_a_gap() {
+    let put = ("        return True", "        return 0");
+    let meant = explained("meant", "author", "Taking from an empty queue gives two");
+    let mut answers = vec![python_draft(MODEL, PYTHON_DRIVER)];
+    answers.extend(vec![meant; MOST_KINDS]);
+    let Some((run, _)) = run_python(&[], &[put, KEEPS], &options(), &answers) else { return };
+    assert_eq!(run.result.outcome, ProbeOutcome::Dismissed, "{:?}", run.result);
+    assert!(run.gaps.iter().any(|gap| gap.contains("ended early, at a first difference")), "{:?}", run.gaps);
+}
+
+#[cfg(unix)]
+#[test]
+fn only_a_few_kinds_of_differences_are_looked_at() {
+    let changes = [
+        ("return self.items.pop(0) if self.items else 0", "return self.items.pop(0) + 1 if self.items else 2"),
+        ("if self.closed: return False", "if self.closed or self.items: return False"),
+        ("self.closed, self.items = True, []", "raise ValueError('no')"),
+    ];
+    let mut answers = vec![python_draft(MODEL, PYTHON_DRIVER)];
+    answers.extend(vec![explained("meant", "author", "Taking from an empty queue gives two"); MOST_KINDS]);
+    let Some((run, prompts)) = run_python(&[], &changes, &options(), &answers) else { return };
+    assert_eq!((run.result.outcome, prompts.len()), (ProbeOutcome::Dismissed, 1 + MOST_KINDS), "{:?}", run.result);
+    assert!(run.gaps.iter().any(|gap| gap.contains("were not looked at: there were too many")), "{:?}", run.gaps);
+}
+
+/// Where the old code disagrees with the model in most sequences, little is compared.
+#[cfg(unix)]
+#[test]
+fn a_model_that_is_mostly_wrong_shows_little() {
+    let wrong = MODEL.replace("result = accepted", "result = refused");
+    let answers = [python_draft(&wrong, PYTHON_DRIVER), python_draft(&wrong, PYTHON_DRIVER)];
+    let Some((run, _)) = run_python(&[], &[("import time", "import time # x")], &options(), &answers) else { return };
+    assert_eq!(run.result.outcome, ProbeOutcome::Inconclusive, "{:?}", run.result);
+    assert!(run.gaps.iter().any(|gap| gap.contains("went otherwise than the model in")), "{:?} {:?}", run.result, run.gaps);
+}
+
+#[test]
+fn a_difference_is_like_one_with_the_same_values_or_calls() {
+    let observed = ["result".to_string()];
+    let steps = steps::read_model(MODEL, &observed, &autoreview_schema::ExecutionConfig::default());
+    let Ok(steps) = steps else { return };
+    let seen = |calls: &str, before: &str, after: &str| {
+        let sequence = Sequence(calls.split(", ").filter(|call| !call.is_empty()).fold(Vec::new(), |mut done, call| {
+            let next = (0..1000).find(|&step| steps.in_words(&Sequence([done.clone(), vec![step]].concat())).ends_with(call));
+            done.push(next.unwrap());
+            done
+        }));
+        Difference { sequence, before: before.into(), after: after.into(), is_by_model: true }
+    };
+    let all = [seen("put 1", "accepted", "refused"), seen("put 2", "accepted", "nothing"), seen("put 1, put 1", "accepted", "refused"), seen("put 1, take", "a", "b"), seen("take", "a", "c")];
+    let kinds: Vec<_> = by_kind(&steps, &all).into_iter().map(|found| found.after.as_str()).collect();
+    assert_eq!(kinds, ["refused", "b", "c"]);
 }
