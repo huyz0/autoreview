@@ -811,7 +811,7 @@ fn a_unit_for_a_model_is_only_asked_for_if_models_are_on() {
         assert_eq!(asked, models);
         run.wanted.is_some()
     };
-    let unit = serde_json::json!({"unit": "Queue", "operations": ["Put"], "reason": "order"});
+    let unit = serde_json::json!({"unit": "Queue", "operations": ["Put"], "wanted": true});
     assert!(with(true, unit.clone()));
     assert!(!with(false, unit));
     assert!(!with(true, serde_json::Value::Null));

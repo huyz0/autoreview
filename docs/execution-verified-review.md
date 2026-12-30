@@ -185,9 +185,10 @@ from it and runs them on the code before and after the change.
 This is rare on purpose, as a model costs several times as much as the probes:
 
 - The writer of the probes decides on it in the same answer, so other changes
-  cost no extra model call. It names a unit only if the change alters what calls do to
-  state that the unit keeps, the unit had the same calls before, and different
-  orders of three or more calls matter.
+  cost no extra model call. It asks for a model only if the change treats
+  state otherwise that a unit keeps from call to call, the unit had the same
+  calls before, and it can name orders of calls that could go wrong and that
+  no test makes.
 - The model is written only if no probe and no test for a finding caught a bug.
 
 An order of calls becomes a finding only if the code before the change does

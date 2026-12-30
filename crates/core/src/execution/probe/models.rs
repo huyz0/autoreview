@@ -47,21 +47,32 @@ pub struct Wanted {
     file: String,
     #[serde(default)]
     operations: Vec<String>,
-    /// Which orders of calls matter, and why single tests can't cover them.
+    /// What the unit keeps from call to call that the change treats otherwise.
     #[serde(default)]
-    reason: String,
+    state: String,
+    /// Orders of calls that no test makes and that could go wrong.
+    #[serde(default)]
+    orders: Vec<String>,
+    #[serde(default = "yes")]
+    wanted: bool,
+}
+
+/// A writer that names a unit wants a model of it.
+fn yes() -> bool {
+    true
 }
 
 impl Wanted {
-    /// On one line.
+    /// Why, on one line.
     pub fn reason(&self) -> String {
-        self.reason.split_whitespace().collect::<Vec<_>>().join(" ")
+        let reason = [std::slice::from_ref(&self.state), &self.orders].concat().join("; ");
+        reason.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
     /// From the answer of the writer. What can't be read counts as none, as most
     /// changes need none.
     pub(super) fn read(value: serde_json::Value) -> Option<Self> {
-        serde_json::from_value(value).ok().filter(|wanted: &Self| !wanted.unit.trim().is_empty())
+        serde_json::from_value(value).ok().filter(|wanted: &Self| wanted.wanted && !wanted.unit.trim().is_empty())
     }
 }
 
@@ -144,18 +155,17 @@ struct Written {
     first: Option<String>,
 }
 
-/// What the writer of the probes is told, to ask for a model where one helps.
+/// What the writer of the probes is told, to ask for a model where one helps. It first
+/// says what it is about, as it otherwise answers with none without a look.
 pub(super) const ASK: &str = "\n\n\
-    Once the tests are planned, decide on `model`. autoreview can also write a small state machine of one unit (a type, an object or a module), make thousands of calls in many orders from it, and run them on the code before and after the change. That is slow and costly, and tests like yours are enough for nearly all changes. So it is null unless ALL of this is so:\n\
-    - The unit keeps state from one call to the next, and the change alters what a call does to that state, or what a later call does because of it. It is null if the change alters only what one call returns for its arguments, adds an option or a case next to the others, renames, moves, retypes or logs something, or touches the state without changing when or how it is set, read or cleared.\n\
-    - The unit exists before the change with the same calls, as the same calls run on both versions.\n\
-    - A mistake would show only after a certain order of three or more calls, and you can name different orders that matter, more than your tests cover. If one test with a fixed order shows the risk, write that test instead.\n\
-    - All of it can be called in one thread, without a network, real time or a race, and a few small values are enough.\n\
-    - What is right after each call follows from the old code, names, documentation or callers.\n\
-    Never leave out a test because of it: write the tests as if there were no `model`.";
+    Once the tests are planned, fill in `model`. autoreview can also write a small state machine of one unit (a type, an object or a module), make thousands of calls in many orders from it, and run them on the code before and after the change. That is for the few changes where the tests can miss a bug as it depends on what was called before.\n\
+    - `state`: what the unit keeps from one call to the next and the changed lines set, clear, read, guard or restore, such as items, flags, positions, counts, subscribers, timers or what is in progress. A check, a cleanup or the handling of an error that the change adds, moves or removes counts if it decides what is kept. \"none\" if there is no such state, or if the change treats it as before: a rename, a move, a type, a log line, a message, another value or option next to the others.\n\
+    - `orders`: up to three orders of calls, each on the same object, after which that state could be wrong and that none of your tests makes. Think of calls that come twice, too early, too late, after a close or a reset, from inside of a callback, and after a call that failed because a callback, a getter or an input of the caller failed.\n\
+    - `wanted`: true if there is such a state and there are at least two such orders, the unit has the same calls before the change, one thread without a network or real time can make them, and it follows from the old code, the documentation or the callers what is right after each. Otherwise false, which is right for most changes.\n\
+    Write the tests as if there were no `model`, and never leave one out because of it.";
 
 /// Its place in the answer.
-pub(super) const ASKED: &str = ", \"model\": null | {\"unit\": \"<its name>\", \"file\": \"<the file it is in>\", \"operations\": [\"<the calls that affect each other>\"], \"reason\": \"<the state whose handling changes, and the orders of calls that matter and that the tests leave out>\"}";
+pub(super) const ASKED: &str = ", \"model\": {\"state\": \"<that state, or none>\", \"orders\": [\"<calls in order, and what could be wrong then>\"], \"wanted\": true|false, \"unit\": \"<its name, if wanted>\", \"file\": \"<the file it is in>\", \"operations\": [\"<the calls that affect each other>\"]}";
 
 /// How the driver looks in each language.
 fn driver_guide(language: TestLanguage) -> &'static str {
@@ -171,11 +181,12 @@ const ANSWER: &str = "{\"skip\": false, \"reason\": \"<why, if you skip>\", \"in
 
 fn model_prompt(change: &Change<'_>, wanted: &Wanted, language: TestLanguage) -> String {
     let (diff, stated) = (change.diff, change.intent.unwrap_or("(nothing, there is no commit message)"));
-    let (unit, file, operations, reason) = (&wanted.unit, &wanted.file, wanted.operations.join(", "), &wanted.reason);
+    let (unit, file, operations) = (&wanted.unit, &wanted.file, wanted.operations.join(", "));
+    let (state, orders) = (&wanted.state, wanted.orders.iter().map(|order| format!("\n- {order}")).collect::<String>());
     let (place, driver) = (language_guide(language), driver_guide(language));
     format!(
         "A code change is tested before it lands. Write a model of one unit that says what each call HAS TO do, and a driver that makes the same calls on the real code. autoreview makes thousands of calls in many orders from the model, runs them with your driver on the code before and after the change, and looks for an order in which only the changed code does something else than the model.\n\n\
-        The unit: {unit}, in `{file}`. Its operations: {operations}.\nWhy a model, by the one who chose it and wrote tests that found nothing: {reason}\n\n\
+        The unit: {unit}, in `{file}`. Its operations: {operations}.\nWhat it keeps from call to call and the change treats otherwise: {state}\nOrders of calls that could go wrong, by the one who wrote tests that found nothing:{orders}\nThere may be others.\n\n\
         What the author says the change is for:\n{stated}\n\n\
         The change:\n```diff\n{diff}\n```\n\n\
         How to work:\n\

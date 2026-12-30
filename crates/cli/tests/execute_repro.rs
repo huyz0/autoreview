@@ -74,7 +74,7 @@ elif "You are testing a code change before it lands" in prompt:
         "location": {"path": "clamp.go", "line": 5, "snippet": "\t\treturn hi - 1"}},
         {"title": "a probe without a test"}]}
     if "`model`" in prompt:
-        body["model"] = {"unit": "Latch", "file": "clamp.go", "operations": ["Set", "Clear"], "reason": "Clear may leave it set"}
+        body["model"] = {"unit": "Latch", "file": "clamp.go", "operations": ["Set", "Clear"], "state": "on", "orders": ["Set, Clear leaves it set"], "wanted": True}
     if "func (l *Latch)" in prompt:
         body["probes"] = []
 elif "Write a model of one unit" in prompt:
@@ -336,7 +336,7 @@ fn a_qedo_model_is_the_fallback_of_the_probes() {
     let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", base)]);
     repo.commit(&[("clamp.go", &base.replace(" l.on = false ", ""))], "clear");
     let (stdout, report) = review_repo(&repo, "deep", "qedo", &["--execute-untrusted"]);
-    assert!(stdout.contains("order of calls matters: Clear may leave it set") && stdout.contains("✓ caught: Clear leaves the latch set"), "{stdout}");
+    assert!(stdout.contains("order of calls matters: on; Set, Clear leaves it set") && stdout.contains("✓ caught: Clear leaves the latch set"), "{stdout}");
     let finding = report["findings"].as_array().unwrap().iter().find(|finding| finding["title"] == "Clear leaves the latch set").expect("it is reported");
     assert!(finding["message"].as_str().unwrap().contains("Calls: `new, set_it, clear`"), "{finding}");
     assert_eq!(finding["location"]["range"]["startLine"], 7);

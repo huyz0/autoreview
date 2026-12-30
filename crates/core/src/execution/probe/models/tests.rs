@@ -22,7 +22,7 @@ fn explained(meant: bool) -> String {
 }
 
 fn wanted() -> Wanted {
-    Wanted::read(serde_json::json!({"unit": "Queue", "file": "queue.go", "operations": ["Put", "Take", "Close"], "reason": "Close may leave items"})).unwrap()
+    Wanted::read(serde_json::json!({"unit": "Queue", "file": "queue.go", "operations": ["Put", "Take", "Close"], "state": "the items", "orders": ["Put, Close, Take gives the item"], "wanted": true})).unwrap()
 }
 
 /// Runs a model of the queue whose `Close` is `closes` since the change, with these
@@ -46,7 +46,7 @@ fn run_queue<const N: usize>(closes: &str, each: [&[String]; N]) -> Option<[(Mod
 fn an_order_of_calls_that_only_the_change_gets_wrong_becomes_a_finding() {
     let Some([(run, prompts)]) = run_queue("", [&[draft(MODEL), explained(false), judge(true)]]) else { return };
     assert_eq!(run.result.outcome, ProbeOutcome::Caught, "{:?} {:?}", run.result, run.gaps);
-    assert!(prompts[0].contains("The unit: Queue, in `queue.go`. Its operations: Put, Take, Close.") && prompts[0].contains("Close may leave items"));
+    assert!(prompts[0].contains("The unit: Queue, in `queue.go`. Its operations: Put, Take, Close.") && prompts[0].contains("- Put, Close, Take gives the item"));
     assert!(prompts[1].contains("`new, put 1, close, take`") || prompts[1].contains("`new, put 2, close, take`"), "the shortest: {}", prompts[1]);
     let [finding] = run.findings.as_slice() else { panic!("{:?}", run.findings) };
     assert_eq!((finding.location.path.as_str(), finding.location.range.start_line), ("queue.go", 27));
@@ -95,7 +95,7 @@ fn a_model_that_cannot_be_written_is_a_gap() {
 
 #[test]
 fn what_is_no_unit_counts_as_none() {
-    for value in ["null", "false", "\"none\"", "{}", "{\"unit\": \" \"}", "{\"unit\": \"A\", \"operations\": \"all\"}"] {
+    for value in ["null", "false", "\"none\"", "{}", "{\"unit\": \" \"}", "{\"unit\": \"A\", \"operations\": \"all\"}", "{\"unit\": \"A\", \"wanted\": false}", "{\"state\": \"none\", \"wanted\": true}"] {
         assert!(Wanted::read(serde_json::from_str(value).unwrap()).is_none(), "{value}");
     }
     assert_eq!(Wanted::read(serde_json::json!({"unit": "A"})).unwrap().unit, "A");
