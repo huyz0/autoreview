@@ -1,5 +1,6 @@
 mod execution;
 mod judges;
+pub(super) mod rule_suggestions;
 mod specialists;
 mod invariants;
 mod diff_text;
@@ -28,6 +29,7 @@ pub(super) struct ModelReview {
     pub invariant_verdicts: Vec<autoreview_schema::InvariantResult>,
     pub costs: RunCosts,
     pub coverage: Vec<AnalysisCoverageIssue>,
+    pub deadline: Instant,
 }
 
 #[derive(Default)]
@@ -144,16 +146,8 @@ impl ModelRun<'_> {
         ).ok().map_or_else(|| changed_file_context(&files), |diff| inline_diff(diff, &files))
     }
 
-    /// How many agent processes a stage may run at once, from the tier's
-    /// `maxConcurrency`.
     fn max_concurrency(&self) -> usize {
-        let tiers = &self.review.config.budgets.tiers;
-        let budget = match self.plan.tier {
-            Tier::Quick => &tiers.quick,
-            Tier::Standard => &tiers.standard,
-            Tier::Deep => &tiers.deep,
-        };
-        (budget.max_concurrency as usize).max(1)
+        max_concurrency(self.review, self.plan)
     }
 
     fn backend_available(&self) -> bool {
@@ -165,6 +159,18 @@ impl ModelRun<'_> {
             && self.plan.tier != Tier::Quick
             && backend_available(self.kind, self.review.config)
     }
+}
+
+/// How many agent processes a stage may run at once, from the tier's
+/// `maxConcurrency`.
+fn max_concurrency(run: &ReviewRun<'_>, plan: &ReviewPlan) -> usize {
+    let tiers = &run.config.budgets.tiers;
+    let budget = match plan.tier {
+        Tier::Quick => &tiers.quick,
+        Tier::Standard => &tiers.standard,
+        Tier::Deep => &tiers.deep,
+    };
+    (budget.max_concurrency as usize).max(1)
 }
 
 pub(super) fn review(
@@ -233,6 +239,7 @@ pub(super) fn review(
         invariant_verdicts,
         costs: costs.finish(),
         coverage,
+        deadline,
     }
 }
 

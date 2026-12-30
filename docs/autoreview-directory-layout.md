@@ -54,6 +54,9 @@ sections:
   (`claude-code`/`pi`/`local-llm`/`openai-compatible`) and its settings.
   The hosted `openai-compatible` backend reads its API key from the
   credential store, never from this file — see `auth` below.
+- `ruleSuggestions` — `enabled: false` stops a review from drafting fixed rules
+  for what the model found. On by default. A suggestion never becomes a rule by
+  itself.
 - `symindex` — cross-file symbol-index tuning (e.g. `tier4_go`).
 - `auth` — non-secret auth settings only, e.g. `github.clientId` for the
   OAuth device flow. Tokens themselves never live here; they go to the OS

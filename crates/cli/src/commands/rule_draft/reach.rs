@@ -32,7 +32,7 @@ pub(super) fn describe(draft: &Draft, language: Language, reported: &Location, c
     }
 }
 
-fn other_places(draft: &Draft, language: Language, reported: &Location, checkout: &Path) -> anyhow::Result<Vec<(String, u32)>> {
+pub(super) fn other_places(draft: &Draft, language: Language, reported: &Location, checkout: &Path) -> anyhow::Result<Vec<(String, u32)>> {
     let listed = elsewhere(Command::new("git")).current_dir(checkout).args(["ls-files", "-z"]).output()?;
     ensure!(listed.status.success(), "git ls-files failed: {}", String::from_utf8_lossy(&listed.stderr).trim());
     let paths: Vec<String> = String::from_utf8_lossy(&listed.stdout)

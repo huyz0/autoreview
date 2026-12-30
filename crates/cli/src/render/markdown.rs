@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use autoreview_schema::{CriterionResult, CriterionVerdict, Finding, ReviewReport, Severity};
+use autoreview_schema::{CriterionResult, CriterionVerdict, Finding, ReviewReport, RuleDraft, Severity};
 
 use super::render_analyzer_warnings;
 
@@ -49,7 +49,23 @@ fn render_reproduction(f: &Finding) -> String {
     }
 }
 
-fn render_finding(f: &Finding) -> String {
+/// `text` in a fence that nothing in it closes.
+fn fenced(text: &str, language: &str) -> String {
+    let longest = text.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    let fence = "`".repeat((longest + 1).max(3));
+    format!("{fence}{language}\n{}\n{fence}\n\n", text.trim_end())
+}
+
+fn render_rule_draft(f: &Finding, run_id: &str) -> String {
+    let Some(draft) = RuleDraft::of(f) else { return String::new() };
+    let fix = draft.fix.as_deref().map(|fix| format!("The fix that the model wrote to test it:\n\n{}", fenced(fix, "diff"))).unwrap_or_default();
+    format!(
+        "**Could be a fixed rule.** {} It isn't used until you add it. To take it over, read it and run `{}`.\n\n{}{fix}",
+        draft.summary(), RuleDraft::command(&f.id, run_id), fenced(&draft.yaml, "yaml")
+    )
+}
+
+fn render_finding(f: &Finding, run_id: &str) -> String {
     let mut out = String::new();
     let rule = f
         .source
@@ -78,6 +94,7 @@ fn render_finding(f: &Finding) -> String {
             out.push_str(&format!("```diff\n{patch}\n```\n\n"));
         }
     }
+    out.push_str(&render_rule_draft(f, run_id));
     out
 }
 
@@ -232,7 +249,7 @@ pub fn render_markdown(report: &ReviewReport) -> String {
             findings.len()
         ));
         for f in findings {
-            out.push_str(&render_finding(f));
+            out.push_str(&render_finding(f, &report.run_id));
         }
     }
 

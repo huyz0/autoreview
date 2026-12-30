@@ -140,6 +140,18 @@ For a finding with the `reproduced` tag (from `--execute`), or for which
 apply <id> --keep-test` adds the test that reproduced it to the working
 tree as a regression test instead of applying a patch.
 
+## Pass on a suggested rule
+
+A finding of the model can end with `could be a fixed rule`: the review drafted
+a rule that would report the same mistake without a model, and tested it on
+this code and on a fix. Show the user the rule (`autoreview explain <id>`
+prints it), and say what it matches and how many other places it matches. Add
+your view: is it right for other code too, or only for this line?
+
+**Never add it on your own.** Only when the user says yes, run the command
+that the finding shows (`autoreview rules draft <id> --run <run>`), and then
+the `rules packs add --shadow` command that it prints.
+
 ## Record a verdict — get this right
 
 ```bash

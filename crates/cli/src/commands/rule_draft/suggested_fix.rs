@@ -26,15 +26,21 @@ pub(super) struct SuggestedFix {
 impl SuggestedFix {
     /// The error says why the finding has no fix that can be used.
     pub(super) fn build(repo: &Path, commit: &str, finding: &Finding, language: Language) -> anyhow::Result<Self> {
-        ensure!(finding.location.side == Side::New, "the finding is about the code before the change, and a suggested fix is for the code after it");
         let patch = finding.suggestion.as_ref().and_then(|suggestion| suggestion.patch.as_deref()).context("the finding has no suggested patch")?;
         let verification = FixVerification::of(finding);
         ensure!(verification.as_ref().is_none_or(|fix| fix.label != FixLabel::Rejected), "the suggested fix failed a check");
+        let was_applied = verification.is_some_and(|fix| fix.passed(FixCheckKind::Applies));
+        Self::from_patch(repo, commit, finding, language, patch, was_applied)
+    }
+
+    /// For a patch that isn't known to apply, unless `was_applied`.
+    pub(super) fn from_patch(repo: &Path, commit: &str, finding: &Finding, language: Language, patch: &str, was_applied: bool) -> anyhow::Result<Self> {
+        ensure!(finding.location.side == Side::New, "the finding is about the code before the change, and a suggested fix is for the code after it");
         let checkout = checkout_snapshot(repo, commit)?;
         let path = &finding.location.path;
         let before = source_at(checkout.path(), path, language)?;
         // A model gets line numbers wrong, and Git then edits another place.
-        let patch = if verification.is_some_and(|fix| fix.passed(FixCheckKind::Applies)) {
+        let patch = if was_applied {
             patch.to_owned()
         } else {
             rebuild_edit(checkout.path(), path, patch).map_err(|why| anyhow::anyhow!("the suggested fix can't be used: {why}"))?
@@ -69,6 +75,11 @@ impl SuggestedFix {
         };
         after.iter().find(|hit| !is_elsewhere(hit)).map(|hit| hit.start_line)
     }
+}
+
+/// The fix that was suggested for `finding`, if it can be used.
+pub(super) fn fix_of(repo: &Path, commit: &str, finding: &Finding, language: Language) -> anyhow::Result<SuggestedFix> {
+    SuggestedFix::build(repo, commit, finding, language)
 }
 
 fn unchanged_from_the_end(before: &str, after: &str) -> Vec<Option<u32>> {
