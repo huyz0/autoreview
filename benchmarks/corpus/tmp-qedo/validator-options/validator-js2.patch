@@ -1,0 +1,40 @@
+--- a/benchmarks/corpus/shipped_tests.py
++++ b/benchmarks/corpus/shipped_tests.py
+@@ -631,15 +631,22 @@
+     passes there, in that of the repository, which can have the settings."""
+     results, text, ended = {}, "", True
+     report = sandbox.directory / "autoreview-tests.json"
++    name = sandbox.caches.name
++    if name in JS_BUILD:
++        code, output = sandbox.run(JS_BUILD[name], timeout=900)
++        if code != 0:
++            return {}, "the build failed: " + output[-2500:], code is not None
+     for path in tests:
+         package = module_of(sandbox.directory, path, "package.json") or Path()
+         for start in dict.fromkeys([package, Path()]):
+             program = js_runner(sandbox.directory, start)
++            if name in ONLY_JEST and program:
++                program = program.with_name("jest")
+             if not program:
+                 text += f"no Vitest and no Jest for {path}\n"
+                 continue
+             report.unlink(missing_ok=True)
+-            options = f"--outputFile='{report}'" + (f" -t '{only}'" if only else "")
++            options = f"--outputFile='{report}'" + JS_OPTIONS.get(name, "") + (f" -t '{only}'" if only else "")
+             command = f"'{program}' run --reporter=json" if program.name == "vitest" else f"'{program}' --json"
+             code, output = sandbox.run(f"cd './{start}' && {command} {options} './{Path(path).relative_to(start)}'")
+             ended = ended and code is not None
+@@ -679,6 +686,13 @@
+     return results, problems
+ 
+ 
++# What a repository needs besides: a build before the tests of each side, options of Jest, or Jest although Vitest is there too.
++JS_BUILD = {"jestjs__jest": "node ./scripts/build.mjs",
++            "better-auth__better-auth": "cd packages/core && npm run build",
++            "TanStack__router": "(cd packages/history && npm run build) && cd packages/router-core && npm run build"}
++JS_OPTIONS = {"react-hook-form__react-hook-form": " --config ./scripts/jest/jest.config.js", "ardatan__graphql-tools": " --no-watchman"}
++ONLY_JEST = {"ardatan__graphql-tools"}
++
+ INSTALL = {"Go": install_go, "Python": install_python, "Rust": install_rust, JS: install_js}
+ RUN = {"Go": run_go, "Python": run_python, "Rust": run_rust, JS: run_js}
+ 

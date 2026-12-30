@@ -1,0 +1,25 @@
+--- a/benchmarks/corpus/shipped_tests.py
++++ b/benchmarks/corpus/shipped_tests.py
+@@ -584,14 +584,20 @@
+     return None
+ 
+ 
++def project_name(sandbox):
++    import tomllib
++    return tomllib.loads((sandbox.directory / "Cargo.toml").read_text()).get("package", {}).get("name", "")
++
++
+ def run_rust(sandbox, tests, only=""):
+     """As `run_go`, with all tests of the packages, or those with `only` in their name."""
+     results, text, ended = {}, "", True
+     for package in sorted({module_of(sandbox.directory, path, "Cargo.toml") for path in tests}):
++        features = {"tokio": "--features full", "futures": "--features default,thread-pool,io-compat", "hyper": "--features full"}.get(package.name or project_name(sandbox), "")
+         # A build from nothing can take longer than any test should.
+-        code, output = sandbox.run(f"cd './{package}' && cargo test --offline --tests --no-run", timeout=900)
++        code, output = sandbox.run(f"cd './{package}' && cargo test {features} --offline --tests --no-run", timeout=900)
+         if code == 0:
+-            code, output = sandbox.run(f"cd './{package}' && cargo test --offline --tests --no-fail-fast {only}")
++            code, output = sandbox.run(f"cd './{package}' && cargo test {features} --offline --tests --no-fail-fast {only}")
+             results.update({f"{package / target}::{name}": passed for (target, name), passed in libtest_results(output).items()})
+         ended = ended and code is not None
+         text += output

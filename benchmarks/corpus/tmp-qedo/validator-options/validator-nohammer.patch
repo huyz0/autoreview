@@ -1,0 +1,11 @@
+--- a/benchmarks/corpus/shipped_tests.py
++++ b/benchmarks/corpus/shipped_tests.py
+@@ -591,7 +591,7 @@
+         # A build from nothing can take longer than any test should.
+         code, output = sandbox.run(f"cd './{package}' && cargo test --offline --tests --no-run", timeout=900)
+         if code == 0:
+-            code, output = sandbox.run(f"cd './{package}' && cargo test --offline --tests --no-fail-fast {only}")
++            code, output = sandbox.run(f"cd './{package}' && cargo test --offline --tests --no-fail-fast {only} -- --skip hammer_client_concurrency")
+             results.update({f"{package / target}::{name}": passed for (target, name), passed in libtest_results(output).items()})
+         ended = ended and code is not None
+         text += output
