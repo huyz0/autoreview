@@ -353,6 +353,10 @@ fn a_run_that_is_stopped_fails_where_it_stood() {
     assert_eq!(table.results("at 1\nend", "x"), [Went::NotRun, Went::NotRun, Went::NotRun]);
     assert_eq!(table.results("at 1\nat 3\nat 4\nat 5\nat 6\nend", "x"), [Went::NotRun, Went::AsExpected, Went::NotRun]);
     assert_eq!(table.results("at 1\ndiffers 3 a\nat 4\nat 5\nend\ndiffers 5 a", "x"), [Went::NotRun, Went::AsExpected, Went::NotRun]);
+    // The tested code can write to it too.
+    let long = format!("at 1\nat 2\ndiffers 2 a\u{1b}{}\nend", "x".repeat(10_000));
+    let Went::Otherwise(_, got) = &table.results(&long, "x")[0] else { panic!() };
+    assert!(got.starts_with("a?x") && got.chars().count() == MOST_SEEN, "{got}");
     assert_eq!(table.results("junk\nat 99\nat 0\ndiffers\n", "x"), [Went::NotRun, Went::NotRun, Went::NotRun]);
 }
 

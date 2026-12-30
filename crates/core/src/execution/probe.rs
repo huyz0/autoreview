@@ -52,6 +52,9 @@ pub struct ProbeOptions<'a> {
     pub max_probes: usize,
     /// Whether the writer may also name a unit that is worth a Qedo model.
     pub models: bool,
+    /// Whether nothing more may be spent, after this much. Asked between the steps of a
+    /// Qedo model, which can have many.
+    pub is_spent: &'a dyn Fn(&Usage) -> bool,
 }
 
 /// The change under test.
@@ -95,8 +98,9 @@ pub struct ProbeRun {
     /// What the change was not checked for, and why: probes that were lost, or
     /// that ended in an error before it was clear whether they show a bug.
     pub gaps: Vec<String>,
-    /// What the writer would check with a Qedo model, which didn't run yet.
-    pub wanted: Option<Wanted>,
+    /// What to check with a Qedo model, which didn't run yet. An error if that isn't
+    /// known.
+    pub wanted: Result<Option<Wanted>, String>,
     pub usage: Usage,
 }
 
@@ -852,7 +856,7 @@ struct Plan {
     probes: Vec<Probe>,
     /// What the writer gave that is no probe, with the problem.
     malformed: Vec<(serde_json::Value, String)>,
-    wanted: Option<Wanted>,
+    wanted: Result<Option<Wanted>, String>,
 }
 
 fn read_plan(text: &str) -> Result<Plan, String> {
@@ -883,7 +887,7 @@ pub fn run_probes(
         findings: Vec::new(),
         results: Vec::new(),
         gaps: Vec::new(),
-        wanted: None,
+        wanted: Err("no tests were planned".into()),
         usage: Usage::default(),
     };
     let stated = change.intent.unwrap_or("(no commit message; infer the intent from the change)");
@@ -891,7 +895,7 @@ pub fn run_probes(
     match session.plan(prompt) {
         Ok(Plan { intent, mut probes, malformed, wanted }) => {
             run.intent = intent;
-            run.wanted = wanted.filter(|_| options.models);
+            run.wanted = if options.models { wanted } else { Ok(None) };
             // One more than were asked for is not missing.
             probes.truncate(options.max_probes);
             let more = session.complete(change, &malformed, &probes);

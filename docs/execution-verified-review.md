@@ -195,11 +195,17 @@ An order of calls is looked at if the code before the change does what the
 model says and the changed code doesn't, or if the two versions differ in
 another way. autoreview cuts it down to the few calls that matter, and the
 writer says whether it is a bug. It can dismiss a difference as meant only with
-a quote from the commit messages or a file, which autoreview looks up. What is
-left becomes a plain test with only these calls, which needs no Qedo and must
+a quote from the commit messages or a file, which autoreview looks up; code is
+no such quote. If it says instead that no caller may make these calls, the judge
+gets that as an opinion and decides. What is left becomes a plain test with only these calls, which needs no Qedo and must
 meet all that a probe must: it fails on head, passes on the merge base, and the
 judge agrees. The finding is like that of a probe, and its message has the calls
 and the model.
+
+The result is `passed` only if most orders of calls ran on both versions. If the
+changed code hangs or ends the test early, or the time or the budget
+(`--max-usd`) runs out between two steps, the result is `inconclusive`, or the
+report's coverage says what was not looked at.
 
 In a measurement in December 2026, probes found 28 of 46 known bugs and models
 another 6. Of 80 ordinary changes 23 got a model, and 3 of these models found

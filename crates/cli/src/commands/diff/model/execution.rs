@@ -94,18 +94,19 @@ pub(super) fn run_execution(
             record_gap(coverage, STAGE, "budget_exhausted", "No probe tests were run.".into());
         } else {
             let language = if options.execute.qedo { language_of_model(run, coverage) } else { None };
-            let (found, wanted) = probe_change(run, &prepared, &models, deadline, language.is_some(), &mut usage, coverage);
+            let (found, wanted) = probe_change(run, &prepared, &models, deadline, language.is_some(), (costs, &mut usage), coverage);
             findings.extend(found);
             if let Some(language) = language {
                 let caught = findings.iter().any(|finding| finding.tags.iter().flatten().any(|tag| tag == repro::REPRODUCED_TAG));
                 match wanted {
-                    None => println!("  qedo:           no model, as the order of calls matters little for this change"),
-                    Some(_) if caught => println!("  qedo:           no model, as a test caught a bug already"),
-                    Some(_) if costs.at_limit_with(options.max_usd, &usage) => record_gap(coverage, STAGE, "budget_exhausted", "No Qedo model was made.".into()),
-                    Some(wanted) => {
+                    Err(why) => record_gap(coverage, STAGE, "probes_missing", format!("It isn't known whether a Qedo model would help: {why}")),
+                    Ok(None) => println!("  qedo:           no model, as the order of calls matters little for this change"),
+                    Ok(Some(_)) if caught => println!("  qedo:           no model, as a test caught a bug already"),
+                    Ok(Some(_)) if costs.at_limit_with(options.max_usd, &usage) => record_gap(coverage, STAGE, "budget_exhausted", "No Qedo model was made.".into()),
+                    Ok(Some(wanted)) => {
                         // Its own time, as the tests may have used up theirs.
                         let deadline = Instant::now() + Duration::from_secs(per_target * 3);
-                        findings.extend(model_change(run, &prepared, &models, deadline, (&wanted, language), &mut usage, coverage));
+                        findings.extend(model_change(run, &prepared, &models, deadline, (&wanted, language), (costs, &mut usage), coverage));
                     }
                 }
             }
@@ -309,6 +310,7 @@ fn with_writer<T>(
     models: &Models,
     deadline: Instant,
     wants_models: bool,
+    is_spent: &dyn Fn(&Usage) -> bool,
     ask: impl FnOnce(&dyn AgentBackend, &probe::Change<'_>, &probe::ProbeOptions<'_>) -> T,
 ) -> T {
     let backend = build_backend(run.kind, run.review.config);
@@ -319,10 +321,21 @@ fn with_writer<T>(
         deadline: Some(deadline),
         max_probes: prepared.env.config.max_targets,
         models: wants_models,
+        is_spent,
     };
     let (diff, intent) = (run.diff(), stated_intent(run));
     let change = probe::Change { diff: &diff, files: &run.review.facts.files, diff_about: &|path, line| run.diff_about(path, line), intent: intent.as_deref() };
     ask(backend.as_ref(), &change, &options)
+}
+
+/// Whether the budget of the review is used up, after some more than `usage`.
+fn is_spent<'a>(run: &'a ModelRun<'_>, costs: &'a ModelCosts, usage: &Usage) -> impl Fn(&Usage) -> bool + 'a {
+    let before = usage.clone();
+    move |more| {
+        let mut all = before.clone();
+        all.add(more);
+        costs.at_limit_with(run.review.options.max_usd, &all)
+    }
 }
 
 /// Writes and runs probe tests for the change; returns the probes that
@@ -333,11 +346,12 @@ fn probe_change(
     models: &Models,
     deadline: Instant,
     wants_models: bool,
-    usage: &mut Usage,
+    (costs, usage): (&ModelCosts, &mut Usage),
     coverage: &mut Vec<AnalysisCoverageIssue>,
-) -> (Vec<Finding>, Option<Wanted>) {
+) -> (Vec<Finding>, Result<Option<Wanted>, String>) {
+    let is_spent = is_spent(run, costs, usage);
     println!("  probe:          writing tests for the change's intent...");
-    let result = with_writer(run, prepared, models, deadline, wants_models, |backend, change, options| probe::run_probes(backend, &prepared.env, change, options));
+    let result = with_writer(run, prepared, models, deadline, wants_models, &is_spent, |backend, change, options| probe::run_probes(backend, &prepared.env, change, options));
     usage.add(&result.usage);
     result.results.iter().for_each(show);
     (place(run, result.findings, result.gaps, coverage), result.wanted)
@@ -351,11 +365,12 @@ fn model_change(
     models: &Models,
     deadline: Instant,
     (wanted, language): (&Wanted, TestLanguage),
-    usage: &mut Usage,
+    (costs, usage): (&ModelCosts, &mut Usage),
     coverage: &mut Vec<AnalysisCoverageIssue>,
 ) -> Vec<Finding> {
+    let is_spent = is_spent(run, costs, usage);
     println!("  qedo:           writing a model, as the order of calls matters: {}", wanted.reason());
-    let result = with_writer(run, prepared, models, deadline, true, |backend, change, options| {
+    let result = with_writer(run, prepared, models, deadline, true, &is_spent, |backend, change, options| {
         probe::run_model(backend, &prepared.env, change, wanted, language, options)
     });
     usage.add(&result.usage);

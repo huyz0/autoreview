@@ -84,7 +84,7 @@ fn run_on_change(backend: &Scripted, env: &ExecutionEnv, diff: &str, intent: &st
 }
 
 pub(super) fn options() -> ProbeOptions<'static> {
-    ProbeOptions { writer_model: "w", judge_model: "j", max_turns: 4, deadline: None, max_probes: 5, models: false }
+    ProbeOptions { writer_model: "w", judge_model: "j", max_turns: 4, deadline: None, max_probes: 5, models: false, is_spent: &|_| false }
 }
 
 #[test]
@@ -814,13 +814,13 @@ fn a_unit_for_a_model_is_only_asked_for_if_models_are_on() {
         assert!(run.gaps.is_empty(), "{:?}", run.gaps);
         let asked = backend.prompts.lock().unwrap()[0].contains("`touched`");
         assert_eq!(asked, models);
-        run.wanted.is_some()
+        run.wanted
     };
     let unit = serde_json::json!({"name": "Queue", "touched": "items", "setters": ["Put", "Take"], "orders": [{"calls": ["Put", "Take"]}], "existed": true, "alone": true});
-    assert!(with(true, unit.clone()));
-    assert!(!with(false, unit));
-    assert!(!with(true, serde_json::Value::Null));
-    assert!(!with(true, serde_json::json!("not needed")));
+    assert!(with(true, unit.clone()).unwrap().is_some());
+    assert!(with(false, unit).unwrap().is_none());
+    assert!(with(true, serde_json::json!({"name": "clamp"})).unwrap().is_none());
+    assert!(with(true, serde_json::Value::Null).is_err() && with(true, serde_json::json!("not needed")).is_err());
 }
 
 /// The diff of a large change is only a list of its files.

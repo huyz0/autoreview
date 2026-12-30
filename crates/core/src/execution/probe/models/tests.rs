@@ -1,4 +1,4 @@
-use super::super::tests::{changed, go_env, judge, scripted, options};
+use crate::execution::probe::tests::{changed, go_env, judge, options, scripted};
 use super::*;
 
 const QUEUE: &str = "package demo\n\ntype Queue struct {\n\titems  []int\n\tclosed bool\n}\n\nfunc (q *Queue) Put(id int) bool {\n\tif q.closed {\n\t\treturn false\n\t}\n\tq.items = append(q.items, id)\n\treturn true\n}\n\nfunc (q *Queue) Take() int {\n\tif len(q.items) == 0 {\n\t\treturn 0\n\t}\n\tid := q.items[0]\n\tq.items = q.items[1:]\n\treturn id\n}\n\nfunc (q *Queue) Close() {\n\tq.closed = true\n\tq.items = nil\n}\n";
@@ -31,7 +31,7 @@ fn bug() -> String {
 
 fn wanted() -> Wanted {
     Wanted::read(serde_json::json!({"name": "Queue", "file": "queue.go", "setters": ["Put", "Take", "Close"], "state": "items, closed", "touched": "Close and the items",
-        "orders": [{"calls": ["Put", "Close", "Take"], "wrong": "gives the item"}], "existed": true, "alone": true})).unwrap()
+        "orders": [{"calls": ["Put", "Close", "Take"], "wrong": "gives the item"}], "existed": true, "alone": true})).unwrap().unwrap()
 }
 
 /// Runs a model of the queue whose `Close` is `closes` since the change, with these
@@ -73,18 +73,20 @@ fn a_difference_that_is_meant_or_no_bug_is_dismissed() {
         [
             &[draft(MODEL), meant("author", "items stay in a queue that is closed")],
             &[draft(MODEL), meant("queue.go:28", "Take gives what is left after Close.")],
-            &[draft(MODEL), explained("misuse", "", "")],
             &[draft(MODEL), bug(), judge(false)],
+            &[draft(MODEL), explained("misuse", "", ""), judge(false)],
             // Nobody wrote that, or what is written says nothing.
-            &[draft(MODEL), meant("author", "This is more consistent"), judge(false)],
-            &[draft(MODEL), meant("queue.go", "closed"), judge(false)],
-            &[draft(MODEL), meant("/etc/passwd", "root x 0 0 root"), judge(false)],
+            &[draft(MODEL), meant("author", "This is more consistent now"), judge(false)],
+            &[draft(MODEL), meant("queue.go", "q.closed = true"), judge(false)],
         ],
     );
     for (number, (run, prompts)) in runs.into_iter().flatten().enumerate() {
         assert_eq!(run.result.outcome, ProbeOutcome::Dismissed, "{:?}", run.result);
         assert!(run.findings.is_empty() && run.gaps.is_empty(), "{:?}", run.gaps);
-        assert_eq!(prompts.len(), if number < 3 { 2 } else { 3 }, "{number}: the judge is asked if nobody wrote that it is meant");
+        assert_eq!(prompts.len(), if number < 2 { 2 } else { 3 }, "{number}: the judge is asked if nobody wrote that it is meant");
+        let opinion = ["", "", "", "does what no caller may do: The author says so", "without a proof, that", "without a proof, that"][number];
+        assert!(prompts.last().unwrap().contains(opinion), "{number}");
+        assert_eq!(prompts.last().unwrap().contains("On this test it says"), number > 2, "{number}");
     }
 }
 
@@ -120,18 +122,22 @@ fn a_model_that_cannot_be_written_is_a_gap() {
 fn a_model_is_wanted_only_if_orders_of_calls_matter() {
     let order = |calls: &[&str]| serde_json::json!({"calls": calls, "wrong": "c"});
     let good = serde_json::json!({"name": "A", "touched": "the items", "setters": ["a", "b"], "orders": [order(&["a", "b"])], "existed": true, "alone": true});
-    assert_eq!(Wanted::read(good.clone()).unwrap().reason(), "the items; a, b: c");
+    assert_eq!(Wanted::read(good.clone()).unwrap().unwrap().reason(), "the items; a, b: c");
     let with = |key: &str, value: serde_json::Value| {
         let mut other = good.clone();
         other[key] = value;
         other
     };
-    let mut others = vec![serde_json::Value::Null, false.into(), "none".into(), serde_json::json!({}), with("existed", false.into()), with("alone", false.into())];
+    let mut others = vec![serde_json::json!({}), with("existed", false.into()), with("alone", false.into()), with("alone", serde_json::Value::Null)];
     others.extend([with("name", " ".into()), with("touched", "None.".into()), with("touched", serde_json::Value::Null)]);
     others.extend([with("setters", vec!["a"].into()), with("setters", vec!["a", " a"].into()), with("setters", vec!["a", "none"].into())]);
-    others.extend([with("orders", serde_json::json!([])), with("orders", vec![order(&["a"]), order(&["b"])].into()), with("orders", vec!["a, b"].into())]);
+    others.extend([with("orders", serde_json::json!([])), with("orders", vec![order(&["a"]), order(&["b"])].into())]);
     for value in others {
-        assert!(Wanted::read(value.clone()).is_none(), "{value}");
+        assert!(Wanted::read(value.clone()).unwrap().is_none(), "{value}");
+    }
+    assert!(Wanted::read(with("file", serde_json::Value::Null)).unwrap().is_some());
+    for value in [serde_json::Value::Null, false.into(), "none".into(), with("orders", vec!["a, b"].into())] {
+        assert!(Wanted::read(value.clone()).is_err(), "{value}");
     }
 }
 
@@ -149,11 +155,12 @@ fn a_quote_is_looked_up_in_what_the_change_leaves() {
     let files = [changed("a.py"), changed("gone.py"), changed("../outside.txt")];
     let change = Change { diff: "       - # The order\n       - # always counts.\n", files: &files, diff_about: &|_, _| String::new(), intent: Some("Drop the order\n\nNobody needs it.") };
     let is_written = |source: &str, quote: &str| session.is_written(&change, source, quote);
-    assert!(is_written("diff", "They are excluded from the hash") && is_written("a.py:1", "Items are kept"));
-    assert!(is_written("author", "nobody needs it") && is_written("README.md:1", "the queue is always sorted"));
+    assert!(is_written("diff", "They are excluded from the hash") && is_written("a.py:1", "Items are kept. They"));
+    assert!(is_written("author", "the order nobody needs it") && is_written("README.md:1", "the queue is always sorted"));
     assert!(!is_written("diff", "The queue is always sorted"), "that file is not named and not changed");
     assert!(!is_written("diff", "The order always counts"), "the change takes that out");
-    assert!(!is_written("a.py", "They are included") && !is_written("a.py", "x = 1"));
+    assert!(!is_written("a.py", "They are included in the hash") && !is_written("a.py", "from the hash"), "wrong, and too short");
+    assert!(!is_written("a.py", "from the hash.\nx = 1"), "code");
     assert!(!is_written("link.txt", "root of the computer") && !is_written("../outside.txt", "root of the computer"));
 }
 
@@ -166,4 +173,121 @@ fn an_answer_that_lacks_something_is_still_used() {
     assert_eq!(run.result.outcome, ProbeOutcome::Inconclusive, "{:?}", run.result);
     assert!(prompts[1].contains("queue.go"), "{}", prompts[1]);
     assert!(run.gaps[0].contains("which line"), "{:?}", run.gaps);
+}
+
+const PYTHON_QUEUE: &str = "import time\n\nclass Queue:\n    def __init__(self):\n        self.items, self.closed = [], False\n    def put(self, id):\n        if self.closed: return False\n        self.items.append(id)\n        return True\n    def take(self):\n        return self.items.pop(0) if self.items else 0\n    def close(self):\n        self.closed, self.items = True, []\n";
+const PYTHON_DRIVER: &str = "import os\nimport mod\n\ndef test_queue():\n    def autoreview_new():\n        return {'queue': mod.Queue(), 'result': 'nothing'}\n    def autoreview_step(unit, name, args):\n        if name == 'put': unit['result'] = 'accepted' if unit['queue'].put(int(args[0])) else 'refused'\n        elif name == 'take':\n            id = unit['queue'].take()\n            unit['result'] = f'gave({id})' if id else 'nothing'\n        elif name == 'close':\n            unit['queue'].close()\n            unit['result'] = 'nothing'\n        else: raise LookupError(name)\n    def autoreview_see(unit):\n        return [unit['result']]\n    AUTOREVIEW_LOOP\n";
+
+fn python_draft(model: &str, driver: &str) -> String {
+    fenced(serde_json::json!({
+        "skip": null, "reason": null, "intent": "Close closes the queue.", "model": model, "observe": ["result"],
+        "file": "test_queue.py", "mode": "create", "name": "test_queue", "code": driver,
+    }))
+}
+
+/// Runs a model of the queue of Python for a change of its texts. `None` without
+/// pytest or Qedo.
+#[cfg(unix)]
+fn run_python(old: &[(&str, &str)], new: &[(&str, &str)], options: &ProbeOptions<'_>, answers: &[String]) -> Option<(ModelRun, Vec<String>)> {
+    use crate::execution::any_test::tests::{python_env, write};
+
+    let (_scratch, mut env) = python_env().filter(|_| steps::is_installed())?;
+    env.config.run_timeout_sec = 6;
+    let with = |changes: &[(&str, &str)]| {
+        changes.iter().fold(PYTHON_QUEUE.to_string(), |code, (from, to)| {
+            assert!(code.contains(from), "{from}");
+            code.replace(from, to)
+        })
+    };
+    write(&env, &[Side::Base], "mod.py", &with(old));
+    write(&env, &[Side::Head], "mod.py", &with(&[old, new].concat()));
+    let backend = scripted(answers);
+    let change = Change { diff: "+++ b/mod.py\n", files: &[changed("mod.py")], diff_about: &|_, _| "the diff".into(), intent: Some("Taking from an empty queue gives two.") };
+    let wanted = Wanted { file: "mod.py".into(), ..wanted() };
+    let run = run_model(&backend, &env, &change, &wanted, TestLanguage::Go, options);
+    let prompts = backend.prompts.lock().unwrap().clone();
+    Some((run, prompts))
+}
+
+const KEEPS: (&str, &str) = ("self.closed, self.items = True, []", "self.closed = True");
+
+#[cfg(unix)]
+#[test]
+fn a_driver_that_makes_no_calls_is_corrected() {
+    let good = python_draft(MODEL, PYTHON_DRIVER);
+    for (from, to, said) in [("return {'queue'", "raise OSError('no config')\n        return {'queue'", "already a new unit isn't as the model says"), ("id = unit['queue'].take()", "os._exit(1)", "ends the whole test process")] {
+        let bad = python_draft(MODEL, &PYTHON_DRIVER.replace(from, to));
+        let Some((run, prompts)) = run_python(&[], &[KEEPS], &options(), &[bad.clone(), good.clone(), bug(), judge(true)]) else { return };
+        assert_eq!(run.result.outcome, ProbeOutcome::Caught, "{:?} {:?}", run.result, run.gaps);
+        assert!(prompts[1].contains(said), "{}", prompts[1]);
+        let (run, _) = run_python(&[], &[KEEPS], &options(), &vec![bad; 5]).unwrap();
+        assert_eq!(run.result.outcome, ProbeOutcome::Inconclusive, "{:?}", run.result);
+    }
+}
+
+/// Also if both are seen after the same call.
+#[cfg(unix)]
+#[test]
+fn a_difference_that_is_meant_hides_no_other() {
+    let two = ("self.items.pop(0) if self.items else 0", "self.items.pop(0) if self.items else 2");
+    let meant = explained("meant", "author", "Taking from an empty queue gives two");
+    let one = PYTHON_DRIVER.replace("int(args[0])", "1");
+    let model = MODEL.replace("put(id: 1..2)", "put(id: 1..1)");
+    let answers = [python_draft(&model, &one), meant.clone(), bug(), judge(true)];
+    let Some((run, prompts)) = run_python(&[], &[KEEPS, two], &options(), &answers) else { return };
+    assert_eq!(run.result.outcome, ProbeOutcome::Caught, "{:?} {:?}", run.result, run.gaps);
+    assert!(prompts[1].contains("`new, take`") && prompts[2].contains("`new, put 1, close, take`"), "{}", prompts[2]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_check_that_the_change_loses_is_seen() {
+    let raises = ("if self.closed: return False", "if self.closed: raise ValueError('closed')");
+    let answers = [python_draft(MODEL, PYTHON_DRIVER), python_draft(MODEL, PYTHON_DRIVER), bug(), judge(true)];
+    let Some((run, prompts)) = run_python(&[raises], &[("if self.closed: raise ValueError('closed')", "pass")], &options(), &answers) else { return };
+    assert_eq!(run.result.outcome, ProbeOutcome::Caught, "{:?} {:?}", run.result, run.gaps);
+    assert!(prompts[2].contains("raised ValueError: closed"), "{}", prompts[2]);
+    assert!(run.findings[0].message.contains("`raised ValueError: closed` before the change"), "{}", run.findings[0].message);
+}
+
+#[cfg(unix)]
+#[test]
+fn code_that_got_slow_or_hangs_is_run_with_fewer_calls() {
+    let slow = ("        return self.items.pop(0)", "        time.sleep(0.004)\n        return self.items.pop(0)");
+    let Some((run, _)) = run_python(&[], &[KEEPS, slow], &options(), &[python_draft(MODEL, PYTHON_DRIVER), bug(), judge(true)]) else { return };
+    assert_eq!(run.result.outcome, ProbeOutcome::Caught, "{:?} {:?}", run.result, run.gaps);
+    // What comes after a call without an end isn't known.
+    let hangs = ("        self.closed, self.items = True, []", "        while self.items: time.sleep(0.1)\n        self.closed = True");
+    let skip = fenced(serde_json::json!({"skip": true}));
+    let (run, prompts) = run_python(&[], &[hangs], &options(), &[python_draft(MODEL, PYTHON_DRIVER), bug(), skip]).unwrap();
+    assert!(prompts[1].contains(HANGS), "{}", prompts[1]);
+    assert_eq!(run.result.outcome, ProbeOutcome::Inconclusive, "{:?}", run.result);
+    assert!(run.gaps.iter().any(|gap| gap.contains("didn't run on the changed code")), "{:?}", run.gaps);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_answer_with_a_slip_is_asked_for_again() {
+    let slip = |answer: String| answer.replacen('{', "{,", 1);
+    let answers = [slip(python_draft(MODEL, PYTHON_DRIVER)), python_draft(MODEL, PYTHON_DRIVER), slip(bug()), "I can't.".into(), judge(false)];
+    let Some((run, prompts)) = run_python(&[], &[KEEPS], &options(), &answers) else { return };
+    // Nothing says where it is, and nothing else is missing.
+    assert!(prompts[1].contains("can't be read") && prompts[3].contains("can't be read"), "{}", prompts[1]);
+    assert_eq!(prompts.len(), 6, "the line is asked for after them: {:?}", run.gaps);
+}
+
+/// A model that is begun is not gone on with, and the review says so.
+#[cfg(unix)]
+#[test]
+fn a_model_ends_with_the_budget() {
+    let wrong = MODEL.replace("result = gave(id: items[0])", "result = gave(id: last(items))");
+    let spent = ProbeOptions { is_spent: &|_| true, ..options() };
+    let Some((run, prompts)) = run_python(&[], &[KEEPS], &spent, &[python_draft(&wrong, PYTHON_DRIVER)]) else { return };
+    assert_eq!((run.result.outcome, prompts.len()), (ProbeOutcome::Inconclusive, 1));
+    assert!(run.gaps[0].contains("the budget is used up"), "{:?}", run.gaps);
+    // The first difference is still looked at.
+    let two = ("else 0", "else 2");
+    let meant = explained("meant", "author", "Taking from an empty queue gives two");
+    let (run, prompts) = run_python(&[], &[KEEPS, two], &spent, &[python_draft(MODEL, PYTHON_DRIVER), meant]).unwrap();
+    assert_eq!((run.result.outcome, prompts.len()), (ProbeOutcome::Dismissed, 2), "{:?}", run.gaps);
 }

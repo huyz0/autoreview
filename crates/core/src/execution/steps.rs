@@ -633,7 +633,9 @@ impl Table {
                     runs = (follows && went[sequence] == Went::NotRun).then_some((sequence, step));
                 }
                 (Some("differs"), Some(at)) if runs == Some(at) => {
-                    went[at.0] = Went::Otherwise(at.1, parts.next().unwrap_or("").to_string());
+                    // The loop cuts it too, but the tested code can write here.
+                    let got = parts.next().unwrap_or("").chars().take(MOST_SEEN);
+                    went[at.0] = Went::Otherwise(at.1, got.map(|c| if c.is_control() { '?' } else { c }).collect());
                     runs = None;
                 }
                 (Some("end"), _) => {
