@@ -23,6 +23,9 @@ mod loops;
 
 pub use loops::{has_loop, with_loop, Loop, LOOP_MARKER};
 
+/// How to write a model, for an AI.
+pub const GUIDE: &str = include_str!("steps/guide.md");
+
 /// The most states and steps of a model, and the most lines of a table.
 const MOST_STATES: usize = 10_000;
 const MOST_EDGES: usize = 100_000;
@@ -31,6 +34,8 @@ pub const MOST_LINES: usize = 5000;
 const WALK: usize = 14;
 const TIME_LIMIT_SEC: u64 = 20;
 const MOST_OUTPUT: u64 = 64 << 20;
+/// The most calls of a sequence that a text names.
+const MOST_NAMED: usize = 50;
 /// All else could name a file, or has no meaning for calls in a fixed order.
 const ALLOWED: [&str; 7] = ["model", "const", "type", "var", "def", "action", "expect"];
 /// A call that no unit has. The test must not take it.
@@ -184,9 +189,10 @@ pub fn is_installed() -> bool {
     Command::new("qedo").arg("--version").stdin(std::process::Stdio::null()).output().is_ok_and(|output| output.status.success())
 }
 
-/// Why the text of a model has something that isn't allowed.
+/// Why the text of a model has something that isn't allowed. Qedo skips a `\r` at
+/// the start of a line, so only spaces and tabs make one that continues another.
 fn forbidden(model: &str) -> Option<String> {
-    let starts = model.lines().filter(|line| line.starts_with(|c: char| !c.is_whitespace() && !matches!(c, '#' | ')' | ']' | '}')));
+    let starts = model.lines().filter(|line| line.starts_with(|c: char| !matches!(c, ' ' | '\t' | '#' | ')' | ']' | '}')));
     let mut words = starts.map(|line| line.split(|c: char| !c.is_alphanumeric() && c != '_').next().unwrap_or(""));
     let word = words.find(|word| !ALLOWED.contains(word))?;
     Some(format!("A line starts with `{word}`, but only these declarations are allowed: {}.", ALLOWED.join(", ")))
@@ -372,8 +378,9 @@ impl Steps {
     pub fn sequence(&self, text: &str) -> Option<Sequence> {
         let calls = text.split(',').map(|call| call.split_whitespace().collect::<Vec<_>>().join(" "));
         let calls = calls.enumerate().filter(|(at, call)| !(*at == 0 && call == "new") && !call.is_empty());
+        let calls = calls.take(MOST_NAMED + 1);
         let sequence = Sequence(calls.map(|(_, call)| self.calls.iter().position(|known| *known == call)).collect::<Option<_>>()?);
-        self.try_path(&sequence).map(|_| sequence)
+        (sequence.0.len() <= MOST_NAMED && self.try_path(&sequence).is_some()).then_some(sequence)
     }
 
     /// Such as `push 1, pop`.

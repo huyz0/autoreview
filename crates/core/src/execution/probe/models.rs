@@ -9,7 +9,7 @@
 
 use std::fmt::Write as _;
 
-use super::super::steps::{self, has_loop, with_loop, Difference, Loop, Sequence, Steps, Table, Unusable, Went, LOOP_MARKER, MOST_LINES};
+use super::super::steps::{self, has_loop, with_loop, Difference, Loop, Sequence, Steps, Table, Unusable, Went, GUIDE, LOOP_MARKER, MOST_LINES};
 use super::*;
 use crate::execution::fix::is_test_file;
 use crate::execution::repro::run_on_base;
@@ -17,7 +17,6 @@ use crate::FileChange;
 
 const CHOOSER: &str = "You decide whether a code change is worth checking with a model of its states.";
 const MODELER: &str = "You write models of what code has to do, and small drivers that run the code by them.";
-const GUIDE: &str = include_str!("guide.md");
 /// How often the writer may correct what it wrote.
 const REVISIONS: u32 = 4;
 /// Once more for a model that the code before the change doesn't follow.

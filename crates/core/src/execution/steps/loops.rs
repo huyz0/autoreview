@@ -25,7 +25,7 @@ def autoreview_text(value):
 
 autoreview_out = open("RESULTS", "w", encoding="utf-8", errors="replace") #@file
 autoreview_first, autoreview_unit, autoreview_calls, autoreview_skip = None, None, [], False
-for autoreview_line, autoreview_row in enumerate(autoreview_steps.strip().split("\n"), 1):
+for autoreview_line, autoreview_row in enumerate(autoreview_steps.strip("\n").split("\n"), 1):
     autoreview_call, autoreview_expected = autoreview_row.split(" | ", 1)
     if autoreview_call == "new":
         autoreview_calls, autoreview_skip = [], False
@@ -43,9 +43,10 @@ for autoreview_line, autoreview_row in enumerate(autoreview_steps.strip().split(
         autoreview_got = " | ".join(map(autoreview_text, autoreview_see(autoreview_unit)))
     except Exception as autoreview_error:
         autoreview_got = f"raised {type(autoreview_error).__name__}: {autoreview_error}"
+    autoreview_got = autoreview_got.replace("\r", " ").replace("\n", " ")[:300]
     if autoreview_got != autoreview_expected:
         autoreview_skip = True
-        print("differs", autoreview_line, autoreview_got.replace("\n", " ")[:300], file=autoreview_out, flush=True) #@file
+        print("differs", autoreview_line, autoreview_got, file=autoreview_out, flush=True) #@file
         autoreview_first = autoreview_first or f"after new, {', '.join(autoreview_calls)}: expected {autoreview_expected}, got {autoreview_got}"
 print("end", file=autoreview_out, flush=True) #@file
 assert autoreview_first is None, autoreview_first
@@ -57,7 +58,7 @@ STEPS
 autoreviewOut, _ := autoreviewOS.Create("RESULTS") //@file
 autoreviewFirst, autoreviewCalls, autoreviewSkip := "", []string{}, false
 autoreviewUnit := autoreviewNew(t)
-for autoreviewLine, autoreviewRow := range strings.Split(strings.TrimSpace(autoreviewSteps), "\n") {
+for autoreviewLine, autoreviewRow := range strings.Split(strings.Trim(autoreviewSteps, "\n"), "\n") {
 	autoreviewParts := strings.SplitN(autoreviewRow, " | ", 2)
 	if autoreviewParts[0] == "new" {
 		autoreviewCalls, autoreviewSkip = nil, false
@@ -82,13 +83,18 @@ for autoreviewLine, autoreviewRow := range strings.Split(strings.TrimSpace(autor
 		}
 		seen := []string{}
 		for _, value := range autoreviewSee(autoreviewUnit) {
-			seen = append(seen, strings.ReplaceAll(strings.ReplaceAll(fmt.Sprint(value), " ", ","), "<nil>", "none"))
+			text, isText := value.(string)
+			if !isText {
+				text = strings.ReplaceAll(strings.ReplaceAll(fmt.Sprint(value), " ", ","), "<nil>", "none")
+			}
+			seen = append(seen, text)
 		}
 		return strings.Join(seen, " | ")
 	}()
+	autoreviewGot = fmt.Sprintf("%.300s", strings.ReplaceAll(strings.ReplaceAll(autoreviewGot, "\r", " "), "\n", " "))
 	if autoreviewGot != autoreviewParts[1] {
 		autoreviewSkip = true
-		fmt.Fprintln(autoreviewOut, "differs", autoreviewLine+1, strings.ReplaceAll(fmt.Sprintf("%.300s", autoreviewGot), "\n", " ")) //@file
+		fmt.Fprintln(autoreviewOut, "differs", autoreviewLine+1, autoreviewGot) //@file
 		if autoreviewFirst == "" {
 			autoreviewFirst = fmt.Sprintf("after new, %s: expected %s, got %s", strings.Join(autoreviewCalls, ", "), autoreviewParts[1], autoreviewGot)
 		}
@@ -107,7 +113,7 @@ let mut autoreview_out = std::fs::File::create("RESULTS").unwrap(); //@file
 use std::io::Write as _; //@file
 let (mut autoreview_first, mut autoreview_calls, mut autoreview_skip) = (None, Vec::new(), false);
 let mut autoreview_unit = None;
-for (autoreview_line, autoreview_row) in autoreview_steps.trim().lines().enumerate() {
+for (autoreview_line, autoreview_row) in autoreview_steps.trim_matches('\n').split('\n').enumerate() {
     let (autoreview_call, autoreview_expected) = autoreview_row.split_once(" | ").unwrap();
     if autoreview_call == "new" {
         autoreview_calls.clear();
@@ -134,9 +140,10 @@ for (autoreview_line, autoreview_row) in autoreview_steps.trim().lines().enumera
         let text = why.downcast_ref::<String>().map(|text| text.as_str());
         format!("panicked: {}", text.or(why.downcast_ref::<&str>().copied()).unwrap_or(""))
     });
+    let autoreview_got: String = autoreview_got.replace('\r', " ").replace('\n', " ").chars().take(300).collect();
     if autoreview_got != autoreview_expected {
         autoreview_skip = true;
-        writeln!(autoreview_out, "differs {} {}", autoreview_line + 1, autoreview_got.replace('\n', " ").chars().take(300).collect::<String>()).unwrap(); //@file
+        writeln!(autoreview_out, "differs {} {}", autoreview_line + 1, autoreview_got).unwrap(); //@file
         if autoreview_first.is_none() {
             autoreview_first = Some(format!("after new, {}: expected {autoreview_expected}, got {autoreview_got}", autoreview_calls.join(", ")));
         }
@@ -151,7 +158,7 @@ if let Some(autoreview_first) = autoreview_first {
 const JAVASCRIPT: &str = r#"const autoreviewSteps = `
 STEPS
 `
-const autoreviewFs/*any*/ = (process/*asany*/).getBuiltinModule('node:fs') //@file
+const autoreviewFs/*any*/ = (process/*asany*/).getBuiltinModule ? (process/*asany*/).getBuiltinModule('node:fs') : await import('node:fs') //@file
 autoreviewFs.writeFileSync('RESULTS', '') //@file
 const autoreviewText = (value/*any*/)/*string*/ =>
   value === undefined || value === null ? 'none' : Array.isArray(value) ? `[${value.map(autoreviewText).join(',')}]` : String(value)
@@ -160,7 +167,7 @@ let autoreviewUnit/*any*/ = null
 let autoreviewCalls/*any*/ = []
 let autoreviewSkip = false
 let autoreviewLine = 0
-for (const autoreviewRow of autoreviewSteps.trim().split('\n')) {
+for (const autoreviewRow of autoreviewSteps.slice(1, -1).split('\n')) {
   autoreviewLine += 1
   const autoreviewBar = autoreviewRow.indexOf(' | ')
   const autoreviewCall = autoreviewRow.slice(0, autoreviewBar)
@@ -186,9 +193,10 @@ for (const autoreviewRow of autoreviewSteps.trim().split('\n')) {
   } catch (error/*any*/) {
     autoreviewGot = `threw ${error}`
   }
+  autoreviewGot = autoreviewGot.replace(/[\r\n]/g, ' ').slice(0, 300)
   if (autoreviewGot !== autoreviewExpected) {
     autoreviewSkip = true
-    autoreviewFs.appendFileSync('RESULTS', `differs ${autoreviewLine} ${autoreviewGot.replace(/\s+/g, ' ').slice(0, 300)}\n`) //@file
+    autoreviewFs.appendFileSync('RESULTS', `differs ${autoreviewLine} ${autoreviewGot}\n`) //@file
     autoreviewFirst = autoreviewFirst || `after new, ${autoreviewCalls.join(', ')}: expected ${autoreviewExpected}, got ${autoreviewGot}`
   }
 }
@@ -210,6 +218,16 @@ pub enum Loop<'a> {
 /// Whether there is a loop for a language.
 pub fn has_loop(language: TestLanguage) -> bool {
     !matches!(language, TestLanguage::Java | TestLanguage::Kotlin)
+}
+
+/// `table` as it stands between the quotes of its text. What code gave can have any
+/// character.
+fn written(table: &str, language: TestLanguage) -> String {
+    match language {
+        TestLanguage::Go => table.replace('`', "` + \"`\" + `"),
+        TestLanguage::JavaScript | TestLanguage::TypeScript => table.replace('\\', "\\\\").replace('`', "\\`").replace("${", "\\${"),
+        _ => table.replace('\\', "\\\\").replace('"', "\\\""),
+    }
 }
 
 /// `code` with the loop over `table` in the place of the marker, or why not.
@@ -252,14 +270,17 @@ pub fn with_loop(code: &str, language: TestLanguage, table: &str, kind: Loop<'_>
         made.push_str(&line);
         made.push('\n');
     }
-    let mut whole = String::new();
+    if language == TestLanguage::Go && !code.lines().any(|line| line.starts_with("package ")) {
+        return Err("In Go the driver needs a file of its own, which starts with its package.".into());
+    }
+    let (mut whole, mut has_import) = (String::new(), results.is_none());
     for line in code.lines() {
         if is_marker(line) {
             let indent = &line[..line.len() - line.trim_start().len()];
             for line in made.lines() {
                 // The table is a text, so its lines get no indent.
                 match line {
-                    "STEPS" => whole.push_str(table.trim_end()),
+                    "STEPS" => whole.push_str(&written(table.trim_end_matches('\n'), language)),
                     line if line.is_empty() || line.starts_with(['"', '`']) => whole.push_str(line),
                     line => {
                         whole.push_str(indent);
@@ -272,8 +293,9 @@ pub fn with_loop(code: &str, language: TestLanguage, table: &str, kind: Loop<'_>
         }
         whole.push_str(line);
         whole.push('\n');
-        if language == TestLanguage::Go && results.is_some() && line.starts_with("package ") {
+        if language == TestLanguage::Go && !has_import && line.starts_with("package ") {
             whole.push_str("\nimport autoreviewOS \"os\"\n");
+            has_import = true;
         }
     }
     Ok(whole)

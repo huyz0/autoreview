@@ -240,6 +240,39 @@ fn javascript_drivers_run() {
     check_language(TestLanguage::JavaScript, JAVASCRIPT, "unit.n = 0;", "if (unit.n === 2) throw new Error('two'); unit.n = 0;");
 }
 
+/// The test that is kept has what the old code gave, which can have any character.
+#[test]
+fn a_kept_test_can_have_any_text() {
+    let steps = counter();
+    let reset = steps.calls.iter().position(|call| call == "reset").unwrap();
+    let codes = [
+        (TestLanguage::Python, PYTHON.replace("0, 'reset'", r#"0, """a"b'c`d\\e${f}\n g """"#)),
+        (TestLanguage::Go, GO.replace("0, \"reset\"", r#"0, "a\"b'c`d\\e${f}\n g ""#)),
+        (TestLanguage::Rust, RUST.replace(r#"unit.last = "reset""#, r#"unit.last = "a\"b'c`d\\e${f}\n g ""#)),
+        (TestLanguage::JavaScript, JAVASCRIPT.replace("unit.last = 'reset'", r#"unit.last = 'a"b\'c`d\\e${f}\n g '"#)),
+    ];
+    for (language, code) in codes {
+        let table = steps.table(vec![Sequence(vec![reset])], false);
+        let Some(went) = went(language, &code, &table) else { continue };
+        let Went::Otherwise(1, got) = &went[0] else { panic!("{language:?}: {went:?}") };
+        assert_eq!(got, r#"0 | a"b'c`d\e${f}  g "#, "{language:?}");
+        let text = steps.table_of(&table.sequences[0], got);
+        let kept = with_loop(&code, language, &text, Loop::Fails).unwrap();
+        let (passed, output) = start(language, &kept).unwrap();
+        assert!(passed, "{language:?}: {output}");
+    }
+}
+
+#[test]
+fn a_go_driver_has_a_file_of_its_own() {
+    let table = "new | 0\n";
+    let problem = with_loop("func TestIt(t *testing.T) {\n\tAUTOREVIEW_LOOP\n}\n", TestLanguage::Go, table, Loop::Fails);
+    assert!(problem.unwrap_err().contains("package"));
+    let text = GO.replace("type unit", "/*\npackage it\n*/\ntype unit");
+    let code = with_loop(&text, TestLanguage::Go, table, Loop::Writes(Path::new("/tmp/x"))).unwrap();
+    assert_eq!(code.matches("import autoreviewOS").count(), 1);
+}
+
 #[test]
 fn a_test_that_does_not_compare_is_found() {
     let steps = counter();
@@ -267,7 +300,7 @@ fn a_run_that_is_stopped_fails_where_it_stood() {
 #[test]
 fn only_declarations_that_name_no_file_are_allowed() {
     assert_eq!(forbidden("# use \"x\"\nmodel \"m\"\nvar x: 0..1 = 0\naction a:\n    x = 1\n"), None);
-    for bad in ["use \"/etc/passwd\" as x", "refines \"x\"", "actor A:", "check:", "@bind x"] {
+    for bad in ["use \"/etc/passwd\" as x", "refines \"x\"", "actor A:", "check:", "@bind x", "\ruse \"x\" as x", "\u{a0}use \"x\" as x"] {
         assert!(forbidden(&format!("model \"m\"\n{bad}\n")).is_some(), "{bad}");
     }
 }
@@ -308,7 +341,7 @@ fn models_are_checked_and_read() {
     if !is_installed() {
         return;
     }
-    let guide = include_str!("../probe/guide.md").split("```").nth(1).unwrap();
+    let guide = GUIDE.split("```").nth(1).unwrap();
     let steps = read(guide, &["result"]).unwrap();
     assert!(steps.states() > 5 && steps.calls.contains(&"give 2".to_string()), "{steps:?}");
     let start = "model \"m\"\nvar x: 0..2 = 0\nvar s: set of 0..1 = {}\n";
