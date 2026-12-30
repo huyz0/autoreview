@@ -15,7 +15,8 @@ This covers features, skills, instruction files, setup steps and docs.
   other common agents too.
 - If something works with one agent only, say so in the docs.
 
-In this repository, instructions go in this file; `CLAUDE.md` only imports it.
+In this repository, instructions go in this file. `CLAUDE.md` and `GEMINI.md`
+only import it, because Claude Code and Gemini CLI look for those names.
 A skill goes in `.agents/skills/<name>/`, with a file of the same name and
 description in `.claude/skills/<name>/` that points to it. A test compares them.
 
@@ -24,7 +25,7 @@ description in `.claude/skills/<name>/` that points to it. A test compares them.
 ```sh
 cargo build --workspace --tests
 cargo test --workspace
-cargo clippy --workspace --tests
+cargo clippy --workspace --tests -- -D warnings
 ```
 
 - The whole test suite takes long. While you work, run the tests of what you

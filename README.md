@@ -455,8 +455,10 @@ and the evidence needed to expand them.
 This repo ships three skills in `.agents/skills/`, the folder that Codex,
 Cursor, GitHub Copilot, Gemini CLI and others share. Claude Code finds them
 through short files in `.claude/skills/`. For another agent, ask it to read the
-`SKILL.md`. To use the skills in your own project, copy their folders from
-`.agents/skills/` to the same place there, or to `.claude/skills/` for Claude Code:
+`SKILL.md`. An agent that reads both folders may list a skill twice, and either
+entry leads to the same text. To use the skills in your own project, copy all
+three folders, which link to each other, from `.agents/skills/` to the same
+place there, or to `.claude/skills/` for Claude Code:
 
 - [`running-reviews`](.agents/skills/running-reviews/SKILL.md) — run a
   review and act on it: interpret the report, explain why a finding fired,
@@ -466,11 +468,12 @@ through short files in `.claude/skills/`. For another agent, ask it to read the
   recurring pattern into a new deterministic rule, with the DSL reference
   and the validate/register workflow.
 - [`discover-invariants`](.agents/skills/discover-invariants/SKILL.md) — find
-  conventions in `AGENTS.md`, `CLAUDE.md`, project skills, related docs, and
-  enforced contracts in code or configuration, for a path or a topic.
+  conventions in the instruction files and skills of any coding agent, related
+  docs, and enforced contracts in code or configuration, for a path or a topic.
 
-Name the skill in your request, or use your agent's shortcut:
-`$discover-invariants` in Codex, `/discover-invariants` in Claude Code.
+Name the skill in your request, such as "use discover-invariants". Some agents
+also have a shortcut, such as `$discover-invariants` in Codex and
+`/discover-invariants` in Claude Code, Cursor and Copilot CLI.
 Repository-wide discovery looks across architecture, technology choices,
 runtime behavior, and quality requirements. It groups supported candidates
 by category and shows their rule, path and language conditions, reason, and
@@ -677,7 +680,7 @@ revision-pinned CI evidence, see [Review Spring changes](docs/spring-review.md).
 ```
 cargo build --workspace --tests
 cargo test --workspace
-cargo clippy --workspace --tests
+cargo clippy --workspace --tests -- -D warnings
 ```
 
 Tests that depend on `ast-grep`, `golangci-lint`, or npm skip themselves cleanly
