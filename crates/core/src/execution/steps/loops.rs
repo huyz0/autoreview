@@ -41,7 +41,9 @@ for autoreview_line, autoreview_row in enumerate(autoreview_steps.strip("\n").sp
             autoreview_name, *autoreview_args = autoreview_call.split(" ")
             autoreview_step(autoreview_unit, autoreview_name, autoreview_args)
         autoreview_got = " | ".join(map(autoreview_text, autoreview_see(autoreview_unit)))
-    except Exception as autoreview_error:
+    except KeyboardInterrupt:
+        raise
+    except BaseException as autoreview_error:  # also what pytest.fail raises
         autoreview_got = f"raised {type(autoreview_error).__name__}: {autoreview_error}"
     autoreview_got = "".join(one if one.isprintable() else "?" for one in autoreview_got[:300])
     if autoreview_got != autoreview_expected:
@@ -53,7 +55,7 @@ assert autoreview_first is None, autoreview_first
 "#;
 
 /// The unit is made for each sequence in a scope of its own, as only the driver knows
-/// its type.
+/// its type. It is also a goroutine of its own, which is all that `t.Fatal` ends.
 const GO: &str = r#"autoreviewSteps := `
 STEPS
 `
@@ -87,10 +89,15 @@ for _, autoreviewPart := range strings.Split(strings.TrimRight(autoreviewSteps, 
 		}
 		return false
 	}
-	func() {
+	autoreviewDone := make(chan bool)
+	go func() {
+		defer close(autoreviewDone)
+		autoreviewEnded := false
 		defer func() {
 			if why := recover(); why != nil {
 				autoreviewFits(fmt.Sprint("panicked: ", why))
+			} else if !autoreviewEnded {
+				autoreviewFits("ended by t.Fatal or panic(nil)")
 			}
 		}()
 		fmt.Fprintln(autoreviewOut, "at", autoreviewLine+1) //@file
@@ -112,7 +119,9 @@ for _, autoreviewPart := range strings.Split(strings.TrimRight(autoreviewSteps, 
 			call := strings.Fields(strings.SplitN(autoreviewRows[autoreviewAt], " | ", 2)[0])
 			autoreviewStep(autoreviewUnit, call[0], call[1:])
 		}
+		autoreviewEnded = true
 	}()
+	<-autoreviewDone
 	autoreviewLine += len(autoreviewRows)
 }
 fmt.Fprintln(autoreviewOut, "end") //@file
@@ -286,10 +295,7 @@ pub fn with_loop(code: &str, language: TestLanguage, table: &str, kind: Loop<'_>
         made.push_str(&line);
         made.push('\n');
     }
-    if language == TestLanguage::Go && !code.lines().any(|line| line.starts_with("package ")) {
-        return Err("In Go the driver needs a file of its own, which starts with its package.".into());
-    }
-    let (mut whole, mut has_import, mut in_comment) = (String::new(), results.is_none(), false);
+    let (mut whole, mut has_package, mut in_comment) = (String::new(), false, false);
     for line in code.lines() {
         if is_marker(line) {
             let indent = &line[..line.len() - line.trim_start().len()];
@@ -309,15 +315,21 @@ pub fn with_loop(code: &str, language: TestLanguage, table: &str, kind: Loop<'_>
         }
         whole.push_str(line);
         whole.push('\n');
-        if language == TestLanguage::Go && !has_import && !in_comment && line.starts_with("package ") {
-            whole.push_str("\nimport autoreviewOS \"os\"\n");
-            has_import = true;
+        if language == TestLanguage::Go && !has_package && !in_comment && line.starts_with("package ") {
+            if results.is_some() {
+                whole.push_str("\nimport autoreviewOS \"os\"\n");
+            }
+            has_package = true;
         }
         in_comment = match (line.rfind("/*"), line.rfind("*/")) {
+            _ if !in_comment && line.trim_start().starts_with("//") => false,
             (Some(begins), ends) => ends.is_none_or(|ends| ends < begins),
             (None, Some(_)) => false,
             (None, None) => in_comment,
         };
+    }
+    if language == TestLanguage::Go && !has_package {
+        return Err("In Go the driver needs a file of its own, which starts with its package.".into());
     }
     Ok(whole)
 }

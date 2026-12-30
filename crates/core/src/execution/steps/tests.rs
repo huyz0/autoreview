@@ -271,6 +271,23 @@ fn a_unit_that_can_not_be_made_is_a_difference() {
     }
 }
 
+#[test]
+fn what_ends_a_test_ends_only_its_sequence() {
+    let steps = counter();
+    let reset = steps.calls.iter().position(|call| call == "reset").unwrap();
+    let table = steps.table(vec![Sequence(vec![reset]), Sequence(vec![(reset + 1) % 3])], false);
+    let codes = [
+        (TestLanguage::Python, PYTHON.replace("unit['n'], unit['last'] = 0, 'reset'", "raise SystemExit('boom')"), "SystemExit"),
+        (TestLanguage::Go, GO.replace("last string\n", "last string\n\tt *testing.T\n").replace("\"nothing\"}", "\"nothing\", t}").replace("u.n, u.last = 0, \"reset\"", "u.t.Fatal()"), "t.Fatal"),
+        (TestLanguage::Go, GO.replace("u.n, u.last = 0, \"reset\"", "panic(nil)"), "nil"),
+    ];
+    for (language, code, why) in codes {
+        let Some(all) = went(language, &code, &table) else { continue };
+        assert!(matches!(&all[0], Went::Otherwise(1, got) if got.contains(why)), "{language:?}: {all:?}");
+        assert_eq!(all[1], Went::AsExpected);
+    }
+}
+
 /// The test that is kept has what the old code gave, which can have any character.
 #[test]
 fn a_kept_test_can_have_any_text() {
@@ -300,7 +317,7 @@ fn a_go_driver_has_a_file_of_its_own() {
     let problem = with_loop("func TestIt(t *testing.T) {\n\tAUTOREVIEW_LOOP\n}\n", TestLanguage::Go, table, Loop::Fails);
     assert!(problem.unwrap_err().contains("package"));
     let text = GO.replace("type unit", "/*\npackage it\n*/\ntype unit");
-    let text = format!("/* Of the\npackage this\n*/\n{text}");
+    let text = format!("// Of a/*.go\n/* Of the\npackage this\n*/\n{text}");
     let code = with_loop(&text, TestLanguage::Go, table, Loop::Writes(Path::new("/tmp/x"))).unwrap();
     assert_eq!(code.matches("package main\n\nimport autoreviewOS").count(), 1);
     assert_eq!(code.matches("import autoreviewOS").count(), 1);
@@ -313,6 +330,11 @@ fn a_test_that_does_not_compare_is_found() {
     let lazy = PYTHON.replace("[unit['n'], unit['last']]", "autoreview_expected.split(' | ')");
     if let Some(all) = went(TestLanguage::Python, &lazy, &table) {
         assert!(matches!(table.compares(&all, &["n".into(), "last".into()]), Compares::No(why) if why.contains("compare `n`")));
+    }
+    // Also if another value is wrong.
+    let copies = PYTHON.replace("[unit['n'], unit['last']]", "[autoreview_expected.split(' | ')[0], unit['last'].replace('added', 'more')]");
+    if let Some(all) = went(TestLanguage::Python, &copies, &table) {
+        assert!(matches!(table.compares(&all, &["n".into(), "last".into()]), Compares::No(why) if why.contains("compare `n`")), "{all:?}");
     }
     let polite = PYTHON.replace("raise LookupError(name)", "pass");
     if let Some(all) = went(TestLanguage::Python, &polite, &table) {

@@ -242,9 +242,12 @@ pub fn read_model(model: &str, observed: &[String], config: &ExecutionConfig) ->
     if check.states > MOST_STATES || check.steps > MOST_EDGES {
         return Err(Unusable::Model(too_large(&format!("{MOST_STATES} states or {MOST_EDGES} steps"))));
     }
-    if !check.all_hold || !check.incomplete.is_empty() {
-        let plain = qedo(dir.path(), &["check", "--time-limit", &limit, "--max-states", &states, "model.qed"], config)?;
-        return Err(Unusable::Model(format!("Qedo finds that the model doesn't keep its own rules, or can't follow all of it:\n{}", said(&plain))));
+    if check.all_hold && !check.incomplete.is_empty() {
+        return Err(Unusable::Model(too_large(&format!("Qedo can check in {TIME_LIMIT_SEC} seconds"))));
+    }
+    if !check.all_hold {
+        let plain = qedo(dir.path(), &["check", "--time-limit", &limit, "--max-states", &states, "--no-symmetry", "model.qed"], config)?;
+        return Err(Unusable::Model(format!("Qedo finds that the model doesn't keep its own rules:\n{}", said(&plain))));
     }
     let run = qedo(dir.path(), &["tests", "--cover", "transitions", "--max", "1000000", "model.qed"], config)?;
     match serde_json::from_slice::<Generated>(&run.output.stdout) {
@@ -528,6 +531,7 @@ impl Steps {
     /// For each state the last call of a shortest way there, with the state before it,
     /// and how many calls the farthest state needs. The states in the order of the
     /// number of calls.
+    #[allow(clippy::type_complexity)]
     fn shortest(&self) -> (Vec<Option<(usize, usize)>>, usize, Vec<usize>) {
         let (mut last, mut depth) = (vec![None; self.seen.len()], vec![0; self.seen.len()]);
         let (mut order, mut at) = (vec![0], 0);
@@ -655,17 +659,23 @@ impl Table {
         self.checks_from < self.sequences.len()
     }
 
+    fn not_compared(&self, number: usize, observed: &[String]) -> String {
+        format!("The test doesn't compare `{}`: it takes a wrong value there for what the code gives.", observed[number - self.checks_from])
+    }
+
     /// Whether the test looks at what it is told, by the sequences that must fail.
     pub fn compares(&self, went: &[Went], observed: &[String]) -> Compares {
         let mut is_known = self.has_checks();
-        for number in self.checks_from..self.sequences.len() {
+        for (number, went) in went.iter().enumerate().skip(self.checks_from) {
             let is_unknown_call = number + 1 == self.sequences.len();
-            match &went[number] {
+            match went {
+                // The wrong value came back from the test, so it doesn't look at the code.
+                Went::Otherwise(_, got) if !is_unknown_call && got.contains(CHANGED) => return Compares::No(self.not_compared(number, observed)),
                 Went::Otherwise(step, _) if *step == self.last_step(number) => {}
                 // It ended before the wrong value, or before all of it.
                 Went::Otherwise(..) | Went::NotRun => is_known = false,
                 Went::AsExpected if is_unknown_call => return Compares::No(format!("The test takes the call `{UNKNOWN}`, which doesn't exist, without an error. It must throw, panic or raise for a call that it doesn't know.")),
-                Went::AsExpected => return Compares::No(format!("The test doesn't compare `{}`: it went well with a wrong value there.", observed[number - self.checks_from])),
+                Went::AsExpected => return Compares::No(self.not_compared(number, observed)),
             }
         }
         if is_known { Compares::Yes } else { Compares::Unknown }
