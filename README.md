@@ -401,7 +401,7 @@ with `files` or `ignores` are refused, and a threshold is only accepted for a
 finding about design. Successful drafts are saved as unregistered packs
 under `.autoreview/rules/drafts/`. Review their scope before registering one.
 A threshold rule changes the corresponding repository-wide metric.
-See the [rule DSL reference](.claude/skills/authoring-rules/reference/rule-dsl.md)
+See the [rule DSL reference](.agents/skills/authoring-rules/reference/rule-dsl.md)
 for supported rule kinds.
 
 ### Replay rules and opt into a merge gate
@@ -431,7 +431,7 @@ for the comparison and replay commits. [Suite format and gate criteria](docs/aut
 JavaScript and TypeScript analysis and triage recognize JSX, TSX, and
 module extensions such as `.mjs` and `.mts`. Rules with
 `language: TypeScript` also run on TSX. Use `language: Tsx` to target only
-TSX. [DSL reference](.claude/skills/authoring-rules/reference/rule-dsl.md)
+TSX. [DSL reference](.agents/skills/authoring-rules/reference/rule-dsl.md)
 
 Rust call-sequence helper tracking follows supported explicit imports and
 unambiguous `crate::`, `self::`, and `super::` module aliases, and supported
@@ -452,20 +452,31 @@ and the evidence needed to expand them.
 
 ## Driving autoreview from a coding agent
 
-This repo ships two skills under `.claude/skills/`, picked up automatically
-by any agent harness that reads them:
+This repo ships three skills in `.agents/skills/`:
 
-- [`running-reviews`](.claude/skills/running-reviews/SKILL.md) — run a
+- [`running-reviews`](.agents/skills/running-reviews/SKILL.md) — run a
   review and act on it: interpret the report, explain why a finding fired,
   apply a suggested patch, and record verdicts without corrupting the
   rule-learning loop.
-- [`authoring-rules`](.claude/skills/authoring-rules/SKILL.md) — turn a
+- [`authoring-rules`](.agents/skills/authoring-rules/SKILL.md) — turn a
   recurring pattern into a new deterministic rule, with the DSL reference
   and the validate/register workflow.
+- [`discover-invariants`](.agents/skills/discover-invariants/SKILL.md) — find
+  conventions in the instruction files and skills of any coding agent, related
+  docs, and enforced contracts in code or configuration, for a path or a topic.
 
-In Codex, use [`$discover-invariants`](.agents/skills/discover-invariants/SKILL.md)
-with a path or topic to find conventions in `AGENTS.md`, `CLAUDE.md`, project
-skills, related docs, and enforced contracts in code or configuration.
+Codex, Cursor, GitHub Copilot, Gemini CLI and others find them there. Claude Code
+finds them through short files in `.claude/skills/`. An agent that reads both
+folders may list a skill twice, and either entry leads to the same text. If your
+agent reads neither, ask it to read the skill's `SKILL.md`.
+
+To use the skills in your own project, copy all three folders, which link to each
+other, from `.agents/skills/` to the same place there, or to `.claude/skills/`
+for Claude Code.
+
+Name the skill in your request, such as "use discover-invariants". Some agents
+also have a shortcut, such as `$discover-invariants` in Codex and
+`/discover-invariants` in Claude Code, Cursor and Copilot CLI.
 Repository-wide discovery looks across architecture, technology choices,
 runtime behavior, and quality requirements. It groups supported candidates
 by category and shows their rule, path and language conditions, reason, and
@@ -489,7 +500,7 @@ optional `index.md` can group sources by subsystem for discovery. For a large
 PR archive, search the archive by subsystem, issue, or changed path and export
 the relevant sources into the directory.
 
-For discovery in Codex, give the directory alongside the repository scope.
+For discovery, give your coding agent the directory alongside the repository scope.
 For example, ask “Discover storage invariants using the evidence in
 `D:\review-context\storage`.” Discovery can read sources in batches and check
 which historical decisions still apply to the reviewed revision.
@@ -672,7 +683,7 @@ revision-pinned CI evidence, see [Review Spring changes](docs/spring-review.md).
 ```
 cargo build --workspace --tests
 cargo test --workspace
-cargo clippy --workspace --tests
+cargo clippy --workspace --tests -- -D warnings
 ```
 
 Tests that depend on `ast-grep`, `golangci-lint`, or npm skip themselves cleanly

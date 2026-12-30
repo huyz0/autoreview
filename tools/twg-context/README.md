@@ -20,5 +20,5 @@ point-in-time copies.
 For a large archive, select PRs by subsystem, Jira issue, or changed path before
 exporting. For a diff review, retain the most relevant sections and use
 `autoreview diff --context-dir /tmp/storage-context`. For invariant discovery,
-give the directory and the subsystem to the discovery workflow in Codex. Use
+give the directory and the subsystem to the [`discover-invariants`](../../.agents/skills/discover-invariants/SKILL.md) skill in your coding agent. Use
 a local directory outside the source repo for internal material.
