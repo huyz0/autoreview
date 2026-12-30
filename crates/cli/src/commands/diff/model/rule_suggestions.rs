@@ -70,7 +70,11 @@ pub(in super::super) fn suggest(run: &ReviewRun<'_>, review: &mut ModelReview, r
         credentials,
     };
     let mut usage = Usage::default();
-    let (mut tested, asked) = reuse_saved(&saved::load(&run.options.repo_root), &suggester, candidates, findings, !run.options.no_finding_details);
+    let (saved, unreadable) = saved::load_all(&run.options.repo_root);
+    if !run.options.no_finding_details {
+        unreadable.iter().for_each(|why| println!("  [note] {}", one_line(why)));
+    }
+    let (mut tested, asked) = reuse_saved(&saved, &suggester, candidates, findings, !run.options.no_finding_details);
     if !asked.is_empty() {
         println!("\n  [rules] checking whether a fixed rule could report {} finding(s) of the model", asked.len());
     }
@@ -121,7 +125,7 @@ fn reuse_saved(saved: &[Suggestion], suggester: &Suggester<'_>, candidates: Vec<
         if let Some(earlier) = saved.iter().find(|earlier| earlier.finding_id() == finding.id) {
             match suggester.recheck(&earlier.draft, finding) {
                 Ok(rule) => tested.push((index, rule)),
-                Err(why) => note(format!("the one in {} does not pass any more: {why:#}", earlier.folder())),
+                Err(why) => note(format!("the one in {} does not pass any more. Delete it for a new one. {why:#}", earlier.folder())),
             }
         } else if asked.len() == MAX_ASKED {
             // Only what costs nothing is still of use.

@@ -39,6 +39,8 @@ if "Draft one Autoreview YAML rule" in prompt:
     if mode == "hidden":
         fix = fix.replace("to);\n }", "to); // \x1b[2J\n }")
     text = fix + "```yaml\n" + rule % ("copyAll" if "matches nothing" in prompt or mode in ("bad-diff", "old-side", "taken", "withdrawn") else "other") + "```"
+    if mode in ("own patch", "hidden title"):
+        text = "```yaml\n" + rule % "copyAll" + "```" if mode == "own patch" else text.replace("other(", "copyAll(")
     if mode == "withdrawn" and "tested and refused" in prompt:
         text = "```text\nINEXPRESSIBLE: it reports correct code\n```"
     if mode == "taken" and "already has a rule" in prompt:
@@ -56,6 +58,10 @@ else:
         }]
         if mode == "old-side":
             findings[0]["location"]["side"] = "old"
+        if mode == "own patch":
+            findings[0]["suggestion"] = {"description": "d", "safety": "needs-review", "patch": "--- a/copy.js\n+++ b/copy.js\n@@ -1,3 +1,3 @@\n export function save(from, to) {\n-  copyAll(from, from);\n+  copyAll(from, to);\n }\n"}
+        if mode == "hidden title":
+            findings[0]["title"] += "\u200e"
         if mode == "elsewhere":
             findings[0]["location"]["path"] = "copy2.js"
         if mode == "twice":
@@ -303,7 +309,8 @@ fn a_suggestion_is_saved_in_the_repository_and_outlives_the_reports() {
     // Without the reports.
     review.config = tempfile::tempdir().unwrap();
     let (explained, _) = review.run(&["explain", &id]);
-    assert!(explained.contains("copy-onto-itself"), "{explained}");
+    assert!(explained.contains("has another version now") && explained.contains("are one"), "{explained}");
+    assert!(review.start(&["rules", "draft", &id, "--run", "another"]).1.is_some());
     let (saved, asked) = review.run(&["rules", "draft", &id, "--run", report["runId"].as_str().unwrap()]);
     assert!(asked.is_empty() && saved.contains("Drafted pattern rule 'copy-onto-itself'"), "{saved}");
     let draft = std::fs::read_dir(root.join(".autoreview/rules/drafts")).unwrap().next().unwrap().unwrap().path();
@@ -332,14 +339,18 @@ fn a_suggestion_is_only_saved_where_it_belongs() {
         match case {
             "off" => std::fs::write(review.repo.path().join(".autoreview/config.yaml"), "ruleSuggestions:\n  save: false\n").unwrap(),
             "link" => std::os::unix::fs::symlink(outside.path(), &folder).unwrap(),
-            _ => std::fs::create_dir(&folder).unwrap(),
+            _ => {
+                std::fs::create_dir(&folder).unwrap();
+                std::fs::write(folder.join(".gitignore"), "").unwrap();
+            }
         }
         let (printed, _, report) = review.review(&[]);
         assert!(report["findings"][0]["meta"]["ruleDraft"].is_object(), "{case}: {printed}");
         assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0);
         assert_eq!(printed.contains("could not be saved"), case == "link", "{printed}");
         assert_eq!(folder.join("copy-onto-itself/rule.yaml").exists(), case == "team");
-        assert!(!folder.join(".gitignore").exists());
+        let ignore = std::fs::read_to_string(folder.join(".gitignore"));
+        assert_eq!(ignore.is_ok_and(|text| text.is_empty()), case == "team");
     }
 }
 
@@ -353,4 +364,74 @@ fn nothing_is_saved_in_a_bare_repository() {
     let (printed, _, report) = review.review(&[]);
     assert!(report["findings"][0]["meta"]["ruleDraft"].is_object(), "{printed}");
     assert!(!bare.path().join(".autoreview").exists() && !printed.contains("could not be saved"), "{printed}");
+}
+
+#[test]
+fn a_saved_rule_keeps_the_fix_that_it_was_tested_on() {
+    for mode in ["own patch", "hidden title"] {
+        let Some(mut review) = Review::new() else { return };
+        review.mode = mode;
+        let (printed, asked, _) = review.review(&[]);
+        assert!(asked == "first\n" && printed.contains("suggested rules: 1 saved"), "{mode}: {printed}");
+        // The next time, the model finds the same and suggests no fix.
+        review.mode = "";
+        let (printed, asked, report) = review.review(&[]);
+        assert!(asked.is_empty() && report["findings"][0]["meta"]["ruleDraft"]["fix"].is_string(), "{mode}: {printed}");
+        let (saved, _) = review.run(&["rules", "draft", report["findings"][0]["id"].as_str().unwrap()]);
+        assert!(saved.contains("With the suggested fix, the rule no longer reports them"), "{mode}: {saved}");
+    }
+}
+
+#[test]
+fn files_that_a_pull_request_brings_do_no_harm() {
+    let Some(mut review) = Review::new() else { return };
+    let (_, _, report) = review.review(&[]);
+    let id = report["findings"][0]["id"].as_str().unwrap();
+    let dir = review.repo.path().join(".autoreview/rules/suggested/copy-onto-itself");
+    let (record, rule) = (std::fs::read_to_string(dir.join("suggestion.json")).unwrap(), std::fs::read_to_string(dir.join("rule.yaml")).unwrap());
+    review.config = tempfile::tempdir().unwrap();
+    for (from, to) in [("\"claude-code\"", "\"\\u001b[2J\""), ("id: copy-onto-itself", "id: \\u001b[2J")] {
+        assert!(record.contains(from), "{record}");
+        std::fs::write(dir.join("suggestion.json"), record.replace(from, to)).unwrap();
+        assert!(!review.start(&["explain", id]).0.contains('\u{1b}'));
+        assert!(review.start(&["rules", "draft", id]).1.is_some());
+    }
+    // A harmless rule in the one file, and another one in the other.
+    std::fs::write(dir.join("suggestion.json"), record.replace("copyAll($A, $A)", "harmless($A)")).unwrap();
+    let (explained, _) = review.run(&["explain", id]);
+    assert!(explained.contains("copyAll($A, $A)") && !explained.contains("harmless"), "{explained}");
+
+    // One that reports everything doesn't stop the search for a better one.
+    let everything = rule.replace("id: copy-onto-itself", "id: everything").replace("pattern: copyAll($A, $A)", "kind: program");
+    std::fs::write(dir.join("rule.yaml"), everything).unwrap();
+    std::fs::write(dir.join("suggestion.json"), record.replace(id, "f-0123456789abcdef")).unwrap();
+    let many: Vec<_> = (0..21).map(|number| (format!("many{number}.js"), "a();\n")).collect();
+    let many: Vec<_> = many.iter().map(|(name, text)| (name.as_str(), *text)).collect();
+    review.repo.commit(&many, "many");
+    review.repo.commit(&[("copy.js", GOOD)], "good");
+    review.repo.commit(&[("copy.js", &GOOD.replace("(from, to);", "(from, from);"))], "copy");
+    let (printed, asked, _) = review.review(&[]);
+    assert!(!asked.is_empty(), "{printed}");
+}
+
+#[test]
+fn a_commit_that_is_gone_is_replaced_unless_a_team_shares_the_file() {
+    let Some(mut review) = Review::new() else { return };
+    let (_, _, report) = review.review(&[]);
+    let file = review.repo.path().join(".autoreview/rules/suggested/copy-onto-itself/suggestion.json");
+    let record = std::fs::read_to_string(&file).unwrap();
+    let gone = record.replace(report["target"]["commits"]["head"].as_str().unwrap(), &"1".repeat(40));
+    assert_ne!(gone, record);
+    std::fs::write(&file, &gone).unwrap();
+    review.config = tempfile::tempdir().unwrap();
+    let (_, error, _) = review.start(&["rules", "draft", report["findings"][0]["id"].as_str().unwrap()]);
+    assert!(error.unwrap().contains("isn't in this clone, fetch it first"));
+
+    let git = |args: &[&str]| assert!(std::process::Command::new("git").args(args).current_dir(review.repo.path()).status().unwrap().success());
+    git(&["add", "--force", file.to_str().unwrap()]);
+    let (_, asked, _) = review.review(&[]);
+    assert_eq!((asked.as_str(), std::fs::read_to_string(&file).unwrap()), ("", gone));
+    git(&["rm", "--quiet", "--cached", file.to_str().unwrap()]);
+    review.review(&[]);
+    assert!(!std::fs::read_to_string(&file).unwrap().contains(&"1".repeat(40)));
 }

@@ -12,7 +12,7 @@ use std::path::Path;
 use autoreview_schema::{Finding, FindingSourceKind, RuleDraft};
 
 use super::history::history_dir_for;
-use super::rule_draft::saved::find_reported;
+use super::rule_draft::saved::{find_reported, load_for};
 
 fn print_finding_summary(finding: &Finding) {
     println!(
@@ -217,7 +217,10 @@ pub fn run_explain(repo_root: &Path, finding_id: &str) -> anyhow::Result<()> {
                 finding.source.aspect.as_deref().unwrap_or("unknown"),
                 finding.source.backend.as_deref().unwrap_or("unknown"),
             );
-            if let Some(draft) = RuleDraft::of(&finding) {
+            if let Some(edited) = load_for(repo_root, finding_id).filter(|saved| saved.is_edited()) {
+                println!("\nA review suggested a fixed rule for it, and {} has another version now. To test that one and take it over, read it and run `autoreview rules draft {finding_id}`.", edited.folder());
+                print_definition_text("edited after the review", &edited.draft.yaml);
+            } else if let Some(draft) = RuleDraft::of(&finding) {
                 println!("\nIt could be a fixed rule. {} It isn't used until you add it. To take it over, read it and run `{}`.", draft.summary(), RuleDraft::command(finding_id, &run_id));
                 print_definition_text("drafted by a model", &draft.yaml);
                 if let Some(fix) = &draft.fix {

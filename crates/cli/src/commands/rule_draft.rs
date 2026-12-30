@@ -50,7 +50,7 @@ pub(crate) fn run(
         println!("The fix that was saved for this finding is not used: {err:#}");
     }
     let invariant_record = invariant.map(|id| super::invariants::saved::saved_candidate(repo, id)).transpose()?;
-    let bad_commit = resolve_commit(repo, finding_commit(&finding.location, &target)?)?;
+    let bad_commit = resolve_commit(repo, finding_commit(&finding.location, &target)?).context("the commit that was reviewed isn't in this clone, fetch it first")?;
     let bad = checkout_snapshot(repo, &bad_commit)?;
     let fixed = fixed
         .map(|reference| resolve_commit(repo, reference))
@@ -86,10 +86,10 @@ pub(crate) fn run(
     };
     // One that the review tested, so that it needs no model again.
     // The one in the repository is the same, or the user edited it.
-    let in_repo = saved::load(repo).into_iter().find(|saved| saved.finding_id() == finding_id);
+    let in_repo = saved::load_for(repo, finding_id);
     let edited = in_repo.as_ref().filter(|saved| saved.is_edited()).map(|saved| saved.folder());
     let saved = in_repo.map(|saved| saved.draft).or(RuleDraft::of(&finding)).filter(|_| proposal.is_none() && invariant.is_none());
-    let saved = match saved.map(|saved| case.check(&Proposal { yaml: saved.yaml, fix: saved.fix })) {
+    let saved = match saved.map(|saved| case.recheck(&saved)) {
         // A new one isn't what someone wants who works on this one.
         Some(Err(why)) if edited.is_some() => return Err(why.context(format!("the edited rule in {} does not pass", edited.unwrap_or_default()))),
         Some(Err(why)) => {
@@ -295,6 +295,17 @@ impl Case<'_> {
     /// is nothing to apply it to.
     fn needs_fix(&self) -> bool {
         self.clean.is_none() && self.suggested.is_none() && self.finding.location.side == Side::New
+    }
+
+    /// Tests a rule again that passed before. A model that reports the finding
+    /// again can suggest no fix or a worse one, and then the earlier one counts.
+    fn recheck(&self, saved: &RuleDraft) -> anyhow::Result<(Draft, TestedOn)> {
+        let proposal = Proposal { yaml: saved.yaml.clone(), fix: saved.fix.clone() };
+        let checked = self.check(&proposal);
+        if checked.is_ok() || self.clean.is_some() || self.suggested.is_none() || saved.fix.is_none() {
+            return checked;
+        }
+        Case { suggested: None, ..*self }.check(&proposal)
     }
 
     fn check(&self, proposal: &Proposal) -> anyhow::Result<(Draft, TestedOn)> {

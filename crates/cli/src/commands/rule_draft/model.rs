@@ -112,7 +112,7 @@ impl Author<'_> {
 
 /// `text` without what a terminal would obey. A model can write that, led by
 /// the code that it reads.
-fn visible(text: &str) -> String {
+pub(super) fn visible(text: &str) -> String {
     text.chars().map(|c| if is_hidden(c) && c != '\n' { ' ' } else { c }).collect()
 }
 

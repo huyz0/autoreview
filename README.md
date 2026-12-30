@@ -425,7 +425,11 @@ the reports in the cache are:
   reports the mistake.
 - Delete the folder of a rule that you don't want.
 - On a CI machine, keep the folder as an artifact, or commit it. To use a
-  suggestion from there, copy its folder to the same place in your clone.
+  suggestion from there, copy its folder to the same place in your clone. The
+  reviewed commit has to be in the clone too. By default, `actions/checkout`
+  checks out a merge commit for a pull request that only GitHub has, so either
+  check out the head of the pull request there, or run
+  `git fetch origin <commit>` with the commit in `suggestion.json`.
   `actions/upload-artifact` leaves out folders that start with a dot unless you
   set `include-hidden-files: true`.
 - A review of a bare repository saves none. `save: false` under

@@ -14,7 +14,7 @@ use super::super::credentials::Credentials;
 use super::model::{readable, Author};
 use super::saved::is_free;
 use super::suggested_fix::fix_of;
-use super::{ensure_new, overlaps, prepare, prompt_evidence, reach, scan, source_at, write_pack, Case, Draft, Proposal, TestedOn};
+use super::{ensure_new, overlaps, prepare, prompt_evidence, reach, scan, source_at, write_pack, Case, Draft, TestedOn};
 
 /// A rule that matches more places than this is about a habit, not a mistake.
 const MAX_OTHER_PLACES: usize = 20;
@@ -72,7 +72,7 @@ impl Suggester<'_> {
     /// Tests a rule again that an earlier review suggested for `finding`.
     pub(crate) fn recheck(&self, saved: &RuleDraft, finding: &Finding) -> anyhow::Result<TestedRule> {
         let (case, _) = self.prepare(finding)?;
-        let (draft, tested_on) = case.check(&Proposal { yaml: saved.yaml.clone(), fix: saved.fix.clone() }).map_err(readable)?;
+        let (draft, tested_on) = case.recheck(saved).map_err(readable)?;
         self.accept(&case, draft, tested_on)
     }
 
@@ -80,7 +80,11 @@ impl Suggester<'_> {
     pub(crate) fn is_covered(&self, saved: &RuleDraft, finding: &Finding) -> bool {
         let language = rule_language(&finding.location.path);
         let draft = language.and_then(|language| prepare(&saved.yaml, finding, language).ok());
-        draft.is_some_and(|draft| reports(&draft, self.root, finding).unwrap_or(false))
+        draft.is_some_and(|draft| {
+            // One that reports everything says nothing about this mistake.
+            let is_narrow = || draft.kind != "pattern" || reach::other_places(&draft, language.unwrap_or(Language::Rust), &finding.location, self.root).is_ok_and(|places| places.len() <= MAX_OTHER_PLACES);
+            draft.kind != "threshold" && reports(&draft, self.root, finding).unwrap_or(false) && is_narrow()
+        })
     }
 
     fn prepare<'a>(&'a self, finding: &'a Finding) -> anyhow::Result<(Case<'a>, serde_json::Value)> {

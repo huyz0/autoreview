@@ -2,17 +2,19 @@
 //! outlive the reports in the cache of a machine. They have a folder of their
 //! own that Git ignores, and nothing in it is used as a rule.
 
-use std::io::{ErrorKind, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use anyhow::{ensure, Context};
 use autoreview_core::rule_factory::{rule_store_directory, validate_rule_path_id};
-use autoreview_schema::{Finding, ReviewReport, ReviewTarget, RuleDraft, FIX_META_KEY, RULE_DRAFT_META_KEY};
+use autoreview_schema::{Finding, PatchSafety, ReviewReport, ReviewTarget, RuleDraft};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use super::super::credentials::Credentials;
 use super::super::history::find_finding_with_target;
-use super::super::revision::resolve_commit;
+use super::super::revision::{git_bytes, resolve_commit};
+use super::model::visible;
 use super::suggest::is_plain;
 
 /// In the repository, with one folder for each rule.
@@ -34,7 +36,8 @@ struct Record {
 pub(crate) struct Suggestion {
     dir: PathBuf,
     record: Record,
-    /// With the text that is in the file now. The user may have edited it.
+    /// With the text that is in the file now, which the user may have edited,
+    /// and always with the fix that the rule was tested on.
     pub(crate) draft: RuleDraft,
 }
 
@@ -50,8 +53,12 @@ impl Suggestion {
 
     /// Its folder, from the root of the repository.
     pub(crate) fn folder(&self) -> String {
-        format!("{FOLDER}/{}", self.dir.file_name().unwrap_or_default().to_string_lossy())
+        shown(&self.dir)
     }
+}
+
+fn shown(dir: &Path) -> String {
+    format!("{FOLDER}/{}", visible(&dir.file_name().unwrap_or_default().to_string_lossy()))
 }
 
 /// `None` if a part of the path is a link, which could lead anywhere.
@@ -61,41 +68,67 @@ fn folder(repo: &Path) -> Option<PathBuf> {
 }
 
 fn read_file(path: &Path) -> anyhow::Result<String> {
-    let meta = path.symlink_metadata()?;
-    ensure!(meta.is_file() && meta.len() <= MAX_FILE_BYTES, "{} is not a regular file of up to 1 MiB", path.display());
-    Ok(std::fs::read_to_string(path)?)
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let meta = path.symlink_metadata().with_context(|| format!("it has no {name}"))?;
+    ensure!(meta.is_file() && meta.len() <= MAX_FILE_BYTES, "{name} is not a regular file of up to 1 MiB");
+    std::fs::read_to_string(path).with_context(|| format!("{name} can't be read"))
 }
 
 fn read(dir: &Path) -> anyhow::Result<Suggestion> {
-    ensure!(dir.symlink_metadata()?.is_dir(), "{} is not a folder", dir.display());
-    let record: Record = serde_json::from_str(&read_file(&dir.join(SUGGESTION))?)?;
-    let draft = RuleDraft::of(&record.finding).context("the suggestion has no rule")?;
-    let draft = RuleDraft { yaml: read_file(&dir.join(RULE))?, ..draft };
-    // It is printed, and a team can share these files.
-    let finding = &record.finding;
-    let texts = [&draft.rule_id, &draft.yaml, &finding.id, &finding.title, &finding.message, &finding.location.path, &record.run_id];
-    ensure!(texts.into_iter().chain(&draft.fix).all(|text| is_plain(text)), "the suggestion has characters that can't be seen");
-    validate_rule_path_id(&record.run_id)?;
+    ensure!(dir.symlink_metadata()?.is_dir(), "it is not a folder");
     validate_rule_path_id(&dir.file_name().unwrap_or_default().to_string_lossy())?;
+    let record: Value = serde_json::from_str(&read_file(&dir.join(SUGGESTION))?)?;
+    let yaml = read_file(&dir.join(RULE))?;
+    // They are printed, and a pull request can bring any files.
+    ensure!(is_plain(&yaml) && all_texts(&record, &is_plain), "it has characters that can't be seen");
+    let record: Record = serde_json::from_value(record)?;
+    validate_rule_path_id(&record.run_id)?;
+    let draft = RuleDraft::of(&record.finding).context("it has no rule")?;
+    let patch = record.finding.suggestion.as_ref().and_then(|suggestion| suggestion.patch.clone());
+    let draft = RuleDraft { yaml, fix: draft.fix.or(patch), ..draft };
     Ok(Suggestion { dir: dir.into(), record, draft })
 }
 
-/// All that can be read, by the names of their folders.
-pub(crate) fn load(repo: &Path) -> Vec<Suggestion> {
-    let Some(entries) = folder(repo).and_then(|folder| std::fs::read_dir(folder).ok()) else { return Vec::new() };
-    let mut dirs: Vec<_> = entries.flatten().map(|entry| entry.path()).collect();
+/// Whether `check` holds for every text in `value`, also for the keys.
+fn all_texts(value: &Value, check: &dyn Fn(&str) -> bool) -> bool {
+    match value {
+        Value::String(text) => check(text),
+        Value::Array(items) => items.iter().all(|item| all_texts(item, check)),
+        Value::Object(fields) => fields.iter().all(|(key, item)| check(key) && all_texts(item, check)),
+        _ => true,
+    }
+}
+
+/// By the names of their folders, and what can't be read with the reason.
+pub(crate) fn load_all(repo: &Path) -> (Vec<Suggestion>, Vec<String>) {
+    let entries = folder(repo).and_then(|folder| std::fs::read_dir(folder).ok());
+    let mut dirs: Vec<_> = entries.into_iter().flatten().flatten().map(|entry| entry.path()).collect();
+    // Such as `.gitignore`, and what an interrupted review left.
+    dirs.retain(|dir| !dir.file_name().unwrap_or_default().to_string_lossy().starts_with('.'));
     dirs.sort();
-    dirs.iter().filter_map(|dir| read(dir).ok()).collect()
+    let (mut suggestions, mut unreadable) = (Vec::new(), Vec::new());
+    for dir in dirs {
+        match read(&dir) {
+            Ok(suggestion) => suggestions.push(suggestion),
+            Err(why) => unreadable.push(format!("{} is not used: {}", shown(&dir), visible(&format!("{why:#}")))),
+        }
+    }
+    (suggestions, unreadable)
+}
+
+/// The one for a finding.
+pub(crate) fn load_for(repo: &Path, finding_id: &str) -> Option<Suggestion> {
+    load_all(repo).0.into_iter().find(|saved| saved.finding_id() == finding_id)
 }
 
 /// A finding from the reports on this machine, or else from the suggestions in
-/// the repository.
+/// the repository. A suggestion from another run than `run` doesn't count.
 pub(in crate::commands) fn find_reported(repo: &Path, history: &Path, id: &str, run: Option<&str>) -> anyhow::Result<Option<(Finding, ReviewTarget, String)>> {
     let reported = find_finding_with_target(history, id, run);
     if let Ok(Some(_)) = reported {
         return reported;
     }
-    match load(repo).into_iter().find(|saved| saved.finding_id() == id) {
+    match load_for(repo, id).filter(|saved| run.is_none_or(|run| run == saved.record.run_id)) {
         Some(Suggestion { record, .. }) => Ok(Some((record.finding, record.target, record.run_id))),
         None => reported,
     }
@@ -113,10 +146,11 @@ pub(in crate::commands) fn save_suggested(repo: &Path, report: &ReviewReport, cr
     if suggested.is_empty() {
         return;
     }
-    let earlier = load(repo);
+    let (earlier, _) = load_all(repo);
     let mut count = 0;
     for (finding, draft) in suggested {
-        match save(repo, report, finding, &draft, &earlier, credentials) {
+        let known = earlier.iter().find(|saved| saved.finding_id() == finding.id);
+        match save(repo, report, finding, draft, known, credentials) {
             Ok(()) => count += 1,
             Err(why) => println!("  [note] a suggested rule is only in the report, as it could not be saved in {FOLDER}: {why:#}"),
         }
@@ -126,42 +160,57 @@ pub(in crate::commands) fn save_suggested(repo: &Path, report: &ReviewReport, cr
     }
 }
 
-fn save(repo: &Path, report: &ReviewReport, finding: &Finding, draft: &RuleDraft, earlier: &[Suggestion], credentials: &Credentials) -> anyhow::Result<()> {
-    let known = earlier.iter().find(|saved| saved.finding_id() == finding.id);
-    if let Some(saved) = known {
-        // The file can be the user's by now, and in a commit.
-        let commits = saved.record.target.commits.as_ref();
-        if commits.is_some_and(|commits| resolve_commit(repo, &commits.head).is_ok()) {
-            return Ok(());
-        }
+fn save(repo: &Path, report: &ReviewReport, finding: &Finding, draft: RuleDraft, known: Option<&Suggestion>, credentials: &Credentials) -> anyhow::Result<()> {
+    if known.is_some_and(|saved| is_current(repo, saved)) {
+        return Ok(());
     }
-    let record = record(report, finding);
-    let patch = record.finding.suggestion.iter().flat_map(|suggestion| [Some(&suggestion.description), suggestion.patch.as_ref()]).flatten();
-    let texts = [&finding.title, &finding.message, &finding.location.snippet].into_iter().chain(patch);
-    ensure!(!texts.into_iter().any(|text| credentials.shown_in_rule(&finding.location.path, text)), "the finding shows a credential");
+    let rule = draft.yaml.clone();
+    let rule_id = draft.rule_id.clone();
+    let record = serde_json::to_value(record(report, finding, draft))?;
+    ensure!(all_texts(&record, &is_plain), "it has characters that can't be seen");
+    ensure!(all_texts(&record, &|text| !credentials.shown_in_rule(&finding.location.path, text)), "it shows a credential");
+    let record = serde_json::to_string_pretty(&record)?;
 
-    let is_new = repo.join(FOLDER).symlink_metadata().is_err();
     let folder = rule_store_directory(repo, &["suggested"])?;
-    if is_new {
-        let ignore = "# Rules that reviews suggested. To commit them, empty this file and commit it too.\n*\n";
-        write(&folder, ".gitignore", ignore)?;
+    if folder.join(".gitignore").symlink_metadata().is_err() {
+        write(&folder, ".gitignore", "# Rules that reviews suggested. To commit them, empty this file and commit it too.\n*\n")?;
     }
-    let suggestion = serde_json::to_string_pretty(&record)?;
     if let Some(saved) = known {
-        return write(&saved.dir, SUGGESTION, &suggestion);
+        return write(&saved.dir, SUGGESTION, &record);
     }
-    ensure!(is_free(repo, &draft.rule_id, &finding.id), "another suggestion has its name");
-    let dir = rule_store_directory(repo, &["suggested", &draft.rule_id])?;
-    write(&dir, RULE, &draft.yaml)?;
-    write(&dir, SUGGESTION, &suggestion)
+    ensure!(is_free(repo, &rule_id, &finding.id), "another suggestion has its name");
+    // Never half of it.
+    let new = tempfile::tempdir_in(&folder)?;
+    write(new.path(), RULE, &rule)?;
+    write(new.path(), SUGGESTION, &record)?;
+    set_mode(new.path(), 0o755)?;
+    std::fs::rename(new.path(), folder.join(&rule_id))?;
+    Ok(())
 }
 
-/// Without what only matters on this machine or in the report.
-fn record(report: &ReviewReport, finding: &Finding) -> Record {
-    let mut finding = finding.clone();
-    if let Some(meta) = &mut finding.meta {
-        meta.retain(|key, _| [RULE_DRAFT_META_KEY, FIX_META_KEY].contains(&key.as_str()));
+/// Whether the files are to stay as they are: the user can have edited them,
+/// or a team shares them. If not, the commit in them is gone from here.
+fn is_current(repo: &Path, saved: &Suggestion) -> bool {
+    let commits = saved.record.target.commits.as_ref();
+    let is_there = commits.is_some_and(|commits| resolve_commit(repo, &commits.head).is_ok());
+    let file = saved.dir.join(SUGGESTION);
+    is_there || git_bytes(repo, &["ls-files", "-z", "--", &file.to_string_lossy()]).is_ok_and(|tracked| !tracked.is_empty())
+}
+
+/// Only what it takes to show the rule and to test it again. The rest can hold
+/// paths of this machine, or what a build printed.
+fn record(report: &ReviewReport, finding: &Finding, draft: RuleDraft) -> Record {
+    let mut finding = Finding { related_locations: None, tags: None, meta: None, ..finding.clone() };
+    for text in [&mut finding.title, &mut finding.message, &mut finding.location.snippet] {
+        *text = visible(text);
     }
+    // With a fix of its own, the rule wasn't tested on this one.
+    finding.suggestion = finding.suggestion.filter(|_| draft.fix.is_none()).map(|suggestion| autoreview_schema::Suggestion {
+        description: visible(&suggestion.description),
+        safety: PatchSafety::NeedsReview,
+        ..suggestion
+    });
+    draft.attach(&mut finding);
     Record { run_id: report.run_id.clone(), target: ReviewTarget { repo_root: ".".into(), ..report.target.clone() }, finding }
 }
 
@@ -169,14 +218,15 @@ fn record(report: &ReviewReport, finding: &Finding) -> Record {
 fn write(dir: &Path, name: &str, text: &str) -> anyhow::Result<()> {
     let mut file = tempfile::NamedTempFile::new_in(dir)?;
     file.write_all(text.as_bytes())?;
+    set_mode(file.path(), 0o644)?;
+    file.persist(dir.join(name)).map_err(|err| err.error)?;
+    Ok(())
+}
+
+/// Files for a moment are only for their owner.
+#[cfg_attr(not(unix), allow(unused_variables))]
+fn set_mode(path: &Path, mode: u32) -> std::io::Result<()> {
     #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        file.as_file().set_permissions(std::fs::Permissions::from_mode(0o644))?;
-    }
-    file.persist(dir.join(name)).map_err(|err| match err.error.kind() {
-        ErrorKind::IsADirectory => anyhow::anyhow!("{name} is a folder"),
-        _ => err.error.into(),
-    })?;
+    std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(mode))?;
     Ok(())
 }
