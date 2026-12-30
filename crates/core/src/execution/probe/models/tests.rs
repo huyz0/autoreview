@@ -268,12 +268,13 @@ fn code_that_got_slow_or_hangs_is_run_with_fewer_calls() {
 #[cfg(unix)]
 #[test]
 fn an_answer_with_a_slip_is_asked_for_again() {
+    let place = fenced(serde_json::json!({"path": "mod.py", "line": 13, "snippet": "        self.closed = True"}));
     let slip = |answer: String| answer.replacen('{', "{,", 1);
-    let answers = [slip(python_draft(MODEL, PYTHON_DRIVER)), python_draft(MODEL, PYTHON_DRIVER), slip(bug()), "I can't.".into(), judge(false)];
+    let answers = [slip(python_draft(MODEL, PYTHON_DRIVER)), python_draft(MODEL, PYTHON_DRIVER), slip(bug()), "I can't.".into(), place, judge(false)];
     let Some((run, prompts)) = run_python(&[], &[KEEPS], &options(), &answers) else { return };
-    // Nothing says where it is, and nothing else is missing.
     assert!(prompts[1].contains("can't be read") && prompts[3].contains("can't be read"), "{}", prompts[1]);
-    assert_eq!(prompts.len(), 6, "the line is asked for after them: {:?}", run.gaps);
+    // The second slip loses only the opinion on the difference, so the judge decides alone.
+    assert_eq!((run.result.outcome, prompts.len()), (ProbeOutcome::Dismissed, 6), "{:?} {:?}", run.result, run.gaps);
 }
 
 /// A model that is begun is not gone on with, and the review says so.
