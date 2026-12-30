@@ -292,7 +292,11 @@ def review_direction(run, case, direction, lock):
             good, bad = sides(repo, record, record["parent"])
             commits = two_commits(repo, (good, bad) if direction == "bug" else (bad, good), project)
             caches = args.workdir.resolve() / "caches" / case["repo"].replace("/", "__")
-            problem = INSTALL[case["language"]](Sandbox(project, caches), test_files(record))
+            sandbox = Sandbox(project, caches)
+            problem = INSTALL[case["language"]](sandbox, test_files(record))
+            if not problem and case.get("prepare"):
+                code, text = sandbox.run(case["prepare"], timeout=900)
+                problem = None if code == 0 else text
         if problem:
             raise NotStarted(f"can't be installed: {problem[-1400:]}")
         # They can name programs to start and a place to push to.
@@ -305,7 +309,7 @@ def review_direction(run, case, direction, lock):
         write_programs(project.parent / "bin", RECORDER.replace("SETTINGS", repr(settings)))
         # autoreview's own limits add up to three hours, if every test takes all of its time.
         stages = "qedo" if args.models_only else "probe" if args.probes_only else "repro,fix" if args.fixes else "repro" if args.repro_only else "repro,probe"
-        report, output = review(args, project, commits, caches, ["--tier", "deep", "--execute", stages], timeout=4 * 3600)
+        report, output = review(args, project, commits, caches, ["--tier", "deep", "--execute", stages], timeout=4 * 3600, settings=case.get("execution"))
         (files / "output.txt").write_text(output, encoding="utf-8")
         (files / "report.json").write_text(json.dumps(report), encoding="utf-8")
     result.update(calls_of(files), seconds=round(time.monotonic() - started))
