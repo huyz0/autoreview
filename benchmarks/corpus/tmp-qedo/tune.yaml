@@ -1,0 +1,67 @@
+cases:
+- repo: streamich/memfs
+  commit: ede0f4ff774f8ceb0f5c0ba2650a7ce0bd39c118
+  language: TypeScript/JavaScript
+  split: train
+  bug: Closing a file whose volume was reset before the asynchronous close ran fails with EBADF.
+  shows: src/__tests__/volume.test.ts::volume Volume .reset() Open streams should not be affected
+- repo: rust-itertools/itertools
+  commit: e800c65c16b5c25fcb2d309a067261a79c955c29
+  language: Rust
+  split: train
+  bug: fold and rfold of flatten_ok take the buffered item of the other end in the wrong place after an iterator that goes on after None.
+  shows: tests/specializations.rs::flatten_ok_fold_with_buffered_back_and_outer_gap
+- repo: TanStack/store
+  commit: 84fdd68092e7452971e878ad67a5a2657d128caa
+  language: TypeScript/JavaScript
+  split: train
+  bug: An async atom loses its dependencies when it settles, and the answer of an older call can replace that of a newer one.
+  shows: packages/store/tests/async-atom.test.ts::async atoms can recover after rejection when its input changes
+- repo: TanStack/store
+  commit: a67af73703c412dfd1897b7e5228a55662dedbe2
+  language: TypeScript/JavaScript
+  split: train
+  bug: A computed atom whose getter throws loses its subscriptions, so nobody hears when it recovers.
+  shows: packages/store/tests/computed-errors.test.ts::computed atom errors caches an initial error and notifies a new subscriber when the getter recovers
+- repo: TanStack/store
+  commit: e06c28cbdf3514c4edd5dfc29c4d05e396363605
+  language: TypeScript/JavaScript
+  split: train
+  bug: What an observer reads during a notification becomes a dependency of its subscription.
+  shows: packages/store/tests/observer-isolation.test.ts::Subscription dependency isolation computed sources retain their dependencies without observer reads
+- repo: smallvec/smallvec
+  commit: 3d6420055440aff5657d4fc38d4031736a36af76
+  language: Rust
+  split: train
+  bug: When the items don't fit in the capacity, extend doesn't count the item that made it grow, so items are skipped.
+  shows: src/lib.rs::tests::test_collect_with_spill
+- repo: smallvec/smallvec
+  commit: 1bd2dbce81d9b58214bbbf5de30323017705d5a8
+  language: Rust
+  split: train
+  bug: append doesn't set the new length, so the moved items are lost.
+  shows: src/lib.rs::tests::test_append
+- repo: TanStack/store
+  commit: 84dc3eb3fac116fdf5c2a527b017a44e848be6f3
+  language: TypeScript/JavaScript
+  split: train
+  bug: A mutable atom that the graph marks as dirty is updated without a value and becomes undefined.
+  shows: packages/store/tests/store.test.ts::store mutable store should ignore internal no-arg updates
+- repo: graphql-hive/graphql-yoga
+  commit: 9294289db7063889059ac16ef130480d42997e8a
+  language: TypeScript/JavaScript
+  split: train
+  bug: Cancelling a multipart or event stream before it has started throws, as there is no iterator yet.
+  shows: packages/graphql-yoga/src/plugins/result-processor/multipart.spec.ts::processMultipartResult does not throw when cancel is invoked before the iterator has been assigned
+- repo: streamich/memfs
+  commit: db0e6ceb1925529d71803de0f480665c627cf3c4
+  language: TypeScript/JavaScript
+  split: train
+  bug: Looking up a file in a directory changes the directory's mtime and not its atime.
+  shows: src/node/__tests__/directory-timestamps.test.ts::Directory timestamp behavior atime (access time) should update directory atime when accessing a file in the directory
+- repo: hyperium/http
+  commit: 7767ff702b6c79624cfcc2d6c16caab573c31e45
+  language: Rust
+  split: train
+  bug: size_hint of the iterators counts the current entry also when it is used up, so it is one too high.
+  shows: tests/header_map.rs::iter_size_hint

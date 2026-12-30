@@ -77,9 +77,13 @@ PROBE_RESULT = " A probe test that asserts the intended behavior fails on this c
 LIMITS = {"error_max_turns", "error_max_budget_usd", "error_max_structured_output_retries"}
 # How the instructions of the stage that writes probes begin, see WRITER and JUDGE in execution/probe.rs.
 PROBE_STAGE = ("You write minimal, deterministic tests that check whether a code change", "You judge whether a failing test shows")
+# The same of what may follow it with --models, see MODELER in execution/probe/models.rs.
+MODEL_STAGE = (*PROBE_STAGE, "You write models of what code has to do")
 # The same for all stages after the reviewers and those who check their findings.
-LATER_STAGES = (*PROBE_STAGE, "You write minimal, deterministic regression tests", "You judge whether a failing test demonstrates", "You fix reported bugs")
+LATER_STAGES = (*MODEL_STAGE, "You write minimal, deterministic regression tests", "You judge whether a failing test demonstrates", "You fix reported bugs")
 NO_PROBES = "\n    ? no probes: "
+# Whether a Qedo model was made, and why.
+MODEL = re.compile(r"^  qedo:  +(.*)$", re.M)
 PROBE = re.compile(r"^    (?:✓|·|\?) (caught|passed|dismissed|inconclusive): (.*)$", re.M)
 
 # Starts the model's program where the answers can't be seen, and keeps what it says.
@@ -287,7 +291,11 @@ def review_direction(run, case, direction, lock):
             good, bad = sides(repo, record, record["parent"])
             commits = two_commits(repo, (good, bad) if direction == "bug" else (bad, good), project)
             caches = args.workdir.resolve() / "caches" / case["repo"].replace("/", "__")
-            problem = INSTALL[case["language"]](Sandbox(project, caches), test_files(record))
+            sandbox = Sandbox(project, caches)
+            problem = INSTALL[case["language"]](sandbox, test_files(record))
+            if not problem and case.get("prepare"):
+                code, text = sandbox.run(case["prepare"], timeout=900)
+                problem = None if code == 0 else text
         if problem:
             raise NotStarted(f"can't be installed: {problem[-1400:]}")
         # They can name programs to start and a place to push to.
@@ -295,12 +303,13 @@ def review_direction(run, case, direction, lock):
             raise NotStarted("brings its own settings for autoreview")
         if run.interrupted:
             raise Interrupted("interrupted while installing")
-        settings = (args.claude, hidden_dirs(args), str(project), str(files / "calls"), PROBE_STAGE if args.probes_only else None, plan,
+        settings = (args.claude, hidden_dirs(args), str(project), str(files / "calls"), MODEL_STAGE if args.probes_only else None, plan,
                     str(earlier / "calls") if earlier and not args.probes_only else None, LATER_STAGES)
         write_programs(project.parent / "bin", RECORDER.replace("SETTINGS", repr(settings)))
         # autoreview's own limits add up to three hours, if every test takes all of its time.
-        stages = "probe" if args.probes_only else "repro,fix" if args.fixes else "repro" if args.repro_only else "repro,probe"
-        report, output = review(args, project, commits, caches, ["--tier", "deep", "--execute", stages], timeout=4 * 3600)
+        probes = "qedo" if args.models else "probe"
+        stages = probes if args.probes_only else "repro,fix" if args.fixes else "repro" if args.repro_only else f"repro,{probes}"
+        report, output = review(args, project, commits, caches, ["--tier", "deep", "--execute", stages], timeout=4 * 3600, settings=case.get("execution"))
         (files / "output.txt").write_text(output, encoding="utf-8")
         (files / "report.json").write_text(json.dumps(report), encoding="utf-8")
     result.update(calls_of(files), seconds=round(time.monotonic() - started))
@@ -321,8 +330,9 @@ def review_direction(run, case, direction, lock):
             raise Abandoned(str(gap.get("detail")))
         if gap["reason"] == "specialist_failed":
             return {**result, "error": f"{gap['analyzer']}: {gap.get('detail')} {result['limits']}"}
-    return {**result, "findings": [kept(finding) for finding in report["findings"]], "probes": PROBE.findall(output.partition("\n  probe: ")[2]),
-            "gaps": gaps}
+    probes, _, model = output.partition("\n  probe: ")[2].partition("\n  qedo: ")
+    return {**result, "findings": [kept(finding) for finding in report["findings"]], "probes": PROBE.findall(probes),
+            "gaps": gaps, **({"model": MODEL.findall(output) + [" ".join(what) for what in PROBE.findall(model)]} if args.models else {})}
 
 
 class Run:
@@ -567,6 +577,7 @@ def main():
     parser.add_argument("--limit", type=int, help="only the first cases of the random order")
     parser.add_argument("--only", default="", help="only repositories with this in their name")
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--models", action="store_true", help="also have a Qedo model written where no probe catches a bug and the order of calls matters")
     stages = parser.add_mutually_exclusive_group()
     stages.add_argument("--probes-only", action="store_true", help="ask the model only for probes")
     stages.add_argument("--fixes", action="store_true", help="review only the bugs, and have them fixed")

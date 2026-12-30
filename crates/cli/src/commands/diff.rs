@@ -65,6 +65,9 @@ pub struct ExecuteModes {
     pub repro: bool,
     /// Write tests for the change's intent and report the ones that fail.
     pub probe: bool,
+    /// Have a Qedo model written of a changed unit if the probes find nothing and
+    /// their writer says that the order of calls matters. Turns on `probe`.
+    pub qedo: bool,
     /// Check the patches that tools and the reviewer suggested, and write
     /// checked model fixes for findings.
     pub fix: bool,
@@ -77,9 +80,10 @@ impl ExecuteModes {
             match value {
                 "repro" => modes.repro = true,
                 "probe" => modes.probe = true,
+                "qedo" => (modes.probe, modes.qedo) = (true, true),
                 "fix" => modes.fix = true,
                 "" => {}
-                other => anyhow::bail!("unknown --execute mode '{other}' (expected: repro, probe, fix)"),
+                other => anyhow::bail!("unknown --execute mode '{other}' (expected: repro, probe, qedo, fix)"),
             }
         }
         Ok(modes)

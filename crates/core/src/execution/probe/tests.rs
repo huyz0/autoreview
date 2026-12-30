@@ -6,9 +6,9 @@ use super::*;
 use crate::agents::claude_code::InvokeResult;
 use crate::execution::ExecutionEnv;
 
-struct Scripted {
+pub(super) struct Scripted {
     responses: Mutex<Vec<String>>,
-    prompts: Mutex<Vec<String>>,
+    pub(super) prompts: Mutex<Vec<String>>,
 }
 
 impl AgentBackend for Scripted {
@@ -20,7 +20,7 @@ impl AgentBackend for Scripted {
     }
 }
 
-fn scripted(responses: &[String]) -> Scripted {
+pub(super) fn scripted(responses: &[String]) -> Scripted {
     Scripted { responses: Mutex::new(responses.to_vec()), prompts: Mutex::default() }
 }
 
@@ -43,11 +43,11 @@ fn plan(probes: Vec<serde_json::Value>) -> String {
     format!("```json\n{json}\n```")
 }
 
-fn judge(bug: bool) -> String {
+pub(super) fn judge(bug: bool) -> String {
     format!("```json\n{{\"bug\": {bug}, \"severity\": \"blocker\", \"reason\": \"values equal to hi must be kept\"}}\n```")
 }
 
-fn go_env() -> Option<(tempfile::TempDir, ExecutionEnv)> {
+pub(super) fn go_env() -> Option<(tempfile::TempDir, ExecutionEnv)> {
     let go = std::process::Command::new("go").arg("version").output();
     if !go.is_ok_and(|output| output.status.success()) {
         return None;
@@ -78,8 +78,8 @@ fn run_on_change(backend: &Scripted, env: &ExecutionEnv, diff: &str, intent: &st
     run_probes(backend, env, &change, &options())
 }
 
-fn options() -> ProbeOptions<'static> {
-    ProbeOptions { writer_model: "w", judge_model: "j", max_turns: 4, deadline: None, max_probes: 5 }
+pub(super) fn options() -> ProbeOptions<'static> {
+    ProbeOptions { writer_model: "w", judge_model: "j", max_turns: 4, deadline: None, max_probes: 5, models: false }
 }
 
 #[test]
@@ -794,4 +794,26 @@ fn a_probe_that_is_killed_shows_no_bug() {
             }
         }
     }
+}
+
+/// Without models, the writer isn't told of them, and an answer with one has none.
+#[test]
+fn a_unit_for_a_model_is_only_asked_for_if_models_are_on() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let change = Change { diff: "+++ b/clamp.go\n", diff_about: &|_, _| String::new(), intent: None };
+    let with = |models: bool, model: serde_json::Value| {
+        let mut json: serde_json::Value = serde_json::from_str(&plan(vec![]).replace("```json", "").replace("```", "")).unwrap();
+        json["model"] = model;
+        let backend = scripted(&[format!("```json\n{json}\n```")]);
+        let run = run_probes(&backend, &env, &change, &ProbeOptions { models, ..options() });
+        assert!(run.gaps.is_empty(), "{:?}", run.gaps);
+        let asked = backend.prompts.lock().unwrap()[0].contains("state machine");
+        assert_eq!(asked, models);
+        run.wanted.is_some()
+    };
+    let unit = serde_json::json!({"unit": "Queue", "operations": ["Put"], "reason": "order"});
+    assert!(with(true, unit.clone()));
+    assert!(!with(false, unit));
+    assert!(!with(true, serde_json::Value::Null));
+    assert!(!with(true, serde_json::json!("not needed")));
 }

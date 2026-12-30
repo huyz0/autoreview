@@ -41,6 +41,12 @@ if __name__ == "__main__":
 const FAKE_CLAUDE: &str = r##"#!/usr/bin/env python3
 import json, sys
 
+DRAFT = r"""{
+  "intent": "clear the latch", "observe": ["lit"], "file": "latch_steps_test.go", "mode": "create", "name": "TestAutoreviewReproLatch",
+  "model": "model \"Latch\"\n\nvar lit: bool = false\n\naction set_it:\n    lit = true\n\naction clear:\n    lit = false\n",
+  "code": "package demo\n\nimport (\n\t\"fmt\"\n\t\"strings\"\n\t\"testing\"\n)\n\nfunc autoreviewNew(t *testing.T) *Latch { return &Latch{} }\n\nfunc autoreviewStep(l *Latch, name string, args []string) {\n\tswitch name {\n\tcase \"set_it\":\n\t\tl.Set()\n\tcase \"clear\":\n\t\tl.Clear()\n\tdefault:\n\t\tpanic(name)\n\t}\n}\n\nfunc autoreviewSee(l *Latch) []any { return []any{l.on} }\n\nfunc TestAutoreviewReproLatch(t *testing.T) {\n\tAUTOREVIEW_LOOP\n}\n"
+}"""
+
 if "--version" in sys.argv:
     print("2.1.0 (fake)")
     sys.exit(0)
@@ -67,6 +73,14 @@ elif "You are testing a code change before it lands" in prompt:
         "file": "limit_probe_test.go", "mode": "create", "name": "TestProbeClampLimit", "code": test,
         "location": {"path": "clamp.go", "line": 5, "snippet": "\t\treturn hi - 1"}},
         {"title": "a probe without a test"}]}
+    if "`model`" in prompt:
+        body["model"] = {"unit": "Latch", "file": "clamp.go", "operations": ["Set", "Clear"], "reason": "Clear may leave it set"}
+    if "func (l *Latch)" in prompt:
+        body["probes"] = []
+elif "Write a model of one unit" in prompt:
+    body = json.loads(DRAFT)
+elif "This order of calls does something else since a code change" in prompt:
+    body = {"meant": False, "title": "Clear leaves the latch set", "risk": "Set, Clear, IsSet is true.", "location": {"path": "clamp.go", "line": 7, "snippet": "func (l *Latch) Clear() {}"}}
 elif "Is this failure a real bug in the change" in prompt:
     body = {"bug": True, "severity": "high", "reason": "values equal to hi must be kept"}
 elif "Does this failure demonstrate" in prompt:
@@ -307,6 +321,27 @@ fn a_failing_probe_on_a_deep_review_is_reported_as_a_finding() {
     assert!(!repo.path().join("limit_probe_test.go").exists());
     let gaps = report["analysisCoverage"].as_array().unwrap();
     assert!(gaps.iter().any(|gap| gap["reason"] == "probes_missing"), "{gaps:?}");
+}
+
+/// A model is made only if the tests catch nothing.
+#[cfg(unix)]
+#[test]
+fn a_qedo_model_is_the_fallback_of_the_probes() {
+    if !have("qedo") {
+        return;
+    }
+    let Some((stdout, _, _repo)) = review("deep", "qedo") else { return };
+    assert!(stdout.contains("✓ caught: Clamp lowers values equal to hi") && stdout.contains("no model, as a test caught a bug already"), "{stdout}");
+    let base = "package demo\n\ntype Latch struct{ on bool }\n\nfunc (l *Latch) Set() { l.on = true }\n\nfunc (l *Latch) Clear() { l.on = false }\n";
+    let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", base)]);
+    repo.commit(&[("clamp.go", &base.replace(" l.on = false ", ""))], "clear");
+    let (stdout, report) = review_repo(&repo, "deep", "qedo", &["--execute-untrusted"]);
+    assert!(stdout.contains("order of calls matters: Clear may leave it set") && stdout.contains("✓ caught: Clear leaves the latch set"), "{stdout}");
+    let finding = report["findings"].as_array().unwrap().iter().find(|finding| finding["title"] == "Clear leaves the latch set").expect("it is reported");
+    assert!(finding["message"].as_str().unwrap().contains("Calls: `new, set_it, clear`"), "{finding}");
+    assert_eq!(finding["location"]["range"]["startLine"], 7);
+    let (stdout, _) = review_repo(&repo, "deep", "probe", &["--execute-untrusted"]);
+    assert!(!stdout.contains("qedo"), "{stdout}");
 }
 
 #[cfg(unix)]
