@@ -39,40 +39,37 @@ pub struct ModelRun {
     pub usage: Usage,
 }
 
-/// A unit that the writer of the probes would check with a model.
+/// The changed unit, by the writer of the probes, if the order of its calls matters.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Wanted {
-    unit: String,
+    name: String,
     #[serde(default)]
     file: String,
     #[serde(default)]
     operations: Vec<String>,
-    /// What the unit keeps from call to call that the change treats otherwise.
-    #[serde(default)]
-    state: String,
-    /// Orders of calls that no test makes and that could go wrong.
-    #[serde(default)]
+    /// What of its state the change treats otherwise.
+    touched: String,
+    /// Orders of calls that could go wrong.
     orders: Vec<String>,
-    #[serde(default = "yes")]
-    wanted: bool,
-}
-
-/// A writer that names a unit wants a model of it.
-fn yes() -> bool {
-    true
+    existed: bool,
+    alone: bool,
 }
 
 impl Wanted {
     /// Why, on one line.
     pub fn reason(&self) -> String {
-        let reason = [std::slice::from_ref(&self.state), &self.orders].concat().join("; ");
+        let reason = [std::slice::from_ref(&self.touched), &self.orders].concat().join("; ");
         reason.split_whitespace().collect::<Vec<_>>().join(" ")
     }
 
-    /// From the answer of the writer. What can't be read counts as none, as most
-    /// changes need none.
+    /// From the answer of the writer, if a model can show more than single tests. What
+    /// can't be read counts as none, as most changes need none.
     pub(super) fn read(value: serde_json::Value) -> Option<Self> {
-        serde_json::from_value(value).ok().filter(|wanted: &Self| wanted.wanted && !wanted.unit.trim().is_empty())
+        let says = |text: &str| !matches!(text.trim().trim_end_matches('.').to_lowercase().as_str(), "" | "none" | "nothing" | "empty" | "null" | "n/a");
+        let mut wanted: Self = serde_json::from_value(value).ok()?;
+        wanted.orders.retain(|order| says(order));
+        let fits = says(&wanted.name) && says(&wanted.touched) && wanted.orders.len() >= FEWEST_ORDERS && wanted.existed && wanted.alone;
+        fits.then_some(wanted)
     }
 }
 
@@ -155,17 +152,25 @@ struct Written {
     first: Option<String>,
 }
 
-/// What the writer of the probes is told, to ask for a model where one helps. It first
-/// says what it is about, as it otherwise answers with none without a look.
+/// What the writer of the probes is asked before it plans the tests, as it has little
+/// to say on it afterwards. Facts, from which `Wanted::read` decides if a model helps:
+/// asked for a decision, it says no to save the work.
 pub(super) const ASK: &str = "\n\n\
-    Once the tests are planned, fill in `model`. autoreview can also write a small state machine of one unit (a type, an object or a module), make thousands of calls in many orders from it, and run them on the code before and after the change. That is for the few changes where the tests can miss a bug as it depends on what was called before.\n\
-    - `state`: what the unit keeps from one call to the next and the changed lines set, clear, read, guard or restore, such as items, flags, positions, counts, subscribers, timers or what is in progress. A check, a cleanup or the handling of an error that the change adds, moves or removes counts if it decides what is kept. \"none\" if there is no such state, or if the change treats it as before: a rename, a move, a type, a log line, a message, another value or option next to the others.\n\
-    - `orders`: up to three orders of calls, each on the same object, after which that state could be wrong and that none of your tests makes. Think of calls that come twice, too early, too late, after a close or a reset, from inside of a callback, and after a call that failed because a callback, a getter or an input of the caller failed.\n\
-    - `wanted`: true if there is such a state and there are at least two such orders, the unit has the same calls before the change, one thread without a network or real time can make them, and it follows from the old code, the documentation or the callers what is right after each. Otherwise false, which is right for most changes.\n\
-    Write the tests as if there were no `model`, and never leave one out because of it.";
+    Before you plan the tests, describe the changed code in `unit`, which comes first in the answer:\n\
+    - `name` and `file`: the type, object or module that the most important changed lines belong to.\n\
+    - `state`: what it keeps from one call to the next, such as items, flags, positions, counts, subscribers, timers, open files or what is in progress. Empty only if it keeps nothing, as a pure function does.\n\
+    - `touched`: which of that the changed lines set, clear, read, check, guard or restore otherwise than before, and in which call. A check, a cleanup or the handling of an error counts if it decides what is kept. It counts whether or not the author means the change. Empty if all of it is treated as before, as after a rename, a move, a new type, message or log line, or another option next to the others.\n\
+    - `orders`: if `touched` isn't empty, up to four different orders of at least two calls on the same object after which the change could leave or show something wrong. Think of calls that come twice, too early, too late, after a close or a reset, from inside of a callback, and after one that failed as a callback, a getter or an input of the caller failed. Empty if the order of calls makes no difference.\n\
+    - `operations`: the calls in these orders.\n\
+    - `existed`: true if the unit has these calls before the change too.\n\
+    - `alone`: true if a test can make them in one thread without a network, a real service or real time.\n\
+    autoreview decides with it whether it runs more orders of calls than your tests do. So write the tests as you would without it.";
 
 /// Its place in the answer.
-pub(super) const ASKED: &str = ", \"model\": {\"state\": \"<that state, or none>\", \"orders\": [\"<calls in order, and what could be wrong then>\"], \"wanted\": true|false, \"unit\": \"<its name, if wanted>\", \"file\": \"<the file it is in>\", \"operations\": [\"<the calls that affect each other>\"]}";
+pub(super) const ASKED: &str = "\"unit\": {\"name\": \"<name>\", \"file\": \"<path>\", \"state\": \"<what it keeps>\", \"touched\": \"<what of that the change treats otherwise, in which call>\", \"orders\": [\"<calls in order, and what could be wrong then>\"], \"operations\": [\"<call>\"], \"existed\": true|false, \"alone\": true|false}, ";
+
+/// Fewer orders are what single tests are for.
+const FEWEST_ORDERS: usize = 2;
 
 /// How the driver looks in each language.
 fn driver_guide(language: TestLanguage) -> &'static str {
@@ -181,12 +186,12 @@ const ANSWER: &str = "{\"skip\": false, \"reason\": \"<why, if you skip>\", \"in
 
 fn model_prompt(change: &Change<'_>, wanted: &Wanted, language: TestLanguage) -> String {
     let (diff, stated) = (change.diff, change.intent.unwrap_or("(nothing, there is no commit message)"));
-    let (unit, file, operations) = (&wanted.unit, &wanted.file, wanted.operations.join(", "));
-    let (state, orders) = (&wanted.state, wanted.orders.iter().map(|order| format!("\n- {order}")).collect::<String>());
+    let (unit, file, operations) = (&wanted.name, &wanted.file, wanted.operations.join(", "));
+    let (touched, orders) = (&wanted.touched, wanted.orders.iter().map(|order| format!("\n- {order}")).collect::<String>());
     let (place, driver) = (language_guide(language), driver_guide(language));
     format!(
         "A code change is tested before it lands. Write a model of one unit that says what each call HAS TO do, and a driver that makes the same calls on the real code. autoreview makes thousands of calls in many orders from the model, runs them with your driver on the code before and after the change, and looks for an order in which only the changed code does something else than the model.\n\n\
-        The unit: {unit}, in `{file}`. Its operations: {operations}.\nWhat it keeps from call to call and the change treats otherwise: {state}\nOrders of calls that could go wrong, by the one who wrote tests that found nothing:{orders}\nThere may be others.\n\n\
+        The unit: {unit}, in `{file}`. Its operations: {operations}.\nWhat it keeps from call to call and the change treats otherwise: {touched}\nOrders of calls that could go wrong, by the one who wrote tests that found nothing:{orders}\nThere may be others.\n\n\
         What the author says the change is for:\n{stated}\n\n\
         The change:\n```diff\n{diff}\n```\n\n\
         How to work:\n\
@@ -478,7 +483,7 @@ impl Session<'_> {
     }
 
     fn check_model(&mut self, change: &Change<'_>, wanted: &Wanted, language: TestLanguage, findings: &mut Vec<AgentFinding>) -> anyhow::Result<ProbeResult> {
-        let unit = format!("model of {}", wanted.unit);
+        let unit = format!("model of {}", wanted.name);
         let result = |outcome, reason: String| ProbeResult { title: unit.clone(), outcome, reason };
         let written = match self.write(change, wanted, language)? {
             Ok(written) => written,
@@ -549,7 +554,7 @@ pub fn run_model(backend: &dyn AgentBackend, env: &ExecutionEnv, change: &Change
     let language = language_for_path(wanted.file.trim()).filter(|language| has_loop(*language)).unwrap_or(language);
     let mut findings = Vec::new();
     let checked = session.check_model(change, wanted, language, &mut findings);
-    let result = checked.unwrap_or_else(|err| session.unfinished(format!("model of {}", wanted.unit), &err));
+    let result = checked.unwrap_or_else(|err| session.unfinished(format!("model of {}", wanted.name), &err));
     ModelRun { findings, result, gaps: session.gaps, usage: session.usage }
 }
 

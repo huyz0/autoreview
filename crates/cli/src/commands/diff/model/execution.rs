@@ -99,7 +99,7 @@ pub(super) fn run_execution(
             if let Some(language) = language {
                 let caught = findings.iter().any(|finding| finding.tags.iter().flatten().any(|tag| tag == repro::REPRODUCED_TAG));
                 match wanted {
-                    None => println!("  qedo:           no model, as the writer of the tests asked for none"),
+                    None => println!("  qedo:           no model, as the order of calls matters little for this change"),
                     Some(_) if caught => println!("  qedo:           no model, as a test caught a bug already"),
                     Some(_) if costs.at_limit_with(options.max_usd, &usage) => record_gap(coverage, STAGE, "budget_exhausted", "No Qedo model was made.".into()),
                     Some(wanted) => {

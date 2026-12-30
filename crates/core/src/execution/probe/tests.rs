@@ -803,15 +803,15 @@ fn a_unit_for_a_model_is_only_asked_for_if_models_are_on() {
     let change = Change { diff: "+++ b/clamp.go\n", diff_about: &|_, _| String::new(), intent: None };
     let with = |models: bool, model: serde_json::Value| {
         let mut json: serde_json::Value = serde_json::from_str(&plan(vec![]).replace("```json", "").replace("```", "")).unwrap();
-        json["model"] = model;
+        json["unit"] = model;
         let backend = scripted(&[format!("```json\n{json}\n```")]);
         let run = run_probes(&backend, &env, &change, &ProbeOptions { models, ..options() });
         assert!(run.gaps.is_empty(), "{:?}", run.gaps);
-        let asked = backend.prompts.lock().unwrap()[0].contains("state machine");
+        let asked = backend.prompts.lock().unwrap()[0].contains("`touched`");
         assert_eq!(asked, models);
         run.wanted.is_some()
     };
-    let unit = serde_json::json!({"unit": "Queue", "operations": ["Put"], "wanted": true});
+    let unit = serde_json::json!({"name": "Queue", "touched": "items", "orders": ["Put, Take", "Take, Put"], "existed": true, "alone": true});
     assert!(with(true, unit.clone()));
     assert!(!with(false, unit));
     assert!(!with(true, serde_json::Value::Null));

@@ -22,7 +22,8 @@ fn explained(meant: bool) -> String {
 }
 
 fn wanted() -> Wanted {
-    Wanted::read(serde_json::json!({"unit": "Queue", "file": "queue.go", "operations": ["Put", "Take", "Close"], "state": "the items", "orders": ["Put, Close, Take gives the item"], "wanted": true})).unwrap()
+    Wanted::read(serde_json::json!({"name": "Queue", "file": "queue.go", "operations": ["Put", "Take", "Close"], "state": "items, closed", "touched": "Close and the items",
+        "orders": ["Put, Close, Take gives the item", "Close, Close"], "existed": true, "alone": true})).unwrap()
 }
 
 /// Runs a model of the queue whose `Close` is `closes` since the change, with these
@@ -94,22 +95,18 @@ fn a_model_that_cannot_be_written_is_a_gap() {
 }
 
 #[test]
-fn what_is_no_unit_counts_as_none() {
-    for value in ["null", "false", "\"none\"", "{}", "{\"unit\": \" \"}", "{\"unit\": \"A\", \"operations\": \"all\"}", "{\"unit\": \"A\", \"wanted\": false}", "{\"state\": \"none\", \"wanted\": true}"] {
-        assert!(Wanted::read(serde_json::from_str(value).unwrap()).is_none(), "{value}");
-    }
-    assert_eq!(Wanted::read(serde_json::json!({"unit": "A"})).unwrap().unit, "A");
-}
-
-#[test]
-fn the_driver_has_the_language_of_most_changed_code() {
-    let of = |files: &[(&str, u32)]| {
-        let files: Vec<_> = files.iter().map(|&(path, additions)| FileChange { path: path.into(), old_path: None, additions, deletions: 0 }).collect();
-        language_of(&files)
+fn a_model_is_wanted_only_if_orders_of_calls_matter() {
+    let good = serde_json::json!({"name": "A", "touched": "the items", "orders": ["a, b", "b, a"], "existed": true, "alone": true});
+    assert_eq!(Wanted::read(good.clone()).unwrap().reason(), "the items; a, b; b, a");
+    let with = |key: &str, value: serde_json::Value| {
+        let mut other = good.clone();
+        other[key] = value;
+        other
     };
-    assert_eq!(of(&[("src/map.rs", 1)]), Some(TestLanguage::Rust));
-    assert_eq!(of(&[("a.go", 3), ("b.py", 2), ("c.py", 2)]), Some(TestLanguage::Python));
-    assert_eq!(of(&[("a.go", 3), ("a_test.go", 50), ("README.md", 90), ("A.java", 80)]), Some(TestLanguage::Go));
-    assert_eq!(of(&[("a_test.go", 50), ("README.md", 90)]), None);
-    assert_eq!(of(&[("a.go", 0)]), None);
+    let mut others = vec![serde_json::Value::Null, false.into(), "none".into(), serde_json::json!({}), with("existed", false.into()), with("alone", false.into())];
+    others.extend([with("name", " ".into()), with("touched", "None.".into()), with("touched", serde_json::Value::Null)]);
+    others.extend([with("orders", vec!["a, b"].into()), with("orders", vec!["a, b", "none"].into()), with("operations", "all".into())]);
+    for value in others {
+        assert!(Wanted::read(value.clone()).is_none(), "{value}");
+    }
 }
