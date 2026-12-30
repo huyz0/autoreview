@@ -230,6 +230,22 @@ pub fn run_ast_grep_scoped(
     Ok(PatternReviewResult { findings, coverage })
 }
 
+/// The first and last line of every place in `paths` that the pattern rule
+/// `rule` hits, without any other rule. `None` if ast-grep isn't installed.
+pub fn find_pattern_rule_lines(repo_root: &Path, paths: &[String], rule: &str) -> anyhow::Result<Option<Vec<(String, u32, u32)>>> {
+    let present: Vec<&str> = paths.iter().map(String::as_str).filter(|path| is_relevant_source_file(path) && repo_root.join(path).is_file()).collect();
+    let temp_dir = tempfile::tempdir()?;
+    super::rule_pack::write_rule_file(&temp_dir.path().join("rules/rule.yml"), rule)?;
+    let Some(matches) = run_ast_grep_scan(temp_dir.path(), repo_root, &present)? else {
+        return Ok(None);
+    };
+    let place = |hit: &serde_json::Value| {
+        let line = |end: &str| hit.pointer(&format!("/range/{end}/line"))?.as_u64().and_then(|line| u32::try_from(line + 1).ok());
+        Some((hit.get("file")?.as_str()?.to_owned(), line("start")?, line("end")?))
+    };
+    Ok(Some(matches.iter().filter_map(place).collect()))
+}
+
 /// Maps each registered pack's own declared rule ids back to the pack's
 /// id — stamped into `AgentFinding.meta["rulePackId"]` so a pack-sourced
 /// finding is identifiable in a report. Worth doing precisely because

@@ -3,6 +3,7 @@ use std::ops::RangeInclusive;
 use std::path::Path;
 use std::process::Command;
 
+use autoreview_core::execution::workspace::elsewhere;
 use autoreview_schema::{AgentFinding, Location, Side};
 
 type Ranges = HashMap<String, Vec<RangeInclusive<u32>>>;
@@ -53,6 +54,17 @@ impl ChangedLines {
             "could not read changed lines: {}",
             String::from_utf8_lossy(&output.stderr).trim()
         );
+        Self::parse(&output.stdout)
+    }
+
+    /// What was edited in the scratch checkout `root` since its commit.
+    pub(super) fn uncommitted(root: &Path) -> anyhow::Result<Self> {
+        let output = elsewhere(Command::new("git"))
+            .args(["-c", "core.quotePath=false", "-c", "core.autocrlf=false", "diff", "--no-ext-diff", "--no-textconv"])
+            .args(["--no-color", "--no-relative", "--no-renames", "--text", "--src-prefix=a/", "--dst-prefix=b/", "--unified=0", "HEAD", "--"])
+            .current_dir(root)
+            .output()?;
+        anyhow::ensure!(output.status.success(), "could not read edited lines: {}", String::from_utf8_lossy(&output.stderr).trim());
         Self::parse(&output.stdout)
     }
 
