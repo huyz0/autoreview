@@ -43,8 +43,9 @@ sections:
 - `triage` — the scoring inputs that pick a review tier (`quick`/`standard`/`deep`).
 - `budgets` — per-tier model choice and spend/agent-count caps.
 - `context` — which context providers feed a specialist's prompt (defaults to
-  auto-discovering `CLAUDE.md`, `CONTRIBUTING.md`, `docs/adr/**`, and this
-  repo's own `.autoreview/context/**`, plus recent git history).
+  this repo's own `.autoreview/context/**`, the
+  [instruction files of coding agents](#instruction-files-of-coding-agents),
+  `CONTRIBUTING.md`, `docs/adr/**`, and recent git history).
 - `storage` — where history lives, sync mode (`none`/`git`/`remote`), FP/TP
   override thresholds.
 - `verify` — Stage 3.5's cheap-model confirmation pass: which analyzer
@@ -291,10 +292,68 @@ Amounts are integer cents. Never use floating point for money.
 ```
 
 Specialists get a scoped document only when the change touches a matching
-file, labelled with the globs it covers, and scoped documents are placed
-ahead of general ones so the budget never drops them. Documents without
+file, labelled with the globs it covers. Scoped documents are placed ahead of
+general ones, up to two thirds of the budget. Documents without
 `paths` are always included, as before. The same front matter works on any
 file a `docs` context provider selects.
+
+### Instruction files of coding agents
+
+Specialists also get what a team wrote for its coding agents, whichever agent
+that is. It needs no setup:
+
+| Files | Read for | Agents |
+| --- | --- | --- |
+| `REVIEW.md` | the top folder, and each folder above a changed file | review instructions, as in Claude Code and Copilot |
+| `AGENTS.override.md`, `AGENTS.md` or `AGENT.md`, the first with text | the same | Codex, Cursor, Copilot and most others |
+| `CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/AGENTS.md`, `.claude/rules/**/*.md` | the same | Claude Code |
+| `GEMINI.md` | the same | Gemini CLI |
+| `.cursor/rules/**/*.mdc` | the same | Cursor |
+| `.cursorrules` | the top folder | Cursor, older versions |
+| `.github/copilot-instructions.md`, `.github/instructions/**/*.instructions.md` | the top folder | GitHub Copilot |
+| `.agents/rules/**/*.md`, `.agent/rules/**/*.md` | the top folder | Antigravity |
+| `.devin/rules/**/*.md`, `.windsurf/rules/**/*.md` | the top folder, and each folder above a changed file | Devin, Windsurf |
+| `global_rules.md` in `.devin` or `.windsurf`, `.windsurfrules` | the top folder | Devin, Windsurf |
+| `.clinerules` (file or folder), `.cline/rules/**` | the top folder | Cline |
+| `.kiro/steering/**/*.md` | the top folder | Kiro |
+| `.roo/rules/**`, `.roorules` | the top folder | Roo Code |
+| `.junie/AGENTS.md`, `.junie/guidelines.md`, `.junie/guidelines/*.md`, `.junie/rules/*.md` | the top folder | Junie |
+| `.rules` | the top folder | Zed |
+
+- **A rule for some files** (`paths`, `globs`, `applyTo`, `fileMatchPattern`)
+  is given when the change touches one of them. A rule that its agent opens
+  only when a description fits is given with that description, if space is
+  left after everything else that is for all of the code. Rules that someone
+  has to name, and Copilot rules with `excludeAgent: "code-review"`, are left
+  out.
+- **`@file` imports** are followed four levels deep to `.md`, `.mdc` and `.txt`
+  files in the repository, up to 40 for the files of one folder. A `CLAUDE.md` with only `@AGENTS.md`, or a link to
+  it, adds nothing twice.
+- **Repeated text** is left out: a section that an earlier file already gave,
+  under the same headings and for the same files, is not given again.
+- **A pull request can't write its own rules.** All these files are read from
+  the commit that the change started from. What the change adds, edits, moves
+  or removes in them counts from the next review on. This does not hold for
+  `config.yaml` and the documents of `docs` providers, such as
+  `.autoreview/context/`. Documents there that the change adds or edits come
+  after all others.
+- **Order when space is short** (4,000 characters for a document, 12,000 for
+  all with their labels): documents for a part of the code, up to two thirds of
+  the space, the deepest folder first; then the top folder's `REVIEW.md`,
+  `AGENTS.md` and `CLAUDE.md`; then `.autoreview/context/`; then the rest.
+- Personal files such as `CLAUDE.local.md` are not read.
+
+A config that lists its own `context.providers` replaces the defaults. Add
+`agent-instructions` to keep these files:
+
+```yaml
+context:
+  providers:
+    - type: agent-instructions
+    - type: docs
+      paths: ["docs/style/**"]
+    - type: git-history
+```
 
 ## `rules/`
 
