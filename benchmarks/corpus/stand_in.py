@@ -234,15 +234,16 @@ def host_path(programs, path):
     return ":".join([str(programs), *(f"{toolchain}/bin" for toolchain in rust_toolchain()), path])
 
 
-def review(args, project, commits, caches, options, timeout=3600):
+def review(args, project, commits, caches, options, timeout=3600, settings=None):
     """The report (None if there is none) and the output of autoreview, which runs
     without the variables of this shell.
 
     It starts git, go and others outside of a sandbox, so nothing that the project
     installed may be on its PATH, or be taken for a Go toolchain that go.mod asks
-    for. autoreview finds the project's `.venv` itself."""
+    for. autoreview finds the project's `.venv` itself. `settings` are more of its
+    settings for running tests."""
     scratch = project.parent
-    config_home = write_config({"network": False, "readablePaths": [f"{caches}/go/pkg/mod", f"{caches}/cargo"]})
+    config_home = write_config({"network": False, "readablePaths": [f"{caches}/go/pkg/mod", f"{caches}/cargo"], **(settings or {})})
     env = {"HOME": os.environ["HOME"], "LANG": "C.UTF-8", "PATH": host_path(scratch / "bin", args.path),
            "XDG_CONFIG_HOME": config_home, "XDG_CACHE_HOME": f"{scratch}/cache", "GOPATH": f"{caches}/go",
            "GOTOOLCHAIN": "local", "CARGO_HOME": f"{caches}/cargo"}
