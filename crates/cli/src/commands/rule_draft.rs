@@ -87,7 +87,7 @@ pub(crate) fn run(
     // One that the review tested, so that it needs no model again.
     // The one in the repository is the same, or the user edited it.
     let is_given = proposal.is_some() || invariant.is_some();
-    let in_repo = if is_given { None } else { saved::load_for(repo, finding_id)? };
+    let in_repo = if is_given { None } else { saved::load_for(repo, finding_id, RuleDraft::of(&finding).as_ref())? };
     let folder = in_repo.as_ref().map(|saved| saved.folder());
     let edited = in_repo.as_ref().filter(|saved| saved.is_edited()).map(|saved| saved.folder());
     let saved = in_repo.map(|saved| saved.draft).or(RuleDraft::of(&finding)).filter(|_| !is_given);
@@ -99,7 +99,7 @@ pub(crate) fn run(
             None
         }
         Some(Ok(checked)) => {
-            folder.iter().for_each(|folder| println!("Took the rule from {folder}."));
+            folder.iter().for_each(|folder| println!("Took the {}rule from {folder}.", if edited.is_some() { "edited " } else { "" }));
             Some(checked)
         }
         None => None,

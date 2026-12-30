@@ -52,6 +52,13 @@ impl Suggestion {
         RuleDraft::of(&self.record.finding).is_none_or(|saved| !is_same_rule(&saved, &self.draft))
     }
 
+    /// Whether it is what `reported` shows, or what the user made of that.
+    fn is_from(&self, reported: &RuleDraft) -> bool {
+        reported.source == Some(self.folder())
+            || is_same_rule(reported, &self.draft)
+            || RuleDraft::of(&self.record.finding).is_some_and(|saved| is_same_rule(reported, &saved))
+    }
+
     /// Its folder, from the root of the repository.
     pub(crate) fn folder(&self) -> String {
         shown(&self.dir)
@@ -165,13 +172,18 @@ fn changed_names(repo: &Path, base: &str, head: &str) -> anyhow::Result<BTreeSet
     Ok(String::from_utf8_lossy(&paths).split('\0').filter_map(|path| path.split('/').nth(depth)).map(str::to_lowercase).collect())
 }
 
-/// The one for a finding. An error if there is one that can't be used, as the
-/// user may have edited it.
-pub(crate) fn load_for(repo: &Path, finding_id: &str) -> anyhow::Result<Option<Suggestion>> {
+/// The one for a finding, for which the report has the rule `reported`. An
+/// error if there is one that can't be used, as the user may have edited it, or
+/// if it is another rule than the one that the user read in the report.
+pub(crate) fn load_for(repo: &Path, finding_id: &str, reported: Option<&RuleDraft>) -> anyhow::Result<Option<Suggestion>> {
     let (suggestions, _) = load_all(repo);
     let mut found: Vec<_> = suggestions.into_iter().filter(|saved| saved.finding_id() == finding_id).collect();
     let folders: Vec<_> = found.iter().map(|saved| saved.folder()).collect();
     ensure!(found.len() < 2, "more than one folder has a rule for this finding, delete all but one: {}", folders.join(", "));
+    if let (Some(saved), Some(reported)) = (found.first(), reported) {
+        let folder = saved.folder();
+        ensure!(saved.is_from(reported), "{folder} has another rule for this finding than the report. Delete that folder, or use its rule with --proposal {folder}/{RULE}");
+    }
     if found.is_empty() {
         for dir in dirs_in(repo) {
             let is_for_it = || read_file(&dir.join(SUGGESTION)).is_ok_and(|record| record.contains(finding_id));
@@ -195,7 +207,7 @@ pub(in crate::commands) fn find_reported(repo: &Path, history: &Path, id: &str, 
     if is_known || matches!(reported, Ok(Some(_))) {
         return reported;
     }
-    let Some(Suggestion { mut record, draft, dir }) = load_for(repo, id)? else {
+    let Some(Suggestion { mut record, draft, dir }) = load_for(repo, id, None)? else {
         return reported.with_context(|| format!("the report of the run {} can't be read, and no rule in {FOLDER} is for this finding", run.unwrap_or_default()));
     };
     if let Some(run) = run.filter(|run| *run != record.run_id) {

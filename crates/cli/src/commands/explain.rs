@@ -217,11 +217,12 @@ pub fn run_explain(repo_root: &Path, finding_id: &str) -> anyhow::Result<()> {
                 finding.source.aspect.as_deref().unwrap_or("unknown"),
                 finding.source.backend.as_deref().unwrap_or("unknown"),
             );
-            let saved = load_for(repo_root, finding_id).unwrap_or_else(|why| {
-                println!("\nThe rule that was suggested for it is not shown. {why:#}");
+            let draft = RuleDraft::of(&finding);
+            let saved = load_for(repo_root, finding_id, draft.as_ref()).unwrap_or_else(|why| {
+                println!("\nA rule in the repository for it is not shown. {why:#}");
                 None
             });
-            let draft = RuleDraft::of(&finding).or(saved.as_ref().map(|saved| saved.draft.clone()));
+            let draft = draft.or(saved.as_ref().map(|saved| saved.draft.clone()));
             if let Some(edited) = saved.filter(|saved| saved.is_edited()) {
                 println!("\nA review suggested a fixed rule for it, and {} has another version now. To test that one and take it over, read it and run `autoreview rules draft {finding_id}`.", edited.folder());
                 print_definition_text("edited after the review", &edited.draft.yaml);

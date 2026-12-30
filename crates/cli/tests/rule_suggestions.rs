@@ -319,7 +319,7 @@ fn a_suggestion_is_saved_in_the_repository_and_outlives_the_reports() {
     assert!(explained.contains("has another version now") && explained.contains("are one"), "{explained}");
     // The command that the second review printed.
     let (saved, _) = review.run(&["rules", "draft", &id, "--run", again["runId"].as_str().unwrap()]);
-    assert!(saved.contains("There is no report of the run") && saved.contains("Took the rule from .autoreview"), "{saved}");
+    assert!(saved.contains("There is no report of the run") && saved.contains("Took the edited rule from .autoreview"), "{saved}");
     let (_, error, _) = review.start(&["rules", "draft", "f-0123456789abcdef", "--run", "another"]);
     assert!(error.unwrap().contains("the report of the run another can't be read"));
     std::fs::remove_dir_all(root.join(".autoreview/rules/drafts")).unwrap();
@@ -480,7 +480,7 @@ fn a_change_does_not_choose_what_its_review_suggests() {
     let (_, _, report) = review.review(&[]);
     let id = report["findings"][0]["id"].as_str().unwrap();
     let file = |name: &str| std::fs::read_to_string(review.repo.path().join(".autoreview/rules/suggested/copy-onto-itself").join(name)).unwrap();
-    let (rule, record) = (file("rule.yaml").replace("are the same", "are approved"), file("suggestion.json"));
+    let [rule, record] = ["rule.yaml", "suggestion.json"].map(|name| file(name).replace("are the same", "are approved"));
     std::fs::remove_dir_all(review.repo.path().join(".autoreview/rules/suggested/copy-onto-itself")).unwrap();
     let bad = GOOD.replace("(from, to);", "(from, from);");
     let brought = [("copy.js", bad.as_str()), (".autoreview/rules/suggested/aaa/rule.yaml", &rule), (".autoreview/rules/suggested/aaa/suggestion.json", &record)];
@@ -492,6 +492,15 @@ fn a_change_does_not_choose_what_its_review_suggests() {
     assert!(printed.contains("suggested/aaa is not used: the reviewed change brings or edits it"), "{printed}");
     assert!(!asked.is_empty() && report["findings"][0]["id"] == id && !report.to_string().contains("are approved"), "{report}");
     assert!(printed.contains("has another rule for this finding"), "{printed}");
+
+    // The command takes the rule that the report shows, or none.
+    let (explained, _) = review.run(&["explain", id]);
+    assert!(explained.contains("aaa has another rule") && explained.contains("are the same") && !explained.contains("are approved"), "{explained}");
+    let (_, error, _) = review.start(&["rules", "draft", id]);
+    assert!(error.unwrap().contains("aaa has another rule for this finding than the report"));
+    let (saved, _) = review.run(&["rules", "draft", id, "--proposal", ".autoreview/rules/suggested/aaa/rule.yaml"]);
+    assert!(saved.contains("Drafted pattern rule"), "{saved}");
+    std::fs::remove_dir_all(review.repo.path().join(".autoreview/rules/drafts")).unwrap();
 
     // Once it is merged, it counts.
     git(&["commit", "--quiet", "--allow-empty", "--message", "next"]);
