@@ -134,3 +134,21 @@ fn a_model_is_wanted_only_if_orders_of_calls_matter() {
         assert!(Wanted::read(value.clone()).is_none(), "{value}");
     }
 }
+
+/// With the line numbers that the writer gets. What the change removes says nothing on
+/// what it means.
+#[test]
+fn a_quote_is_looked_up_in_what_the_change_leaves() {
+    let Some((_scratch, env)) = go_env() else { return };
+    let backend = scripted(&[]);
+    let options = options();
+    let session = Session { backend: &backend, env: &env, options: &options, usage: Usage::default(), created: HashMap::new(), any_test: HashMap::new(), gaps: Vec::new() };
+    let numbered = "+++ b/a.py\n@@ -50,3 +50,4 @@\n    50   # - Items are kept\n    51 + # They are excluded\n    52 + # from the hash.\n       - # The order\n       - # always counts.\n    53   x = 1\n";
+    let plain = "+++ b/a.py\n@@ -50,3 +50,4 @@\n # - Items are kept\n+# They are excluded\n+# from the hash.\n-# The order\n-# always counts.\n x = 1\n";
+    for diff in [numbered, plain] {
+        let change = Change { diff, diff_about: &|_, _| String::new(), intent: None };
+        for (quote, found) in [("They are excluded from the hash", true), ("Items are kept", true), ("The order always counts", false), ("always counts", false), ("They are included", false)] {
+            assert_eq!(session.is_written(&change, "diff", quote), found, "{quote} in {diff}");
+        }
+    }
+}

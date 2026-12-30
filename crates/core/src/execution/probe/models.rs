@@ -328,6 +328,15 @@ pub fn language_of(files: &[FileChange]) -> Option<TestLanguage> {
     lines.into_iter().filter(|(_, count)| *count > 0).max_by_key(|(_, count)| *count).map(|(language, _)| language)
 }
 
+/// A line of a diff as git gives it. Before that, the ones that the writer gets have
+/// the line number in the new file, or spaces, and end the sign with a space.
+fn without_number(line: &str) -> &str {
+    match line.split_at_checked(7) {
+        Some((number, rest)) if number.ends_with(' ') && number.bytes().all(|byte| byte == b' ' || byte.is_ascii_digit()) => rest,
+        _ => line,
+    }
+}
+
 /// A text of a checkout, which can have links that lead out of it.
 fn read_small(checkout: &Path, file: &str) -> Option<String> {
     let path = checkout.join(file).canonicalize().ok()?;
@@ -571,7 +580,7 @@ impl Session<'_> {
         let file = source.trim().split(':').next().unwrap_or_default();
         let file = check_relative_path(file).ok().and_then(|()| read_small(&self.env.head, file));
         // What the change takes out speaks for the old behavior.
-        let diff: Vec<_> = change.diff.lines().filter(|line| !line.starts_with('-')).map(|line| line.trim_start_matches(['+', ' '])).collect();
+        let diff: Vec<_> = change.diff.lines().map(without_number).filter(|line| !line.starts_with('-')).collect();
         [change.intent.unwrap_or_default(), &diff.join("\n"), &file.unwrap_or_default()].iter().any(|text| words(text).contains(&quote))
     }
 
