@@ -67,8 +67,10 @@ pub(super) fn standard_model_for(kind: AgentBackendKind, config: &autoreview_sch
 pub(super) fn resolved_packs_for_mining(
     repo_root: &std::path::Path,
 ) -> Vec<autoreview_core::ResolvedRulePack> {
-    let configured = autoreview_core::rule_packs::managed::load_project_packs(repo_root)
-        .unwrap_or_default();
+    let configured = autoreview_core::rule_packs::managed::load_project_packs(repo_root).unwrap_or_else(|err| {
+        println!("  [warn] failed to load rule pack registrations: {err:#}");
+        Vec::new()
+    });
     let cache_root = autoreview_core::default_rule_packs_cache_root();
     autoreview_core::resolve_rule_packs(repo_root, &cache_root, &configured)
         .into_iter()

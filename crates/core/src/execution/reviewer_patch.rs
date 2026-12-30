@@ -33,7 +33,10 @@ pub fn rebuild_edit(checkout: &Path, path: &str, patch: &str) -> Result<String, 
     let content = std::fs::read_to_string(checkout.join(path)).map_err(|err| format!("{path} could not be read: {err}"))?;
     let lines: Vec<&str> = content.split_inclusive('\n').collect();
     let mut edits = Vec::new();
-    for hunk in hunks(path, patch)? {
+    // A model doesn't see `\r`.
+    let is_crlf = !lines.is_empty() && lines.iter().all(|line| line.ends_with("\r\n")) && !patch.contains('\r');
+    let patch = if is_crlf { patch.replace('\n', "\r\n") } else { patch.into() };
+    for hunk in hunks(path, &patch)? {
         if hunk.old.is_empty() {
             return Err(format!("it adds lines without saying where in {path}"));
         }

@@ -13,7 +13,7 @@ use autoreview_schema::{Finding, RuleDraft};
 use super::super::credentials::Credentials;
 use super::model::Author;
 use super::suggested_fix::SuggestedFix;
-use super::{overlaps, prompt_evidence, reach, scan, source_at, write_pack, Case, Draft, TestedOn};
+use super::{ensure_new, overlaps, prompt_evidence, reach, scan, source_at, write_pack, Case, Draft, TestedOn};
 
 /// A rule that matches more places than this is about a habit, not a mistake.
 const MAX_OTHER_PLACES: usize = 20;
@@ -74,7 +74,7 @@ impl Suggester<'_> {
         let source = source_at(self.root, path, language)?;
         let suggested = SuggestedFix::build(self.repo, self.commit, finding, language).ok();
         let evidence = prompt_evidence(finding, language, &source, suggested.as_ref().map(|fix| fix.source.as_str()));
-        Ok((Case { repo: self.repo, commit: self.commit, finding, language, root: self.root, clean: None, suggested, packs: self.packs }, evidence))
+        Ok((Case { repo: self.repo, commit: self.commit, finding, language, root: self.root, clean: None, suggested }, evidence))
     }
 
     /// Nobody asked for this rule, so it has to pass more than `rules draft` asks for.
@@ -85,6 +85,7 @@ impl Suggester<'_> {
             TestedOn::OwnFix(patch) => Some(patch),
             TestedOn::Commit | TestedOn::SuggestedFix => None,
         };
+        ensure_new(&draft.id, self.repo, self.packs)?;
         // They are shown in a terminal, and to someone who decides by reading.
         let is_plain = |text: &str| !text.replace("\r\n", "\n").contains(|c| is_hidden(c) && !matches!(c, '\n' | '\t'));
         ensure!(is_plain(&draft.yaml) && fix.as_deref().is_none_or(is_plain), "the answer has characters that can't be seen");
@@ -120,38 +121,84 @@ impl TestedRule {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::super::revision::resolve_commit;
     use autoreview_core::analyzers::gitleaks;
     use autoreview_core::{InvokeRequest, InvokeResult};
 
-    struct Refuses;
+    /// Always the same answer.
+    struct Answers(String);
 
-    impl AgentBackend for Refuses {
+    impl AgentBackend for Answers {
         fn invoke(&self, _: &InvokeRequest) -> anyhow::Result<InvokeResult> {
-            let final_text = "```text\nINEXPRESSIBLE: 'swordfish1' is\u{1b}[2J above\n```".into();
-            Ok(InvokeResult { final_text, usage: Usage::default(), wall_ms: 1 })
+            Ok(InvokeResult { final_text: self.0.clone(), usage: Usage::default(), wall_ms: 1 })
         }
+    }
+
+    fn finding(path: &str, line: u32, rule: Option<&str>) -> Finding {
+        serde_json::from_value(serde_json::json!({
+            "id": "f-1", "fingerprints": {"primary": "p"}, "source": {"kind": "agent", "tool": "t", "ruleId": rule},
+            "category": "correctness", "severity": "low", "confidence": 1.0, "title": "t", "message": "m",
+            "location": {"path": path, "range": {"startLine": line}, "snippet": "", "side": "new"},
+        })).unwrap()
+    }
+
+    fn secret_in(root: &Path, path: &str, line: u32) -> Credentials {
+        let secret = serde_json::from_value(serde_json::to_value(finding(path, line, Some(gitleaks::RULE_ID))).unwrap()).unwrap();
+        Credentials::reported_in(&[secret], root)
+    }
+
+    /// Why `answer` leads to no suggestion for line 2 of `a.js`.
+    fn refusal(root: &Path, answer: &str, credentials: &Credentials, seconds: u64) -> String {
+        let deadline = Instant::now() + std::time::Duration::from_secs(seconds);
+        let commit = &resolve_commit(root, "HEAD").unwrap();
+        let suggester = Suggester { repo: root, commit, root, model: "m", deadline, packs: &[], credentials };
+        match suggester.draft(&Answers(answer.into()), &finding("a.js", 2, None)).0 {
+            Ok(_) => panic!("suggested: {answer}"),
+            Err(why) => why.to_string(),
+        }
+    }
+
+    #[test]
+    fn a_rule_that_nobody_asked_for_has_to_be_good() {
+        if !can_test_rules() {
+            return;
+        }
+        let habit = "run(1);\n".repeat(21);
+        let source = "const password = 'swordfish1';\nconst f = () => { run(1); };\n";
+        let repo = autoreview_test_support::init_repo(&[("a.js", source), ("b.js", &habit)]);
+        let secret = secret_in(repo.path(), "a.js", 1);
+        let answer = |fix: &str, rule: &str| format!(
+            "```diff\n--- a/a.js\n+++ b/a.js\n@@ -2 +2 @@\n-const f = () => {{ run(1); }};\n+const f = {fix};\n```\n```yaml\nid: runs-one\nlanguage: JavaScript\ncategory: correctness\nseverity: warning\nmessage: m\n{rule}\n```"
+        );
+        let narrow = "rule: {pattern: run(1), not: {precedes: {pattern: run($A), stopBy: end}}, inside: {kind: program, has: {pattern: \"const $A = $B\", stopBy: end}, stopBy: end}}";
+        for (answer, seconds, expected) in [
+            (answer("() => { run(2); }", "rule: {pattern: run(1)}"), 60, "it matches 21 other places, such as b.js:1"),
+            (answer("() => { run(2); }", "kind: threshold\nmetric: long-method\nthreshold: 0"), 60, "a threshold only fits"),
+            (answer("() => { run('swordfish1'); }", narrow), 60, "the answer shows a credential"),
+            (answer("() => { run(2); }", &format!("{narrow}\nmetadata: {{note: swordfish1}}")), 60, "the answer shows a credential"),
+            // All that is wrong with this one is that the second question isn't answered.
+            (answer("() => { run(2); }", narrow), 60, "no readable verdict"),
+            (answer("() => { run(2); }", narrow), 0, "no time was left"),
+        ] {
+            let why = refusal(repo.path(), &answer, &secret, seconds);
+            assert!(why.contains(expected), "{expected}: {why}\n{answer}");
+        }
+
+        let commit = &resolve_commit(repo.path(), "HEAD").unwrap();
+        let suggester = Suggester { repo: repo.path(), commit, root: repo.path(), model: "m", deadline: Instant::now(), packs: &[], credentials: &secret };
+        let finding = finding("a.js", 2, None);
+        let case = suggester.prepare(&finding).unwrap().0;
+        let draft = Draft { yaml: String::new(), id: "t".into(), kind: "threshold".into(), emitted_id: "t".into() };
+        let Err(why) = suggester.accept(&case, draft, TestedOn::SuggestedFix) else { panic!("a threshold was accepted") };
+        assert!(why.to_string().starts_with("a threshold changes a limit"), "{why}");
     }
 
     #[test]
     fn a_reason_shows_no_credential_and_nothing_hidden() {
         let repo = autoreview_test_support::init_repo(&[("a.js", "const password = 'swordfish1';\nrun(1);\n")]);
-        let value = |line: u32, rule: serde_json::Value| serde_json::json!({
-            "id": "f-1", "fingerprints": {"primary": "p"}, "source": {"kind": "agent", "tool": "t", "ruleId": rule},
-            "category": "correctness", "severity": "low", "confidence": 1.0, "title": "t", "message": "m",
-            "location": {"path": "a.js", "range": {"startLine": line}, "snippet": "", "side": "new"},
-        });
-        let finding: Finding = serde_json::from_value(value(2, serde_json::Value::Null)).unwrap();
-        let secret = serde_json::from_value(value(1, gitleaks::RULE_ID.into())).unwrap();
-        for (credentials, expected) in [
-            (Credentials::reported_in(&[], repo.path()), "in the DSL: 'swordfish1' is [2J above"),
-            (Credentials::reported_in(&[secret], repo.path()), "the reason shows a credential from the source"),
-        ] {
-            let suggester = Suggester {
-                repo: repo.path(), commit: "HEAD", root: repo.path(), model: "m",
-                deadline: Instant::now() + std::time::Duration::from_secs(60), packs: &[], credentials: &credentials,
-            };
-            let Err(why) = suggester.draft(&Refuses, &finding).0 else { panic!("a rule was drafted") };
-            assert!(why.to_string().ends_with(expected), "{why}");
-        }
+        let answer = "```text\nINEXPRESSIBLE: 'swordfish1' is\u{1b}[2J above\n```";
+        let why = |credentials: &Credentials| refusal(repo.path(), answer, credentials, 60);
+        assert!(why(&Credentials::default()).ends_with("in the DSL: 'swordfish1' is [2J above"));
+        assert_eq!(why(&secret_in(repo.path(), "a.js", 1)), "the reason shows a credential from the source");
     }
 }

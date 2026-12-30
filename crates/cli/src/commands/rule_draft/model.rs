@@ -35,14 +35,14 @@ impl Author<'_> {
         for _ in 0..ATTEMPTS {
             let answer = match self.ask(evidence, refused.as_ref(), &mut usage) {
                 Ok(answer) => answer,
-                Err(err) => return (Err(readable(&err)), usage),
+                Err(err) => return (Err(readable(err)), usage),
             };
             match check(&answer) {
                 Ok(result) => return (Ok(result), usage),
                 Err(err) => refused = Some((answer, err)),
             }
         }
-        let why = refused.map_or_else(|| anyhow::anyhow!("no rule was drafted"), |(_, why)| readable(&why));
+        let why = refused.map_or_else(|| anyhow::anyhow!("no rule was drafted"), |(_, why)| readable(why));
         (Err(why), usage)
     }
 
@@ -91,6 +91,7 @@ impl Author<'_> {
     }
 
     fn invoke(&self, system: &str, prompt: String, usage: &mut Usage) -> anyhow::Result<String> {
+        anyhow::ensure!(self.deadline.is_none_or(|deadline| Instant::now() < deadline), "no time was left");
         // Without anything of a project, or of others as in the folder for
         // temporary files, that an agent would read or run.
         let scratch = tempfile::tempdir()?;
@@ -116,9 +117,21 @@ fn visible(text: &str) -> String {
 }
 
 /// An error that can quote the answer of a model.
-pub(super) fn readable(err: &anyhow::Error) -> anyhow::Error {
-    anyhow::anyhow!(visible(&format!("{err:#}")))
+pub(super) fn readable(err: anyhow::Error) -> anyhow::Error {
+    if err.is::<Inexpressible>() { err } else { anyhow::anyhow!(visible(&format!("{err:#}"))) }
 }
+
+/// The model says that there is no good rule, and why.
+#[derive(Debug)]
+pub(super) struct Inexpressible(String);
+
+impl std::fmt::Display for Inexpressible {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the backend could not express the finding in the DSL: {}", self.0)
+    }
+}
+
+impl std::error::Error for Inexpressible {}
 
 #[derive(serde::Deserialize)]
 struct Verdict {
@@ -144,7 +157,7 @@ fn read_answer(text: &str) -> anyhow::Result<Proposal> {
     let (fix, rest) = take_diff_block(text);
     let block = extract_last_fenced_block(&rest).context("the backend did not return a fenced rule or explanation")?;
     if let Some(reason) = block.trim_start().strip_prefix("INEXPRESSIBLE:") {
-        anyhow::bail!("the backend could not express the finding in the DSL: {}", reason.trim());
+        return Err(Inexpressible(visible(reason.trim())).into());
     }
     Ok(Proposal { yaml: block.to_owned(), fix })
 }

@@ -41,7 +41,8 @@ impl RuleDraft {
             Some(1) => " It also matches 1 other place in this repository.".into(),
             Some(count) => format!(" It also matches {count} other places in this repository."),
         };
-        format!("The drafted rule `{}` matches this code, and no longer does with a suggested fix.{elsewhere}", self.rule_id)
+        let fix = if self.fix.is_some() { "a fix that the model wrote to test it" } else { "the suggested fix" };
+        format!("The drafted rule `{}` matches this code, and no longer does with {fix}.{elsewhere}", self.rule_id)
     }
 
     /// The command that checks the draft again and saves it.

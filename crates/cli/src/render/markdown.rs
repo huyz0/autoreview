@@ -58,8 +58,9 @@ fn fenced(text: &str, language: &str) -> String {
 
 fn render_rule_draft(f: &Finding, run_id: &str) -> String {
     let Some(draft) = RuleDraft::of(f) else { return String::new() };
+    let fix = draft.fix.as_deref().map(|fix| format!("The fix that the model wrote to test it:\n\n{}", fenced(fix, "diff"))).unwrap_or_default();
     format!(
-        "**Could be a fixed rule.** {} It isn't used until you add it. To take it over, read it and run `{}`.\n\n{}",
+        "**Could be a fixed rule.** {} It isn't used until you add it. To take it over, read it and run `{}`.\n\n{}{fix}",
         draft.summary(), RuleDraft::command(&f.id, run_id), fenced(&draft.yaml, "yaml")
     )
 }

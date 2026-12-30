@@ -101,6 +101,16 @@ fn a_patch_that_is_unclear_or_does_more_is_not_used() {
     assert!(rebuilt("a.go", FILE.trim_end(), &edit).unwrap().ends_with("+\treturn 2\n }\n \n func B() int {\n"));
 }
 
+#[test]
+fn a_patch_may_leave_out_carriage_returns() {
+    let patch = "--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n one\n-two\n+2\n+3\n";
+    let right = " one\r\n-two\r\n+2\r\n+3\r\n";
+    assert!(rebuilt("a.go", "one\r\ntwo\r\n", patch).unwrap().ends_with(right));
+    assert!(rebuilt("a.go", "one\r\ntwo\r\n", &patch.replace('\n', "\r\n")).unwrap().ends_with(right));
+    // Which ending the new lines should have isn't clear.
+    assert!(rebuilt("a.go", "one\r\ntwo\r\n\n", patch).is_err());
+}
+
 /// Git's own diffs of random files, with wrong numbers and in another order.
 /// Where lines repeat, it is refused or right, never something else.
 #[test]

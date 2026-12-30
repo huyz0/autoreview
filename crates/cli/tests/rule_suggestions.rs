@@ -32,13 +32,17 @@ if "Draft one Autoreview YAML rule" in prompt:
     with open(os.environ["ASKED"], "a") as log:
         log.write("again\n" if "it matches nothing in the file" in prompt else "first\n")
     fix = "```diff\n--- a/copy.js\n+++ b/copy.js\n@@ -90,3 +90,3 @@\n export function save(from, to) {\n-  copyAll(from, from);\n+  copyAll(from, to);\n }\n```\n" if "marked diff" in prompt else ""
-    if mode == "bad-diff":
+    if "copy2.js" in prompt:
+        fix = fix.replace("copy.js", "copy2.js")
+    if mode in ("bad-diff", "withdrawn"):
         fix = fix.replace("save(from, to)", "save(from,to)")
     if mode == "hidden":
         fix = fix.replace("to);\n }", "to); // \x1b[2J\n }")
-    text = fix + "```yaml\n" + rule % ("copyAll" if "matches nothing" in prompt or mode in ("bad-diff", "old-side") else "other") + "```"
+    text = fix + "```yaml\n" + rule % ("copyAll" if "matches nothing" in prompt or mode in ("bad-diff", "old-side", "taken", "withdrawn") else "other") + "```"
+    if mode == "withdrawn" and "tested and refused" in prompt:
+        text = "```text\nINEXPRESSIBLE: it reports correct code\n```"
     if mode == "taken" and "already has a rule" in prompt:
-        text = text.replace("id: copy-onto-itself", "id: copy-twice").replace("other(", "copyAll(")
+        text = text.replace("id: copy-onto-itself", "id: copy-twice")
 elif "skeptical maintainer of a linter" in system:
     text = '```json\n{"keep": %s, "reason": "one place"}\n```' % ("false" if mode == "judge-no" else "true")
 else:
@@ -52,10 +56,16 @@ else:
         }]
         if mode == "old-side":
             findings[0]["location"]["side"] = "old"
+        if mode == "twice":
+            second = json.loads(json.dumps(findings[0]))
+            second["location"]["path"] = "copy2.js"
+            findings.append(second)
     text = "```json\n" + json.dumps({"keep": True, "reason": "real", "findings": findings}) + "\n```"
 print(json.dumps({"type": "result", "subtype": "success", "result": text, "total_cost_usd": 0.25,
                   "usage": {"input_tokens": 1, "output_tokens": 1}}))
 "##;
+
+const GOOD: &str = "export function save(from, to) {\n  copyAll(from, to);\n}\n";
 
 struct Review {
     repo: TestRepo,
@@ -71,7 +81,7 @@ impl Review {
         if !have("ast-grep") || !have("python3") {
             return None;
         }
-        let good = "export function save(from, to) {\n  copyAll(from, to);\n}\n";
+        let good = GOOD;
         let repo = init_repo(&[("copy.js", good), ("old.js", "copyAll(a, a);\n")]);
         repo.commit(&[("copy.js", &good.replace("(from, to);", "(from, from);"))], "copy");
         let bin = tempfile::tempdir().unwrap();
@@ -128,6 +138,7 @@ fn a_tested_rule_is_suggested_and_can_be_taken_over() {
     assert!(printed.contains(&format!("To take it over, run `{command}`")), "{printed}");
     let markdown = printed.lines().find_map(|line| line.trim().strip_prefix("markdown written: ")).unwrap();
     let markdown = std::fs::read_to_string(markdown).unwrap();
+    assert!(markdown.contains("with a fix that the model wrote") && markdown.contains("+  copyAll(from, to);"), "{markdown}");
     assert!(markdown.contains(&command) && markdown.contains("```yaml\nid: copy-onto-itself\n"), "{markdown}");
     let (explained, _) = review.run(&["explain", id]);
     assert!(explained.contains(&command) && explained.contains("pattern: copyAll($A, $A)"), "{explained}");
@@ -181,6 +192,38 @@ fn a_rule_is_drafted_where_no_fix_can_be_used() {
 }
 
 #[test]
+fn a_rule_that_the_model_takes_back_is_not_drafted() {
+    let Some(mut review) = Review::new() else { return };
+    review.mode = "withdrawn";
+    let (_, _, report) = review.review(&[]);
+    let mut command = Command::cargo_bin("autoreview").unwrap();
+    let path = format!("{}:{}", review.bin.path().display(), std::env::var("PATH").unwrap());
+    let command = command.current_dir(review.repo.path()).env("PATH", path).env("MODE", review.mode).env("XDG_CONFIG_HOME", review.config.path());
+    let command = command.env("ASKED", review.bin.path().join("asked")).args(["rules", "draft", report["findings"][0]["id"].as_str().unwrap()]);
+    command.assert().failure().stderr(predicates::str::contains("it reports correct code"));
+}
+
+#[test]
+fn a_mistake_in_two_files_gets_one_rule() {
+    let Some(mut review) = Review::new() else { return };
+    let bad = GOOD.replace("(from, to);", "(from, from);");
+    review.repo.commit(&[("copy.js", GOOD)], "start");
+    review.repo.commit(&[("copy.js", &bad), ("copy2.js", &bad)], "copy");
+    review.mode = "twice";
+    let (printed, asked, report) = review.review(&[]);
+    let drafts: Vec<_> = report["findings"].as_array().unwrap().iter().map(|finding| finding["meta"]["ruleDraft"].is_object()).collect();
+    assert_eq!((asked.lines().count(), drafts.iter().filter(|has| **has).count(), drafts.len()), (4, 1, 2), "{printed}");
+}
+
+#[test]
+fn windows_line_endings_are_no_obstacle() {
+    let Some(review) = Review::new() else { return };
+    review.repo.commit(&[("copy.js", &GOOD.replace("(from, to);", "(from, from);").replace('\n', "\r\n"))], "crlf");
+    let (printed, _, report) = review.review(&[]);
+    assert!(report["findings"][0]["meta"]["ruleDraft"].is_object(), "{printed}");
+}
+
+#[test]
 fn a_suggested_rule_can_be_added() {
     let Some(mut review) = Review::new() else { return };
     let pack = review.repo.path().join("mine");
@@ -195,6 +238,11 @@ fn a_suggested_rule_can_be_added() {
     let (saved, _) = review.run(&["rules", "draft", finding["id"].as_str().unwrap()]);
     let add = saved.lines().find_map(|line| line.split_once("--shadow \"")?.1.split_once('"')).unwrap().0;
     review.run(&["rules", "packs", "add", "--shadow", add]);
+
+    // Once it is on trial, it can still be checked on a real fix.
+    review.repo.commit(&[("copy.js", GOOD)], "fix");
+    let (saved, _) = review.run(&["rules", "draft", finding["id"].as_str().unwrap(), "--fixed", "HEAD"]);
+    assert!(saved.contains("checked the fixed file at"), "{saved}");
 }
 
 #[test]
