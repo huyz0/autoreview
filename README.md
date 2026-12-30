@@ -422,7 +422,12 @@ the reports in the cache are:
   the suggestions, empty the `.gitignore` in it and commit that too.
 - A later review with the same finding tests the saved rule again and doesn't
   ask the model for one. It also asks for none where a saved rule already
-  reports the mistake.
+  reports the mistake. It tries up to 20 saved rules of the same language and
+  category for that. The report says which folder such a rule comes from.
+- A pull request can't choose what its own review suggests: the review doesn't
+  use suggestions that the reviewed change adds or edits.
+- Git may overwrite ignored files without asking when you check out a branch
+  that has the same files. Keep a copy of a rule that you edited for long.
 - Delete the folder of a rule that you don't want.
 - On a CI machine, keep the folder as an artifact, or commit it. To use a
   suggestion from there, copy its folder to the same place in your clone. The

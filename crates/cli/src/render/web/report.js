@@ -207,8 +207,8 @@ function showFinding(item) {
   const suggested = item.meta?.ruleDraft;
   if (suggested && !item.suppression) {
     const panel = section("Could be a fixed rule");
-    panel.append(element("p", `A model drafted this rule. It matches this code, and no longer does with ${suggested.fix ? "a fix that the model wrote to test it" : "the suggested fix"}. It isn't used until you add it. Read it first, then save it with the command.`), element("pre", suggested.yaml));
-    if (suggested.fix) panel.append(element("p", "The fix that the model wrote:"), element("pre", suggested.fix));
+    panel.append(element("p", `${suggested.source ? `This rule is from an earlier suggestion in ${suggested.source}.` : "A model drafted this rule."} It matches this code, and no longer does with ${suggested.fix ? (suggested.source ? "the fix that was saved with it" : "a fix that the model wrote to test it") : "the suggested fix"}. It isn't used until you add it. Read it first, then save it with the command.`), element("pre", suggested.yaml));
+    if (suggested.fix) panel.append(element("p", suggested.source ? "The fix that was saved with it:" : "The fix that the model wrote:"), element("pre", suggested.fix));
     if (Number.isInteger(suggested.otherPlaces)) panel.append(element("p", `Other places in this repository that it matches: ${suggested.otherPlaces}.`));
     approval(panel, `autoreview rules draft ${item.id} --run ${run.id}`);
   }

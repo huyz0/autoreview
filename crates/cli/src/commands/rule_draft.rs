@@ -86,9 +86,11 @@ pub(crate) fn run(
     };
     // One that the review tested, so that it needs no model again.
     // The one in the repository is the same, or the user edited it.
-    let in_repo = saved::load_for(repo, finding_id);
+    let is_given = proposal.is_some() || invariant.is_some();
+    let in_repo = if is_given { None } else { saved::load_for(repo, finding_id)? };
+    let folder = in_repo.as_ref().map(|saved| saved.folder());
     let edited = in_repo.as_ref().filter(|saved| saved.is_edited()).map(|saved| saved.folder());
-    let saved = in_repo.map(|saved| saved.draft).or(RuleDraft::of(&finding)).filter(|_| proposal.is_none() && invariant.is_none());
+    let saved = in_repo.map(|saved| saved.draft).or(RuleDraft::of(&finding)).filter(|_| !is_given);
     let saved = match saved.map(|saved| case.recheck(&saved)) {
         // A new one isn't what someone wants who works on this one.
         Some(Err(why)) if edited.is_some() => return Err(why.context(format!("the edited rule in {} does not pass", edited.unwrap_or_default()))),
@@ -96,7 +98,10 @@ pub(crate) fn run(
             println!("The rule that the review drafted no longer passes: {why:#}. Asking for a new one.");
             None
         }
-        Some(Ok(checked)) => Some(checked),
+        Some(Ok(checked)) => {
+            folder.iter().for_each(|folder| println!("Took the rule from {folder}."));
+            Some(checked)
+        }
         None => None,
     };
     let (draft, tested_on) = match (proposal, saved) {

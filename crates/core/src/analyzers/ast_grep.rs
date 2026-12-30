@@ -23,7 +23,7 @@ use autoreview_schema::{
     Severity, Side, Suggestion,
 };
 
-use super::rule_pack::{run_ast_grep_scan, write_rule_file, write_scoped_rule_file};
+use super::rule_pack::{run_ast_grep_scan, run_ast_grep_scan_up_to, write_rule_file, write_scoped_rule_file};
 use crate::rule_packs::{ResolvedRulePack, MANIFEST_FILE_NAME};
 use crate::text_edits::{patch_for_edits, tool_suggestion, TextEdit};
 
@@ -230,15 +230,20 @@ pub fn run_ast_grep_scoped(
     Ok(PatternReviewResult { findings, coverage })
 }
 
+/// The path, first and last line of places, and whether some are missing.
+pub type RulePlaces = (Vec<(String, u32, u32)>, bool);
+
 /// The first and last line of every place in `paths` that the pattern rule
 /// `rule` hits, without any other rule. `None` if ast-grep isn't installed.
-pub fn find_pattern_rule_lines(repo_root: &Path, paths: &[String], rule: &str) -> anyhow::Result<Option<Vec<(String, u32, u32)>>> {
+/// The second value is true if there are more places than `max`, or too many
+/// for the memory. Then some are missing.
+pub fn find_pattern_rule_lines(repo_root: &Path, paths: &[String], rule: &str, max: usize) -> anyhow::Result<Option<RulePlaces>> {
     // A link would count the places in its file twice.
     let is_file = |path: &str| repo_root.join(path).symlink_metadata().is_ok_and(|file| file.is_file());
     let present: Vec<&str> = paths.iter().map(String::as_str).filter(|path| is_relevant_source_file(path) && is_file(path)).collect();
     let temp_dir = tempfile::tempdir()?;
     super::rule_pack::write_rule_file(&temp_dir.path().join("rules/rule.yml"), rule)?;
-    let Some(matches) = run_ast_grep_scan(temp_dir.path(), repo_root, &present)? else {
+    let Some((matches, is_cut)) = run_ast_grep_scan_up_to(max, temp_dir.path(), repo_root, &present)? else {
         return Ok(None);
     };
     let place = |hit: &serde_json::Value| {
@@ -248,7 +253,7 @@ pub fn find_pattern_rule_lines(repo_root: &Path, paths: &[String], rule: &str) -
         let end = if number("end", "column")? == 0 { end.saturating_sub(1).max(start) } else { end };
         Some((hit.get("file")?.as_str()?.to_owned(), start + 1, end + 1))
     };
-    Ok(Some(matches.iter().filter_map(place).collect()))
+    Ok(Some((matches.iter().filter_map(place).collect(), is_cut)))
 }
 
 /// Maps each registered pack's own declared rule ids back to the pack's

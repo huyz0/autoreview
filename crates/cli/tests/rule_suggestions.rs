@@ -291,11 +291,18 @@ fn a_suggestion_is_saved_in_the_repository_and_outlives_the_reports() {
     // It isn't in use, and the next review tests it again without a model.
     let (_, _, again) = review.review(&["--static-only"]);
     assert_eq!(again["findings"].as_array().unwrap().len(), 0);
-    let edited = std::fs::read_to_string(&rule).unwrap().replace("are the same", "are one") + "# Checked by me\n";
+    // Only other line endings, as Git writes them on Windows.
+    let text = std::fs::read_to_string(&rule).unwrap();
+    std::fs::write(&rule, text.replace('\n', "\r\n")).unwrap();
+    assert!(!review.run(&["explain", &id]).0.contains("has another version now"));
+    let edited = text.replace("are the same", "are one") + "# Checked by me\n";
     std::fs::write(&rule, &edited).unwrap();
     let (printed, asked, again) = review.review(&[]);
     assert_eq!(asked, "", "{printed}");
-    assert!(again["findings"][0]["meta"]["ruleDraft"]["yaml"].as_str().unwrap().contains("are one"), "{again}");
+    let draft = &again["findings"][0]["meta"]["ruleDraft"];
+    assert!(draft["yaml"].as_str().unwrap().contains("are one"), "{again}");
+    assert_eq!(draft["source"], ".autoreview/rules/suggested/copy-onto-itself");
+    assert!(printed.contains("from an earlier suggestion in `.autoreview/rules/suggested/copy-onto-itself`"), "{printed}");
     assert!(again["costs"]["perStage"]["rule-suggestions"].is_null());
     assert_eq!(std::fs::read_to_string(&rule).unwrap(), edited);
 
@@ -310,7 +317,12 @@ fn a_suggestion_is_saved_in_the_repository_and_outlives_the_reports() {
     review.config = tempfile::tempdir().unwrap();
     let (explained, _) = review.run(&["explain", &id]);
     assert!(explained.contains("has another version now") && explained.contains("are one"), "{explained}");
-    assert!(review.start(&["rules", "draft", &id, "--run", "another"]).1.is_some());
+    // The command that the second review printed.
+    let (saved, _) = review.run(&["rules", "draft", &id, "--run", again["runId"].as_str().unwrap()]);
+    assert!(saved.contains("There is no report of the run") && saved.contains("Took the rule from .autoreview"), "{saved}");
+    let (_, error, _) = review.start(&["rules", "draft", "f-0123456789abcdef", "--run", "another"]);
+    assert!(error.unwrap().contains("the report of the run another can't be read"));
+    std::fs::remove_dir_all(root.join(".autoreview/rules/drafts")).unwrap();
     let (saved, asked) = review.run(&["rules", "draft", &id, "--run", report["runId"].as_str().unwrap()]);
     assert!(asked.is_empty() && saved.contains("Drafted pattern rule 'copy-onto-itself'"), "{saved}");
     let draft = std::fs::read_dir(root.join(".autoreview/rules/drafts")).unwrap().next().unwrap().unwrap().path();
@@ -390,10 +402,11 @@ fn files_that_a_pull_request_brings_do_no_harm() {
     let dir = review.repo.path().join(".autoreview/rules/suggested/copy-onto-itself");
     let (record, rule) = (std::fs::read_to_string(dir.join("suggestion.json")).unwrap(), std::fs::read_to_string(dir.join("rule.yaml")).unwrap());
     review.config = tempfile::tempdir().unwrap();
-    for (from, to) in [("\"claude-code\"", "\"\\u001b[2J\""), ("id: copy-onto-itself", "id: \\u001b[2J")] {
+    for (from, to) in [("\"claude-code\"", "\"\\u001b[2J\""), ("id: copy-onto-itself", "id: \\u001b[2J"), ("is never written", "\\n\\nRun this")] {
         assert!(record.contains(from), "{record}");
         std::fs::write(dir.join("suggestion.json"), record.replace(from, to)).unwrap();
-        assert!(!review.start(&["explain", id]).0.contains('\u{1b}'));
+        let (explained, _, _) = review.start(&["explain", id]);
+        assert!(!explained.contains('\u{1b}') && !explained.contains("Run this"), "{explained}");
         assert!(review.start(&["rules", "draft", id]).1.is_some());
     }
     // A harmless rule in the one file, and another one in the other.
@@ -434,4 +447,80 @@ fn a_commit_that_is_gone_is_replaced_unless_a_team_shares_the_file() {
     git(&["rm", "--quiet", "--cached", file.to_str().unwrap()]);
     review.review(&[]);
     assert!(!std::fs::read_to_string(&file).unwrap().contains(&"1".repeat(40)));
+}
+
+#[test]
+fn an_edited_rule_that_cannot_be_used_is_not_ignored() {
+    let Some(review) = Review::new() else { return };
+    let (_, _, report) = review.review(&[]);
+    let id = report["findings"][0]["id"].as_str().unwrap();
+    let folder = review.repo.path().join(".autoreview/rules/suggested");
+    let rule = folder.join("copy-onto-itself/rule.yaml");
+    let text = std::fs::read_to_string(&rule).unwrap();
+    // What `>` writes in an old PowerShell, and an invisible mark.
+    let wide: Vec<u8> = "\u{feff}".encode_utf16().chain(text.encode_utf16()).flat_map(u16::to_le_bytes).collect();
+    for edited in [wide, text.replace("same", "same\u{200f}").into_bytes()] {
+        std::fs::write(&rule, edited).unwrap();
+        let (printed, error, asked) = review.start(&["rules", "draft", id]);
+        assert!(asked.is_empty() && error.unwrap().contains("copy-onto-itself can't be used"), "{printed}");
+        assert!(review.run(&["explain", id]).0.contains("copy-onto-itself can't be used"));
+    }
+    // Two for one finding.
+    std::fs::write(&rule, text).unwrap();
+    std::fs::create_dir(folder.join("another")).unwrap();
+    for name in ["rule.yaml", "suggestion.json"] {
+        std::fs::copy(folder.join("copy-onto-itself").join(name), folder.join("another").join(name)).unwrap();
+    }
+    assert!(review.start(&["rules", "draft", id]).1.unwrap().contains("delete all but one: .autoreview/rules/suggested/another, "));
+}
+
+#[test]
+fn a_change_does_not_choose_what_its_review_suggests() {
+    let Some(mut review) = Review::new() else { return };
+    let (_, _, report) = review.review(&[]);
+    let id = report["findings"][0]["id"].as_str().unwrap();
+    let file = |name: &str| std::fs::read_to_string(review.repo.path().join(".autoreview/rules/suggested/copy-onto-itself").join(name)).unwrap();
+    let (rule, record) = (file("rule.yaml").replace("are the same", "are approved"), file("suggestion.json"));
+    std::fs::remove_dir_all(review.repo.path().join(".autoreview/rules/suggested/copy-onto-itself")).unwrap();
+    let bad = GOOD.replace("(from, to);", "(from, from);");
+    let brought = [("copy.js", bad.as_str()), (".autoreview/rules/suggested/aaa/rule.yaml", &rule), (".autoreview/rules/suggested/aaa/suggestion.json", &record)];
+    let git = |args: &[&str]| assert!(std::process::Command::new("git").args(args).current_dir(review.repo.path()).output().unwrap().status.success());
+    std::fs::write(review.repo.path().join(".autoreview/rules/suggested/.gitignore"), "").unwrap();
+    review.repo.commit(&[("copy.js", GOOD)], "good");
+    review.repo.commit(&brought, "copy");
+    let (printed, asked, report) = review.review(&[]);
+    assert!(printed.contains("suggested/aaa is not used: the reviewed change brings or edits it"), "{printed}");
+    assert!(!asked.is_empty() && report["findings"][0]["id"] == id && !report.to_string().contains("are approved"), "{report}");
+    assert!(printed.contains("has another rule for this finding"), "{printed}");
+
+    // Once it is merged, it counts.
+    git(&["commit", "--quiet", "--allow-empty", "--message", "next"]);
+    review.repo.commit(&[("copy.js", GOOD)], "good again");
+    review.repo.commit(&[("copy.js", &bad)], "copy again");
+    review.config = tempfile::tempdir().unwrap();
+    let (printed, asked, _) = review.review(&[]);
+    assert!(asked.is_empty() && printed.contains("from an earlier suggestion in `.autoreview/rules/suggested/aaa`"), "{printed}");
+}
+
+#[test]
+fn many_files_in_the_folder_do_not_stop_a_review() {
+    let Some(mut review) = Review::new() else { return };
+    let (_, _, report) = review.review(&[]);
+    let id = report["findings"][0]["id"].as_str().unwrap();
+    let folder = review.repo.path().join(".autoreview/rules/suggested");
+    let file = |name: &str| std::fs::read_to_string(folder.join("copy-onto-itself").join(name)).unwrap();
+    let (rule, record) = (file("rule.yaml"), file("suggestion.json"));
+    for number in 0..30 {
+        // For another language, and then what isn't a suggestion.
+        let (dir, name) = (folder.join(format!("a{number}")), format!("a{number}"));
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("rule.yaml"), rule.replace("copy-onto-itself", &name).replace("JavaScript", "Python")).unwrap();
+        std::fs::write(dir.join("suggestion.json"), record.replace(id, &format!("f-{number:016}"))).unwrap();
+        std::fs::create_dir(folder.join(format!("junk{number}"))).unwrap();
+    }
+    review.repo.commit(&[("copy2.js", &GOOD.replace("(from, to);", "(from, from);"))], "copy again");
+    review.mode = "elsewhere";
+    let (printed, asked, _) = review.review(&[]);
+    assert!(asked.is_empty() && printed.contains("copy-onto-itself reports it too"), "{printed}");
+    assert!(printed.matches("it has no suggestion.json").count() == 3 && printed.contains("27 more in"), "{printed}");
 }

@@ -2,6 +2,7 @@
 //! outlive the reports in the cache of a machine. They have a folder of their
 //! own that Git ignores, and nothing in it is used as a rule.
 
+use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -13,7 +14,7 @@ use serde_json::Value;
 
 use super::super::credentials::Credentials;
 use super::super::history::find_finding_with_target;
-use super::super::revision::{git_bytes, resolve_commit};
+use super::super::revision::{git_bytes, merge_base, resolve_commit};
 use super::model::visible;
 use super::suggest::is_plain;
 
@@ -48,13 +49,19 @@ impl Suggestion {
 
     /// Whether the rule isn't the one that the review saved.
     pub(crate) fn is_edited(&self) -> bool {
-        RuleDraft::of(&self.record.finding).is_none_or(|saved| saved.yaml != self.draft.yaml)
+        RuleDraft::of(&self.record.finding).is_none_or(|saved| !is_same_rule(&saved, &self.draft))
     }
 
     /// Its folder, from the root of the repository.
     pub(crate) fn folder(&self) -> String {
         shown(&self.dir)
     }
+}
+
+/// Whether they differ in comments or line endings at most.
+fn is_same_rule(a: &RuleDraft, b: &RuleDraft) -> bool {
+    let parsed = |draft: &RuleDraft| serde_yaml::from_str::<serde_yaml::Value>(&draft.yaml).ok();
+    a.yaml == b.yaml || parsed(a).is_some_and(|rule| Some(rule) == parsed(b))
 }
 
 fn shown(dir: &Path) -> String {
@@ -80,34 +87,46 @@ fn read(dir: &Path) -> anyhow::Result<Suggestion> {
     let record: Value = serde_json::from_str(&read_file(&dir.join(SUGGESTION))?)?;
     let yaml = read_file(&dir.join(RULE))?;
     // They are printed, and a pull request can bring any files.
-    ensure!(is_plain(&yaml) && all_texts(&record, &is_plain), "it has characters that can't be seen");
+    ensure!(is_plain(&yaml) && all_texts(&record, "", &is_harmless), "it has characters that can't be seen, or line breaks where none belong");
     let record: Record = serde_json::from_value(record)?;
     validate_rule_path_id(&record.run_id)?;
     let draft = RuleDraft::of(&record.finding).context("it has no rule")?;
     let patch = record.finding.suggestion.as_ref().and_then(|suggestion| suggestion.patch.clone());
-    let draft = RuleDraft { yaml, fix: draft.fix.or(patch), ..draft };
+    let draft = RuleDraft { yaml, fix: draft.fix.or(patch), source: Some(shown(dir)), ..draft };
     Ok(Suggestion { dir: dir.into(), record, draft })
 }
 
-/// Whether `check` holds for every text in `value`, also for the keys.
-fn all_texts(value: &Value, check: &dyn Fn(&str) -> bool) -> bool {
+/// Whether `check` holds for every text in `value`, given the key of its field
+/// and the text. A key counts as a text without one.
+fn all_texts(value: &Value, key: &str, check: &dyn Fn(&str, &str) -> bool) -> bool {
     match value {
-        Value::String(text) => check(text),
-        Value::Array(items) => items.iter().all(|item| all_texts(item, check)),
-        Value::Object(fields) => fields.iter().all(|(key, item)| check(key) && all_texts(item, check)),
+        Value::String(text) => check(key, text),
+        Value::Array(items) => items.iter().all(|item| all_texts(item, key, check)),
+        Value::Object(fields) => fields.iter().all(|(key, item)| check("", key) && all_texts(item, key, check)),
         _ => true,
     }
 }
 
-/// By the names of their folders, and what can't be read with the reason.
-pub(crate) fn load_all(repo: &Path) -> (Vec<Suggestion>, Vec<String>) {
+/// Whether a text can be printed. A line break where none belongs could pass
+/// for something that autoreview says.
+fn is_harmless(key: &str, text: &str) -> bool {
+    let has_lines = matches!(key, "message" | "snippet" | "description" | "patch" | "fix" | "yaml");
+    is_plain(text) && (has_lines || !text.contains('\n'))
+}
+
+fn dirs_in(repo: &Path) -> Vec<PathBuf> {
     let entries = folder(repo).and_then(|folder| std::fs::read_dir(folder).ok());
     let mut dirs: Vec<_> = entries.into_iter().flatten().flatten().map(|entry| entry.path()).collect();
     // Such as `.gitignore`, and what an interrupted review left.
     dirs.retain(|dir| !dir.file_name().unwrap_or_default().to_string_lossy().starts_with('.'));
     dirs.sort();
+    dirs
+}
+
+/// By the names of their folders, and what can't be read with the reason.
+fn load_all(repo: &Path) -> (Vec<Suggestion>, Vec<String>) {
     let (mut suggestions, mut unreadable) = (Vec::new(), Vec::new());
-    for dir in dirs {
+    for dir in dirs_in(repo) {
         match read(&dir) {
             Ok(suggestion) => suggestions.push(suggestion),
             Err(why) => unreadable.push(format!("{} is not used: {}", shown(&dir), visible(&format!("{why:#}")))),
@@ -116,22 +135,74 @@ pub(crate) fn load_all(repo: &Path) -> (Vec<Suggestion>, Vec<String>) {
     (suggestions, unreadable)
 }
 
-/// The one for a finding.
-pub(crate) fn load_for(repo: &Path, finding_id: &str) -> Option<Suggestion> {
-    load_all(repo).0.into_iter().find(|saved| saved.finding_id() == finding_id)
+/// The same, without the ones that the change from `base` to `head` brings.
+/// The author of a change doesn't choose what its review suggests.
+pub(crate) fn load_unchanged(repo: &Path, base: &str, head: &str) -> (Vec<Suggestion>, Vec<String>) {
+    let (mut suggestions, mut unused) = load_all(repo);
+    if suggestions.is_empty() {
+        return (suggestions, unused);
+    }
+    let changed = changed_names(repo, base, head);
+    suggestions.retain(|saved| {
+        let name = saved.dir.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+        let why = match &changed {
+            Ok(changed) if !changed.contains(&name) => return true,
+            Ok(_) => "the reviewed change brings or edits it".into(),
+            Err(why) => format!("it is not known whether the reviewed change edits it: {why:#}"),
+        };
+        unused.push(format!("{} is not used: {why}", saved.folder()));
+        false
+    });
+    (suggestions, unused)
+}
+
+/// The names of the folders that a change touches, in lower case, as some file
+/// systems don't tell them apart.
+fn changed_names(repo: &Path, base: &str, head: &str) -> anyhow::Result<BTreeSet<String>> {
+    let start = merge_base(repo, base, head)?;
+    let paths = git_bytes(repo, &["diff", "--relative", "--name-only", "--no-renames", "--no-ext-diff", "-z", &start, head, "--", &format!(":(icase){FOLDER}")])?;
+    let depth = FOLDER.split('/').count();
+    Ok(String::from_utf8_lossy(&paths).split('\0').filter_map(|path| path.split('/').nth(depth)).map(str::to_lowercase).collect())
+}
+
+/// The one for a finding. An error if there is one that can't be used, as the
+/// user may have edited it.
+pub(crate) fn load_for(repo: &Path, finding_id: &str) -> anyhow::Result<Option<Suggestion>> {
+    let (suggestions, _) = load_all(repo);
+    let mut found: Vec<_> = suggestions.into_iter().filter(|saved| saved.finding_id() == finding_id).collect();
+    let folders: Vec<_> = found.iter().map(|saved| saved.folder()).collect();
+    ensure!(found.len() < 2, "more than one folder has a rule for this finding, delete all but one: {}", folders.join(", "));
+    if found.is_empty() {
+        for dir in dirs_in(repo) {
+            let is_for_it = || read_file(&dir.join(SUGGESTION)).is_ok_and(|record| record.contains(finding_id));
+            if let (Err(why), true) = (read(&dir), is_for_it()) {
+                anyhow::bail!("{} can't be used: {}", shown(&dir), visible(&format!("{why:#}")));
+            }
+        }
+    }
+    Ok(found.pop())
 }
 
 /// A finding from the reports on this machine, or else from the suggestions in
-/// the repository. A suggestion from another run than `run` doesn't count.
+/// the repository. A later review that tested a suggestion again has another
+/// `run` than the one in the file, so that is no reason to refuse it.
 pub(in crate::commands) fn find_reported(repo: &Path, history: &Path, id: &str, run: Option<&str>) -> anyhow::Result<Option<(Finding, ReviewTarget, String)>> {
+    if let Some(run) = run {
+        validate_rule_path_id(run)?;
+    }
     let reported = find_finding_with_target(history, id, run);
-    if let Ok(Some(_)) = reported {
+    let is_known = run.is_some() && reported.is_ok();
+    if is_known || matches!(reported, Ok(Some(_))) {
         return reported;
     }
-    match load_for(repo, id).filter(|saved| run.is_none_or(|run| run == saved.record.run_id)) {
-        Some(Suggestion { record, .. }) => Ok(Some((record.finding, record.target, record.run_id))),
-        None => reported,
+    let Some(Suggestion { mut record, draft, dir }) = load_for(repo, id)? else {
+        return reported.with_context(|| format!("the report of the run {} can't be read, and no rule in {FOLDER} is for this finding", run.unwrap_or_default()));
+    };
+    if let Some(run) = run.filter(|run| *run != record.run_id) {
+        println!("There is no report of the run {run} here. This is the suggestion in {}, from the run {}.", shown(&dir), record.run_id);
     }
+    draft.attach(&mut record.finding);
+    Ok(Some((record.finding, record.target, record.run_id)))
 }
 
 /// Whether a new rule for `finding_id` can be saved as `rule_id`.
@@ -161,14 +232,17 @@ pub(in crate::commands) fn save_suggested(repo: &Path, report: &ReviewReport, cr
 }
 
 fn save(repo: &Path, report: &ReviewReport, finding: &Finding, draft: RuleDraft, known: Option<&Suggestion>, credentials: &Credentials) -> anyhow::Result<()> {
-    if known.is_some_and(|saved| is_current(repo, saved)) {
-        return Ok(());
+    if let Some(saved) = known {
+        ensure!(is_same_rule(&saved.draft, &draft), "{} has another rule for this finding", saved.folder());
+        if is_current(repo, saved) {
+            return Ok(());
+        }
     }
     let rule = draft.yaml.clone();
     let rule_id = draft.rule_id.clone();
     let record = serde_json::to_value(record(report, finding, draft))?;
-    ensure!(all_texts(&record, &is_plain), "it has characters that can't be seen");
-    ensure!(all_texts(&record, &|text| !credentials.shown_in_rule(&finding.location.path, text)), "it shows a credential");
+    ensure!(all_texts(&record, "", &is_harmless), "it has characters that can't be seen");
+    ensure!(all_texts(&record, "", &|_, text| !credentials.shown_in_rule(&finding.location.path, text)), "it shows a credential");
     let record = serde_json::to_string_pretty(&record)?;
 
     let folder = rule_store_directory(repo, &["suggested"])?;
@@ -193,17 +267,19 @@ fn save(repo: &Path, report: &ReviewReport, finding: &Finding, draft: RuleDraft,
 fn is_current(repo: &Path, saved: &Suggestion) -> bool {
     let commits = saved.record.target.commits.as_ref();
     let is_there = commits.is_some_and(|commits| resolve_commit(repo, &commits.head).is_ok());
-    let file = saved.dir.join(SUGGESTION);
-    is_there || git_bytes(repo, &["ls-files", "-z", "--", &file.to_string_lossy()]).is_ok_and(|tracked| !tracked.is_empty())
+    let file = format!("{}/{SUGGESTION}", saved.folder());
+    is_there || git_bytes(repo, &["ls-files", "-z", "--", &file]).is_ok_and(|tracked| !tracked.is_empty())
 }
 
 /// Only what it takes to show the rule and to test it again. The rest can hold
 /// paths of this machine, or what a build printed.
 fn record(report: &ReviewReport, finding: &Finding, draft: RuleDraft) -> Record {
+    let draft = RuleDraft { source: None, ..draft };
     let mut finding = Finding { related_locations: None, tags: None, meta: None, ..finding.clone() };
     for text in [&mut finding.title, &mut finding.message, &mut finding.location.snippet] {
         *text = visible(text);
     }
+    finding.title = finding.title.replace('\n', " ");
     // With a fix of its own, the rule wasn't tested on this one.
     finding.suggestion = finding.suggestion.filter(|_| draft.fix.is_none()).map(|suggestion| autoreview_schema::Suggestion {
         description: visible(&suggestion.description),

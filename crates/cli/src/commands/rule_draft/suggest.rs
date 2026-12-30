@@ -12,12 +12,14 @@ use autoreview_schema::{Finding, RuleDraft};
 
 use super::super::credentials::Credentials;
 use super::model::{readable, Author};
-use super::saved::is_free;
+use super::saved::{is_free, Suggestion};
 use super::suggested_fix::fix_of;
 use super::{ensure_new, overlaps, prepare, prompt_evidence, reach, scan, source_at, write_pack, Case, Draft, TestedOn};
 
 /// A rule that matches more places than this is about a habit, not a mistake.
 const MAX_OTHER_PLACES: usize = 20;
+/// How many rules in the repository a finding is compared with.
+const MAX_COMPARED: usize = 20;
 
 pub(crate) struct Suggester<'a> {
     pub(crate) repo: &'a Path,
@@ -70,21 +72,24 @@ impl Suggester<'_> {
     }
 
     /// Tests a rule again that an earlier review suggested for `finding`.
-    pub(crate) fn recheck(&self, saved: &RuleDraft, finding: &Finding) -> anyhow::Result<TestedRule> {
+    pub(crate) fn recheck(&self, earlier: &Suggestion, finding: &Finding) -> anyhow::Result<TestedRule> {
         let (case, _) = self.prepare(finding)?;
-        let (draft, tested_on) = case.recheck(saved).map_err(readable)?;
-        self.accept(&case, draft, tested_on)
+        let (draft, tested_on) = case.recheck(&earlier.draft).map_err(readable)?;
+        let mut rule = self.accept(&case, draft, tested_on)?;
+        rule.saved.source = Some(earlier.folder());
+        Ok(rule)
     }
 
-    /// Whether a rule that was suggested for another finding reports this one too.
-    pub(crate) fn is_covered(&self, saved: &RuleDraft, finding: &Finding) -> bool {
-        let language = rule_language(&finding.location.path);
-        let draft = language.and_then(|language| prepare(&saved.yaml, finding, language).ok());
-        draft.is_some_and(|draft| {
+    /// A rule that was suggested for another finding and reports this one too.
+    pub(crate) fn covering<'s>(&self, saved: &'s [Suggestion], finding: &Finding, deadline: Instant) -> Option<&'s Suggestion> {
+        let language = rule_language(&finding.location.path)?;
+        // One for another language or category costs next to nothing.
+        let fitting = saved.iter().filter_map(|earlier| Some((earlier, prepare(&earlier.draft.yaml, finding, language).ok()?)));
+        fitting.filter(|(_, draft)| draft.kind != "threshold").take(MAX_COMPARED).take_while(|_| Instant::now() < deadline).find(|(_, draft)| {
             // One that reports everything says nothing about this mistake.
-            let is_narrow = || draft.kind != "pattern" || reach::other_places(&draft, language.unwrap_or(Language::Rust), &finding.location, self.root).is_ok_and(|places| places.len() <= MAX_OTHER_PLACES);
-            draft.kind != "threshold" && reports(&draft, self.root, finding).unwrap_or(false) && is_narrow()
-        })
+            let is_narrow = || draft.kind != "pattern" || reach::other_places(draft, language, &finding.location, self.root).is_ok_and(|found| !found.are_more_than(MAX_OTHER_PLACES));
+            reports(draft, self.root, finding).unwrap_or(false) && is_narrow()
+        }).map(|(earlier, _)| earlier)
     }
 
     fn prepare<'a>(&'a self, finding: &'a Finding) -> anyhow::Result<(Case<'a>, serde_json::Value)> {
@@ -113,16 +118,16 @@ impl Suggester<'_> {
             "the answer shows a credential from the source"
         );
         let other_places = if draft.kind == "pattern" {
-            let places = reach::other_places(&draft, case.language, &case.finding.location, self.root)?;
-            if places.len() > MAX_OTHER_PLACES {
-                let some: Vec<_> = places.iter().take(3).map(|(path, line)| format!("{path}:{line}")).collect();
-                anyhow::bail!("the rule is too broad: it matches {} other places, such as {}", places.len(), some.join(", "));
+            let found = reach::other_places(&draft, case.language, &case.finding.location, self.root)?;
+            if found.are_more_than(MAX_OTHER_PLACES) {
+                let some: Vec<_> = found.places.iter().take(3).map(|(path, line)| format!("{path}:{line}")).collect();
+                anyhow::bail!("the rule is too broad: it matches {} other places, such as {}", found.count(), some.join(", "));
             }
-            Some(places.len())
+            Some(found.places.len())
         } else {
             None
         };
-        Ok(TestedRule { saved: RuleDraft { rule_id: draft.id.clone(), yaml: draft.yaml.clone(), fix, other_places }, draft })
+        Ok(TestedRule { saved: RuleDraft { rule_id: draft.id.clone(), yaml: draft.yaml.clone(), fix, other_places, source: None }, draft })
     }
 }
 

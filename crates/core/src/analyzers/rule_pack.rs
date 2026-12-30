@@ -6,8 +6,9 @@
 //! recursion vs. a flat `read_dir` are different enough types that forcing
 //! them through one walker isn't worth it).
 
+use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 pub(crate) const TSX_EXPORT_PREFIX: &str = "__autoreview_tsx__";
 
@@ -72,6 +73,37 @@ pub(crate) fn run_ast_grep_scan(
     repo_root: &Path,
     relevant: &[&str],
 ) -> anyhow::Result<Option<Vec<serde_json::Value>>> {
+    scan_in_batches(temp_dir, relevant, |config, batch, _| scan_batch(config, repo_root, batch))
+}
+
+/// The same, but it stops as soon as there are `max` matches, or when they
+/// take too much memory. Then the second value is true.
+pub(crate) fn run_ast_grep_scan_up_to(
+    max: usize,
+    temp_dir: &Path,
+    repo_root: &Path,
+    relevant: &[&str],
+) -> anyhow::Result<Option<(Vec<serde_json::Value>, bool)>> {
+    let mut is_cut = false;
+    let matches = scan_in_batches(temp_dir, relevant, |config, batch, found| {
+        if is_cut {
+            return Ok(Some(Vec::new()));
+        }
+        let scanned = scan_batch_up_to(max.saturating_sub(found), config, repo_root, batch)?;
+        Ok(scanned.map(|(matches, was_cut)| {
+            is_cut = was_cut;
+            matches
+        }))
+    })?;
+    Ok(matches.map(|matches| (matches, is_cut)))
+}
+
+/// `scan` also gets how many matches there are so far.
+fn scan_in_batches(
+    temp_dir: &Path,
+    relevant: &[&str],
+    mut scan: impl FnMut(&Path, &[&str], usize) -> anyhow::Result<Option<Vec<serde_json::Value>>>,
+) -> anyhow::Result<Option<Vec<serde_json::Value>>> {
     // sgconfig.yml must live outside `rules/` — ruleDirs scans every YAML
     // file in that directory recursively, so a config file placed inside it
     // gets misinterpreted as a rule file too.
@@ -87,7 +119,7 @@ pub(crate) fn run_ast_grep_scan(
     for path in relevant {
         let path_size = path.len() + 3;
         if size + path_size > PATH_BUDGET && !batch.is_empty() {
-            let Some(found) = scan_batch(&sgconfig_path, repo_root, &batch)? else {
+            let Some(found) = scan(&sgconfig_path, &batch, matches.len())? else {
                 return Ok(None);
             };
             matches.extend(found);
@@ -98,7 +130,7 @@ pub(crate) fn run_ast_grep_scan(
         size += path_size;
     }
     if !batch.is_empty() {
-        let Some(found) = scan_batch(&sgconfig_path, repo_root, &batch)? else {
+        let Some(found) = scan(&sgconfig_path, &batch, matches.len())? else {
             return Ok(None);
         };
         matches.extend(found);
@@ -142,6 +174,62 @@ fn scan_batch(
     }
 }
 
+fn scan_batch_up_to(
+    max: usize,
+    sgconfig_path: &Path,
+    repo_root: &Path,
+    relevant: &[&str],
+) -> anyhow::Result<Option<(Vec<serde_json::Value>, bool)>> {
+    // Every match comes with its lines, which can be long.
+    const MAX_BYTES: u64 = 64 << 20;
+    let messages = sgconfig_path.with_file_name("messages.txt");
+    let started = Command::new("ast-grep")
+        .arg("scan")
+        .arg("--config")
+        .arg(sgconfig_path)
+        .arg("--json=stream")
+        .arg("--")
+        .args(relevant)
+        .current_dir(repo_root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(std::fs::File::create(&messages)?)
+        .spawn();
+    let mut child = match started {
+        Ok(child) => child,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(err.into()),
+    };
+    let mut output = BufReader::new(child.stdout.take().ok_or_else(|| anyhow::anyhow!("ast-grep has no output"))?.take(MAX_BYTES));
+    let mut matches = Vec::new();
+    let mut line = Vec::new();
+    let read = loop {
+        line.clear();
+        match output.read_until(b'\n', &mut line) {
+            Ok(0) => break Ok(output.get_ref().limit() == 0),
+            Ok(_) if matches.len() == max || output.get_ref().limit() == 0 => break Ok(true),
+            Ok(_) => match serde_json::from_slice(&line) {
+                Ok(hit) => matches.push(hit),
+                Err(err) => break Err(anyhow::anyhow!("ast-grep produced unparsable output: {err}")),
+            },
+            Err(err) => break Err(err.into()),
+        }
+    };
+    if !matches!(read, Ok(false)) {
+        let _ = child.kill();
+    }
+    let status = child.wait()?;
+    let is_cut = read?;
+    // It also fails when a rule with the severity error matches.
+    anyhow::ensure!(
+        is_cut || status.success() || !matches.is_empty(),
+        "ast-grep failed: {}",
+        String::from_utf8_lossy(&std::fs::read(&messages)?).trim()
+    );
+    restore_pattern_rule_ids(&mut matches);
+    Ok(Some((matches, is_cut)))
+}
+
 fn restore_pattern_rule_ids(matches: &mut [serde_json::Value]) {
     for hit in matches {
         if hit.get("language").and_then(serde_json::Value::as_str) != Some("Tsx") {
@@ -154,5 +242,40 @@ fn restore_pattern_rule_ids(matches: &mut [serde_json::Value]) {
         {
             hit["ruleId"] = serde_json::Value::String(id.to_owned());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_scan_stops_at_the_limit() {
+        if !Command::new("ast-grep").arg("--version").output().is_ok_and(|output| output.status.success()) {
+            return;
+        }
+        let repo = autoreview_test_support::init_repo(&[("a.js", "run(1);\nrun(2);\n"), ("b.js", "run(3);\n"), ("c.js", "stop();\n")]);
+        let config = tempfile::tempdir().unwrap();
+        let rule = |text: &str| {
+            std::fs::create_dir_all(config.path().join("rules")).unwrap();
+            std::fs::write(config.path().join("rules/rule.yml"), text).unwrap();
+        };
+        let scan = |max: usize, paths: &[&str]| run_ast_grep_scan_up_to(max, config.path(), repo.path(), paths);
+        rule("id: r\nlanguage: JavaScript\nseverity: error\nmessage: m\nrule: {pattern: run($A)}\n");
+        for (max, paths, expected) in [
+            (2, &["a.js", "b.js"][..], (2, true)),
+            (3, &["a.js", "b.js"], (3, false)),
+            (0, &["a.js"], (0, true)),
+            (0, &["c.js"], (0, false)),
+        ] {
+            let (matches, is_cut) = scan(max, paths).unwrap().unwrap();
+            assert_eq!((matches.len(), is_cut), expected, "{max} {paths:?}");
+        }
+        // Several calls of ast-grep, as the paths are too long for one.
+        let many = vec!["a.js"; 4000];
+        let (matches, is_cut) = scan(3000, &many).unwrap().unwrap();
+        assert_eq!((matches.len(), is_cut), (3000, true));
+        rule("id: r\nlanguage: JavaScript\n");
+        assert!(scan(9, &["a.js"]).unwrap_err().to_string().starts_with("ast-grep failed: "));
     }
 }

@@ -39,7 +39,7 @@ fn print_finding_summary(finding: &Finding) {
         "  location:    {}:{}",
         finding.location.path, finding.location.range.start_line
     );
-    println!("  message:     {}", finding.message);
+    println!("  message:     {}", finding.message.trim_end().replace('\n', "\n               "));
     if let Some(related) = &finding.related_locations {
         println!("  related:");
         for loc in related {
@@ -217,14 +217,19 @@ pub fn run_explain(repo_root: &Path, finding_id: &str) -> anyhow::Result<()> {
                 finding.source.aspect.as_deref().unwrap_or("unknown"),
                 finding.source.backend.as_deref().unwrap_or("unknown"),
             );
-            if let Some(edited) = load_for(repo_root, finding_id).filter(|saved| saved.is_edited()) {
+            let saved = load_for(repo_root, finding_id).unwrap_or_else(|why| {
+                println!("\nThe rule that was suggested for it is not shown. {why:#}");
+                None
+            });
+            let draft = RuleDraft::of(&finding).or(saved.as_ref().map(|saved| saved.draft.clone()));
+            if let Some(edited) = saved.filter(|saved| saved.is_edited()) {
                 println!("\nA review suggested a fixed rule for it, and {} has another version now. To test that one and take it over, read it and run `autoreview rules draft {finding_id}`.", edited.folder());
                 print_definition_text("edited after the review", &edited.draft.yaml);
-            } else if let Some(draft) = RuleDraft::of(&finding) {
+            } else if let Some(draft) = draft {
                 println!("\nIt could be a fixed rule. {} It isn't used until you add it. To take it over, read it and run `{}`.", draft.summary(), RuleDraft::command(finding_id, &run_id));
-                print_definition_text("drafted by a model", &draft.yaml);
+                print_definition_text(draft.source.as_deref().unwrap_or("drafted by a model"), &draft.yaml);
                 if let Some(fix) = &draft.fix {
-                    println!("---\nThe fix that the model wrote to test it:\n{}", fix.trim_end());
+                    println!("---\n{}:\n{}", draft.fix_label(), fix.trim_end());
                 }
             }
         }

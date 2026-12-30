@@ -20,6 +20,10 @@ pub struct RuleDraft {
     /// wasn't checked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub other_places: Option<usize>,
+    /// The folder in the repository that the rule was taken from. `None` if
+    /// the review drafted it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 impl RuleDraft {
@@ -41,8 +45,21 @@ impl RuleDraft {
             Some(1) => " It also matches 1 other place in this repository.".into(),
             Some(count) => format!(" It also matches {count} other places in this repository."),
         };
-        let fix = if self.fix.is_some() { "a fix that the model wrote to test it" } else { "the suggested fix" };
-        format!("The drafted rule `{}` matches this code, and no longer does with {fix}.{elsewhere}", self.rule_id)
+        let fix = match (&self.fix, &self.source) {
+            (None, _) => "the suggested fix",
+            (Some(_), None) => "a fix that the model wrote to test it",
+            (Some(_), Some(_)) => "the fix that was saved with it",
+        };
+        let rule = match &self.source {
+            None => format!("The drafted rule `{}`", self.rule_id),
+            Some(folder) => format!("The rule `{}` from an earlier suggestion in `{folder}`", self.rule_id),
+        };
+        format!("{rule} matches this code, and no longer does with {fix}.{elsewhere}")
+    }
+
+    /// What to call the text of the fix, for people.
+    pub fn fix_label(&self) -> &'static str {
+        if self.source.is_some() { "The fix that was saved with it" } else { "The fix that the model wrote to test it" }
     }
 
     /// The command that checks the draft again and saves it.
