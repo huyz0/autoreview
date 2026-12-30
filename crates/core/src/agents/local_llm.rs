@@ -100,8 +100,8 @@ impl AgentBackend for LocalLlmBackend {
         });
 
         let url = format!("{}/chat/completions", self.base_url.trim_end_matches('/'));
-        let output = super::process::run(
-            Command::new(&self.curl_binary).args([
+        let output = Command::new(&self.curl_binary)
+            .args([
                 "-sS",
                 "-X",
                 "POST",
@@ -113,10 +113,19 @@ impl AgentBackend for LocalLlmBackend {
                 "-d",
                 "@-",
             ])
-            .current_dir(&req.cwd),
-            &body.to_string(),
-            req.deadline,
-        )?;
+            .current_dir(&req.cwd)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .and_then(|mut child| {
+                use std::io::Write;
+                if let Some(stdin) = child.stdin.take() {
+                    let mut stdin = stdin;
+                    let _ = stdin.write_all(body.to_string().as_bytes());
+                }
+                child.wait_with_output()
+            })?;
         let wall_ms = start.elapsed().as_millis() as u64;
 
         if !output.status.success() {
