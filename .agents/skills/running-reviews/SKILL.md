@@ -152,6 +152,11 @@ your view: is it right for other code too, or only for this line?
 that the finding shows (`autoreview rules draft <id> --run <run>`), and then
 the `rules packs add --shadow` command that it prints.
 
+Suggestions from earlier reviews are in `.autoreview/rules/suggested/`, one
+folder for each rule. They aren't in use, and Git ignores them. If the user
+wants a rule changed first, edit its `rule.yaml` there, then run
+`rules draft`, which tests it again.
+
 ## Record a verdict — get this right
 
 ```bash
