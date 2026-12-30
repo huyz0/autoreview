@@ -20,6 +20,7 @@ pub mod reviewer_patch;
 pub mod runner;
 pub mod sandbox;
 pub mod setup;
+pub mod steps;
 pub mod venv;
 mod version_file;
 mod watch;
