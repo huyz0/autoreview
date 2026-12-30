@@ -342,6 +342,18 @@ fn only_a_few_kinds_of_differences_are_looked_at() {
     assert!(run.gaps.iter().any(|gap| gap.contains("were not looked at: there were too many")), "{:?}", run.gaps);
 }
 
+/// One with another call and another value, which is the same without that call.
+#[cfg(unix)]
+#[test]
+fn a_difference_that_was_dismissed_is_not_asked_about_again() {
+    let more = ("return self.items.pop(0) if self.items else 0", "return self.items.pop(0) + 1 if self.items else 0");
+    let model = MODEL.replace("action close:", "action peek:\n    result = nothing\n\naction close:");
+    let driver = PYTHON_DRIVER.replace("        elif name == 'close':", "        elif name == 'peek': unit['result'] = 'nothing'\n        elif name == 'close':");
+    let answers = [python_draft(&model, &driver), bug(), judge(false), bug(), judge(true)];
+    let Some((run, prompts)) = run_python(&[], &[more], &options(), &answers) else { return };
+    assert_eq!((run.result.outcome, prompts.len()), (ProbeOutcome::Dismissed, 3), "{:?} {:?}", run.result, run.gaps);
+}
+
 /// Where the old code disagrees with the model in most sequences, little is compared.
 #[cfg(unix)]
 #[test]

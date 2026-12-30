@@ -686,14 +686,28 @@ impl Session<'_> {
         // One that is meant must not hide another.
         let kinds = by_kind(steps, differences);
         let mut results: Vec<ProbeResult> = Vec::new();
-        for (number, found) in kinds.iter().enumerate() {
-            let why = if number >= MOST_KINDS { Some("there were too many") } else { self.is_over().filter(|_| number > 0) };
+        let mut dismissed: Vec<Kind> = Vec::new();
+        for (number, &found) in kinds.iter().enumerate() {
+            let why = if results.len() >= MOST_KINDS || number >= 2 * MOST_KINDS { Some("there were too many") } else { self.is_over().filter(|_| number > 0) };
             if let Some(why) = why {
                 self.gaps.push(format!("{} more differences that the {unit} showed were not looked at: {why}", kinds.len() - number));
                 break;
             }
-            match self.check_difference(change, &written, language, found, &unit) {
-                Ok((result, finding)) => {
+            let checked = self.shorten(&written.draft, language, steps, found.clone()).and_then(|found| {
+                // Two can become the same once they are cut down. To ask again about one
+                // that is no bug only gives a wrong yes another chance.
+                let kind = Kind::of(steps, &found);
+                if dismissed.iter().any(|known| known.is_like(&kind)) {
+                    return Ok(None);
+                }
+                self.check_difference(change, &written, language, &found, &unit).map(|(result, finding)| Some((kind, result, finding)))
+            });
+            match checked {
+                Ok(None) => {}
+                Ok(Some((kind, result, finding))) => {
+                    if result.outcome == ProbeOutcome::Dismissed {
+                        dismissed.push(kind);
+                    }
                     findings.extend(finding.map(|finding| *finding));
                     if result.outcome == ProbeOutcome::Caught {
                         return Ok(result);
@@ -748,7 +762,7 @@ impl Session<'_> {
         }
     }
 
-    /// Has a difference explained, and checks it as a probe of only its calls.
+    /// Has a difference that is cut down explained, and checks it as a probe of only its calls.
     fn check_difference(
         &mut self,
         change: &Change<'_>,
@@ -758,9 +772,8 @@ impl Session<'_> {
         unit: &str,
     ) -> anyhow::Result<(ProbeResult, Option<Box<AgentFinding>>)> {
         let Written { draft, attempt: Attempt { steps, .. }, first } = written;
-        let found = self.shorten(draft, language, steps, found.clone())?;
         let calls = [vec!["new".to_string()], vec![steps.in_words(&found.sequence)]].concat().join(", ");
-        let prompt = explain_prompt(change, draft, &calls, &found, first.as_deref());
+        let prompt = explain_prompt(change, draft, &calls, found, first.as_deref());
         // One that can't be read says nothing, and the judge decides.
         let explained: Explained = self.answer(prompt, FOLLOW_UP_TURNS, EXPLANATION)?.unwrap_or_default();
         let quoted = self.find_quote(change, &explained.source, &explained.quote);
