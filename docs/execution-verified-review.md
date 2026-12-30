@@ -177,12 +177,12 @@ the probe fails on the change and not on base.
 Some bugs show only after a certain order of calls: a pool that hands out a
 connection twice, but only if it was closed between two other calls. A few
 tests rarely have that order. `--execute qedo` turns on the probes, and for
-the few changes where they aren't enough, it lets the model write a small
+the changes where they may not be enough, it lets the model write a small
 [Qedo](https://github.com/huyz0/qedo) model of the changed unit. The model says
 what each call has to do. autoreview makes thousands of calls in many orders
 from it and runs them on the code before and after the change.
 
-This is rare on purpose, as a model costs several times as much as the probes:
+It is a fallback, as a model costs several times as much as the probes:
 
 - The writer of the probes decides on it in the same answer, so other changes
   cost no extra model call. Before it plans the tests, it describes what the
@@ -191,14 +191,20 @@ This is rare on purpose, as a model costs several times as much as the probes:
   it, and something could go wrong after some order of calls.
 - The model is written only if no probe and no test for a finding caught a bug.
 
-An order of calls becomes a finding only if the code before the change does
-what the model says and the changed code doesn't, or the two versions differ in
-another way. A difference is dismissed as meant only with a quote from the
-commit messages or a file, which autoreview looks up. autoreview then
-cuts it down to the few calls that matter and writes a plain test with only these, which must meet
-all that a probe must: it fails on head, passes on the merge base, and the
-judge agrees. That test needs no Qedo. The finding is like
-that of a probe, and its message has the calls and the model.
+An order of calls is looked at if the code before the change does what the
+model says and the changed code doesn't, or if the two versions differ in
+another way. autoreview cuts it down to the few calls that matter, and the
+writer says whether it is a bug. It can dismiss a difference as meant only with
+a quote from the commit messages or a file, which autoreview looks up. What is
+left becomes a plain test with only these calls, which needs no Qedo and must
+meet all that a probe must: it fails on head, passes on the merge base, and the
+judge agrees. The finding is like that of a probe, and its message has the calls
+and the model.
+
+In a measurement in December 2026, probes found 28 of 46 known bugs and models
+another 6. Of 80 ordinary changes 23 got a model, and 3 of these models found
+something that the probes had missed. A change with a model cost about $0.40
+instead of $0.08 and took two minutes longer.
 
 It needs:
 
@@ -768,9 +774,9 @@ has no location, one for a probe that fails on base too, one judge call per prob
 that fails on head only, and the test runs. A corrected probe can need these
 calls again, but isn't corrected twice.
 
-With `--execute qedo`, a model costs one call to write it, up to four to correct it
-or its driver, up to three to explain what differs, and then what a failing probe costs.
-It has its own time, three times that of a finding.
+With `--execute qedo`, a model costs one call to write it, up to four to correct
+it or its driver, and for up to three differences one call to explain it and
+what a failing probe costs. It has its own time, three times that of a finding.
 
 Each tested finding costs one to `1 + repairRounds` writer calls, one judge
 call, and up to twice `flakeRuns` test runs (one more if base times out, and

@@ -55,7 +55,7 @@ fn run_queue<const N: usize>(closes: &str, each: [&[String]; N]) -> Option<[(Mod
 fn an_order_of_calls_that_only_the_change_gets_wrong_becomes_a_finding() {
     let Some([(run, prompts)]) = run_queue("", [&[draft(MODEL), bug(), judge(true)]]) else { return };
     assert_eq!(run.result.outcome, ProbeOutcome::Caught, "{:?} {:?}", run.result, run.gaps);
-    assert!(prompts[0].contains("The unit: Queue, in `queue.go`. ") && prompts[0].contains("The calls that change that: Put, Take, Close") && prompts[0].contains("- Put, Close, Take: gives the item"));
+    assert!(prompts[0].contains("The unit: Queue, in `queue.go`.\n") && prompts[0].contains("The calls that change that: Put, Take, Close") && prompts[0].contains("- Put, Close, Take: gives the item"));
     assert!(prompts[1].contains("`new, put 1, close, take`") || prompts[1].contains("`new, put 2, close, take`"), "the shortest: {}", prompts[1]);
     let [finding] = run.findings.as_slice() else { panic!("{:?}", run.findings) };
     assert_eq!((finding.location.path.as_str(), finding.location.range.start_line), ("queue.go", 27));
