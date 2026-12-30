@@ -417,6 +417,9 @@ pub enum ContextProviderConfig {
     Docs {
         paths: Vec<String>,
     },
+    /// The instruction files of coding agents: `AGENTS.md`, `CLAUDE.md`,
+    /// Cursor and Copilot rules, and others.
+    AgentInstructions,
     GitHistory,
     Command {
         run: String,
