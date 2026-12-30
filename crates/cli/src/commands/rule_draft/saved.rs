@@ -43,6 +43,11 @@ impl Suggestion {
         &self.record.finding.id
     }
 
+    /// Whether the rule isn't the one that the review saved.
+    pub(crate) fn is_edited(&self) -> bool {
+        RuleDraft::of(&self.record.finding).is_none_or(|saved| saved.yaml != self.draft.yaml)
+    }
+
     /// Its folder, from the root of the repository.
     pub(crate) fn folder(&self) -> String {
         format!("{FOLDER}/{}", self.dir.file_name().unwrap_or_default().to_string_lossy())

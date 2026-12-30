@@ -311,6 +311,8 @@ fn a_suggestion_is_saved_in_the_repository_and_outlives_the_reports() {
 
     // One that no longer fits is left for the user to decide.
     std::fs::write(&rule, edited.replace("copyAll", "other")).unwrap();
+    let (_, error, asked) = review.start(&["rules", "draft", &id]);
+    assert!(asked.is_empty() && error.unwrap().contains("the edited rule in .autoreview/rules/suggested/copy-onto-itself does not pass"));
     review.repo.commit(&[("copy2.js", GOOD), ("copy.js", GOOD)], "start");
     review.repo.commit(&[("copy.js", &GOOD.replace("(from, to);", "(from, from);"))], "copy");
     review.mode = "";

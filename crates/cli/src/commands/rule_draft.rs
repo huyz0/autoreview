@@ -86,11 +86,19 @@ pub(crate) fn run(
     };
     // One that the review tested, so that it needs no model again.
     // The one in the repository is the same, or the user edited it.
-    let in_repo = saved::load(repo).into_iter().find(|saved| saved.finding_id() == finding_id).map(|saved| saved.draft);
-    let saved = in_repo.or(RuleDraft::of(&finding)).filter(|_| proposal.is_none() && invariant.is_none()).and_then(|saved| {
-        let checked = case.check(&Proposal { yaml: saved.yaml, fix: saved.fix });
-        checked.inspect_err(|why| println!("The rule that the review drafted no longer passes: {why:#}. Asking for a new one.")).ok()
-    });
+    let in_repo = saved::load(repo).into_iter().find(|saved| saved.finding_id() == finding_id);
+    let edited = in_repo.as_ref().filter(|saved| saved.is_edited()).map(|saved| saved.folder());
+    let saved = in_repo.map(|saved| saved.draft).or(RuleDraft::of(&finding)).filter(|_| proposal.is_none() && invariant.is_none());
+    let saved = match saved.map(|saved| case.check(&Proposal { yaml: saved.yaml, fix: saved.fix })) {
+        // A new one isn't what someone wants who works on this one.
+        Some(Err(why)) if edited.is_some() => return Err(why.context(format!("the edited rule in {} does not pass", edited.unwrap_or_default()))),
+        Some(Err(why)) => {
+            println!("The rule that the review drafted no longer passes: {why:#}. Asking for a new one.");
+            None
+        }
+        Some(Ok(checked)) => Some(checked),
+        None => None,
+    };
     let (draft, tested_on) = match (proposal, saved) {
         (Some(path), _) => {
             let yaml = std::fs::read_to_string(path).with_context(|| format!("read proposal {}", path.display()))?;

@@ -412,7 +412,7 @@ the reports in the cache are:
 .autoreview/rules/suggested/
 ├── .gitignore               # ignores this folder
 └── <rule-id>/
-    ├── rule.yaml            # the rule. You can edit it
+    ├── rule.yaml            # the rule. You can edit it, `rules draft` tests it again
     └── suggestion.json      # the finding, its commits, and the tested fix
 ```
 
