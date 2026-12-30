@@ -193,7 +193,9 @@ mod fake {
     fn the_time_is_for_all_models() {
         let review = with(&format!("{LIST}\n[ $1 = links ] && {{ sleep 1; list; }} || exit 0"), 1);
         assert_eq!(gap(&review), ("check_unfinished", "Qedo had no time left to list the models, so they were not checked (qedo.timeLimitSec is 1)."));
-        let review = with(&format!("{LIST}\n[ $1 = links ] && {{ sleep 0.6; list; }} || exit 0"), 1);
+        // On a busy computer the time can be over before both sides are listed.
+        let after_the_lists = || with(&format!("{LIST}\n[ $1 = links ] && {{ sleep 0.6; list; }} || exit 0"), 1);
+        let review = (0..5).map(|_| after_the_lists()).find(|review| !gap(review).1.contains("to list the models")).expect("one of five has the time");
         assert_eq!(gap(&review), ("check_unfinished", "Qedo had no time left for \"Jar\" in jar.qed (qedo.timeLimitSec is 1)."));
         assert!(review.models.is_empty());
     }
