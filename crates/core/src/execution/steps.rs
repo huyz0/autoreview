@@ -303,6 +303,9 @@ impl Steps {
                 if !matches!(step.open, Value::Null | Value::Bool(false)) {
                     return Err(format!("The action `{}` has a choice of its own. What happens must follow from the state and the arguments: make the choice an argument.", step.step));
                 }
+                if step.step == "new" {
+                    return Err("No action can be called `new`, which stands for a new unit in the test. Choose another name.".into());
+                }
                 let key = serde_json::to_string(&step.state).unwrap_or_default();
                 let to = *states.entry(key).or_insert(seen.len());
                 if to == seen.len() {

@@ -356,6 +356,7 @@ fn models_are_checked_and_read() {
         ("action a:\n    x = 1\nexpect \"zero\": always x == 0\n", "x", "own rules"),
         ("action a:\n    pick y from 0..1\n    x = y\n", "x", "choice"),
         ("action a:\n    s = {}\n", "x", "Nothing ever changes"),
+        ("action new:\n    x = 1\n", "x", "called `new`"),
         (fine, "s", "only variables"),
         (fine, "z", "no variable"),
     ] {
