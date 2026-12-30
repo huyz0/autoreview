@@ -473,7 +473,7 @@ fn print_findings(findings: &[Finding], run_id: &str) {
             println!("    fix {}{apply}", verification.summary());
         }
         if let Some(draft) = RuleDraft::of(finding) {
-            println!("    could be a fixed rule: {} To take it over, run `{}`.", draft.summary(), RuleDraft::command(&finding.id, run_id));
+            println!("    could be a fixed rule: {} See it with `autoreview explain {}`. To take it over, run `{}`.", draft.summary(), finding.id, RuleDraft::command(&finding.id, run_id));
         }
     }
     if !findings.is_empty() {
