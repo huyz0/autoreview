@@ -64,7 +64,7 @@ pub(super) fn standard_model_for(kind: AgentBackendKind, config: &autoreview_sch
 /// run any more than it blocks a review. Shared by every mine source that
 /// needs the existing-rule set (the dedup gate) or, later, the taint/
 /// call-sequence rule loaders themselves.
-fn resolved_packs_for_mining(
+pub(super) fn resolved_packs_for_mining(
     repo_root: &std::path::Path,
 ) -> Vec<autoreview_core::ResolvedRulePack> {
     let configured = autoreview_core::rule_packs::managed::load_project_packs(repo_root)

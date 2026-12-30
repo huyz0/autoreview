@@ -391,8 +391,8 @@ rule passes these tests:
   tested for this.
 - A second question to the model says that other people would make the same
   mistake in other code, and that the rule would find it there.
-- No rule that already runs reports the same lines, and the rule shows no
-  credential.
+- No finding of a fixed rule in the same review seems to be about the same
+  mistake, no other rule has its ID, and the suggestion shows no credential.
 
 The suggestion is in the terminal, the reports, and `autoreview explain`, with
 the command that takes it over. **Nothing becomes a rule by itself.**

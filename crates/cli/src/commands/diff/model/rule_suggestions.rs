@@ -64,6 +64,7 @@ pub(in super::super) fn suggest(run: &ReviewRun<'_>, review: &mut ModelReview, r
         root: run.source_root,
         model: standard_model_for(kind, run.config),
         deadline,
+        packs: run.packs,
         credentials,
     };
     let mut usage = Usage::default();
@@ -108,12 +109,23 @@ fn candidates(findings: &[Finding], suppressed: &[&Finding], credentials: &Crede
             && finding.confidence >= MIN_CONFIDENCE
             && Reproduction::of(finding).is_none_or(|reproduction| reproduction.status != ReproStatus::NotReproduced)
             && rule_language(&location.path).is_some()
-            && !by_rule.iter().any(|other| other.location.side == Side::New && other.location.path == location.path && overlaps(other, finding))
+            && !by_rule.iter().any(|other| is_same_mistake(other, finding))
             && !credentials.is_on(root, location)
     }).map(|(index, _)| index).collect();
     chosen.sort_by_key(|&index| rank(&findings[index].severity));
     chosen.truncate(MAX_ASKED);
     chosen
+}
+
+/// Whether a rule seems to have reported what the model did. One about a whole
+/// function, such as its length, says nothing about a mistake inside.
+fn is_same_mistake(by_rule: &Finding, finding: &Finding) -> bool {
+    let range = &by_rule.location.range;
+    let is_about_lines = by_rule.source.tool != "autoreview-complexity" && range.end_line.unwrap_or(0).saturating_sub(range.start_line) < 5;
+    by_rule.location.side == Side::New
+        && by_rule.location.path == finding.location.path
+        && overlaps(by_rule, finding)
+        && (is_about_lines || by_rule.category == finding.category)
 }
 
 fn overlaps(a: &Finding, b: &Finding) -> bool {
@@ -187,13 +199,18 @@ mod tests {
             finding("known", 70, json!({})),
             finding("rule", 70, rule.clone()),
             finding("on trial", 80, json!({})),
+            finding("in long function", 210, json!({"/severity": "low"})),
+            finding("length", 200, json!({"/source": {"kind": "analyzer", "tool": "autoreview-complexity", "ruleId": "long-method"}, "/category": "design", "/location/range": {"startLine": 209, "endLine": 211}})),
+            finding("wide", 201, json!({"/source": rule["/source"], "/category": "design", "/location/range": {"startLine": 201, "endLine": 220}})),
+            finding("in wide", 310, json!({})),
+            finding("wide, same category", 301, json!({"/source": rule["/source"], "/location/range": {"startLine": 301, "endLine": 320}})),
         ];
         let trial = finding("trial", 79, json!({"/source": rule["/source"], "/location/range": {"startLine": 79, "endLine": 80}}));
         let chosen = |findings: &[Finding]| {
             let chosen = candidates(findings, &[&trial], &Credentials::default(), std::path::Path::new("/nonexistent"));
             chosen.into_iter().map(|index| findings[index].id.clone()).collect::<Vec<_>>()
         };
-        assert_eq!(chosen(&findings), ["worst", "plain"]);
+        assert_eq!(chosen(&findings), ["worst", "plain", "in long function"]);
         let many: Vec<_> = (0..9).map(|line| finding(&line.to_string(), 100 + line, json!({}))).collect();
         assert_eq!(chosen(&many), ["0", "1", "2", "3"]);
     }

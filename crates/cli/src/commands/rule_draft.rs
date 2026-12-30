@@ -20,8 +20,8 @@ use super::fix::take_saved_fix;
 use super::history::{find_finding_with_target, history_dir_for};
 use super::replay::rule::Tool;
 use super::revision::{checkout_snapshot, resolve_commit};
-use super::rules::{standard_model_for, validate_rule_file};
-use model::{Author, Proposal};
+use super::rules::{resolved_packs_for_mining, standard_model_for, validate_rule_file};
+use model::{readable, Author, Proposal};
 pub(crate) use suggest::{can_test_rules, rule_language, Suggester, TestedRule};
 use suggested_fix::SuggestedFix;
 
@@ -69,12 +69,13 @@ pub(crate) fn run(
         .as_ref()
         .map(|dir| source_at(dir.path(), path, language))
         .transpose()?;
-    let (suggested, why_none) = if fixed.is_some() { (None, None) } else {
+    let (suggested, mut why_none) = if fixed.is_some() { (None, None) } else {
         match SuggestedFix::build(repo, &bad_commit, &finding, language) {
             Ok(suggested) => (Some(suggested), None),
             Err(why) => (None, Some(why)),
         }
     };
+    let packs = resolved_packs_for_mining(repo);
     let case = Case {
         repo,
         commit: &bad_commit,
@@ -83,6 +84,7 @@ pub(crate) fn run(
         root: bad.path(),
         clean: clean.as_ref().map(|dir| dir.path()),
         suggested,
+        packs: &packs,
     };
     // One that the review tested, so that it needs no model again.
     let saved = RuleDraft::of(&finding).filter(|_| !redraft && invariant.is_none());
@@ -91,7 +93,7 @@ pub(crate) fn run(
             let yaml = std::fs::read_to_string(path).with_context(|| format!("read proposal {}", path.display()))?;
             case.check(&Proposal { yaml, fix: None })?
         }
-        (None, Some(saved)) => case.check(&Proposal { yaml: saved.yaml, fix: saved.fix }).context("the rule that the review drafted no longer passes, pass --redraft for a new one")?,
+        (None, Some(saved)) => case.check(&Proposal { yaml: saved.yaml, fix: saved.fix }).context("the rule that the review drafted can't be saved, pass --redraft for a new one")?,
         (None, None) => {
             let config = autoreview_core::load_config(&repo.join(".autoreview/config.yaml"))?;
             let kind = config.agents.backend;
@@ -102,8 +104,28 @@ pub(crate) fn run(
                 evidence["invariant"] = serde_json::json!({"id": invariant, "rule": record.rule, "conditions": record.conditions});
             }
             let backend = build_backend(kind, &config);
-            let author = Author { backend: backend.as_ref(), model: standard_model_for(kind, &config), deadline: None, is_wanted: true };
-            author.write(&evidence, &mut |proposal| case.check(proposal)).0?
+            let author = Author { backend: backend.as_ref(), model: standard_model_for(kind, &config), deadline: None, is_wanted: true, writes_fix: case.needs_fix() };
+            // A rule that is only untested on fixed code, as the model's fix
+            // can't be used, is better than none for someone who asked for it.
+            let mut untested = None;
+            let written = author.write(&evidence, &mut |proposal| {
+                untested = None;
+                case.check(proposal).inspect_err(|why| {
+                    if why.is::<UnusableFix>() {
+                        let without = Proposal { yaml: proposal.yaml.clone(), fix: None };
+                        let why = why.chain().skip(1).map(ToString::to_string).collect::<Vec<_>>().join(": ");
+                        untested = case.check(&without).ok().map(|checked| (checked, readable(&anyhow::anyhow!(why))));
+                    }
+                })
+            });
+            match (written.0, untested) {
+                (Ok(checked), _) => checked,
+                (Err(_), Some((checked, why))) => {
+                    why_none = Some(why);
+                    checked
+                }
+                (Err(why), None) => return Err(why),
+            }
         }
     };
     let label = format!("draft-{finding_id}");
@@ -229,6 +251,18 @@ struct Case<'a> {
     /// A checkout of a commit that fixed the finding.
     clean: Option<&'a Path>,
     suggested: Option<SuggestedFix>,
+    /// The registered ones. A rule with an ID of theirs can't be added.
+    packs: &'a [ResolvedRulePack],
+}
+
+/// The patch that came with a rule can't be applied. Says nothing about the rule.
+#[derive(Debug)]
+struct UnusableFix;
+
+impl std::fmt::Display for UnusableFix {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("no test on fixed code")
+    }
 }
 
 /// The fixed code that a rule passed on.
@@ -242,22 +276,38 @@ enum TestedOn {
 }
 
 impl Case<'_> {
+    /// Whether a fix has to come with the rule. For code that is gone, there
+    /// is nothing to apply it to.
+    fn needs_fix(&self) -> bool {
+        self.clean.is_none() && self.suggested.is_none() && self.finding.location.side == Side::New
+    }
+
     fn check(&self, proposal: &Proposal) -> anyhow::Result<(Draft, TestedOn)> {
         let draft = prepare(&proposal.yaml, self.finding, self.language)?;
+        self.ensure_new(&draft.id)?;
         let staging = tempfile::tempdir()?;
         let pack = write_pack(staging.path(), "rule-draft", &draft, &self.finding.id)?;
         let own;
         let (fixed, tested_on) = match (self.clean, &self.suggested, &proposal.fix) {
             (Some(clean), ..) => (FixedCode::Commit(clean), TestedOn::Commit),
             (None, Some(fix), _) => (FixedCode::Suggested(fix), TestedOn::SuggestedFix),
-            (None, None, Some(patch)) => {
-                own = SuggestedFix::from_patch(self.repo, self.commit, self.finding, self.language, patch, false)?;
+            (None, None, Some(patch)) if self.needs_fix() => {
+                own = SuggestedFix::from_patch(self.repo, self.commit, self.finding, self.language, patch, false).context(UnusableFix)?;
                 (FixedCode::Suggested(&own), TestedOn::OwnFix(patch.clone()))
             }
-            (None, None, None) => (FixedCode::None, TestedOn::Nothing),
+            (None, None, _) => (FixedCode::None, TestedOn::Nothing),
         };
         verify(&draft, &pack, &self.finding.location, self.root, fixed)?;
         Ok((draft, tested_on))
+    }
+
+    fn ensure_new(&self, id: &str) -> anyhow::Result<()> {
+        if let Some(rule) = autoreview_core::find_rule_definition(id, self.packs) {
+            anyhow::bail!("the rule pack '{}' already has a rule '{id}'", rule.source_label);
+        }
+        let is_known = autoreview_core::discover_shadow_rule_files(self.repo).iter().any(|file| file.path.file_stem().is_some_and(|stem| stem == id));
+        ensure!(!is_known, "this repository already has a rule '{id}'");
+        Ok(())
     }
 }
 

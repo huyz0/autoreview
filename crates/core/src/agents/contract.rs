@@ -64,7 +64,7 @@ pub fn extract_last_fenced_block(text: &str) -> Option<&str> {
 /// The verdict in the last fenced block of `text`: a JSON object that ends with a
 /// `reason`. A model often quotes code there without escaping it. What the verdict
 /// says stands before that, so such an answer counts too.
-pub(crate) fn read_verdict<T: DeserializeOwned>(text: &str) -> Option<T> {
+pub fn read_verdict<T: DeserializeOwned>(text: &str) -> Option<T> {
     let block = extract_last_fenced_block(text)?;
     serde_json::from_str(block).ok().or_else(|| serde_json::from_str(&with_escaped_reason(block)?).ok())
 }
