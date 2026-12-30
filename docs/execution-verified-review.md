@@ -187,13 +187,14 @@ This is rare on purpose, as a model costs several times as much as the probes:
 - The writer of the probes decides on it in the same answer, so other changes
   cost no extra model call. Before it plans the tests, it describes what the
   changed unit keeps from call to call. A model fits only if the change treats
-  that otherwise, the unit had the same calls before, and at least two orders of
-  calls could go wrong.
+  that otherwise, the unit had the same calls before, at least two calls change
+  it, and something could go wrong after some order of calls.
 - The model is written only if no probe and no test for a finding caught a bug.
 
 An order of calls becomes a finding only if the code before the change does
 what the model says and the changed code doesn't, or the two versions differ in
-another way that the writer can't explain as meant. autoreview then
+another way. A difference is dismissed as meant only with a quote from the
+commit messages, the diff or a file, which autoreview looks up. autoreview then
 cuts it down to the few calls that matter and writes a plain test with only these, which must meet
 all that a probe must: it fails on head, passes on the merge base, and the
 judge agrees. That test needs no Qedo. The finding is like

@@ -74,13 +74,13 @@ elif "You are testing a code change before it lands" in prompt:
         "location": {"path": "clamp.go", "line": 5, "snippet": "\t\treturn hi - 1"}},
         {"title": "a probe without a test"}]}
     if "`touched`" in prompt:
-        body["unit"] = {"name": "Latch", "file": "clamp.go", "operations": ["Set", "Clear"], "state": "on", "touched": "on, by Clear", "orders": ["Set, Clear leaves it set", "Clear, Clear"], "existed": True, "alone": True}
+        body["unit"] = {"name": "Latch", "file": "clamp.go", "setters": ["Set", "Clear"], "state": "on", "touched": "on, by Clear", "orders": [{"calls": ["Set", "Clear"], "wrong": "it is still set"}], "existed": True, "alone": True}
     if "func (l *Latch)" in prompt:
         body["probes"] = []
 elif "Write a model of one unit" in prompt:
     body = json.loads(DRAFT)
 elif "This order of calls does something else since a code change" in prompt:
-    body = {"meant": False, "title": "Clear leaves the latch set", "risk": "Set, Clear, IsSet is true.", "location": {"path": "clamp.go", "line": 7, "snippet": "func (l *Latch) Clear() {}"}}
+    body = {"verdict": "bug", "title": "Clear leaves the latch set", "risk": "Set, Clear, IsSet is true.", "location": {"path": "clamp.go", "line": 7, "snippet": "func (l *Latch) Clear() {}"}}
 elif "Is this failure a real bug in the change" in prompt:
     body = {"bug": True, "severity": "high", "reason": "values equal to hi must be kept"}
 elif "Does this failure demonstrate" in prompt:
@@ -336,7 +336,7 @@ fn a_qedo_model_is_the_fallback_of_the_probes() {
     let repo = init_repo(&[("go.mod", "module demo\n\ngo 1.21\n"), ("clamp.go", base)]);
     repo.commit(&[("clamp.go", &base.replace(" l.on = false ", ""))], "clear");
     let (stdout, report) = review_repo(&repo, "deep", "qedo", &["--execute-untrusted"]);
-    assert!(stdout.contains("order of calls matters: on, by Clear; Set, Clear leaves it set") && stdout.contains("✓ caught: Clear leaves the latch set"), "{stdout}");
+    assert!(stdout.contains("order of calls matters: on, by Clear; Set, Clear: it is still set") && stdout.contains("✓ caught: Clear leaves the latch set"), "{stdout}");
     let finding = report["findings"].as_array().unwrap().iter().find(|finding| finding["title"] == "Clear leaves the latch set").expect("it is reported");
     assert!(finding["message"].as_str().unwrap().contains("Calls: `new, set_it, clear`"), "{finding}");
     assert_eq!(finding["location"]["range"]["startLine"], 7);

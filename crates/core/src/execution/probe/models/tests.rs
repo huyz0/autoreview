@@ -16,14 +16,22 @@ fn draft(model: &str) -> String {
     }))
 }
 
-fn explained(meant: bool) -> String {
+/// What is said of a difference. The quote is for one that is meant.
+fn explained(verdict: &str, source: &str, quote: &str) -> String {
     let location = serde_json::json!({"path": "queue.go", "line": 27, "snippet": "\tq.closed = true"});
-    fenced(serde_json::json!({"meant": meant, "reason": "The author says so", "title": "A closed queue still gives items", "risk": "Put, Close, Take gives the item.", "location": location}))
+    fenced(serde_json::json!({
+        "verdict": verdict, "reason": "The author says so", "source": source, "quote": quote,
+        "title": "A closed queue still gives items", "risk": "Put, Close, Take gives the item.", "location": location,
+    }))
+}
+
+fn bug() -> String {
+    explained("bug", "", "")
 }
 
 fn wanted() -> Wanted {
-    Wanted::read(serde_json::json!({"name": "Queue", "file": "queue.go", "operations": ["Put", "Take", "Close"], "state": "items, closed", "touched": "Close and the items",
-        "orders": ["Put, Close, Take gives the item", "Close, Close"], "existed": true, "alone": true})).unwrap()
+    Wanted::read(serde_json::json!({"name": "Queue", "file": "queue.go", "setters": ["Put", "Take", "Close"], "state": "items, closed", "touched": "Close and the items",
+        "orders": [{"calls": ["Put", "Close", "Take"], "wrong": "gives the item"}], "existed": true, "alone": true})).unwrap()
 }
 
 /// Runs a model of the queue whose `Close` is `closes` since the change, with these
@@ -32,7 +40,7 @@ fn run_queue<const N: usize>(closes: &str, each: [&[String]; N]) -> Option<[(Mod
     let (_scratch, env) = go_env().filter(|_| steps::is_installed())?;
     std::fs::write(env.base.join("queue.go"), QUEUE).unwrap();
     std::fs::write(env.head.join("queue.go"), QUEUE.replace("\tq.items = nil\n", closes)).unwrap();
-    let change = Change { diff: "+++ b/queue.go\n", diff_about: &|_, _| "the diff".into(), intent: Some("Simplify Close") };
+    let change = Change { diff: "+++ b/queue.go\n", diff_about: &|_, _| "the diff".into(), intent: Some("Simplify Close\n\nItems stay in a queue\nthat is closed.") };
     Some(each.map(|answers| {
         let backend = scripted(answers);
         // The file of the unit counts, and not what most of the change is in.
@@ -45,9 +53,9 @@ fn run_queue<const N: usize>(closes: &str, each: [&[String]; N]) -> Option<[(Mod
 
 #[test]
 fn an_order_of_calls_that_only_the_change_gets_wrong_becomes_a_finding() {
-    let Some([(run, prompts)]) = run_queue("", [&[draft(MODEL), explained(false), judge(true)]]) else { return };
+    let Some([(run, prompts)]) = run_queue("", [&[draft(MODEL), bug(), judge(true)]]) else { return };
     assert_eq!(run.result.outcome, ProbeOutcome::Caught, "{:?} {:?}", run.result, run.gaps);
-    assert!(prompts[0].contains("The unit: Queue, in `queue.go`. Its operations: Put, Take, Close.") && prompts[0].contains("- Put, Close, Take gives the item"));
+    assert!(prompts[0].contains("The unit: Queue, in `queue.go`. ") && prompts[0].contains("The calls that change that: Put, Take, Close") && prompts[0].contains("- Put, Close, Take: gives the item"));
     assert!(prompts[1].contains("`new, put 1, close, take`") || prompts[1].contains("`new, put 2, close, take`"), "the shortest: {}", prompts[1]);
     let [finding] = run.findings.as_slice() else { panic!("{:?}", run.findings) };
     assert_eq!((finding.location.path.as_str(), finding.location.range.start_line), ("queue.go", 27));
@@ -59,10 +67,24 @@ fn an_order_of_calls_that_only_the_change_gets_wrong_becomes_a_finding() {
 
 #[test]
 fn a_difference_that_is_meant_or_no_bug_is_dismissed() {
-    let runs = run_queue("", [&[draft(MODEL), explained(true)], &[draft(MODEL), explained(false), judge(false)]]);
-    for (run, _) in runs.into_iter().flatten() {
+    let meant = |source: &str, quote: &str| explained("meant", source, quote);
+    let runs = run_queue(
+        "\t// Take gives what is\n\t// left after Close.\n",
+        [
+            &[draft(MODEL), meant("author", "items stay in a queue that is closed")],
+            &[draft(MODEL), meant("queue.go:28", "Take gives what is left after Close.")],
+            &[draft(MODEL), explained("misuse", "", "")],
+            &[draft(MODEL), bug(), judge(false)],
+            // Nobody wrote that, or what is written says nothing.
+            &[draft(MODEL), meant("author", "This is more consistent"), judge(false)],
+            &[draft(MODEL), meant("queue.go", "closed"), judge(false)],
+            &[draft(MODEL), meant("/etc/passwd", "root x 0 0 root"), judge(false)],
+        ],
+    );
+    for (number, (run, prompts)) in runs.into_iter().flatten().enumerate() {
         assert_eq!(run.result.outcome, ProbeOutcome::Dismissed, "{:?}", run.result);
         assert!(run.findings.is_empty() && run.gaps.is_empty(), "{:?}", run.gaps);
+        assert_eq!(prompts.len(), if number < 3 { 2 } else { 3 }, "{number}: the judge is asked if nobody wrote that it is meant");
     }
 }
 
@@ -77,7 +99,7 @@ fn a_change_that_keeps_every_order_passes() {
 fn a_model_that_the_old_code_does_not_follow_is_corrected() {
     let wrong = MODEL.replace("result = gave(id: items[0])", "result = gave(id: last(items))");
     let skip = fenced(serde_json::json!({"skip": true, "reason": "it needs a network"}));
-    let answers: [&[String]; 3] = [&[draft(&wrong), draft(MODEL), explained(false), judge(true)], std::slice::from_ref(&skip), &[draft(&wrong), skip.clone()]];
+    let answers: [&[String]; 3] = [&[draft(&wrong), draft(MODEL), bug(), judge(true)], std::slice::from_ref(&skip), &[draft(&wrong), skip.clone()]];
     let Some([(run, prompts), skipped @ ..]) = run_queue("", answers) else { return };
     assert_eq!(run.result.outcome, ProbeOutcome::Caught, "{:?}", run.result);
     assert!(prompts[1].contains("doesn't do what the model says"), "{}", prompts[1]);
@@ -96,8 +118,9 @@ fn a_model_that_cannot_be_written_is_a_gap() {
 
 #[test]
 fn a_model_is_wanted_only_if_orders_of_calls_matter() {
-    let good = serde_json::json!({"name": "A", "touched": "the items", "orders": ["a, b", "b, a"], "existed": true, "alone": true});
-    assert_eq!(Wanted::read(good.clone()).unwrap().reason(), "the items; a, b; b, a");
+    let order = |calls: &[&str]| serde_json::json!({"calls": calls, "wrong": "c"});
+    let good = serde_json::json!({"name": "A", "touched": "the items", "setters": ["a", "b"], "orders": [order(&["a", "b"])], "existed": true, "alone": true});
+    assert_eq!(Wanted::read(good.clone()).unwrap().reason(), "the items; a, b: c");
     let with = |key: &str, value: serde_json::Value| {
         let mut other = good.clone();
         other[key] = value;
@@ -105,7 +128,8 @@ fn a_model_is_wanted_only_if_orders_of_calls_matter() {
     };
     let mut others = vec![serde_json::Value::Null, false.into(), "none".into(), serde_json::json!({}), with("existed", false.into()), with("alone", false.into())];
     others.extend([with("name", " ".into()), with("touched", "None.".into()), with("touched", serde_json::Value::Null)]);
-    others.extend([with("orders", vec!["a, b"].into()), with("orders", vec!["a, b", "none"].into()), with("operations", "all".into())]);
+    others.extend([with("setters", vec!["a"].into()), with("setters", vec!["a", " a"].into()), with("setters", vec!["a", "none"].into())]);
+    others.extend([with("orders", serde_json::json!([])), with("orders", vec![order(&["a"]), order(&["b"])].into()), with("orders", vec!["a, b"].into())]);
     for value in others {
         assert!(Wanted::read(value.clone()).is_none(), "{value}");
     }
