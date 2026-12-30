@@ -158,6 +158,9 @@ impl AgentBackend for PiBackend {
             .arg("--mode")
             .arg("json")
             .arg("--no-session")
+            // The prompt already has the project's instruction files, as they
+            // were before the change.
+            .arg("--no-context-files")
             .arg("--system-prompt")
             .arg(&req.system_prompt)
             .arg("--model")

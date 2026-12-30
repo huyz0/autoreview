@@ -300,6 +300,9 @@ Nothing is required. An empty repo with no `.autoreview/` directory at all
 runs with sensible defaults. Everything from budget caps to layer rules to
 which context files get fed to specialists is opt-in and documented in
 [docs/autoreview-directory-layout.md](docs/autoreview-directory-layout.md).
+Model reviewers read the conventions you already wrote for coding agents, such
+as `AGENTS.md`, `CLAUDE.md`, and Cursor or Copilot rules
+([all files](docs/autoreview-directory-layout.md#instruction-files-of-coding-agents)).
 See the [rule settings guide](docs/rule-settings.md) to find a rule by ID,
 enable a shared pack, or change a supported threshold.
 
