@@ -11,7 +11,8 @@ use std::path::Path;
 
 use autoreview_schema::{Finding, FindingSourceKind, RuleDraft};
 
-use super::history::{find_finding_with_target, history_dir_for};
+use super::history::history_dir_for;
+use super::rule_draft::saved::{find_reported, load_for};
 
 fn print_finding_summary(finding: &Finding) {
     println!(
@@ -38,7 +39,7 @@ fn print_finding_summary(finding: &Finding) {
         "  location:    {}:{}",
         finding.location.path, finding.location.range.start_line
     );
-    println!("  message:     {}", finding.message);
+    println!("  message:     {}", finding.message.trim_end().replace('\n', "\n               "));
     if let Some(related) = &finding.related_locations {
         println!("  related:");
         for loc in related {
@@ -198,7 +199,7 @@ fn no_definition_found_message(tool: &str, rule_id: &str) -> String {
 
 pub fn run_explain(repo_root: &Path, finding_id: &str) -> anyhow::Result<()> {
     let history_dir = history_dir_for(repo_root);
-    let (finding, run_id) = match find_finding_with_target(&history_dir, finding_id, None)? {
+    let (finding, run_id) = match find_reported(repo_root, &history_dir, finding_id, None)? {
         Some((finding, _, run_id)) => (finding, run_id),
         None => {
             println!("No finding with id '{finding_id}' was found in this repo's recorded run reports at {}.", history_dir.display());
@@ -216,11 +217,20 @@ pub fn run_explain(repo_root: &Path, finding_id: &str) -> anyhow::Result<()> {
                 finding.source.aspect.as_deref().unwrap_or("unknown"),
                 finding.source.backend.as_deref().unwrap_or("unknown"),
             );
-            if let Some(draft) = RuleDraft::of(&finding) {
+            let draft = RuleDraft::of(&finding);
+            let saved = load_for(repo_root, finding_id, draft.as_ref()).unwrap_or_else(|why| {
+                println!("\nA rule in the repository for it is not shown. {why:#}");
+                None
+            });
+            let draft = draft.or(saved.as_ref().map(|saved| saved.draft.clone()));
+            if let Some(edited) = saved.filter(|saved| saved.is_edited()) {
+                println!("\nA review suggested a fixed rule for it, and {} has another version now. To test that one and take it over, read it and run `autoreview rules draft {finding_id}`.", edited.folder());
+                print_definition_text("edited after the review", &edited.draft.yaml);
+            } else if let Some(draft) = draft {
                 println!("\nIt could be a fixed rule. {} It isn't used until you add it. To take it over, read it and run `{}`.", draft.summary(), RuleDraft::command(finding_id, &run_id));
-                print_definition_text("drafted by a model", &draft.yaml);
+                print_definition_text(draft.source.as_deref().unwrap_or("drafted by a model"), &draft.yaml);
                 if let Some(fix) = &draft.fix {
-                    println!("---\nThe fix that the model wrote to test it:\n{}", fix.trim_end());
+                    println!("---\n{}:\n{}", draft.fix_label(), fix.trim_end());
                 }
             }
         }

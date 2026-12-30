@@ -22,6 +22,8 @@ live](#where-history-and-reports-actually-live) at the bottom.
 ├── context/                             # free-form docs fed to specialists
 ├── invariant-drafts/<id>/invariant.json  # saved discovery record and optional check binding
 ├── rules/
+│   ├── suggested/<ruleId>/              #   rules that reviews suggested, ignored by Git, never used as they are
+│   ├── drafts/draft-<findingId>-*/      #   rule packs from `rules draft`, not registered yet
 │   ├── candidates/<clusterId>/seed.json #   mined rule candidates, pending review
 │   ├── shadow/<id>.yaml                 #   approved, running but not surfaced
 │   ├── promoted/<id>.yaml               #   graduated, findings surface normally
@@ -56,7 +58,8 @@ sections:
   credential store, never from this file — see `auth` below.
 - `ruleSuggestions` — `enabled: false` stops a review from drafting fixed rules
   for what the model found. On by default. A suggestion never becomes a rule by
-  itself.
+  itself. `save: false` stops a review from writing the suggestions to
+  `rules/suggested/`.
 - `symindex` — cross-file symbol-index tuning (e.g. `tier4_go`).
 - `auth` — non-secret auth settings only, e.g. `github.clientId` for the
   OAuth device flow. Tokens themselves never live here; they go to the OS

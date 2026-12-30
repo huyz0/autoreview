@@ -12,6 +12,7 @@ use autoreview_schema::{CostEntry, Finding, FindingSourceKind, RunCosts, Side, T
 
 use super::super::super::backend::{backend_available, build_backend};
 use super::super::super::credentials::Credentials;
+use super::super::super::rule_draft::saved::{self, Suggestion};
 use super::super::super::rule_draft::{can_test_rules, rule_language, Suggester, TestedRule};
 use super::super::super::rules::standard_model_for;
 use super::super::ReviewRun;
@@ -21,6 +22,9 @@ use super::{max_concurrency, ModelReview};
 const MAX_ASKED: usize = 4;
 const MIN_CONFIDENCE: f64 = 0.7;
 const TIME_LIMIT: Duration = Duration::from_secs(180);
+/// For the rules in the repository, of the time above.
+const REUSE_TIME_LIMIT: Duration = Duration::from_secs(60);
+const MAX_NOTES: usize = 3;
 
 pub(in super::super) struct Reported<'a> {
     pub findings: &'a mut [Finding],
@@ -57,7 +61,6 @@ pub(in super::super) fn suggest(run: &ReviewRun<'_>, review: &mut ModelReview, r
         println!("  [note] rule suggestions: skipped, the review used all of its time");
         return;
     }
-    println!("\n  [rules] checking whether a fixed rule could report {} finding(s) of the model", candidates.len());
     let suggester = Suggester {
         repo: &run.options.repo_root,
         commit: &run.facts.head_ref,
@@ -68,8 +71,18 @@ pub(in super::super) fn suggest(run: &ReviewRun<'_>, review: &mut ModelReview, r
         credentials,
     };
     let mut usage = Usage::default();
-    let mut tested = Vec::new();
-    for batch in candidates.chunks(max_concurrency(run, &review.plan)) {
+    let (saved, unused) = saved::load_unchanged(&run.options.repo_root, &run.facts.base_ref, &run.facts.head_ref);
+    if !run.options.no_finding_details {
+        unused.iter().take(MAX_NOTES).for_each(|why| println!("  [note] {}", one_line(why)));
+        if unused.len() > MAX_NOTES {
+            println!("  [note] {} more in {} are not used", unused.len() - MAX_NOTES, saved::FOLDER);
+        }
+    }
+    let (mut tested, asked) = reuse_saved(&saved, &suggester, candidates, findings, !run.options.no_finding_details);
+    if !asked.is_empty() {
+        println!("\n  [rules] checking whether a fixed rule could report {} finding(s) of the model", asked.len());
+    }
+    for batch in asked.chunks(max_concurrency(run, &review.plan)) {
         if Instant::now() >= deadline || at_limit(&usage) {
             println!("  [note] rule suggestions: stopped at the limit for time or money");
             break;
@@ -94,8 +107,40 @@ pub(in super::super) fn suggest(run: &ReviewRun<'_>, review: &mut ModelReview, r
             }
         }
     }
-    record_cost(&mut review.costs, &usage, started.elapsed());
+    if !asked.is_empty() {
+        record_cost(&mut review.costs, &usage, started.elapsed());
+    }
+    // The most severe first, also with those from earlier reviews.
+    tested.sort_by_key(|(index, _)| rank(&findings[*index].severity));
     keep_distinct(tested, findings, run);
+}
+
+/// Takes over what an earlier review suggested for the same findings. Returns
+/// that, and the findings to ask a model about: those that no rule in the
+/// repository is suggested for.
+fn reuse_saved(saved: &[Suggestion], suggester: &Suggester<'_>, candidates: Vec<usize>, findings: &[Finding], is_verbose: bool) -> (Vec<(usize, TestedRule)>, Vec<usize>) {
+    let (mut tested, mut asked) = (Vec::new(), Vec::new());
+    let deadline = suggester.deadline.min(Instant::now() + REUSE_TIME_LIMIT);
+    for index in candidates {
+        if Instant::now() >= suggester.deadline {
+            break;
+        }
+        let finding = &findings[index];
+        let note = |text: String| if is_verbose { println!("  [note] no new rule for {}: {}", finding.id, one_line(&text)) };
+        if let Some(earlier) = saved.iter().find(|earlier| earlier.finding_id() == finding.id) {
+            match suggester.recheck(earlier, finding) {
+                Ok(rule) => tested.push((index, rule)),
+                Err(why) => note(format!("the one in {} does not pass any more. Delete it for a new one. {why:#}", earlier.folder())),
+            }
+        } else if asked.len() == MAX_ASKED {
+            // Only what costs nothing is still of use.
+        } else if let Some(earlier) = suggester.covering(saved, finding, deadline) {
+            note(format!("the one in {} reports it too", earlier.folder()));
+        } else {
+            asked.push(index);
+        }
+    }
+    (tested, asked)
 }
 
 /// Which findings to draft a rule for, the most severe first.
@@ -113,7 +158,6 @@ fn candidates(findings: &[Finding], suppressed: &[&Finding], credentials: &Crede
             && !credentials.is_on(root, location)
     }).map(|(index, _)| index).collect();
     chosen.sort_by_key(|&index| rank(&findings[index].severity));
-    chosen.truncate(MAX_ASKED);
     chosen
 }
 
@@ -212,7 +256,7 @@ mod tests {
         };
         assert_eq!(chosen(&findings), ["worst", "plain", "in long function"]);
         let many: Vec<_> = (0..9).map(|line| finding(&line.to_string(), 100 + line, json!({}))).collect();
-        assert_eq!(chosen(&many), ["0", "1", "2", "3"]);
+        assert_eq!(chosen(&many).len(), 9);
     }
 
     #[test]
