@@ -661,6 +661,20 @@ pub struct QedoConfig {
     pub time_limit_sec: u64,
 }
 
+/// `ruleSuggestions`: fixed rules that a review drafts for findings of models.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleSuggestionsConfig {
+    #[serde(default = "enabled_by_default")]
+    pub enabled: bool,
+}
+
+impl Default for RuleSuggestionsConfig {
+    fn default() -> Self {
+        Self { enabled: enabled_by_default() }
+    }
+}
+
 fn enabled_by_default() -> bool {
     true
 }
@@ -710,4 +724,6 @@ pub struct AutoreviewConfig {
     pub execution: crate::execution_config::ExecutionConfig,
     #[serde(default)]
     pub qedo: QedoConfig,
+    #[serde(default)]
+    pub rule_suggestions: RuleSuggestionsConfig,
 }

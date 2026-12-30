@@ -377,6 +377,38 @@ that branch can run `autoreview rules packs update <pack-id>`. Consumers
 pinned to a release tag can remove the registration and re-add it with
 `--ref <new-tag>`.
 
+### Rules that a review suggests
+
+Some mistakes that a model finds could be found by a fixed rule, for free and
+every time. So at its end, a review asks the cheap model for a rule for up to
+five likely findings, the most severe first. It suggests a rule, for up to
+three findings, only if the rule passes these tests:
+
+- It matches the reported lines, and no longer does with the fix. That is the
+  fix suggested for the finding. If there is none, the model has to write one
+  along with the rule.
+- It matches at most 20 other places in the repository. Only pattern rules are
+  tested for this.
+- No rule that already runs reports the same lines, and the rule shows no
+  credential.
+
+The suggestion is in the terminal, the reports, and `autoreview explain`, with
+the command that takes it over. **Nothing becomes a rule by itself.**
+`autoreview rules draft <finding-id> --run <run-id>` tests the suggested rule
+again and saves it, without a model. It then prints the command that starts it
+in shadow mode. Read the rule first: the tests can't show that it is right for
+other code. An AI agent that runs reviews should show you the suggestion, and
+take the rule over only if you say so.
+
+The cost is in the report as `rule-suggestions`. A review with `--static-only`,
+or one that has used up `--max-usd` or its time, suggests nothing. To turn it
+off, put this in `.autoreview/config.yaml`:
+
+```yaml
+ruleSuggestions:
+  enabled: false
+```
+
 ### Draft a rule from one finding
 
 ```sh
@@ -386,11 +418,14 @@ autoreview rules draft <finding-id> --proposal proposal.yaml --fixed <fix-commit
 ```
 
 The first two commands send bounded excerpts from the recorded commits to your
-configured model. Use `--proposal` to verify a saved rule without calling a
+configured model, unless the review already suggested a rule for the finding.
+Then that one is tested again and saved, and `--redraft` asks for a new one.
+Use `--proposal` to verify a saved rule without calling a
 model. Autoreview checks the proposed rule against the reported lines with
 its real analyzer and, when you supply `--fixed`, requires the same file to
 be clean at that commit. Without `--fixed`, it tries the rule on the file
-with the finding's suggested patch: the rule must no longer match there, but
+with the finding's suggested patch, or with a fix that the model writes along
+with the rule if there is none: the rule must no longer match there, but
 may match other places in the file that already had the same problem. For a
 pattern rule, it also lists where else in the repository the rule matches,
 which shows more bugs of the same kind or a rule that is too broad. Drafts

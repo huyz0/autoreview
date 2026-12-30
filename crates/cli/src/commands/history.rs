@@ -15,13 +15,6 @@ use autoreview_schema::Finding;
 /// artifacts, not the SQLite index, which only stores enough metadata to
 /// resolve an id back to its fingerprint. Shared by `apply` (needs the
 /// finding's suggestion patch) and `explain` (needs its source/rule info).
-pub fn find_finding_in_run_reports(
-    history_dir: &Path,
-    finding_id: &str,
-) -> anyhow::Result<Option<Finding>> {
-    Ok(find_finding_with_target(history_dir, finding_id, None)?.map(|(finding, _, _)| finding))
-}
-
 pub(super) fn find_finding_with_target(
     history_dir: &Path,
     finding_id: &str,
@@ -281,15 +274,15 @@ mod tests {
     fn finds_a_finding_by_id_across_run_reports() {
         let dir = tempfile::tempdir().unwrap();
         write_report(dir.path(), "run-1", vec![make_finding("f-abc")]);
-        let found = find_finding_in_run_reports(dir.path(), "f-abc").unwrap();
-        assert_eq!(found.unwrap().id, "f-abc");
+        let found = find_finding_with_target(dir.path(), "f-abc", None).unwrap();
+        assert_eq!(found.unwrap().0.id, "f-abc");
     }
 
     #[test]
     fn returns_none_for_an_unknown_id() {
         let dir = tempfile::tempdir().unwrap();
         write_report(dir.path(), "run-1", vec![make_finding("f-abc")]);
-        assert!(find_finding_in_run_reports(dir.path(), "f-nope")
+        assert!(find_finding_with_target(dir.path(), "f-nope", None)
             .unwrap()
             .is_none());
     }
@@ -298,7 +291,7 @@ mod tests {
     fn a_missing_history_dir_returns_none_not_an_error() {
         let dir = tempfile::tempdir().unwrap();
         assert!(
-            find_finding_in_run_reports(&dir.path().join("nonexistent"), "f-abc")
+            find_finding_with_target(&dir.path().join("nonexistent"), "f-abc", None)
                 .unwrap()
                 .is_none()
         );

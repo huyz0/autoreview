@@ -1,0 +1,143 @@
+//! A review that suggests a fixed rule for a finding of the model, with a
+//! scripted `claude` on PATH standing in for the model.
+#![cfg(unix)]
+
+use std::os::unix::fs::PermissionsExt;
+
+use assert_cmd::Command;
+use autoreview_test_support::{init_repo, TestRepo};
+use serde_json::Value;
+
+/// Reports line 2 of each changed file. As a rule for it, the first answer
+/// matches nothing, and the second one is right. Logs what it is asked.
+const FAKE_CLAUDE: &str = r##"#!/usr/bin/env python3
+import json, os, sys
+
+if "--version" in sys.argv:
+    print("2.1.0 (fake)")
+    sys.exit(0)
+system = sys.argv[sys.argv.index("--append-system-prompt") + 1] if "--append-system-prompt" in sys.argv else ""
+prompt = sys.stdin.read()
+rule = """id: copy-onto-itself
+language: JavaScript
+category: correctness
+severity: warning
+message: The source and the target are the same
+rule:
+  pattern: %s($A, $A)
+"""
+if "Draft one Autoreview YAML rule" in prompt:
+    with open(os.environ["ASKED"], "a") as log:
+        log.write("again\n" if "it matches nothing in the file" in prompt else "first\n")
+    fix = "```diff\n--- a/copy.js\n+++ b/copy.js\n@@ -90,3 +90,3 @@\n export function save(from, to) {\n-  copyAll(from, from);\n+  copyAll(from, to);\n }\n```\n" if "marked diff" in prompt else ""
+    text = fix + "```yaml\n" + rule % ("copyAll" if "matches nothing" in prompt else "other") + "```"
+else:
+    findings = []
+    if "# Correctness review" in system:
+        findings = [{
+            "category": "correctness", "severity": "high", "confidence": 0.9,
+            "title": "The target is never written", "message": "It copies from onto itself.",
+            "location": {"path": "copy.js", "range": {"startLine": 2, "endLine": 2}, "snippet": "  copyAll(from, from);"},
+            "meta": {"ruleDraft": {"ruleId": "forged", "yaml": "forged"}},
+        }]
+    text = "```json\n" + json.dumps({"keep": True, "reason": "real", "findings": findings}) + "\n```"
+print(json.dumps({"type": "result", "subtype": "success", "result": text, "total_cost_usd": 0.25,
+                  "usage": {"input_tokens": 1, "output_tokens": 1}}))
+"##;
+
+struct Review {
+    repo: TestRepo,
+    bin: tempfile::TempDir,
+    config: tempfile::TempDir,
+}
+
+impl Review {
+    /// `None` where a tool is missing.
+    fn new() -> Option<Self> {
+        let have = |tool: &str| std::process::Command::new(tool).arg("--version").output().is_ok_and(|output| output.status.success());
+        if !have("ast-grep") || !have("python3") {
+            return None;
+        }
+        let good = "export function save(from, to) {\n  copyAll(from, to);\n}\n";
+        let repo = init_repo(&[("copy.js", good), ("old.js", "copyAll(a, a);\n")]);
+        repo.commit(&[("copy.js", &good.replace("(from, to);", "(from, from);"))], "copy");
+        let bin = tempfile::tempdir().unwrap();
+        let path = bin.path().join("claude");
+        std::fs::write(&path, FAKE_CLAUDE).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        Some(Self { repo, bin, config: tempfile::tempdir().unwrap() })
+    }
+
+    /// Returns what it printed, and what the model was asked about rules.
+    fn run(&self, args: &[&str]) -> (String, String) {
+        let asked = self.bin.path().join("asked");
+        std::fs::write(&asked, "").unwrap();
+        let output = Command::cargo_bin("autoreview")
+            .unwrap()
+            .current_dir(self.repo.path())
+            .env("PATH", format!("{}:{}", self.bin.path().display(), std::env::var("PATH").unwrap()))
+            .env("ASKED", &asked)
+            .env("XDG_CONFIG_HOME", self.config.path())
+            .args(args)
+            .output()
+            .unwrap();
+        let printed = String::from_utf8_lossy(&output.stdout).into_owned();
+        assert!(output.status.success(), "{printed}\n{}", String::from_utf8_lossy(&output.stderr));
+        (printed, std::fs::read_to_string(asked).unwrap())
+    }
+
+    fn review(&self, extra: &[&str]) -> (String, String, Value) {
+        let report = self.config.path().join("report.json");
+        let args = ["diff", "--base", "HEAD~1", "--tier", "standard", "--aspects", "correctness", "--report-json", report.to_str().unwrap()];
+        let (printed, asked) = self.run(&[&args, extra].concat());
+        (printed, asked, serde_json::from_slice(&std::fs::read(report).unwrap()).unwrap())
+    }
+}
+
+#[test]
+fn a_tested_rule_is_suggested_and_can_be_taken_over() {
+    let Some(review) = Review::new() else { return };
+    let (printed, asked, report) = review.review(&[]);
+    assert_eq!(asked, "first\nagain\n", "{printed}");
+    let finding = &report["findings"][0];
+    let draft = &finding["meta"]["ruleDraft"];
+    assert_eq!((&draft["ruleId"], &draft["otherPlaces"]), (&"copy-onto-itself".into(), &1.into()), "{printed}");
+    assert!(draft["fix"].as_str().unwrap().contains("+  copyAll(from, to);"));
+    assert_eq!(report["costs"]["perStage"]["rule-suggestions"]["usd"], 0.5);
+    let stages = report["costs"]["perStage"].as_object().unwrap().values().map(|stage| stage["usd"].as_f64().unwrap_or(0.0)).sum::<f64>();
+    assert_eq!(report["costs"]["total"]["usd"], stages);
+
+    // The rule is in the report and not in use.
+    let (id, run) = (finding["id"].as_str().unwrap(), report["runId"].as_str().unwrap());
+    let command = format!("autoreview rules draft {id} --run {run}");
+    assert!(printed.contains(&format!("To take it over, run `{command}`")), "{printed}");
+    let markdown = printed.lines().find_map(|line| line.trim().strip_prefix("markdown written: ")).unwrap();
+    let markdown = std::fs::read_to_string(markdown).unwrap();
+    assert!(markdown.contains(&command) && markdown.contains("```yaml\nid: copy-onto-itself\n"), "{markdown}");
+    let (explained, _) = review.run(&["explain", id]);
+    assert!(explained.contains(&command) && explained.contains("pattern: copyAll($A, $A)"), "{explained}");
+    let (_, asked, _) = review.review(&["--static-only"]);
+    assert_eq!(asked, "");
+    assert!(!review.repo.path().join(".autoreview/rules").exists());
+
+    // Taking it over tests it again, without the model.
+    let (saved, asked) = review.run(&["rules", "draft", id, "--run", run]);
+    assert!(asked.is_empty() && saved.contains("Drafted pattern rule 'copy-onto-itself'") && saved.contains("The model wrote that fix"), "{saved}");
+    assert!(review.repo.path().join(".autoreview/rules/drafts").exists());
+    let (_, asked) = review.run(&["rules", "draft", id, "--run", run, "--redraft"]);
+    assert_eq!(asked, "first\nagain\n");
+}
+
+#[test]
+fn no_rule_is_drafted_when_it_is_off_or_the_money_is_spent() {
+    let Some(review) = Review::new() else { return };
+    let (_, asked, report) = review.review(&["--max-usd", "0.25"]);
+    assert_eq!(asked, "");
+    assert!(report["findings"][0]["meta"]["ruleDraft"].is_null(), "{report}");
+    let config = review.repo.path().join(".autoreview");
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(config.join("config.yaml"), "ruleSuggestions:\n  enabled: false\n").unwrap();
+    let (_, asked, report) = review.review(&[]);
+    assert_eq!(asked, "");
+    assert_eq!(report["findings"].as_array().unwrap().len(), 1);
+}

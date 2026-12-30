@@ -8,7 +8,7 @@ use autoreview_core::{
 };
 use autoreview_schema::{
     AgentBackendKind, AgentFinding, AnalysisCoverageIssue, AutoreviewConfig, Finding,
-    FindingSource, FindingSourceKind, PatchSafety, SpecialistPlanEntry, Suggestion, FIX_META_KEY,
+    FindingSource, FindingSourceKind, PatchSafety, SpecialistPlanEntry, Suggestion, FIX_META_KEY, RULE_DRAFT_META_KEY,
 };
 
 use super::super::super::backend::{backend_available, backend_label, build_backend};
@@ -456,7 +456,7 @@ fn normalize_specialist_finding(
     };
     if let Some(meta) = &mut finding.meta {
         // Only autoreview itself may say these.
-        for key in ["rulePackId", META_KEY, FIX_META_KEY] {
+        for key in ["rulePackId", META_KEY, FIX_META_KEY, RULE_DRAFT_META_KEY] {
             meta.remove(key);
         }
     }

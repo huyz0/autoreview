@@ -204,6 +204,14 @@ function showFinding(item) {
     ["Suppressed", typeof item.suppression === "string" ? item.suppression : item.suppression ? JSON.stringify(item.suppression) : null]]);
   if (item.location.snippet) source.append(element("pre", item.location.snippet));
   list(source, (item.relatedLocations ?? []).map((location) => element("code", where({ location }))));
+  const suggested = item.meta?.ruleDraft;
+  if (suggested && !item.suppression) {
+    const panel = section("Could be a fixed rule");
+    panel.append(element("p", "A model drafted this rule. It matches this code, and no longer does with a suggested fix. It isn't used until you add it. Read it first, then save it with the command."), element("pre", suggested.yaml));
+    if (suggested.fix) panel.append(element("p", "The model wrote this fix to test it:"), element("pre", suggested.fix));
+    if (Number.isInteger(suggested.otherPlaces)) panel.append(element("p", `Other places in this repository that it matches: ${suggested.otherPlaces}.`));
+    approval(panel, `autoreview rules draft ${item.id} --run ${run.id}`);
+  }
   const drafts = [...rules.values()].filter((rule) => rule.evidence?.runId === run.id && rule.evidence?.findingId === item.id);
   if (drafts.length) list(section("Rules drafted from this finding"), drafts.map((rule) => ruleLink(rule.id)));
 }
