@@ -73,7 +73,7 @@ can show what still owns an old allocation.
   cleanup through catch handlers, finalizers, and conditional Go defers.
   Use it where the caller owns cleanup for the registered entry. Caches, transferred ownership,
   expiration, and append-only storage have different lifetime contracts.
-  [Keyed call-sequence DSL](../.claude/skills/authoring-rules/reference/rule-dsl.md#track-a-collection-entry) · [DOM listener removal](https://dom.spec.whatwg.org/#dom-eventtarget-removeeventlistener)
+  [Keyed call-sequence DSL](../.agents/skills/authoring-rules/reference/rule-dsl.md#track-a-collection-entry) · [DOM listener removal](https://dom.spec.whatwg.org/#dom-eventtarget-removeeventlistener)
 
 ## Cache limits and expiration
 

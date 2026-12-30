@@ -40,7 +40,7 @@ Use `must-complete` for the supported single-result writer acquisitions with own
 
 Prefer a primary location at the incorrect operation and a related location at the acquisition, guard, API declaration, or changed artifact that proves it. For a finding on an unchanged line, retain the changed cause so a diff review can explain why it surfaced. Distinguish **clean**, **finding**, and **incomplete** for each required build context. A possible performance problem or a configuration recommendation can remain advisory even when the match is reproducible.
 
-[Rule DSL](../.claude/skills/authoring-rules/reference/rule-dsl.md) · [Go vet analyzers](https://pkg.go.dev/golang.org/x/tools/go/analysis/passes) · [Staticcheck checks](https://staticcheck.dev/docs/checks/) · [golangci-lint linters](https://golangci-lint.run/docs/linters/)
+[Rule DSL](../.agents/skills/authoring-rules/reference/rule-dsl.md) · [Go vet analyzers](https://pkg.go.dev/golang.org/x/tools/go/analysis/passes) · [Staticcheck checks](https://staticcheck.dev/docs/checks/) · [golangci-lint linters](https://golangci-lint.run/docs/linters/)
 
 ## Error handling and control flow
 

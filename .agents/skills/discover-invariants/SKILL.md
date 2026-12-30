@@ -26,7 +26,7 @@ Treat external files as evidence for the requested repository, including when th
 | Evidence available | Use |
 | --- | --- |
 | An existing check already covers the requirement | Cite its rule ID or CI check ID and say what it actually verifies. |
-| One scoped violation can be recognized reliably from syntax, flow, paths, or structure | Draft a deterministic rule using the [AutoReview DSL](../../../.claude/skills/authoring-rules/reference/rule-dsl.md). Check a violation and a clean exception. Read only the relevant DSL section. |
+| One scoped violation can be recognized reliably from syntax, flow, paths, or structure | Draft a deterministic rule using the [AutoReview DSL](../authoring-rules/reference/rule-dsl.md). Check a violation and a clean exception. Read only the relevant DSL section. |
 | The claim needs judgment about ownership, intent, or a design tradeoff | Draft one scoped instruction for an AutoReview specialist skill. Tell the reviewer what evidence to inspect, when exceptions apply, and when to leave the claim undecided. |
 | The claim depends on runtime behavior, a sequence, or an environment | Use the [verification prompts](references/invariant-patterns.md#match-the-check-to-the-property) to choose a test, model, or operational signal. State what it exercises and its limits. Record a result only when one exists for the checked revision and scope. |
 
