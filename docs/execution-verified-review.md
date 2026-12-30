@@ -2,7 +2,8 @@
 
 `autoreview diff --execute repro,probe` backs review with code that ran.
 `repro` checks findings the review already made; `probe` looks for bugs the
-review missed.
+review missed. `qedo` adds a fallback to `probe` for code where the order of
+calls matters.
 
 `--execute repro` backs model findings with code that ran.
 For each finding the correctness specialist reports (whatever category the
@@ -170,6 +171,65 @@ file, if the test runner doesn't pick up the first one.
 
 A probe without a location still runs; the writer is asked for the line only if
 the probe fails on the change and not on base.
+
+## A Qedo model as a fallback (`--execute qedo`)
+
+Some bugs show only after a certain order of calls: a pool that hands out a
+connection twice, but only if it was closed between two other calls. A few
+tests rarely have that order. `--execute qedo` turns on the probes, and for
+the changes where they may not be enough, it lets the model write a small
+[Qedo](https://github.com/huyz0/qedo) model of the changed unit. The model says
+what each call has to do. autoreview makes thousands of calls in many orders
+from it and runs them on the code before and after the change.
+
+It is a fallback, as a model costs several times as much as the probes:
+
+- The writer of the probes decides on it in the same answer, so other changes
+  cost no extra model call. Before it plans the tests, it describes what the
+  changed unit keeps from call to call. A model fits only if the change treats
+  that otherwise, the unit had the same calls before, at least two calls change
+  it, and something could go wrong after some order of calls.
+- The model is written only if no probe and no test for a finding caught a bug.
+
+An order of calls is looked at if the code before the change does what the
+model says and the changed code doesn't, or if the two versions differ in
+another way. autoreview cuts it down to the few calls that matter, and the
+writer says whether it is a bug. It can dismiss a difference as meant only with
+a quote from the commit messages or a documentation file, which autoreview looks
+up. A quote from code or a comment, or the view that no caller may make these
+calls, goes to the judge as an opinion. What is left becomes a plain test with
+only these calls, which needs no Qedo and must meet all that a probe must: it
+fails on head, passes on the merge base, and the judge agrees. The finding is
+like that of a probe, and its message has the calls and the model.
+
+The result is `passed` only if most orders of calls ran on both versions and
+none showed a difference. The report's coverage says what stayed open:
+
+- The changed code hung or ended the test early.
+- Most orders of calls stopped early at a difference that is no bug. What comes
+  after it wasn't compared.
+- A difference doesn't show in a test of only its calls. The changed code may
+  share something between objects that it didn't share before.
+- There were too many differences, or the time or the budget (`--max-usd`) ran
+  out before all were looked at.
+
+In a measurement in December 2026, probes found 28 of 46 known bugs and models
+another 6. Of 80 ordinary changes 23 got a model, and 3 of these models found
+something that the probes had missed. A change with a model cost about $0.40
+instead of $0.08 and took two minutes longer.
+
+It needs:
+
+- `qedo` on the PATH. Without it, the report's coverage says so
+  (`tool_unavailable`), and the probes run as usual.
+- A change in Go, JavaScript, Python, Rust or TypeScript.
+- Calls that a test can make in one thread. Races between threads, networks and
+  real time are left out.
+
+It doesn't depend on the coding agent you use. The writer has to read the code
+around the change, which the backends `claude-code` and `pi` let it do. With
+`local-llm` and `openai-compatible` it sees only the diff, so expect little.
+It was measured only with `claude-code`.
 
 ## Keeping a test (`apply --keep-test`)
 
@@ -725,6 +785,10 @@ appends to a file that isn't in the repository, one for a probe that fails but
 has no location, one for a probe that fails on base too, one judge call per probe
 that fails on head only, and the test runs. A corrected probe can need these
 calls again, but isn't corrected twice.
+
+With `--execute qedo`, a model costs one call to write it, up to four to correct
+it or its driver, and for up to three differences one call to explain it and
+what a failing probe costs. It has its own time, three times that of a finding.
 
 Each tested finding costs one to `1 + repairRounds` writer calls, one judge
 call, and up to twice `flakeRuns` test runs (one more if base times out, and

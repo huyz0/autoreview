@@ -1,17 +1,22 @@
 //! `--execute`: throwaway tests run on scratch checkouts of the merge base
 //! and head. `repro` writes a test for each selected correctness finding
 //! and only adds evidence to it; `probe` writes tests for the change's
-//! intent and reports the ones that fail as new findings.
+//! intent and reports the ones that fail as new findings; `qedo` adds a model
+//! of a changed unit, for the few changes where the order of calls matters and
+//! no test caught a bug.
 
 use std::time::{Duration, Instant};
 
+use autoreview_core::agents::claude_code::AgentBackend;
+use autoreview_core::execution::command::TestLanguage;
 use autoreview_core::execution::packages::Packages;
-use autoreview_core::execution::probe::{self, ProbeOutcome};
+use autoreview_core::execution::probe::{self, ProbeOutcome, ProbeResult, Wanted};
 use autoreview_core::execution::repro::{self, Reproduction, ReproStatus};
 use autoreview_core::execution::setup::Setups;
+use autoreview_core::execution::steps;
 use autoreview_core::execution::{self, ExecutionEnv, SandboxKind};
 use autoreview_core::{FileChange, Usage};
-use autoreview_schema::{AnalysisCoverageIssue, Finding, SandboxMode};
+use autoreview_schema::{AgentFinding, AnalysisCoverageIssue, Finding, SandboxMode};
 
 use super::super::super::revision::{git_path_value, merge_base};
 use super::super::super::execution_settings::load_execution;
@@ -88,7 +93,23 @@ pub(super) fn run_execution(
         if Instant::now() >= deadline || costs.at_limit_with(options.max_usd, &usage) {
             record_gap(coverage, STAGE, "budget_exhausted", "No probe tests were run.".into());
         } else {
-            findings.extend(probe_change(run, &prepared, &models, deadline, &mut usage, coverage));
+            let language = if options.execute.qedo { language_of_model(run, coverage) } else { None };
+            let (found, wanted) = probe_change(run, &prepared, &models, deadline, language.is_some(), (costs, &mut usage), coverage);
+            findings.extend(found);
+            if let Some(language) = language {
+                let caught = findings.iter().any(|finding| finding.tags.iter().flatten().any(|tag| tag == repro::REPRODUCED_TAG));
+                match wanted {
+                    Err(why) => record_gap(coverage, STAGE, "probes_missing", format!("It isn't known whether a Qedo model would help: {why}")),
+                    Ok(None) => println!("  qedo:           no model, as the order of calls matters little for this change"),
+                    Ok(Some(_)) if caught => println!("  qedo:           no model, as a test caught a bug already"),
+                    Ok(Some(_)) if costs.at_limit_with(options.max_usd, &usage) => record_gap(coverage, STAGE, "budget_exhausted", "No Qedo model was made.".into()),
+                    Ok(Some(wanted)) => {
+                        // Its own time, as the tests may have used up theirs.
+                        let deadline = Instant::now() + Duration::from_secs(per_target * 3);
+                        findings.extend(model_change(run, &prepared, &models, deadline, (&wanted, language), (costs, &mut usage), coverage));
+                    }
+                }
+            }
         }
     }
     if options.execute.fix {
@@ -269,17 +290,29 @@ fn stated_intent(run: &ModelRun<'_>) -> Option<String> {
         .filter(|messages| !messages.trim().is_empty())
 }
 
-/// Writes and runs probe tests for the change; returns the probes that
-/// caught a bug, as findings.
-fn probe_change(
+/// The language in which a Qedo model could be run on the changed code, or why there
+/// is none.
+fn language_of_model(run: &ModelRun<'_>, coverage: &mut Vec<AnalysisCoverageIssue>) -> Option<TestLanguage> {
+    let language = probe::language_of(&run.review.facts.files);
+    if language.is_none() {
+        println!("  qedo:           no model, as it can only run changed code in Go, JavaScript, Python, Rust or TypeScript");
+    } else if !steps::is_installed() {
+        record_gap(coverage, STAGE, "tool_unavailable", "No Qedo model could be made, as `qedo` is not installed.".into());
+        return None;
+    }
+    language
+}
+
+/// Calls `ask` with what the writer of tests needs.
+fn with_writer<T>(
     run: &ModelRun<'_>,
     prepared: &Prepared,
     models: &Models,
     deadline: Instant,
-    usage: &mut Usage,
-    coverage: &mut Vec<AnalysisCoverageIssue>,
-) -> Vec<Finding> {
-    println!("  probe:          writing tests for the change's intent...");
+    wants_models: bool,
+    is_spent: &dyn Fn(&Usage) -> bool,
+    ask: impl FnOnce(&dyn AgentBackend, &probe::Change<'_>, &probe::ProbeOptions<'_>) -> T,
+) -> T {
     let backend = build_backend(run.kind, run.review.config);
     let options = probe::ProbeOptions {
         writer_model: &models.writer,
@@ -287,24 +320,80 @@ fn probe_change(
         max_turns: WRITER_TURNS,
         deadline: Some(deadline),
         max_probes: prepared.env.config.max_targets,
+        models: wants_models,
+        is_spent,
     };
     let (diff, intent) = (run.diff(), stated_intent(run));
-    let change = probe::Change { diff: &diff, diff_about: &|path, line| run.diff_about(path, line), intent: intent.as_deref() };
-    let result = probe::run_probes(backend.as_ref(), &prepared.env, &change, &options);
-    usage.add(&result.usage);
-    for item in &result.results {
-        let marker = match item.outcome {
-            ProbeOutcome::Caught => "✓ caught",
-            ProbeOutcome::Passed => "· passed",
-            ProbeOutcome::Dismissed => "· dismissed",
-            ProbeOutcome::Inconclusive => "? inconclusive",
-        };
-        println!("    {marker}: {} — {}", item.title, item.reason);
+    let change = probe::Change { diff: &diff, files: &run.review.facts.files, diff_about: &|path, line| run.diff_about(path, line), intent: intent.as_deref() };
+    ask(backend.as_ref(), &change, &options)
+}
+
+/// Whether the budget of the review is used up, after some more than `usage`.
+fn is_spent<'a>(run: &'a ModelRun<'_>, costs: &'a ModelCosts, usage: &Usage) -> impl Fn(&Usage) -> bool + 'a {
+    let before = usage.clone();
+    move |more| {
+        let mut all = before.clone();
+        all.add(more);
+        costs.at_limit_with(run.review.options.max_usd, &all)
     }
-    for gap in result.gaps {
+}
+
+/// Writes and runs probe tests for the change; returns the probes that
+/// caught a bug, as findings, and what is worth a model, if it may have one.
+fn probe_change(
+    run: &ModelRun<'_>,
+    prepared: &Prepared,
+    models: &Models,
+    deadline: Instant,
+    wants_models: bool,
+    (costs, usage): (&ModelCosts, &mut Usage),
+    coverage: &mut Vec<AnalysisCoverageIssue>,
+) -> (Vec<Finding>, Result<Option<Wanted>, String>) {
+    let is_spent = is_spent(run, costs, usage);
+    println!("  probe:          writing tests for the change's intent...");
+    let result = with_writer(run, prepared, models, deadline, wants_models, &is_spent, |backend, change, options| probe::run_probes(backend, &prepared.env, change, options));
+    usage.add(&result.usage);
+    result.results.iter().for_each(show);
+    (place(run, result.findings, result.gaps, coverage), result.wanted)
+}
+
+/// Has a model written of what the changed unit has to do and runs the code by it.
+/// Returns what it caught, as findings.
+fn model_change(
+    run: &ModelRun<'_>,
+    prepared: &Prepared,
+    models: &Models,
+    deadline: Instant,
+    (wanted, language): (&Wanted, TestLanguage),
+    (costs, usage): (&ModelCosts, &mut Usage),
+    coverage: &mut Vec<AnalysisCoverageIssue>,
+) -> Vec<Finding> {
+    let is_spent = is_spent(run, costs, usage);
+    println!("  qedo:           writing a model, as the order of calls matters: {}", wanted.reason());
+    let result = with_writer(run, prepared, models, deadline, true, &is_spent, |backend, change, options| {
+        probe::run_model(backend, &prepared.env, change, wanted, language, options)
+    });
+    usage.add(&result.usage);
+    show(&result.result);
+    place(run, result.findings, result.gaps, coverage)
+}
+
+fn show(item: &ProbeResult) {
+    let marker = match item.outcome {
+        ProbeOutcome::Caught => "✓ caught",
+        ProbeOutcome::Passed => "· passed",
+        ProbeOutcome::Dismissed => "· dismissed",
+        ProbeOutcome::Inconclusive => "? inconclusive",
+    };
+    println!("    {marker}: {} — {}", item.title, item.reason);
+}
+
+/// The findings of tests that are on the change, and the gaps.
+fn place(run: &ModelRun<'_>, found: Vec<AgentFinding>, gaps: Vec<String>, coverage: &mut Vec<AnalysisCoverageIssue>) -> Vec<Finding> {
+    for gap in gaps {
         record_gap(coverage, STAGE, "probes_missing", gap);
     }
-    let (findings, dropped) = super::specialists::place_findings(run.review, result.findings);
+    let (findings, dropped) = super::specialists::place_findings(run.review, found);
     if dropped > 0 {
         record_gap(
             coverage,

@@ -189,7 +189,9 @@ struct DiffArgs {
     backend: Option<String>,
     /// Run throwaway tests (comma-separated): `repro` writes a test per
     /// correctness finding and runs it on base and head; `probe` writes
-    /// tests for the change's intent and reports the ones that fail; `fix`
+    /// tests for the change's intent and reports the ones that fail; `qedo`
+    /// does that too, and if the tests find nothing and the order of calls
+    /// matters, runs the code by a Qedo model of what it has to do; `fix`
     /// checks the patches that tools and the reviewer suggested, and writes
     /// checked model fixes for findings
     #[arg(long, value_delimiter = ',', conflicts_with = "static_only")]
