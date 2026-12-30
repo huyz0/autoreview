@@ -366,9 +366,6 @@ enum RulesAction {
         /// Validate a local YAML proposal instead of asking the configured model
         #[arg(long)]
         proposal: Option<std::path::PathBuf>,
-        /// Ask the model for a new rule, even if the review already drafted one
-        #[arg(long, conflicts_with = "proposal")]
-        redraft: bool,
     },
     /// Bench a candidate rule against its fixtures and sample repository files
     Bench { cluster_id: String },
@@ -724,7 +721,6 @@ fn run_rules(repo: &std::path::Path, action: RulesAction) -> anyhow::Result<()> 
             proposal,
             run,
             invariant,
-            redraft,
         } => commands::rule_draft::run(
             repo,
             &finding_id,
@@ -732,7 +728,6 @@ fn run_rules(repo: &std::path::Path, action: RulesAction) -> anyhow::Result<()> 
             proposal.as_deref(),
             run.as_deref(),
             invariant.as_deref(),
-            redraft,
         )?,
         RulesAction::Bench { cluster_id } => run_rules_bench(repo, &cluster_id)?,
         RulesAction::Replay { suite } => commands::replay::run_replay(repo, &suite)?,

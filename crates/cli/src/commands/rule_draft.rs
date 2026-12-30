@@ -35,7 +35,6 @@ pub(crate) fn run(
     proposal: Option<&Path>,
     run: Option<&str>,
     invariant: Option<&str>,
-    redraft: bool,
 ) -> anyhow::Result<()> {
     ensure!(
         finding_id
@@ -85,13 +84,16 @@ pub(crate) fn run(
         suggested,
     };
     // One that the review tested, so that it needs no model again.
-    let saved = RuleDraft::of(&finding).filter(|_| !redraft && invariant.is_none());
+    let saved = RuleDraft::of(&finding).filter(|_| proposal.is_none() && invariant.is_none()).and_then(|saved| {
+        let checked = case.check(&Proposal { yaml: saved.yaml, fix: saved.fix });
+        checked.inspect_err(|why| println!("The rule that the review drafted no longer passes: {why:#}. Asking for a new one.")).ok()
+    });
     let (draft, tested_on) = match (proposal, saved) {
         (Some(path), _) => {
             let yaml = std::fs::read_to_string(path).with_context(|| format!("read proposal {}", path.display()))?;
             case.check(&Proposal { yaml, fix: None })?
         }
-        (None, Some(saved)) => case.check(&Proposal { yaml: saved.yaml, fix: saved.fix }).context("the rule that the review drafted no longer passes, pass --redraft for a new one")?,
+        (None, Some(checked)) => checked,
         (None, None) => {
             let config = autoreview_core::load_config(&repo.join(".autoreview/config.yaml"))?;
             let kind = config.agents.backend;

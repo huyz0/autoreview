@@ -424,7 +424,8 @@ autoreview rules draft <finding-id> --proposal proposal.yaml --fixed <fix-commit
 
 The first two commands send bounded excerpts from the recorded commits to your
 configured model, unless the review already suggested a rule for the finding.
-Then that one is tested again and saved, and `--redraft` asks for a new one.
+Then that one is tested again and saved. A model is only asked for a new one if
+it no longer passes, for example with `--fixed`.
 Use `--proposal` to verify a saved rule without calling a
 model. Autoreview checks the proposed rule against the reported lines with
 its real analyzer and, when you supply `--fixed`, requires the same file to

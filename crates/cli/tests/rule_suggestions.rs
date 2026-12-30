@@ -93,6 +93,13 @@ impl Review {
 
     /// Returns what it printed, and what the model was asked about rules.
     fn run(&self, args: &[&str]) -> (String, String) {
+        let (printed, error, asked) = self.start(args);
+        assert_eq!(error, None, "{printed}");
+        (printed, asked)
+    }
+
+    /// Also returns the error, if it fails.
+    fn start(&self, args: &[&str]) -> (String, Option<String>, String) {
         let asked = self.bin.path().join("asked");
         std::fs::write(&asked, "").unwrap();
         let output = Command::cargo_bin("autoreview")
@@ -106,8 +113,8 @@ impl Review {
             .output()
             .unwrap();
         let printed = String::from_utf8_lossy(&output.stdout).into_owned();
-        assert!(output.status.success(), "{printed}\n{}", String::from_utf8_lossy(&output.stderr));
-        (printed, std::fs::read_to_string(asked).unwrap())
+        let error = (!output.status.success()).then(|| String::from_utf8_lossy(&output.stderr).into_owned());
+        (printed, error, std::fs::read_to_string(asked).unwrap())
     }
 
     fn review(&self, extra: &[&str]) -> (String, String, Value) {
@@ -150,8 +157,11 @@ fn a_tested_rule_is_suggested_and_can_be_taken_over() {
     let (saved, asked) = review.run(&["rules", "draft", id, "--run", run]);
     assert!(asked.is_empty() && saved.contains("Drafted pattern rule 'copy-onto-itself'") && saved.contains("The model wrote that fix"), "{saved}");
     assert!(review.repo.path().join(".autoreview/rules/drafts").exists());
-    let (_, asked) = review.run(&["rules", "draft", id, "--run", run, "--redraft"]);
-    assert_eq!(asked, "first\nagain\n");
+    // Unless it no longer passes.
+    review.repo.commit(&[("copy.js", "copyAll(b, b);\n")], "not really a fix");
+    let (printed, error, asked) = review.start(&["rules", "draft", id, "--run", run, "--fixed", "HEAD"]);
+    assert!(printed.contains("no longer passes: the draft still matches the supplied fixed file"), "{printed}");
+    assert!(error.unwrap().contains("still matches") && asked == "first\nagain\n", "{asked}");
 }
 
 #[test]
@@ -196,11 +206,8 @@ fn a_rule_that_the_model_takes_back_is_not_drafted() {
     let Some(mut review) = Review::new() else { return };
     review.mode = "withdrawn";
     let (_, _, report) = review.review(&[]);
-    let mut command = Command::cargo_bin("autoreview").unwrap();
-    let path = format!("{}:{}", review.bin.path().display(), std::env::var("PATH").unwrap());
-    let command = command.current_dir(review.repo.path()).env("PATH", path).env("MODE", review.mode).env("XDG_CONFIG_HOME", review.config.path());
-    let command = command.env("ASKED", review.bin.path().join("asked")).args(["rules", "draft", report["findings"][0]["id"].as_str().unwrap()]);
-    command.assert().failure().stderr(predicates::str::contains("it reports correct code"));
+    let (printed, error, _) = review.start(&["rules", "draft", report["findings"][0]["id"].as_str().unwrap()]);
+    assert!(error.is_some_and(|error| error.contains("it reports correct code")), "{printed}");
 }
 
 #[test]
