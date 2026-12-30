@@ -77,6 +77,11 @@ impl SuggestedFix {
     }
 }
 
+/// The fix that was suggested for `finding`, if it can be used.
+pub(super) fn fix_of(repo: &Path, commit: &str, finding: &Finding, language: Language) -> anyhow::Result<SuggestedFix> {
+    SuggestedFix::build(repo, commit, finding, language)
+}
+
 fn unchanged_from_the_end(before: &str, after: &str) -> Vec<Option<u32>> {
     let reversed = |text: &str| text.lines().rev().map(|line| format!("{line}\n")).collect::<String>();
     let count = before.lines().count() as u32;

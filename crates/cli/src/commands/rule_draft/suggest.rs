@@ -12,7 +12,7 @@ use autoreview_schema::{Finding, RuleDraft};
 
 use super::super::credentials::Credentials;
 use super::model::Author;
-use super::suggested_fix::SuggestedFix;
+use super::suggested_fix::fix_of;
 use super::{ensure_new, overlaps, prompt_evidence, reach, scan, source_at, write_pack, Case, Draft, TestedOn};
 
 /// A rule that matches more places than this is about a habit, not a mistake.
@@ -72,7 +72,7 @@ impl Suggester<'_> {
         let path = &finding.location.path;
         let language = rule_language(path).context("rules can't be written for this language")?;
         let source = source_at(self.root, path, language)?;
-        let suggested = SuggestedFix::build(self.repo, self.commit, finding, language).ok();
+        let suggested = fix_of(self.repo, self.commit, finding, language).ok();
         let evidence = prompt_evidence(finding, language, &source, suggested.as_ref().map(|fix| fix.source.as_str()));
         Ok((Case { repo: self.repo, commit: self.commit, finding, language, root: self.root, clean: None, suggested }, evidence))
     }
@@ -121,6 +121,7 @@ impl TestedRule {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::super::credentials::credentials_in;
     use super::super::super::revision::resolve_commit;
     use autoreview_core::analyzers::gitleaks;
     use autoreview_core::{InvokeRequest, InvokeResult};
@@ -144,7 +145,7 @@ mod tests {
 
     fn secret_in(root: &Path, path: &str, line: u32) -> Credentials {
         let secret = serde_json::from_value(serde_json::to_value(finding(path, line, Some(gitleaks::RULE_ID))).unwrap()).unwrap();
-        Credentials::reported_in(&[secret], root)
+        credentials_in(&[secret], root)
     }
 
     /// Why `answer` leads to no suggestion for line 2 of `a.js`.
@@ -198,7 +199,7 @@ mod tests {
         let repo = autoreview_test_support::init_repo(&[("a.js", "const password = 'swordfish1';\nrun(1);\n")]);
         let answer = "```text\nINEXPRESSIBLE: 'swordfish1' is\u{1b}[2J above\n```";
         let why = |credentials: &Credentials| refusal(repo.path(), answer, credentials, 60);
-        assert!(why(&Credentials::default()).ends_with("in the DSL: 'swordfish1' is [2J above"));
+        assert!(why(&credentials_in(&[], repo.path())).ends_with("in the DSL: 'swordfish1' is [2J above"));
         assert_eq!(why(&secret_in(repo.path(), "a.js", 1)), "the reason shows a credential from the source");
     }
 }

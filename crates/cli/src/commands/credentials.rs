@@ -125,6 +125,11 @@ impl Credentials {
     }
 }
 
+#[cfg(test)]
+pub(super) fn credentials_in(findings: &[AgentFinding], root: &Path) -> Credentials {
+    Credentials::reported_in(findings, root)
+}
+
 fn is_about_a_credential(finding: &AgentFinding) -> bool {
     let has = |key: &str, start: &str| {
         let value = finding.meta.as_ref().and_then(|meta| meta.get(key));
