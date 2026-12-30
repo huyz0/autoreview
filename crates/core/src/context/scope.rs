@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use globset::{Glob, GlobBuilder, GlobSetBuilder};
+use globset::{Glob, GlobBuilder, GlobSet, GlobSetBuilder};
 use serde_yaml::Value;
 
 /// How an agent's front matter says when a rule applies.
@@ -143,7 +143,8 @@ fn split_patterns(text: &str) -> Vec<String> {
 /// `description: Rules: read first`, but neither is valid YAML.
 fn quoted(header: &str) -> String {
     let mut lines = Vec::new();
-    for line in header.lines() {
+    let mut source = header.lines();
+    while let Some(line) = source.next() {
         let is_item = line.trim_start().starts_with("- ");
         let split = if is_item {
             line.split_once("- ").map(|(indent, value)| (format!("{indent}- "), value))
@@ -156,22 +157,36 @@ fn quoted(header: &str) -> String {
             lines.push(line.to_string());
             continue;
         };
-        let value = value.trim();
-        if value.is_empty() || value.starts_with(['"', '\'', '|', '>', '#']) {
-            lines.push(line.to_string());
-            continue;
+        let mut value = value.trim().to_string();
+        // A list in brackets can go on in the next lines.
+        while value.starts_with('[') && !value.contains(']') {
+            let Some(next) = source.next() else { break };
+            value.push_str(next.trim());
         }
-        let value = value.split(" #").next().unwrap_or(value).trim();
-        let list = value.strip_prefix('[').and_then(|value| value.strip_suffix(']'));
-        lines.push(format!("{start}'{}'", list.unwrap_or(value).replace('\'', "''")));
+        lines.push(if is_plain_yaml(&value) {
+            format!("{start}{value}")
+        } else {
+            let value = value.split(" #").next().unwrap_or(&value).trim();
+            let list = value.strip_prefix('[').and_then(|value| value.strip_suffix(']'));
+            format!("{start}'{}'", list.unwrap_or(value).replace('\'', "''"))
+        });
     }
     lines.join("\n")
 }
 
-/// Whether `path` matches one of an agent's patterns. As in `.gitignore`, a
-/// pattern without `/` matches in every folder, `*` stays in one folder, and
-/// the name of a folder covers what is in it.
-pub(super) fn patterns_match(patterns: &[String], path: &str) -> bool {
+/// Whether the value is one that can stay: none, one in quotes, or the start of
+/// a text block.
+fn is_plain_yaml(value: &str) -> bool {
+    let in_quotes = |quote: char| {
+        value.strip_prefix(quote).and_then(|value| value.strip_suffix(quote)).is_some_and(|value| !value.contains(quote))
+    };
+    value.is_empty() || value.starts_with(['|', '>', '#']) || in_quotes('"') || in_quotes('\'')
+}
+
+/// Compiles an agent's patterns. As in `.gitignore`, a pattern without `/` matches in
+/// every folder, `*` stays in one folder, and the name of a folder covers what
+/// is in it.
+pub(super) fn compile_patterns(patterns: &[String]) -> GlobSet {
     let mut builder = GlobSetBuilder::new();
     for pattern in patterns {
         let relative = pattern.trim_start_matches("./").trim_start_matches('/').trim_end_matches('/');
@@ -183,7 +198,7 @@ pub(super) fn patterns_match(patterns: &[String], path: &str) -> bool {
             }
         }
     }
-    builder.build().is_ok_and(|matcher| matcher.is_match(path))
+    builder.build().unwrap_or_default()
 }
 
 /// Front matter that a document of a `docs` provider can start with:
@@ -289,6 +304,10 @@ mod tests {
             (When::Cline, "paths: ['a/**']", files(&["a/**"])),
             (When::Cursor, "globs: *.ts,*.tsx # both\nalwaysApply: false", files(&["*.ts", "*.tsx"])),
             (When::Cursor, "globs: [*.ts, \"*.tsx\"]", files(&["*.ts", "*.tsx"])),
+            (When::Cursor, "globs: \"*.py\", \"*.pyi\"", files(&["*.py", "*.pyi"])),
+            (When::Cursor, "globs: [\n  *.py,\n  *.pyi\n]\nalwaysApply: false", files(&["*.py", "*.pyi"])),
+            (When::Copilot, "applyTo: '**/*.py', '**/*.pyi'", files(&["**/*.py", "**/*.pyi"])),
+            (When::Cursor, "globs: \"*.ts\"\ndescription: a: b", files(&["*.ts"])),
             (When::Cursor, "globs: *.ts\nalwaysApply: true", Applies::Always),
             (When::Cursor, "globs: a\nalwaysApply: true", Applies::Always),
             (When::Cursor, "description: Use: for SQL\nglobs:\nalwaysApply: false", on_request.clone()),
@@ -351,9 +370,9 @@ mod tests {
             ("[broken", "[broken", false),
         ];
         for (pattern, path, expected) in cases {
-            assert_eq!(patterns_match(&[pattern.to_string()], path), expected, "{pattern} {path}");
+            assert_eq!(compile_patterns(&[pattern.to_string()]).is_match(path), expected, "{pattern} {path}");
         }
-        assert!(patterns_match(&["[broken".into(), "*.go".into()], "a.go"));
-        assert!(!patterns_match(&[], "a.go"));
+        assert!(compile_patterns(&["[broken".into(), "*.go".into()]).is_match("a.go"));
+        assert!(!compile_patterns(&[]).is_match("a.go"));
     }
 }

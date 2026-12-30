@@ -11,6 +11,7 @@ use autoreview_schema::ContextProviderConfig;
 
 use crate::triage::signals::DiffFacts;
 
+mod base;
 mod doc;
 mod files;
 mod instructions;
@@ -85,15 +86,15 @@ fn read_named_doc(repo_root: &Path, canonical_repo_root: &Path, pattern: &str) -
 }
 
 /// Reads every document under `repo_root` that `pattern` matches.
-fn read_glob_docs(repo_root: &Path, canonical_repo_root: &Path, pattern: &str) -> Vec<(String, String)> {
+fn read_glob_docs(canonical_repo_root: &Path, pattern: &str) -> Vec<(String, String)> {
     let Ok(glob) = Glob::new(pattern) else {
         return Vec::new();
     };
     let matcher = glob.compile_matcher();
-    walk_files(repo_root, canonical_repo_root)
+    walk_files(canonical_repo_root)
         .into_iter()
         .filter_map(|entry| {
-            let relative = entry.strip_prefix(repo_root).ok()?;
+            let relative = entry.strip_prefix(canonical_repo_root).ok()?;
             let relative = relative.to_string_lossy().replace('\\', "/");
             if !matcher.is_match(&relative) {
                 return None;
@@ -104,8 +105,7 @@ fn read_glob_docs(repo_root: &Path, canonical_repo_root: &Path, pattern: &str) -
         .collect()
 }
 
-/// The patterns for a label. Labels don't count toward the space, so a long
-/// list is cut.
+/// The patterns for a label, where a long list is cut.
 fn listed(patterns: &[String]) -> String {
     const MAX_CHARS: usize = 200;
     let text = patterns.join(", ").split_whitespace().collect::<Vec<_>>().join(" ");
@@ -122,7 +122,7 @@ fn collect_docs(repo_root: &Path, canonical_repo_root: &Path, glob_patterns: &[S
     let mut collected = Vec::new();
     for pattern in glob_patterns {
         let docs = if pattern.contains(['*', '?', '[']) {
-            read_glob_docs(repo_root, canonical_repo_root, pattern)
+            read_glob_docs(canonical_repo_root, pattern)
         } else {
             read_named_doc(repo_root, canonical_repo_root, pattern).into_iter().collect()
         };
@@ -199,7 +199,7 @@ pub fn collect_context(
                 docs.extend(collect_docs(repo_root, &canonical_repo_root, paths, facts))
             }
             ContextProviderConfig::AgentInstructions => {
-                docs.extend(instructions::collect(repo_root, &canonical_repo_root, facts))
+                docs.extend(instructions::collect(repo_root, facts))
             }
             ContextProviderConfig::GitHistory => docs.extend(collect_git_history(repo_root, facts)),
             ContextProviderConfig::Command { .. } | ContextProviderConfig::Mcp { .. } => {
@@ -290,25 +290,27 @@ fn fit(external: &[ContextItem], docs: Vec<Doc>) -> Vec<ContextItem> {
         if body.trim().is_empty() {
             return true;
         }
-        let length = body.chars().count().min(doc.limit);
+        // Labels take space too: a change can touch hundreds of folders.
+        let label = doc.label.chars().count();
+        let length = label + body.chars().count().min(doc.limit);
         if length > *space && *space < least {
             return false;
         }
-        let content = truncate(&body, doc.limit.min(*space));
-        *space -= content.chars().count();
+        let content = truncate(&body, doc.limit.min(space.saturating_sub(label)));
+        *space = space.saturating_sub(label + content.chars().count());
         given.record(doc, &content);
         items.push(ContextItem { label: doc.label.clone(), content });
         true
     };
 
-    let (scoped, general): (Vec<_>, Vec<_>) = docs.into_iter().partition(|doc| doc.scoped);
-    let (main, other): (Vec<_>, Vec<_>) = general.into_iter().partition(|doc| doc.main);
+    let (scoped, mut general): (Vec<_>, Vec<_>) = docs.into_iter().partition(|doc| doc.scoped);
+    general.sort_by_key(|doc| doc.rank);
     let share = remaining * SCOPED_SHARE.0 / SCOPED_SHARE.1;
     let mut space = share;
     // Only the first is cut. Others can wait for the space that is left.
     let left = scoped.into_iter().filter(|doc| !add(doc, &mut space, share.max(MIN_PART_CHARS))).collect::<Vec<_>>();
     remaining -= share - space;
-    for doc in main.iter().chain(&other).chain(&left) {
+    for doc in general.iter().chain(&left) {
         add(doc, &mut remaining, MIN_PART_CHARS);
     }
     items
@@ -383,7 +385,8 @@ mod tests {
         let combined = fit(&items, vec![Doc::general("project guidance", "x".repeat(MAX_ITEM_CHARS), &make_facts(vec![]))]);
         assert_eq!(combined.len(), 3);
         assert_eq!(combined.last().unwrap().label, "project guidance");
-        assert_eq!(combined.iter().map(|item| item.content.chars().count()).sum::<usize>(), MAX_TOTAL_CHARS);
+        let chars = |item: &ContextItem| item.content.chars().count();
+        assert_eq!(combined.iter().map(chars).sum::<usize>(), MAX_TOTAL_CHARS - "project guidance".len());
 
         std::fs::remove_file(briefs.join("01-current.txt")).unwrap();
         let explicit = briefs.join("02-history.md");
@@ -450,28 +453,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let context = dir.path().join(".autoreview/context");
         std::fs::create_dir_all(&context).unwrap();
-        std::fs::write(dir.path().join("CLAUDE.md"), "x".repeat(MAX_ITEM_CHARS)).unwrap();
+        std::fs::write(dir.path().join("CONTRIBUTING.md"), "x".repeat(MAX_ITEM_CHARS)).unwrap();
         std::fs::write(context.join("a.md"), "y".repeat(MAX_ITEM_CHARS)).unwrap();
         std::fs::write(context.join("b.md"), "z".repeat(MAX_ITEM_CHARS)).unwrap();
         std::fs::write(context.join("sql.md"), "---\npaths: [\"**/*.sql\"]\n---\nUse migrations.").unwrap();
 
         let items = collect_context(&[], dir.path(), &changed(&["db/001.sql"]), &[]);
         assert_eq!(items[0].content, "Use migrations.");
-    }
-
-    #[test]
-    fn discovers_claude_md_by_exact_filename() {
-        let dir = tempfile::tempdir().unwrap();
-        std::fs::write(
-            dir.path().join("CLAUDE.md"),
-            "Project conventions: use constructor injection.",
-        )
-        .unwrap();
-        let facts = make_facts(vec![]);
-        let items = collect_context(&[], dir.path(), &facts, &[]);
-        assert!(items
-            .iter()
-            .any(|i| i.label == "CLAUDE.md" && i.content.contains("constructor injection")));
     }
 
     #[test]
@@ -549,7 +537,7 @@ mod tests {
     fn caps_total_context_size() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
-            dir.path().join("CLAUDE.md"),
+            dir.path().join("CONTRIBUTING.md"),
             "a".repeat(MAX_TOTAL_CHARS + 5_000),
         )
         .unwrap();

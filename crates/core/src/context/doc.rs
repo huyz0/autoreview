@@ -4,6 +4,16 @@ use crate::triage::signals::DiffFacts;
 
 use super::MAX_ITEM_CHARS;
 
+/// The order of the documents that are for all of the code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Rank {
+    /// Holds the main conventions of the project.
+    Main,
+    Other,
+    /// May not concern the change at all.
+    Last,
+}
+
 /// A project document that applies to the change, before it is fitted into the
 /// prompt.
 #[derive(Debug, Clone)]
@@ -14,8 +24,10 @@ pub(super) struct Doc {
     pub(super) covers: Vec<usize>,
     /// Written for a part of the code.
     pub(super) scoped: bool,
-    /// Holds the main conventions of the project.
-    pub(super) main: bool,
+    pub(super) rank: Rank,
+    /// Read as it was before the change. Text that the change may have written
+    /// must not take the place of such a document.
+    pub(super) before_change: bool,
     /// How many folders deep the part of the code is.
     pub(super) depth: usize,
     pub(super) limit: usize,
@@ -28,7 +40,8 @@ impl Doc {
             body,
             covers: (0..facts.files.len()).collect(),
             scoped: false,
-            main: false,
+            rank: Rank::Other,
+            before_change: false,
             depth: 0,
             limit: MAX_ITEM_CHARS,
         }

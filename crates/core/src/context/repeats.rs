@@ -15,8 +15,8 @@ struct Section {
 
 /// What makes two sections the same: the headings they stand under, and the
 /// text. Two sections with the same text can mean the opposite under "Do" and
-/// "Don't". The title of the document does not count, because it is often the
-/// file's name.
+/// "Don't". Words such as "Claude" or "Instructions" in the title of the
+/// document do not count, because copies differ in them.
 #[derive(PartialEq)]
 struct Key {
     headings: Vec<String>,
@@ -25,7 +25,12 @@ struct Key {
 
 /// The sections that are in the prompt, and the changed files they are for.
 #[derive(Default)]
-pub(super) struct Given(Vec<(Key, Vec<usize>)>);
+pub(super) struct Given(Vec<(Key, Source)>);
+
+struct Source {
+    covers: Vec<usize>,
+    before_change: bool,
+}
 
 impl Given {
     /// The document without the sections that are given already for all the
@@ -33,13 +38,19 @@ impl Given {
     pub(super) fn without_repeats(&self, doc: &Doc) -> String {
         let sections = sections(&doc.body);
         let repeated = |section: &Section| {
-            self.0.iter().any(|(key, covers)| {
-                *key == section.key && doc.covers.iter().all(|file| covers.contains(file))
+            self.0.iter().any(|(key, source)| {
+                *key == section.key
+                    && (source.before_change || !doc.before_change)
+                    && doc.covers.iter().all(|file| source.covers.contains(file))
             })
         };
-        let mut keep = sections.iter().map(|section| !section.key.text.is_empty() && !repeated(section)).collect::<Vec<_>>();
-        if (0..keep.len()).all(|index| keep[index] || sections[index].key.text.is_empty()) {
+        let mut keep = sections.iter().map(|section| !repeated(section)).collect::<Vec<_>>();
+        if keep.iter().all(|keep| *keep) {
             return doc.body.clone();
+        }
+        for (keep, section) in keep.iter_mut().zip(&sections) {
+            // A title such as "Claude Code" alone says nothing.
+            *keep &= !section.key.headings.is_empty() || !section.key.text.is_empty();
         }
         // A section needs the headings it stands under, with their text.
         for index in 0..sections.len() {
@@ -65,7 +76,8 @@ impl Given {
             // The last one is not complete.
             sections.pop();
         }
-        self.0.extend(sections.into_iter().map(|section| (section.key, doc.covers.clone())));
+        let source = || Source { covers: doc.covers.clone(), before_change: doc.before_change };
+        self.0.extend(sections.into_iter().map(|section| (section.key, source())));
     }
 }
 
@@ -73,6 +85,18 @@ fn heading(line: &str) -> Option<(usize, &str)> {
     let level = line.bytes().take_while(|byte| *byte == b'#').count();
     let text = &line[level..];
     ((1..=6).contains(&level) && text.starts_with([' ', '\t'])).then(|| (level, text.trim()))
+}
+
+/// What a title says besides that it is a title of instructions for an agent.
+pub(super) fn title_words(title: &str) -> String {
+    const COMMON: &[&str] = &[
+        "agent", "agents", "ai", "and", "assistant", "assistants", "claude", "cline", "code", "codex", "coding",
+        "context", "conventions", "copilot", "cursor", "cursorrules", "devin", "file", "for", "gemini", "github",
+        "guide", "guidelines", "instructions", "junie", "kiro", "md", "project", "repository", "review", "roo",
+        "rules", "the", "this", "windsurf", "zed",
+    ];
+    let words = title.split(|character: char| !character.is_alphanumeric() && character != '\'').map(str::to_lowercase);
+    words.filter(|word| !word.is_empty() && !COMMON.contains(&word.as_str())).collect::<Vec<_>>().join(" ")
 }
 
 fn sections(body: &str) -> Vec<Section> {
@@ -83,7 +107,7 @@ fn sections(body: &str) -> Vec<Section> {
         if let Some((level, text)) = found {
             above.retain(|(other, _)| *other < level);
             let is_title = level == 1 && sections.iter().all(|section| section.text.trim().is_empty());
-            above.push((level, if is_title { String::new() } else { text.to_string() }));
+            above.push((level, if is_title { title_words(text) } else { text.to_string() }));
         }
         if found.is_some() || sections.is_empty() {
             let headings = above.iter().map(|(_, text)| text.clone()).filter(|text| !text.is_empty()).collect();

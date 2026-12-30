@@ -289,8 +289,8 @@ Amounts are integer cents. Never use floating point for money.
 ```
 
 Specialists get a scoped document only when the change touches a matching
-file, labelled with the globs it covers, and scoped documents are placed
-ahead of general ones so the budget never drops them. Documents without
+file, labelled with the globs it covers. Scoped documents are placed ahead of
+general ones, up to two thirds of the budget. Documents without
 `paths` are always included, as before. The same front matter works on any
 file a `docs` context provider selects.
 
@@ -309,7 +309,8 @@ that is. It needs no setup:
 | `.cursorrules` | the top folder | Cursor, older versions |
 | `.github/copilot-instructions.md`, `.github/instructions/**/*.instructions.md` | the top folder | GitHub Copilot |
 | `.agents/rules/**/*.md`, `.agent/rules/**/*.md` | the top folder | Antigravity |
-| `.devin/rules/**/*.md`, `.windsurf/rules/**/*.md`, `global_rules.md` in both, `.windsurfrules` | the top folder | Devin, Windsurf |
+| `.devin/rules/**/*.md`, `.windsurf/rules/**/*.md` | the top folder, and each folder above a changed file | Devin, Windsurf |
+| `global_rules.md` in `.devin` or `.windsurf`, `.windsurfrules` | the top folder | Devin, Windsurf |
 | `.clinerules` (file or folder), `.cline/rules/**` | the top folder | Cline |
 | `.kiro/steering/**/*.md` | the top folder | Kiro |
 | `.roo/rules/**`, `.roorules` | the top folder | Roo Code |
@@ -318,22 +319,23 @@ that is. It needs no setup:
 
 - **A rule for some files** (`paths`, `globs`, `applyTo`, `fileMatchPattern`)
   is given when the change touches one of them. A rule that its agent opens
-  only when a description fits is listed with its path and description. Rules
-  that someone has to name, and Copilot rules with
-  `excludeAgent: "code-review"`, are left out.
+  only when a description fits is given with that description, if space is
+  left after everything else that is for all of the code. Rules that someone
+  has to name, and Copilot rules with `excludeAgent: "code-review"`, are left
+  out.
 - **`@file` imports** are followed four levels deep to `.md`, `.mdc` and `.txt`
   files in the repository. A `CLAUDE.md` with only `@AGENTS.md`, or a link to
   it, adds nothing twice.
 - **Repeated text** is left out: a section that an earlier file already gave,
   under the same headings and for the same files, is not given again.
-- **A pull request can't write its own rules.** An instruction file that the
-  change edits or removes is read as it was before the change, and one that it
-  adds counts from the next review on. This does not hold for `docs`
-  providers, so not for `.autoreview/context/`.
+- **A pull request can't write its own rules.** All these files are read from
+  the commit that the change started from. What the change adds, edits, moves
+  or removes in them counts from the next review on. This does not hold for
+  `docs` providers, so not for `.autoreview/context/`.
 - **Order when space is short** (4,000 characters for a document, 12,000 for
-  all): documents for a part of the code, up to two thirds of the space, the
-  deepest folder first; then the top folder's `REVIEW.md`, `AGENTS.md` and
-  `CLAUDE.md`; then `.autoreview/context/`; then the rest.
+  all with their labels): documents for a part of the code, up to two thirds of
+  the space, the deepest folder first; then the top folder's `REVIEW.md`,
+  `AGENTS.md` and `CLAUDE.md`; then `.autoreview/context/`; then the rest.
 - Personal files such as `CLAUDE.local.md` are not read.
 
 A config that lists its own `context.providers` replaces the defaults. Add
