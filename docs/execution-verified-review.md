@@ -214,7 +214,7 @@ none showed a difference. The report's coverage says what stayed open:
   out before all were looked at.
 
 In a measurement in December 2026, probes found 28 of 46 known bugs and models
-another 6. Of 80 ordinary changes 23 got a model, and 3 of these models found
+another 6. For 23 of 80 ordinary changes a model was written, and 3 of these found
 something that the probes had missed. A change with a model cost about $0.40
 instead of $0.08 and took two minutes longer.
 

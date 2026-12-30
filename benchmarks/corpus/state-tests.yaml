@@ -1,0 +1,347 @@
+# Bug fixes that shipped a test, most of them for a bug that shows only after a certain order
+# of calls, for measuring `--execute qedo` (shipped_review.py --models). Found by reading the
+# commits of projects that keep state, 15 of them in shipped-tests.yaml too. One reader
+# (Claude, 2026-12-29).
+# `execution` are settings with which autoreview runs the project's tests. Only
+# shipped_review.py uses them, so shipped_fixes.py and stand_in.py may fail on such cases.
+cases:
+  # The prompts were tuned with these 21.
+  - repo: ergo-services/ergo
+    commit: 224fdede92bec8322bc568f9aac54043fcfdcd4f
+    language: Go
+    split: validation
+    bug: Drain spins forever when a compaction Walk detaches the node that it stands on.
+    shows: node/tm::TestDrainReturnsWhileCompactionWalkDetachesHead
+  - repo: urllib3/urllib3
+    commit: a164d79c8cf760f222daa2dc7f67d0e1ca7fb17c
+    language: Python
+    split: validation
+    bug: A thread that gets a cached probe result never releases the lock.
+    shows: test.test_http2_probe::test_waiter_releases_lock_when_probe_result_is_available
+  - repo: dateutil/dateutil
+    commit: d23ff760f8448b51579016d96f39590018445724
+    language: Python
+    split: train
+    bug: yearday=366 gives December 30 in a leap year.
+    shows: tests.test_relativedelta::test_yearday_is_ordinal_day[2000]
+  - repo: eliben/pycparser
+    commit: 0d79e1653efe325abcd00ec6ab8d4a486e5ad33c
+    language: Python
+    split: train
+    bug: if, switch, while, do and a for without a declaration open no scope for their header and body, so a name declared there stays.
+    shows: tests.test_c_parser.TestCParser_typenames::test_attributed_control_statement_scope
+  - repo: tokio-rs/slab
+    commit: 2d65c514bc964b192bab212ddf3c1fcea4ae96b8
+    language: Rust
+    split: train
+    bug: get_disjoint_mut compares a key with the capacity and not with the length, so a key behind the last entry gets the wrong error and reads memory that isn't initialized.
+    shows: tests/slab.rs::get_disjoint_mut_out_of_bounds_index_error
+  - repo: hyperium/http
+    commit: 3dd9f5e1c3c228c26e6836ee60b36129351bfd3b
+    language: Rust
+    split: train
+    bug: insert_mult takes the links out of an entry before it drains the other values, which needs them, and panics with three or more values.
+    shows: tests/header_map.rs::insert_mult_with_more_than_two_values
+  - repo: graphql-hive/graphql-yoga
+    commit: ca10da031293ef7b86737fbb9c4914444c68afa3
+    language: TypeScript/JavaScript
+    split: train
+    bug: The source is opened when the stream starts, so a stream that is cancelled before that never closes it.
+    shows: packages/graphql-yoga/src/plugins/result-processor/multipart.spec.ts::processMultipartResult closes the source when cancel is invoked before the stream has started
+  - repo: streamich/memfs
+    commit: 5e5e5ca4726f615d2fa7a5dd9ae27341c6a38682
+    language: TypeScript/JavaScript
+    split: train
+    bug: Reading behind the end of a file computes a negative length, and the stream fails with ERR_OUT_OF_RANGE.
+    shows: src/__tests__/volume/ReadStream.test.ts::ReadStream should handle createReadStream with start parameter
+  - repo: dotansimha/graphql-code-generator
+    commit: c4a214041d0b7528b18ac2cba93f412492b83b56
+    language: TypeScript/JavaScript
+    split: validation
+    bug: With useTypeImports, an enum from another file is still exported again as a value.
+    shows: 'packages/plugins/typescript/operations/tests/ts-documents.standalone.enum.spec.ts::TypeScript Operations Plugin - Enum enumValues #6773 - re-exports `enumValues` (as file import) as type when useTypeImports is set'
+  - repo: tinylibs/tinyspy
+    commit: 5ce2bb7b43d503fa0ed0e8da7f0f389ec7be4387
+    language: TypeScript/JavaScript
+    split: train
+    bug: spyOn on a method that is already spied on takes the first spy for the original, so restoring doesn't bring the method back.
+    shows: 'test/index.test.ts:: spying twice and unspying restores original method'
+  - repo: streamich/memfs
+    commit: ede0f4ff774f8ceb0f5c0ba2650a7ce0bd39c118
+    language: TypeScript/JavaScript
+    split: train
+    bug: Closing a file whose volume was reset before the asynchronous close ran fails with EBADF.
+    shows: src/__tests__/volume.test.ts::volume Volume .reset() Open streams should not be affected
+  - repo: rust-itertools/itertools
+    commit: e800c65c16b5c25fcb2d309a067261a79c955c29
+    language: Rust
+    split: train
+    bug: fold and rfold of flatten_ok take the buffered item of the other end in the wrong place after an iterator that goes on after None.
+    shows: tests/specializations.rs::flatten_ok_fold_with_buffered_back_and_outer_gap
+  - repo: TanStack/store
+    commit: 84fdd68092e7452971e878ad67a5a2657d128caa
+    language: TypeScript/JavaScript
+    split: train
+    bug: An async atom loses its dependencies when it settles, and the answer of an older call can replace that of a newer one.
+    shows: packages/store/tests/async-atom.test.ts::async atoms can recover after rejection when its input changes
+  - repo: TanStack/store
+    commit: a67af73703c412dfd1897b7e5228a55662dedbe2
+    language: TypeScript/JavaScript
+    split: train
+    bug: A computed atom whose getter throws loses its subscriptions, so nobody hears when it recovers.
+    shows: packages/store/tests/computed-errors.test.ts::computed atom errors caches an initial error and notifies a new subscriber when the getter recovers
+  - repo: TanStack/store
+    commit: e06c28cbdf3514c4edd5dfc29c4d05e396363605
+    language: TypeScript/JavaScript
+    split: train
+    bug: What an observer reads during a notification becomes a dependency of its subscription.
+    shows: packages/store/tests/observer-isolation.test.ts::Subscription dependency isolation computed sources retain their dependencies without observer reads
+  - repo: smallvec/smallvec
+    commit: 3d6420055440aff5657d4fc38d4031736a36af76
+    language: Rust
+    split: train
+    bug: When the items don't fit in the capacity, extend doesn't count the item that made it grow, so items are skipped.
+    shows: src/lib.rs::tests::test_collect_with_spill
+  - repo: smallvec/smallvec
+    commit: 1bd2dbce81d9b58214bbbf5de30323017705d5a8
+    language: Rust
+    split: train
+    bug: append doesn't set the new length, so the moved items are lost.
+    shows: src/lib.rs::tests::test_append
+  - repo: TanStack/store
+    commit: 84dc3eb3fac116fdf5c2a527b017a44e848be6f3
+    language: TypeScript/JavaScript
+    split: train
+    bug: A mutable atom that the graph marks as dirty is updated without a value and becomes undefined.
+    shows: packages/store/tests/store.test.ts::store mutable store should ignore internal no-arg updates
+  - repo: graphql-hive/graphql-yoga
+    commit: 9294289db7063889059ac16ef130480d42997e8a
+    language: TypeScript/JavaScript
+    split: train
+    bug: Cancelling a multipart or event stream before it has started throws, as there is no iterator yet.
+    shows: packages/graphql-yoga/src/plugins/result-processor/multipart.spec.ts::processMultipartResult does not throw when cancel is invoked before the iterator has been assigned
+  - repo: streamich/memfs
+    commit: db0e6ceb1925529d71803de0f480665c627cf3c4
+    language: TypeScript/JavaScript
+    split: train
+    bug: Looking up a file in a directory changes the directory's mtime and not its atime.
+    shows: src/node/__tests__/directory-timestamps.test.ts::Directory timestamp behavior atime (access time) should update directory atime when accessing a file in the directory
+  - repo: hyperium/http
+    commit: 7767ff702b6c79624cfcc2d6c16caab573c31e45
+    language: Rust
+    split: train
+    bug: size_hint of the iterators counts the current entry also when it is used up, so it is one too high.
+    shows: tests/header_map.rs::iter_size_hint
+  # These 25 were only run to measure.
+  - repo: SBoudrias/Inquirer.js
+    commit: 26548cbfcf349c13e00890e6360b5646a3cd9071
+    language: TypeScript/JavaScript
+    split: validation
+    bug: Keys pressed while the validation of the checkbox prompt is pending are handled, and its late answer then applies to another selection.
+    shows: packages/checkbox/checkbox.test.ts::checkbox prompt allows selecting a choice after a pending validation rejects an empty selection
+  - repo: SBoudrias/Inquirer.js
+    commit: b2a474c0b70286e3793442c50599fc3891372697
+    language: TypeScript/JavaScript
+    split: validation
+    bug: With vim keys and search off a typed letter stays in the line, so a number key pressed later selects nothing.
+    shows: packages/select/test/select.vitest.ts::select prompt keybindings jumps to choice 12 after pressing h with vim keybindings
+  - repo: SBoudrias/Inquirer.js
+    commit: 2faf5a204319562af4c1210f3079a2986361f656
+    language: TypeScript/JavaScript
+    split: validation
+    bug: A prompt that is aborted before its first render still renders afterwards.
+    shows: 'packages/core/core.test.ts::createPrompt() settlement: cancels the pending initial render on abort'
+  - repo: remeda/remeda
+    commit: 80c2fcf7c3e75351d4aa9d2555d8b897ad632419
+    language: TypeScript/JavaScript
+    split: validation
+    bug: The state of the lazy functions is shared between pipes, and a function that ends the pipe early still gets the next values.
+    shows: packages/remeda/src/pipe.test.ts::lazy early exit when done with many next values
+  - repo: tokio-rs/tokio
+    commit: 3ea11e2a5fb4139ca21b441044d98994a2b126c5
+    language: Rust
+    split: validation
+    bug: Forgetting permits of a closed semaphore opens it again.
+    shows: tokio/tests/sync_semaphore.rs::forget_closed
+    execution:
+      commands:
+        rust: cargo test --offline --quiet --tests --features full {name}
+      runTimeoutSec: 600
+  - repo: tokio-rs/tokio
+    commit: 9f132172dbb00b1f6b6bda64bb9b194382079499
+    language: Rust
+    split: validation
+    bug: A waiter that notify_waiters has already woken also takes the permit of notify_one when it is polled.
+    shows: tokio/tests/sync_notify.rs::unpolled_future_completed_by_notify_waiters_preserves_notify_one_permit
+    execution:
+      commands:
+        rust: cargo test --offline --quiet --tests --features full {name}
+      runTimeoutSec: 600
+  - repo: rust-lang/futures-rs
+    commit: 54e07b8b882215f5e66941fa001fac7a854dabbf
+    language: Rust
+    split: train
+    bug: push_front puts the future at the back as long as nothing has been taken out.
+    shows: futures/tests/stream_futures_ordered.rs::test_push_front_negative
+    execution:
+      commands:
+        rust: cargo test --offline --quiet --tests $(for one in thread-pool io-compat; do grep -q "^$one = " Cargo.toml && echo --features $one; done) {name}
+      runTimeoutSec: 600
+  - repo: rust-lang/futures-rs
+    commit: 99ebe58c2160a8374d0ca6b661519f6b8d8c7158
+    language: Rust
+    split: train
+    bug: The number of bytes read isn't reset between lines, so the stream of lines is wrong after the first one or panics.
+    shows: futures/tests/io_lines.rs::issue2862
+    execution:
+      commands:
+        rust: cargo test --offline --quiet --tests $(for one in thread-pool io-compat; do grep -q "^$one = " Cargo.toml && echo --features $one; done) {name}
+      runTimeoutSec: 600
+  - repo: hyperium/hyper
+    commit: 47c725c459ede66e68ad705f7da9a901abbbdc17
+    language: Rust
+    split: train
+    bug: A connection says that it is ready for the next request while one is still in flight.
+    shows: tests/h1_ready_in_flight.rs::h1_connection_is_not_ready_while_a_request_is_in_flight
+    execution:
+      commands:
+        rust: cargo test --offline --quiet --tests --features full {name}
+      runTimeoutSec: 600
+  - repo: hyperium/h2
+    commit: 8e9655f8d7fd9fe7bf0ceb7ed61acdcbdf5ab984
+    language: Rust
+    split: train
+    bug: Refused pushed streams don't count for the limit of local resets.
+    shows: tests/h2-tests/tests/push_promise.rs::refused_push_promises_count_toward_local_reset_limit
+    execution:
+      runTimeoutSec: 600
+  - repo: hyperium/h2
+    commit: 8d9fbb8d4188ae3bc39f38b5a294d87f4e514f7e
+    language: Rust
+    split: train
+    bug: Small data frames for a stream that was reset use up the budget of the connection.
+    shows: tests/h2-tests/tests/stream_states.rs::discarded_small_data_frame_does_not_use_budget
+    execution:
+      runTimeoutSec: 600
+  - repo: hyperium/h2
+    commit: 3a241be87e302ed47a4a28b4c24d0e68c09ffeab
+    language: Rust
+    split: train
+    bug: Each informational response of a pushed stream counts the stream again.
+    shows: tests/h2-tests/tests/push_promise.rs::multiple_informational_responses_on_pushed_stream
+    execution:
+      runTimeoutSec: 600
+  - repo: hyperium/h2
+    commit: 4549c4fd1ac3492bb9057525df95b9d889078e49
+    language: Rust
+    split: train
+    bug: poll_trailers doesn't register its waker when data comes first, so the task is never woken.
+    shows: tests/h2-tests/tests/trailers.rs::poll_trailers_before_data_is_consumed
+    execution:
+      runTimeoutSec: 600
+  - repo: hyperium/h2
+    commit: 8a62a7de2b517538abd88faac362142d804202b5
+    language: Rust
+    split: train
+    bug: After a GOAWAY a queued push promise whose stream is gone panics.
+    shows: tests/h2-tests/tests/server.rs::goaway_discards_queued_push_promise
+    execution:
+      runTimeoutSec: 600
+  - repo: react-hook-form/react-hook-form
+    commit: 90d5f4969b56eaae685cfd40d240894b5d782e9e
+    language: TypeScript/JavaScript
+    split: train
+    bug: unregister keeps the native validation message of the field.
+    shows: src/__tests__/useForm/unregister.test.tsx::unregister clear native validation messages only for unregistered fields
+    execution:
+      commands:
+        typescript: npx --no-install jest --config ./scripts/jest/jest.config.js {file} -t '{name}'
+        javascript: npx --no-install jest --config ./scripts/jest/jest.config.js {file} -t '{name}'
+  - repo: react-hook-form/react-hook-form
+    commit: 39e152e350737a14fdbe436d57e648b692ac10f6
+    language: TypeScript/JavaScript
+    split: train
+    bug: With shouldUnregister an array of fields that a reset with kept fields empties is dropped from the values.
+    shows: src/__tests__/useForm/reset.test.tsx::reset keep a field array that becomes empty with reset with keepDirtyValues and shouldUnregister
+    execution:
+      commands:
+        typescript: npx --no-install jest --config ./scripts/jest/jest.config.js {file} -t '{name}'
+        javascript: npx --no-install jest --config ./scripts/jest/jest.config.js {file} -t '{name}'
+  - repo: react-hook-form/react-hook-form
+    commit: bcee14a387b448c7b7e6d5d41a014aecc354407f
+    language: TypeScript/JavaScript
+    split: train
+    bug: isValid stays that of the old values after a reset that keeps the fields.
+    shows: src/__tests__/useForm/reset.test.tsx::reset isValid after a reset that keeps the fields follow the new values when the option comes from resetOptions
+    execution:
+      commands:
+        typescript: npx --no-install jest --config ./scripts/jest/jest.config.js {file} -t '{name}'
+        javascript: npx --no-install jest --config ./scripts/jest/jest.config.js {file} -t '{name}'
+  - repo: react-hook-form/react-hook-form
+    commit: d0dd5a5c3d2c56139249e445594fdff6646543dc
+    language: TypeScript/JavaScript
+    split: train
+    bug: Rows that setValue removes from an array of fields stay registered and are still validated.
+    shows: src/__tests__/useForm/setValue.test.tsx::setValue on a field array with fewer rows should not validate the removed rows
+    execution:
+      commands:
+        typescript: npx --no-install jest --config ./scripts/jest/jest.config.js {file} -t '{name}'
+        javascript: npx --no-install jest --config ./scripts/jest/jest.config.js {file} -t '{name}'
+  - repo: ardatan/graphql-tools
+    commit: 8e8e032556c33dedcdd3a70708942235ab941a02
+    language: TypeScript/JavaScript
+    split: train
+    bug: An error in a later item of a stream also drops the earlier items that were ready.
+    shows: 'packages/executor/src/execution/__tests__/stream-test.ts::Execute: stream directive Keeps earlier stream items and stops later ones when a non-null item fails after initialCount 0'
+    execution:
+      commands:
+        typescript: cd ../.. && npx --no-install jest --no-watchman packages/executor/{file} -t '{name}'
+        javascript: cd ../.. && npx --no-install jest --no-watchman packages/executor/{file} -t '{name}'
+  - repo: jestjs/jest
+    commit: e64eb71e28356b7c5842588211da9ec05d5a1273
+    language: TypeScript/JavaScript
+    split: train
+    bug: A spy whose mockRestore was called is restored again by restoreAllMocks, which overwrites a method that was assigned since.
+    shows: packages/jest-mock/src/__tests__/index.test.ts::moduleMocker generateFromMetadata keeps a method assigned after mockRestore when restoring all mocks
+    execution:
+      commands:
+        typescript: cd ../.. && node ./scripts/build.mjs > /dev/null && npx --no-install jest packages/$(basename "$OLDPWD")/{file} -t '{name}'
+        javascript: cd ../.. && node ./scripts/build.mjs > /dev/null && npx --no-install jest packages/$(basename "$OLDPWD")/{file} -t '{name}'
+  - repo: jestjs/jest
+    commit: 873e0be4aebf4eb0bd78c78a3d0cd15502563065
+    language: TypeScript/JavaScript
+    split: train
+    bug: After a restart for idle memory the worker runs a task a second time.
+    shows: packages/jest-worker/src/workers/__tests__/ChildProcessWorker.test.ts::leaves no SIGKILL timer behind when a memory restart exits the process
+    execution:
+      commands:
+        typescript: cd ../.. && node ./scripts/build.mjs > /dev/null && npx --no-install jest packages/$(basename "$OLDPWD")/{file} -t '{name}'
+        javascript: cd ../.. && node ./scripts/build.mjs > /dev/null && npx --no-install jest packages/$(basename "$OLDPWD")/{file} -t '{name}'
+  - repo: jestjs/jest
+    commit: 78c732ef69d31a3ba6c93c962914781395a638a0
+    language: TypeScript/JavaScript
+    split: train
+    bug: The snapshot file is written again though no snapshot has changed.
+    shows: packages/jest-snapshot/src/__tests__/State.test.ts::does not save when a `test.failing` test compares a snapshot
+    execution:
+      commands:
+        typescript: cd ../.. && node ./scripts/build.mjs > /dev/null && npx --no-install jest packages/$(basename "$OLDPWD")/{file} -t '{name}'
+        javascript: cd ../.. && node ./scripts/build.mjs > /dev/null && npx --no-install jest packages/$(basename "$OLDPWD")/{file} -t '{name}'
+  - repo: anthdm/hollywood
+    commit: d1993846be1e9e579730d62f344870c20e22b436
+    language: Go
+    split: train
+    bug: Spawning a second actor with an id that is taken starts it all the same.
+    shows: actor::TestSpawnDuplicateId
+  - repo: urllib3/urllib3
+    commit: fdbc9b7007b69458439df1d374839cd96308568a
+    language: Python
+    split: validation
+    bug: After a read with a limit the decoder misses the end of a gzip member.
+    shows: test.test_response.TestResponse::test_decode_gzip_multi_member_with_max_length[read1]
+  - repo: boto/botocore
+    commit: 3c9efec65ff08d246702b0eceaae197157ef1a23
+    language: Python
+    split: train
+    bug: generate_presigned_post adds to the caller's list of conditions.
+    shows: tests.unit.test_signers.TestGeneratePresignedPost::test_generate_presigned_post_with_prefilled

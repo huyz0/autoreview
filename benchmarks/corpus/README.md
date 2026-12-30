@@ -365,6 +365,43 @@ later answers. (A review that ran out of time has a little more of it, as the
 first answer comes at once.) It shows nothing about changes of the prompt for that first
 answer, which the guides for each language belong to.
 
+#### Bugs that need an order of calls
+
+`--models` reviews with `--execute qedo`, so a change for which the probes find
+nothing can get a Qedo model. It needs `qedo` on the PATH of the machine.
+`state-tests.yaml` holds 46 bugs, most of which show only after a certain order of
+calls. Both directions of all cases cost about $21:
+
+```sh
+python3 benchmarks/corpus/shipped_review.py review --probes-only --models --cases benchmarks/corpus/state-tests.yaml --workdir ~/shipped-review/work --out ~/shipped-review/out/models-1/reviews.jsonl --hide ~/shipped-review/out --max-usd 30
+python3 benchmarks/corpus/shipped_review.py template --cases benchmarks/corpus/state-tests.yaml --out ~/shipped-review/out/models-1/reviews.jsonl > labels.yaml
+python3 benchmarks/corpus/shipped_review.py score --cases benchmarks/corpus/state-tests.yaml --out ~/shipped-review/out/models-1/reviews.jsonl --labels labels.yaml
+```
+
+`model` in each result says whether a model was asked for, and why. Judge
+three things: the bugs that only a model finds, what the models cost, and how
+many ordinary changes get one, as it has to stay rare. For the last, review recent
+commits of other projects with `--execute qedo`; there is no script for that here.
+
+Last full run (2026-12-30, `claude-code` with the default models, each change once,
+before the changes that its reviews led to, only the direction that brings the bug in):
+
+| | Bugs of `state-tests.yaml` (46) | Ordinary changes (80) |
+| --- | ---: | ---: |
+| A model was asked for | | 23 (22 could be run) |
+| Found by a probe | 28 | |
+| Found only by a model | 6 | 3 |
+
+The 3 findings on ordinary changes were read by hand: all true, one rated too
+high. 21 of the 46 bugs were also used to tune the prompts, so the first column is
+rather too good. A change with a model cost about $0.40 instead of $0.08, and took
+150 s instead of 30 s.
+
+Smaller runs of later versions show what to expect of a single run: 6 of 6 of
+the bugs that only a model had found before were found again once, and 4 of 6
+another time. The control says little here: 4 of 4 fixes got a finding, 3 of them
+about what the fix changes on purpose, as the only commit message is "Update".
+
 Result of asking for inputs on which the code before and after the change differ
 (2026-12-27, 53 cases of all four languages without pytest's own, three runs of
 each version, both with #403, intervals of the difference drawn by repository):
