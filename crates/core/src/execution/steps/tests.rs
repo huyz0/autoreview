@@ -276,6 +276,32 @@ fn read(model: &str, observed: &[&str]) -> Result<Steps, Unusable> {
     read_model(model, &observed.iter().map(|name| name.to_string()).collect::<Vec<_>>(), &ExecutionConfig::default())
 }
 
+#[test]
+fn arguments_stay_in_the_order_of_the_action() {
+    let Arguments(values) = serde_json::from_str(r#"{"pos": 1, "len": 2}"#).unwrap();
+    assert_eq!(values, [serde_json::json!(1), serde_json::json!(2)]);
+}
+
+#[test]
+fn a_difference_is_where_the_two_sides_part() {
+    let steps = counter();
+    let add = steps.calls.iter().position(|call| call == "add 1").unwrap();
+    let sequence = Sequence(vec![add; 3]);
+    let at = |step, got: &str| Went::Otherwise(step, got.into());
+    let found = |base: &Went, head: &Went| steps.difference(&sequence, base, head).map(|found| (found.sequence.0.len(), found.before, found.after, found.is_by_model));
+    let as_text = |a: usize, b: &str, c: &str, d| Some((a, b.to_string(), c.to_string(), d));
+    let right = Went::AsExpected;
+    assert_eq!(found(&right, &right), None);
+    assert_eq!(found(&right, &at(2, "x")), as_text(2, "2 | added", "x", true));
+    assert_eq!(found(&at(2, "x"), &right), as_text(2, "x", "2 | added", false));
+    assert_eq!(found(&at(3, "x"), &at(1, "y")), as_text(1, "1 | added", "y", true));
+    assert_eq!(found(&at(1, "x"), &at(1, "y")), as_text(1, "x", "y", false));
+    assert_eq!(found(&at(1, "x"), &at(1, "x")), None);
+    assert_eq!(found(&right, &Went::NotRun), None);
+    assert_eq!(steps.table_of(&Sequence(vec![add]), "7 | x"), "new | 0 | nothing\nadd 1 | 7 | x\n");
+    assert_eq!(steps.table_of(&Sequence(vec![]), "7 | x"), "new | 7 | x\n");
+}
+
 /// With the real program, where that is installed.
 #[test]
 fn models_are_checked_and_read() {

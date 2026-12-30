@@ -83,6 +83,25 @@ pub enum Went {
     NotRun,
 }
 
+impl Went {
+    fn otherwise(&self) -> Option<(usize, &str)> {
+        match self {
+            Self::Otherwise(step, got) => Some((*step, got)),
+            _ => None,
+        }
+    }
+}
+
+/// Calls after which something else is seen since the change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Difference {
+    pub sequence: Sequence,
+    pub before: String,
+    pub after: String,
+    /// Whether the model says what was seen before.
+    pub is_by_model: bool,
+}
+
 #[derive(Deserialize)]
 struct Report {
     #[serde(default)]
@@ -129,10 +148,35 @@ struct Step {
     #[serde(default)]
     step: String,
     #[serde(default)]
-    args: serde_json::Map<String, Value>,
+    args: Arguments,
     #[serde(default)]
     open: Value,
     state: BTreeMap<String, Value>,
+}
+
+/// Values in the order in which the action declares them. A map would sort them by
+/// name.
+#[derive(Default)]
+struct Arguments(Vec<Value>);
+
+impl<'de> Deserialize<'de> for Arguments {
+    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        struct InOrder;
+        impl<'de> serde::de::Visitor<'de> for InOrder {
+            type Value = Arguments;
+            fn expecting(&self, to: &mut std::fmt::Formatter) -> std::fmt::Result {
+                to.write_str("arguments by name")
+            }
+            fn visit_map<M: serde::de::MapAccess<'de>>(self, mut map: M) -> Result<Arguments, M::Error> {
+                let mut values = Vec::new();
+                while let Some((_, value)) = map.next_entry::<serde::de::IgnoredAny, Value>()? {
+                    values.push(value);
+                }
+                Ok(Arguments(values))
+            }
+        }
+        from.deserialize_map(InOrder)
+    }
 }
 
 /// Whether `qedo` can be started.
@@ -263,7 +307,7 @@ impl Steps {
                         return Err("The model has several first states. Give each variable one first value.".into());
                     }
                 } else {
-                    let arguments = step.args.values().map(text).collect::<Option<Vec<_>>>();
+                    let arguments = step.args.0.iter().map(text).collect::<Option<Vec<_>>>();
                     let arguments = arguments.filter(|all| all.iter().all(|one| !one.contains(' ')));
                     let arguments = arguments.ok_or_else(|| format!("The arguments of `{}` have to be simple values: true or false, numbers or names.", step.step))?;
                     let call = [vec![step.step.clone()], arguments].concat().join(" ");
@@ -316,6 +360,32 @@ impl Steps {
     /// What is seen at the end of a sequence, by the model.
     pub fn end_of(&self, sequence: &Sequence) -> String {
         self.seen[self.path(sequence)[sequence.0.len()]].join(" | ")
+    }
+
+    /// Where a sequence first goes otherwise on head than on base, if it does.
+    pub fn difference(&self, sequence: &Sequence, base: &Went, head: &Went) -> Option<Difference> {
+        let (base, head) = match (base, head) {
+            (Went::NotRun, _) | (_, Went::NotRun) => return None,
+            (base, head) => (base.otherwise(), head.otherwise()),
+        };
+        let step = base.iter().chain(&head).map(|(step, _)| *step).min()?.min(sequence.0.len());
+        let sequence = Sequence(sequence.0[..step].to_vec());
+        let seen = |side: Option<(usize, &str)>| match side {
+            Some((at, got)) if at == step => got.to_string(),
+            _ => self.end_of(&sequence),
+        };
+        let (before, after) = (seen(base), seen(head));
+        let is_by_model = before == self.end_of(&sequence);
+        (before != after).then_some(Difference { sequence, before, after, is_by_model })
+    }
+
+    /// The table of one sequence, after which `seen` has to be seen.
+    pub fn table_of(&self, sequence: &Sequence, seen: &str) -> String {
+        let table = self.table(vec![sequence.clone()], false).text;
+        let mut lines: Vec<&str> = table.lines().collect();
+        let last = lines.pop().unwrap_or_default();
+        let call = last.split(" | ").next().unwrap_or_default();
+        lines.into_iter().map(|line| format!("{line}\n")).collect::<String>() + &format!("{call} | {seen}\n")
     }
 
     /// All sequences of the longest length for which they fit into a third of
