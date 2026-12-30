@@ -79,6 +79,14 @@ LIMITS = {"error_max_turns", "error_max_budget_usd", "error_max_structured_outpu
 PROBE_STAGE = ("You write minimal, deterministic tests that check whether a code change", "You judge whether a failing test shows")
 # The same of the stage that writes models, see CHOOSER and MODELER in execution/probe/models.rs.
 MODEL_STAGE = ("You decide whether a code change is worth checking with a model", "You write models of what code has to do", *PROBE_STAGE)
+# For --reference: tests with a small second version of the code instead of single examples. Trial only.
+REFERENCE_ADVICE = """
+
+For this change, write one test, and write it like this if the changed code keeps state between calls or depends on their order (if it doesn't, answer with an empty list of probes):
+- Write a small reference version of the changed code in the project's language, inside of the test: the simplest code that does what the real one has to do, taken from the documentation, the callers, the existing tests and the names, not from what the new code does.
+- Write a loop that runs through many short orders of the public calls with few and small arguments: all orders up to a length that ends within some seconds, or random ones from a fixed seed. Run each on a new object of the real code and on the reference, and compare everything that a caller can observe after each call.
+- Fail at the first difference, with the order of calls, the expected and the actual value in the message. Name the probe after the kind of bug that it is most likely to find, and give the changed line that is most likely responsible.
+"""
 # The same for all stages after the reviewers and those who check their findings.
 LATER_STAGES = (*PROBE_STAGE, "You write minimal, deterministic regression tests", "You judge whether a failing test demonstrates", "You fix reported bugs")
 NO_PROBES = "\n    ? no probes: "
@@ -92,11 +100,13 @@ RECORDER = f"#!{sys.executable} -I" + r'''
 import ctypes, glob, hashlib, json, os, subprocess, sys, tempfile, time
 # Ends with autoreview, also if that is killed. The model's program ends with this one.
 ctypes.CDLL(None).prctl(1, 9)
-real, hidden, project, calls, stage, plan, replay, later = SETTINGS
+real, hidden, project, calls, stage, plan, replay, later, advice = SETTINGS
 if "--version" in sys.argv:
     sys.exit(subprocess.run([real, "--version"]).returncode)
 system = sys.argv[sys.argv.index("--append-system-prompt") + 1]
 question = sys.stdin.buffer.read()
+if advice and question.startswith(b"You are testing a code change before it lands"):
+    question += advice.encode()
 # The checkouts have another name in each run.
 key = hashlib.sha256((system + question.decode("utf-8", "replace")).replace(os.path.dirname(project), "").encode()).hexdigest()[:20]
 log_path = f"{calls}/{time.time_ns()}-{os.getpid()}-{key}.jsonl"
@@ -305,7 +315,7 @@ def review_direction(run, case, direction, lock):
         if run.interrupted:
             raise Interrupted("interrupted while installing")
         settings = (args.claude, hidden_dirs(args), str(project), str(files / "calls"), MODEL_STAGE if args.models_only else PROBE_STAGE if args.probes_only else None, plan,
-                    str(earlier / "calls") if earlier and not args.probes_only else None, LATER_STAGES)
+                    str(earlier / "calls") if earlier and not args.probes_only else None, LATER_STAGES, REFERENCE_ADVICE if args.reference else None)
         write_programs(project.parent / "bin", RECORDER.replace("SETTINGS", repr(settings)))
         # autoreview's own limits add up to three hours, if every test takes all of its time.
         stages = "qedo" if args.models_only else "probe" if args.probes_only else "repro,fix" if args.fixes else "repro" if args.repro_only else "repro,probe"
@@ -576,6 +586,7 @@ def main():
     parser.add_argument("--limit", type=int, help="only the first cases of the random order")
     parser.add_argument("--only", default="", help="only repositories with this in their name")
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--reference", action="store_true", help="with --probes-only: tests that compare the code with a small second version of it")
     stages = parser.add_mutually_exclusive_group()
     stages.add_argument("--probes-only", action="store_true", help="ask the model only for probes")
     stages.add_argument("--models-only", action="store_true", help="ask the model only for a Qedo model of the changed code")
