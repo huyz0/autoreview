@@ -380,15 +380,22 @@ pinned to a release tag can remove the registration and re-add it with
 ### Draft a rule from one finding
 
 ```sh
+autoreview rules draft <finding-id>
 autoreview rules draft <finding-id> --fixed <fix-commit>
 autoreview rules draft <finding-id> --proposal proposal.yaml --fixed <fix-commit>
 ```
 
-The first command sends bounded excerpts from the recorded commits to your
+The first two commands send bounded excerpts from the recorded commits to your
 configured model. Use `--proposal` to verify a saved rule without calling a
 model. Autoreview checks the proposed rule against the reported lines with
 its real analyzer and, when you supply `--fixed`, requires the same file to
-be clean at that commit. Successful drafts are saved as unregistered packs
+be clean at that commit. Without `--fixed`, it tries the rule on the file
+with the finding's suggested patch: the rule must no longer match there, but
+may match other places in the file that already had the same problem. For a
+pattern rule, it also lists where else in the repository the rule matches,
+which shows more bugs of the same kind or a rule that is too broad. Drafts
+with `files` or `ignores` are refused, and a threshold is only accepted for a
+finding about design. Successful drafts are saved as unregistered packs
 under `.autoreview/rules/drafts/`. Review their scope before registering one.
 A threshold rule changes the corresponding repository-wide metric.
 See the [rule DSL reference](.claude/skills/authoring-rules/reference/rule-dsl.md)

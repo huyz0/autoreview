@@ -145,6 +145,20 @@ fn hunk_ranges(ops: &[Op]) -> Vec<std::ops::Range<usize>> {
     ranges
 }
 
+/// For each line of `new`, the line of `old` that it is, counted from 1.
+/// `None` for a new one. Line endings don't count.
+pub fn unchanged_lines(old: &str, new: &str) -> Vec<Option<u32>> {
+    let (a, b): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
+    let (mut line, mut found) = (0, Vec::with_capacity(b.len()));
+    for op in line_ops(&a, &b) {
+        line += u32::from(op != Op::Insert);
+        if op != Op::Delete {
+            found.push((op == Op::Equal).then_some(line));
+        }
+    }
+    found
+}
+
 /// A unified diff from `old` to `new` for `path`, one hunk per group of
 /// nearby changes, with three lines of context. `None` when nothing
 /// changed or either side is empty (that would create or delete the file).
