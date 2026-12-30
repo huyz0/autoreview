@@ -82,6 +82,7 @@ MODEL_STAGE = ("You decide whether a code change is worth checking with a model"
 # The same for all stages after the reviewers and those who check their findings.
 LATER_STAGES = (*PROBE_STAGE, "You write minimal, deterministic regression tests", "You judge whether a failing test demonstrates", "You fix reported bugs")
 NO_PROBES = "\n    ? no probes: "
+NO_MODEL = "\n    no model: the change has no code of a language that has a driver"
 # What became of the question whether the change is worth a model, up to the next stage.
 MODEL_NOTE = re.compile(r"^  qedo:  .*\n    (.*)$", re.M)
 PROBE = re.compile(r"^    (?:✓|·|\?) (caught|passed|dismissed|inconclusive): (.*)$", re.M)
@@ -309,7 +310,7 @@ def review_direction(run, case, direction, lock):
         (files / "report.json").write_text(json.dumps(report), encoding="utf-8")
     result.update(calls_of(files), seconds=round(time.monotonic() - started))
     # A project that doesn't build gets no probes, which is a result.
-    if not result["calls"] and not ((args.probes_only or args.models_only) and report and NO_PROBES in output):
+    if not result["calls"] and not ((args.probes_only or args.models_only) and report and (NO_PROBES in output or NO_MODEL in output)):
         raise NotStarted(output[-1500:])
     if args.replay and args.probes_only and result["calls"] and not plan:
         raise NotStarted("the run to replay never asked the model, so there was nothing to replay")

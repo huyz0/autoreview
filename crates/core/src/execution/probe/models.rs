@@ -11,7 +11,9 @@ use std::fmt::Write as _;
 
 use super::super::steps::{self, has_loop, with_loop, Loop, Sequence, Steps, Table, Unusable, Went, LOOP_MARKER, MOST_LINES};
 use super::*;
+use crate::execution::fix::is_test_file;
 use crate::execution::repro::run_on_base;
+use crate::FileChange;
 
 const CHOOSER: &str = "You decide whether a code change is worth checking with a model of its states.";
 const MODELER: &str = "You write models of what code has to do, and small drivers that run the code by them.";
@@ -222,22 +224,19 @@ impl Draft {
     }
 }
 
-/// The file that the change is mostly about, whose language the driver has.
-fn language_of(diff: &str) -> Option<TestLanguage> {
-    let mut lines: Vec<(TestLanguage, usize)> = Vec::new();
-    let mut current = None;
-    for line in diff.lines() {
-        if let Some(path) = line.strip_prefix("+++ b/") {
-            let path = path.trim();
-            current = language_for_path(path).filter(|language| has_loop(*language) && !crate::execution::fix::is_test_file(path));
-        } else if let Some(language) = current.filter(|_| line.starts_with(['+', '-'])) {
-            match lines.iter_mut().find(|(known, _)| *known == language) {
-                Some((_, count)) => *count += 1,
-                None => lines.push((language, 1)),
-            }
+/// The language of most changed lines that no test has. The diff can't say, as for
+/// a large change it is only a list of files.
+fn language_of(files: &[FileChange]) -> Option<TestLanguage> {
+    let mut lines: Vec<(TestLanguage, u64)> = Vec::new();
+    for file in files.iter().filter(|file| !is_test_file(&file.path)) {
+        let Some(language) = language_for_path(&file.path).filter(|language| has_loop(*language)) else { continue };
+        let count = u64::from(file.additions) + u64::from(file.deletions);
+        match lines.iter_mut().find(|(known, _)| *known == language) {
+            Some((_, sum)) => *sum += count,
+            None => lines.push((language, count)),
         }
     }
-    lines.into_iter().max_by_key(|(_, count)| *count).map(|(language, _)| language)
+    lines.into_iter().filter(|(_, count)| *count > 0).max_by_key(|(_, count)| *count).map(|(language, _)| language)
 }
 
 impl Session<'_> {
@@ -446,10 +445,10 @@ impl Session<'_> {
 
 /// Decides whether the change is worth a model, and if so has one written and
 /// runs the code by it. Never fails.
-pub fn run_model(backend: &dyn AgentBackend, env: &ExecutionEnv, change: &Change<'_>, options: &ProbeOptions<'_>) -> ModelRun {
+pub fn run_model(backend: &dyn AgentBackend, env: &ExecutionEnv, change: &Change<'_>, files: &[FileChange], options: &ProbeOptions<'_>) -> ModelRun {
     let mut session = Session { backend, env, options, usage: Usage::default(), created: HashMap::new(), any_test: HashMap::new(), gaps: Vec::new() };
     let mut run = ModelRun { findings: Vec::new(), result: None, note: String::new(), gaps: Vec::new(), usage: Usage::default() };
-    match language_of(change.diff) {
+    match language_of(files) {
         None => run.note = "no model: the change has no code of a language that has a driver".into(),
         Some(_) if !steps::is_installed() => session.gaps.push("No model was made, as `qedo` is not installed.".into()),
         Some(language) => match session.choose(change) {
@@ -464,3 +463,6 @@ pub fn run_model(backend: &dyn AgentBackend, env: &ExecutionEnv, change: &Change
     (run.usage, run.gaps) = (session.usage, session.gaps);
     run
 }
+
+#[cfg(test)]
+mod tests;

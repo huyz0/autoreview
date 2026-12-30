@@ -331,7 +331,7 @@ fn model_change(
     };
     let (diff, intent) = (run.diff(), stated_intent(run));
     let change = probe::Change { diff: &diff, diff_about: &|path, line| run.diff_about(path, line), intent: intent.as_deref() };
-    let result = probe::run_model(backend.as_ref(), &prepared.env, &change, &options);
+    let result = probe::run_model(backend.as_ref(), &prepared.env, &change, &run.review.facts.files, &options);
     usage.add(&result.usage);
     match &result.result {
         Some(item) => println!("    {}: {} — {}", marker(item.outcome), item.title, item.reason),
