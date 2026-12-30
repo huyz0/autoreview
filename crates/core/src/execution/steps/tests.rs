@@ -177,6 +177,12 @@ fn start(language: TestLanguage, code: &str) -> Option<(bool, String)> {
             let built = run(dir.path(), "rustc", &["--edition", "2018", "-A", "warnings", "it.rs", "-o", "it"])?;
             if !built.0 { Some(built) } else { run(dir.path(), "./it", &[]) }
         }
+        TestLanguage::TypeScript => {
+            write("some.mts", "const x: number = 1\n");
+            run(dir.path(), "node", &["--experimental-strip-types", "some.mts"]).filter(|(can, _)| *can)?;
+            write("it.mts", code);
+            run(dir.path(), "node", &["--experimental-strip-types", "it.mts"])
+        }
         _ => {
             write("it.mjs", code);
             run(dir.path(), "node", &["it.mjs"])
@@ -201,7 +207,7 @@ fn check_language(language: TestLanguage, code: &str, right: &str, wrong: &str) 
     let Some(all) = went(language, code, &table) else { return };
     assert!(all[..table.checks_from].iter().all(|went| *went == Went::AsExpected), "{language:?}: {all:?}");
     assert!(all[table.checks_from..].iter().all(|went| matches!(went, Went::Otherwise(..))), "{language:?}: {all:?}");
-    assert_eq!(table.unchecked(&all, &observed), None);
+    assert_eq!(table.compares(&all, &observed), Compares::Yes);
 
     assert_eq!(code.matches(right).count(), 1);
     let bad = code.replace(right, wrong);
@@ -240,22 +246,47 @@ fn javascript_drivers_run() {
     check_language(TestLanguage::JavaScript, JAVASCRIPT, "unit.n = 0;", "if (unit.n === 2) throw new Error('two'); unit.n = 0;");
 }
 
+#[test]
+fn typescript_drivers_run() {
+    let code = JAVASCRIPT.replace("(unit, name, args)", "(unit: any, name: string, args: any)").replace("(unit) =>", "(unit: any) =>");
+    check_language(TestLanguage::TypeScript, &code, "unit.n = 0;", "if (unit.n === 2) throw new Error('two'); unit.n = 0;");
+}
+
+#[test]
+fn a_unit_that_can_not_be_made_is_a_difference() {
+    let steps = counter();
+    let table = steps.table(steps.sequences(vec![], 60), true);
+    let codes = [
+        (TestLanguage::Python, PYTHON.replace("return {'n': 0, 'last': 'nothing'}", "raise ValueError('boom')")),
+        (TestLanguage::Go, GO.replace("{ return &unit{0, \"nothing\"} }", "{ panic(\"boom\") }")),
+        (TestLanguage::Rust, RUST.replace("Unit { Unit { n: 0, last: \"nothing\".into() } }", "Unit { panic!(\"boom\") }")),
+        (TestLanguage::JavaScript, JAVASCRIPT.replace("({ n: 0, last: 'nothing' })", "{ throw new Error('boom') }")),
+    ];
+    for (language, code) in codes {
+        let Some(all) = went(language, &code, &table) else { continue };
+        assert!(all.iter().all(|went| matches!(went, Went::Otherwise(0, got) if got.contains("boom"))), "{language:?}: {all:?}");
+        let found = steps.difference(&table.sequences[0], &Went::AsExpected, &all[0]).unwrap();
+        assert_eq!((found.sequence.0.len(), found.before.as_str()), (0, "0 | nothing"));
+        assert_eq!(table.compares(&all, &["n".into(), "last".into()]), Compares::Unknown);
+    }
+}
+
 /// The test that is kept has what the old code gave, which can have any character.
 #[test]
 fn a_kept_test_can_have_any_text() {
     let steps = counter();
     let reset = steps.calls.iter().position(|call| call == "reset").unwrap();
     let codes = [
-        (TestLanguage::Python, PYTHON.replace("0, 'reset'", r#"0, """a"b'c`d\\e${f}\n g """"#)),
-        (TestLanguage::Go, GO.replace("0, \"reset\"", r#"0, "a\"b'c`d\\e${f}\n g ""#)),
-        (TestLanguage::Rust, RUST.replace(r#"unit.last = "reset""#, r#"unit.last = "a\"b'c`d\\e${f}\n g ""#)),
-        (TestLanguage::JavaScript, JAVASCRIPT.replace("unit.last = 'reset'", r#"unit.last = 'a"b\'c`d\\e${f}\n g '"#)),
+        (TestLanguage::Python, PYTHON.replace("0, 'reset'", r#"0, """a"b'c`d\\e${f}\n\0 g """"#)),
+        (TestLanguage::Go, GO.replace("0, \"reset\"", r#"0, "a\"b'c`d\\e${f}\n\x00 g ""#)),
+        (TestLanguage::Rust, RUST.replace(r#"unit.last = "reset""#, r#"unit.last = "a\"b'c`d\\e${f}\n\u{202e} g ""#)),
+        (TestLanguage::JavaScript, JAVASCRIPT.replace("unit.last = 'reset'", r#"unit.last = 'a"b\'c`d\\e${f}\n\ud800 g '"#)),
     ];
     for (language, code) in codes {
         let table = steps.table(vec![Sequence(vec![reset])], false);
         let Some(went) = went(language, &code, &table) else { continue };
         let Went::Otherwise(1, got) = &went[0] else { panic!("{language:?}: {went:?}") };
-        assert_eq!(got, r#"0 | a"b'c`d\e${f}  g "#, "{language:?}");
+        assert_eq!(got, r#"0 | a"b'c`d\e${f}?? g "#, "{language:?}");
         let text = steps.table_of(&table.sequences[0], got);
         let kept = with_loop(&code, language, &text, Loop::Fails).unwrap();
         let (passed, output) = start(language, &kept).unwrap();
@@ -269,7 +300,9 @@ fn a_go_driver_has_a_file_of_its_own() {
     let problem = with_loop("func TestIt(t *testing.T) {\n\tAUTOREVIEW_LOOP\n}\n", TestLanguage::Go, table, Loop::Fails);
     assert!(problem.unwrap_err().contains("package"));
     let text = GO.replace("type unit", "/*\npackage it\n*/\ntype unit");
+    let text = format!("/* Of the\npackage this\n*/\n{text}");
     let code = with_loop(&text, TestLanguage::Go, table, Loop::Writes(Path::new("/tmp/x"))).unwrap();
+    assert_eq!(code.matches("package main\n\nimport autoreviewOS").count(), 1);
     assert_eq!(code.matches("import autoreviewOS").count(), 1);
 }
 
@@ -279,11 +312,11 @@ fn a_test_that_does_not_compare_is_found() {
     let table = steps.table(steps.sequences(vec![], 100), true);
     let lazy = PYTHON.replace("[unit['n'], unit['last']]", "autoreview_expected.split(' | ')");
     if let Some(all) = went(TestLanguage::Python, &lazy, &table) {
-        assert!(table.unchecked(&all, &["n".into(), "last".into()]).unwrap().contains("compare `n`"));
+        assert!(matches!(table.compares(&all, &["n".into(), "last".into()]), Compares::No(why) if why.contains("compare `n`")));
     }
     let polite = PYTHON.replace("raise LookupError(name)", "pass");
     if let Some(all) = went(TestLanguage::Python, &polite, &table) {
-        assert!(table.unchecked(&all, &["n".into(), "last".into()]).unwrap().contains(UNKNOWN));
+        assert!(matches!(table.compares(&all, &["n".into(), "last".into()]), Compares::No(why) if why.contains(UNKNOWN)));
     }
 }
 
@@ -294,6 +327,10 @@ fn a_run_that_is_stopped_fails_where_it_stood() {
     let all = table.results("at 1\nat 2\nat 3\nat 4\ndiffers 4 x | y\nat 6\nat 7", "it doesn't finish");
     assert_eq!(all, [Went::AsExpected, Went::Otherwise(0, "x | y".into()), Went::Otherwise(1, "it doesn't finish".into())]);
     assert_eq!(table.results("at 1\nat 2", "x")[1..], [Went::NotRun, Went::NotRun]);
+    // Steps that are missing, or come in another order.
+    assert_eq!(table.results("at 1\nend", "x"), [Went::NotRun, Went::NotRun, Went::NotRun]);
+    assert_eq!(table.results("at 1\nat 3\nat 4\nat 5\nat 6\nend", "x"), [Went::NotRun, Went::AsExpected, Went::NotRun]);
+    assert_eq!(table.results("at 1\ndiffers 3 a\nat 4\nat 5\nend\ndiffers 5 a", "x"), [Went::NotRun, Went::AsExpected, Went::NotRun]);
     assert_eq!(table.results("junk\nat 99\nat 0\ndiffers\n", "x"), [Went::NotRun, Went::NotRun, Went::NotRun]);
 }
 
@@ -368,6 +405,29 @@ fn models_are_checked_and_read() {
     let words: Vec<_> = steps.sequences(vec![], 60).iter().map(|sequence| steps.in_words(sequence)).collect();
     assert_eq!(words, ["a 1, a 1", "a 2"]);
     assert_eq!(steps.covered(&steps.sequences(vec![], 60)), (3, 3));
+    let long = format!("model \"m\"\ntype N = {}\nvar l: list of N max 9 = []\naction a:\n    when len(l) < 9\n    l = append(l, {0})\n", "x".repeat(50));
+    let long = long.replace("= x", "= y | x");
+    let problem_of = |text: &str, observed: &str| match read(text, &[observed]) {
+        Err(Unusable::Model(problem)) => problem,
+        other => panic!("{text}: {other:?}"),
+    };
+    assert!(problem_of(&long, "l").contains("300 letters"));
+    // Names that are alike count each by itself.
+    let alike = "model \"m\"\ntype K = a | b | c | d | e | f | g\nvar l: list of K max 7 = []\naction put(k: K):\n    when len(l) < 7 and k not in l\n    l = append(l, k)\naction pop:\n    when len(l) > 0\n    l = rest(l)\n";
+    assert!(problem_of(alike, "l").contains("10000 states"));
+    let jump = "model \"m\"\nvar n: 0..999 = 0\naction jump(x: 0..999):\n    when n == 0\n    n = x\n";
+    assert!(problem_of(jump, "n").contains("200 different calls"));
+    let steps_of = |text: &str, observed: &str| read(text, &[observed]).unwrap();
+    let two = steps_of("model \"m\"\nvar l: list of 0..1 max 2 = []\naction put(pos: 0..1, len_of: list of 0..1 max 2):\n    l = len_of\n", "l");
+    let call = two.sequence("new, put 1 [0, 1], put 0 []").unwrap();
+    assert_eq!((two.in_words(&call).as_str(), two.end_of(&call).as_str()), ("put 1 [0,1], put 0 []", "[]"));
+    // One call after the other: neither long sequences nor much work.
+    let tick = |count: usize| steps_of(&format!("model \"m\"\nvar n: 0..{} = 0\naction tick:\n    n = (n + 1) mod {count}\n", count - 1), "n");
+    assert_eq!(tick(3).sequences(vec![], 5000).iter().map(|sequence| sequence.0.len()).max(), Some(14));
+    let far = tick(30).sequences(vec![], 5000);
+    assert_eq!((far.len(), far[0].0.len()), (1, 33));
+    assert!(!tick(3).shorter(&far[0], 20).is_empty());
+    assert!(tick(3).shorter(&Sequence(vec![0; 2000]), 20).is_empty());
     let named = |text: &str| steps.sequence(text).map(|sequence| steps.in_words(&sequence));
     assert_eq!(named("new, a 1,  a  1").as_deref(), Some("a 1, a 1"));
     assert_eq!((named("a 2, a 1"), named("a 1, b")), (None, None));

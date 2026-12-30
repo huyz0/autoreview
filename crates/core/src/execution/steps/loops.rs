@@ -43,7 +43,7 @@ for autoreview_line, autoreview_row in enumerate(autoreview_steps.strip("\n").sp
         autoreview_got = " | ".join(map(autoreview_text, autoreview_see(autoreview_unit)))
     except Exception as autoreview_error:
         autoreview_got = f"raised {type(autoreview_error).__name__}: {autoreview_error}"
-    autoreview_got = autoreview_got.replace("\r", " ").replace("\n", " ")[:300]
+    autoreview_got = "".join(one if one.isprintable() else "?" for one in autoreview_got[:300])
     if autoreview_got != autoreview_expected:
         autoreview_skip = True
         print("differs", autoreview_line, autoreview_got, file=autoreview_out, flush=True) #@file
@@ -52,53 +52,68 @@ print("end", file=autoreview_out, flush=True) #@file
 assert autoreview_first is None, autoreview_first
 "#;
 
+/// The unit is made for each sequence in a scope of its own, as only the driver knows
+/// its type.
 const GO: &str = r#"autoreviewSteps := `
 STEPS
 `
 autoreviewOut, _ := autoreviewOS.Create("RESULTS") //@file
-autoreviewFirst, autoreviewCalls, autoreviewSkip := "", []string{}, false
-autoreviewUnit := autoreviewNew(t)
-for autoreviewLine, autoreviewRow := range strings.Split(strings.Trim(autoreviewSteps, "\n"), "\n") {
-	autoreviewParts := strings.SplitN(autoreviewRow, " | ", 2)
-	if autoreviewParts[0] == "new" {
-		autoreviewCalls, autoreviewSkip = nil, false
-	} else if autoreviewSkip {
-		continue
-	} else {
-		autoreviewCalls = append(autoreviewCalls, autoreviewParts[0])
+autoreviewFirst, autoreviewLine := "", 0
+for _, autoreviewPart := range strings.Split(strings.TrimRight(autoreviewSteps, "\n"), "\nnew | ")[1:] {
+	autoreviewRows := strings.Split("new | "+autoreviewPart, "\n")
+	autoreviewAt := 0
+	autoreviewFits := func(got string) bool {
+		runes := []rune(got)
+		if len(runes) > 300 {
+			runes = runes[:300]
+		}
+		got = strings.Map(func(r rune) rune {
+			if r < 0x20 || r >= 0x7f && r < 0xa0 || r >= 0x200b && r <= 0x200f || r >= 0x2028 && r <= 0x202e || r >= 0x2060 && r <= 0x206f || r == 0xfeff || r == 0xfffd {
+				return '?'
+			}
+			return r
+		}, string(runes))
+		expected := strings.SplitN(autoreviewRows[autoreviewAt], " | ", 2)[1]
+		if got == expected {
+			return true
+		}
+		fmt.Fprintln(autoreviewOut, "differs", autoreviewLine+autoreviewAt+1, got) //@file
+		if autoreviewFirst == "" {
+			calls := []string{}
+			for _, row := range autoreviewRows[1 : autoreviewAt+1] {
+				calls = append(calls, strings.SplitN(row, " | ", 2)[0])
+			}
+			autoreviewFirst = fmt.Sprintf("after new, %s: expected %s, got %s", strings.Join(calls, ", "), expected, got)
+		}
+		return false
 	}
-	_ = autoreviewLine
-	fmt.Fprintln(autoreviewOut, "at", autoreviewLine+1) //@file
-	autoreviewGot := func() (got string) {
+	func() {
 		defer func() {
 			if why := recover(); why != nil {
-				got = fmt.Sprint("panicked: ", why)
+				autoreviewFits(fmt.Sprint("panicked: ", why))
 			}
 		}()
-		if autoreviewParts[0] == "new" {
-			autoreviewUnit = autoreviewNew(t)
-		} else {
-			call := strings.Fields(autoreviewParts[0])
+		fmt.Fprintln(autoreviewOut, "at", autoreviewLine+1) //@file
+		autoreviewUnit := autoreviewNew(t)
+		autoreviewText := func() string {
+			seen := []string{}
+			for _, value := range autoreviewSee(autoreviewUnit) {
+				text, isText := value.(string)
+				if !isText {
+					text = strings.ReplaceAll(strings.ReplaceAll(fmt.Sprint(value), " ", ","), "<nil>", "none")
+				}
+				seen = append(seen, text)
+			}
+			return strings.Join(seen, " | ")
+		}
+		for autoreviewFits(autoreviewText()) && autoreviewAt+1 < len(autoreviewRows) {
+			autoreviewAt++
+			fmt.Fprintln(autoreviewOut, "at", autoreviewLine+autoreviewAt+1) //@file
+			call := strings.Fields(strings.SplitN(autoreviewRows[autoreviewAt], " | ", 2)[0])
 			autoreviewStep(autoreviewUnit, call[0], call[1:])
 		}
-		seen := []string{}
-		for _, value := range autoreviewSee(autoreviewUnit) {
-			text, isText := value.(string)
-			if !isText {
-				text = strings.ReplaceAll(strings.ReplaceAll(fmt.Sprint(value), " ", ","), "<nil>", "none")
-			}
-			seen = append(seen, text)
-		}
-		return strings.Join(seen, " | ")
 	}()
-	autoreviewGot = fmt.Sprintf("%.300s", strings.ReplaceAll(strings.ReplaceAll(autoreviewGot, "\r", " "), "\n", " "))
-	if autoreviewGot != autoreviewParts[1] {
-		autoreviewSkip = true
-		fmt.Fprintln(autoreviewOut, "differs", autoreviewLine+1, autoreviewGot) //@file
-		if autoreviewFirst == "" {
-			autoreviewFirst = fmt.Sprintf("after new, %s: expected %s, got %s", strings.Join(autoreviewCalls, ", "), autoreviewParts[1], autoreviewGot)
-		}
-	}
+	autoreviewLine += len(autoreviewRows)
 }
 fmt.Fprintln(autoreviewOut, "end") //@file
 if autoreviewFirst != "" {
@@ -140,7 +155,8 @@ for (autoreview_line, autoreview_row) in autoreview_steps.trim_matches('\n').spl
         let text = why.downcast_ref::<String>().map(|text| text.as_str());
         format!("panicked: {}", text.or(why.downcast_ref::<&str>().copied()).unwrap_or(""))
     });
-    let autoreview_got: String = autoreview_got.replace('\r', " ").replace('\n', " ").chars().take(300).collect();
+    let is_hidden = |c: char| c.is_control() || matches!(c as u32, 0x200b..=0x200f | 0x2028..=0x202e | 0x2060..=0x206f | 0xfeff);
+    let autoreview_got: String = autoreview_got.chars().take(300).map(|c| if is_hidden(c) { '?' } else { c }).collect();
     if autoreview_got != autoreview_expected {
         autoreview_skip = true;
         writeln!(autoreview_out, "differs {} {}", autoreview_line + 1, autoreview_got).unwrap(); //@file
@@ -186,14 +202,14 @@ for (const autoreviewRow of autoreviewSteps.slice(1, -1).split('\n')) {
     if (autoreviewCall === 'new') {
       autoreviewUnit = await autoreviewNew()
     } else {
-      const [name, ...args] = autoreviewCall.split(' ')
+      const [name = '', ...args] = autoreviewCall.split(' ')
       await autoreviewStep(autoreviewUnit, name, args)
     }
     autoreviewGot = (await autoreviewSee(autoreviewUnit)).map(autoreviewText).join(' | ')
   } catch (error/*any*/) {
     autoreviewGot = `threw ${error}`
   }
-  autoreviewGot = autoreviewGot.replace(/[\r\n]/g, ' ').slice(0, 300)
+  autoreviewGot = autoreviewGot.slice(0, 300).replace(/[\p{C}\u2028\u2029]/gu, '?')
   if (autoreviewGot !== autoreviewExpected) {
     autoreviewSkip = true
     autoreviewFs.appendFileSync('RESULTS', `differs ${autoreviewLine} ${autoreviewGot}\n`) //@file
@@ -220,8 +236,8 @@ pub fn has_loop(language: TestLanguage) -> bool {
     !matches!(language, TestLanguage::Java | TestLanguage::Kotlin)
 }
 
-/// `table` as it stands between the quotes of its text. What code gave can have any
-/// character.
+/// `table` as it stands between the quotes of its text. What code gave has no
+/// character that can't be seen, as the loops write `?` for these.
 fn written(table: &str, language: TestLanguage) -> String {
     match language {
         TestLanguage::Go => table.replace('`', "` + \"`\" + `"),
@@ -273,7 +289,7 @@ pub fn with_loop(code: &str, language: TestLanguage, table: &str, kind: Loop<'_>
     if language == TestLanguage::Go && !code.lines().any(|line| line.starts_with("package ")) {
         return Err("In Go the driver needs a file of its own, which starts with its package.".into());
     }
-    let (mut whole, mut has_import) = (String::new(), results.is_none());
+    let (mut whole, mut has_import, mut in_comment) = (String::new(), results.is_none(), false);
     for line in code.lines() {
         if is_marker(line) {
             let indent = &line[..line.len() - line.trim_start().len()];
@@ -293,10 +309,15 @@ pub fn with_loop(code: &str, language: TestLanguage, table: &str, kind: Loop<'_>
         }
         whole.push_str(line);
         whole.push('\n');
-        if language == TestLanguage::Go && !has_import && line.starts_with("package ") {
+        if language == TestLanguage::Go && !has_import && !in_comment && line.starts_with("package ") {
             whole.push_str("\nimport autoreviewOS \"os\"\n");
             has_import = true;
         }
+        in_comment = match (line.rfind("/*"), line.rfind("*/")) {
+            (Some(begins), ends) => ends.is_none_or(|ends| ends < begins),
+            (None, Some(_)) => false,
+            (None, None) => in_comment,
+        };
     }
     Ok(whole)
 }

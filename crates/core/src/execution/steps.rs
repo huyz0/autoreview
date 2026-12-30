@@ -29,12 +29,17 @@ pub const GUIDE: &str = include_str!("steps/guide.md");
 /// The most states and steps of a model, and the most lines of a table.
 const MOST_STATES: usize = 10_000;
 const MOST_EDGES: usize = 100_000;
+/// The most calls with different arguments.
+const MOST_CALLS: usize = 200;
+/// The longest text of what is seen. The loops cut what the code gives there.
+const MOST_SEEN: usize = 300;
 pub const MOST_LINES: usize = 5000;
-/// How many calls a random sequence has.
+/// How many calls a random sequence has, or more to get to the farthest state.
 const WALK: usize = 14;
+const LONGEST_WALK: usize = 50;
 const TIME_LIMIT_SEC: u64 = 20;
 const MOST_OUTPUT: u64 = 64 << 20;
-/// The most calls of a sequence that a text names.
+/// The most calls of a sequence that a text names, and of one to make shorter.
 const MOST_NAMED: usize = 50;
 /// All else could name a file, or has no meaning for calls in a fixed order.
 const ALLOWED: [&str; 7] = ["model", "const", "type", "var", "def", "action", "expect"];
@@ -225,7 +230,7 @@ pub fn read_model(model: &str, observed: &[String], config: &ExecutionConfig) ->
     let dir = tempfile::tempdir().context("make a directory for the model").map_err(tool)?;
     std::fs::write(dir.path().join("model.qed"), format!("{model}\n\ncheck:\n    deadlock off\n")).context("write the model").map_err(tool)?;
     let (limit, states) = (format!("{TIME_LIMIT_SEC}s"), (MOST_STATES + 1).to_string());
-    let run = qedo(dir.path(), &["check", "--json", "--time-limit", &limit, "--max-states", &states, "model.qed"], config)?;
+    let run = qedo(dir.path(), &["check", "--json", "--time-limit", &limit, "--max-states", &states, "--no-symmetry", "model.qed"], config)?;
     let report: Report = serde_json::from_slice(&run.output.stdout).with_context(|| format!("read what `qedo check` says: {}", said(&run))).map_err(tool)?;
     if !report.errors.is_empty() {
         let errors: Vec<_> = report.errors.iter().take(8).map(|error| if error.text.is_empty() { &error.message } else { &error.text }).map(String::as_str).collect();
@@ -235,7 +240,7 @@ pub fn read_model(model: &str, observed: &[String], config: &ExecutionConfig) ->
         return Err(Unusable::Model("Write exactly one model.".into()));
     };
     if check.states > MOST_STATES || check.steps > MOST_EDGES {
-        return Err(Unusable::Model(format!("The model has more than {MOST_STATES} states or {MOST_EDGES} steps. Leave out what the changed lines don't depend on: first a key, a value, a call or a variable that only repeats what others say. Keep the number of items and the calls that the changed lines need to go wrong.")));
+        return Err(Unusable::Model(too_large(&format!("{MOST_STATES} states or {MOST_EDGES} steps"))));
     }
     if !check.all_hold || !check.incomplete.is_empty() {
         let plain = qedo(dir.path(), &["check", "--time-limit", &limit, "--max-states", &states, "model.qed"], config)?;
@@ -246,6 +251,10 @@ pub fn read_model(model: &str, observed: &[String], config: &ExecutionConfig) ->
         Ok(generated) => Steps::new(generated, observed).map_err(Unusable::Model),
         Err(_) => Err(Unusable::Model(format!("Qedo can't make tests of the model:\n{}", said(&run)))),
     }
+}
+
+fn too_large(than: &str) -> String {
+    format!("The model has more than {than}. Leave out what the changed lines don't depend on: first a key, a value, a call or a variable that only repeats what others say. Keep the number of items and the calls that the changed lines need to go wrong.")
 }
 
 /// A value as the test writes it, or `None` for one that it has no way to write.
@@ -309,7 +318,11 @@ impl Steps {
                 let key = serde_json::to_string(&step.state).unwrap_or_default();
                 let to = *states.entry(key).or_insert(seen.len());
                 if to == seen.len() {
-                    seen.push(observed.iter().map(|name| step.state.get(name).and_then(text).unwrap_or_default()).collect());
+                    let all: Vec<_> = observed.iter().map(|name| step.state.get(name).and_then(text).unwrap_or_default()).collect();
+                    if all.join(" | ").len() > MOST_SEEN {
+                        return Err(format!("What is seen after a call has more than {MOST_SEEN} letters. Observe less, or use shorter names or lists."));
+                    }
+                    seen.push(all);
                 }
                 if step.init {
                     if *first.get_or_insert(to) != to {
@@ -323,6 +336,9 @@ impl Steps {
                     let number = *numbers.entry(call.clone()).or_insert(calls.len());
                     if number == calls.len() {
                         calls.push(call);
+                        if calls.len() > MOST_CALLS {
+                            return Err(too_large(&format!("{MOST_CALLS} different calls with their arguments")));
+                        }
                     }
                     if *edges.entry((at, number)).or_insert(to) != to {
                         return Err(format!("`{}` can lead to several states. What happens must follow from the state and the arguments.", calls[number]));
@@ -379,8 +395,14 @@ impl Steps {
 
     /// The sequence that a text such as `new, push 1, pop` names, if the model has it.
     pub fn sequence(&self, text: &str) -> Option<Sequence> {
-        let calls = text.split(',').map(|call| call.split_whitespace().collect::<Vec<_>>().join(" "));
-        let calls = calls.enumerate().filter(|(at, call)| !(*at == 0 && call == "new") && !call.is_empty());
+        // The items of a list have commas between them too.
+        let mut depth = 0;
+        let calls = text.split(|c: char| {
+            depth += i32::from(matches!(c, '[' | '(')) - i32::from(matches!(c, ']' | ')'));
+            c == ',' && depth == 0
+        });
+        let plain = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ").replace(", ", ",");
+        let calls = calls.map(plain).enumerate().filter(|(at, call)| !(*at == 0 && call == "new") && !call.is_empty());
         let calls = calls.take(MOST_NAMED + 1);
         let sequence = Sequence(calls.map(|(_, call)| self.calls.iter().position(|known| *known == call)).collect::<Option<_>>()?);
         (sequence.0.len() <= MOST_NAMED && self.try_path(&sequence).is_some()).then_some(sequence)
@@ -423,12 +445,13 @@ impl Steps {
     }
 
     /// `first`, then all sequences of the longest length for which they fit into a
-    /// third of `lines`, then random ones, which prefer calls that no sequence has
+    /// third of `lines`, up to that of the random ones, then random ones, which prefer calls that no sequence has
     /// made in that state. The same each time.
     pub fn sequences(&self, first: Vec<Sequence>, lines: usize) -> Vec<Sequence> {
         let size = |sequences: &[Sequence]| sequences.iter().map(|sequence| sequence.0.len() + 1).sum::<usize>();
+        let walk = (self.shortest().1 + 4).clamp(WALK, LONGEST_WALK);
         let mut every = vec![Sequence(Vec::new())];
-        loop {
+        for _ in 0..walk {
             // One after which nothing can be called stays as it is.
             let longer: Vec<_> = every
                 .iter()
@@ -449,9 +472,9 @@ impl Steps {
         let mut used = size(&all);
         let mut made: HashSet<(usize, usize)> = all.iter().flat_map(|sequence| self.taken(sequence)).collect();
         let mut random = Random(0x9E37_79B9_7F4A_7C15);
-        while used + WALK < lines {
+        while used + walk < lines {
             let (mut state, mut calls) = (0, Vec::new());
-            for _ in 0..WALK {
+            for _ in 0..walk {
                 let here: Vec<_> = self.calls_in(state).collect();
                 if here.is_empty() {
                     break;
@@ -502,31 +525,49 @@ impl Steps {
         table
     }
 
-    /// For each observed variable the shortest sequence after which it is
-    /// another than at first, or an empty one if it never changes.
-    fn changing(&self) -> Vec<(usize, Sequence)> {
-        let mut shortest: Vec<Option<Sequence>> = vec![None; self.seen.len()];
-        shortest[0] = Some(Sequence(Vec::new()));
-        let mut order = vec![0];
-        let mut at = 0;
+    /// For each state the last call of a shortest way there, with the state before it,
+    /// and how many calls the farthest state needs. The states in the order of the
+    /// number of calls.
+    fn shortest(&self) -> (Vec<Option<(usize, usize)>>, usize, Vec<usize>) {
+        let (mut last, mut depth) = (vec![None; self.seen.len()], vec![0; self.seen.len()]);
+        let (mut order, mut at) = (vec![0], 0);
         while at < order.len() {
             let state = order[at];
             at += 1;
             for (call, to) in self.calls_in(state) {
-                if shortest[to].is_none() {
-                    let begin = shortest[state].clone().map(|sequence| sequence.0).unwrap_or_default();
-                    shortest[to] = Some(Sequence([begin.as_slice(), &[call]].concat()));
+                if to != 0 && last[to].is_none() {
+                    (last[to], depth[to]) = (Some((state, call)), depth[state] + 1);
                     order.push(to);
                 }
             }
         }
-        let find = |variable: usize| order.iter().find(|&&state| self.seen[state][variable] != self.seen[0][variable]).and_then(|&state| shortest[state].clone());
-        (0..self.seen[0].len()).map(|variable| (variable, find(variable).unwrap_or(Sequence(Vec::new())))).collect()
+        (last, order.last().map_or(0, |&state| depth[state]), order)
+    }
+
+    /// For each observed variable the shortest sequence after which it is
+    /// another than at first, or an empty one if it never changes, or only far away.
+    fn changing(&self) -> Vec<(usize, Sequence)> {
+        let (last, _, order) = self.shortest();
+        let way = |mut state: usize| {
+            let mut calls = Vec::new();
+            while let Some((before, call)) = last[state] {
+                calls.push(call);
+                state = before;
+            }
+            calls.reverse();
+            Sequence(calls)
+        };
+        let find = |variable: usize| order.iter().find(|&&state| self.seen[state][variable] != self.seen[0][variable]).map(|&state| way(state));
+        let near = |variable: usize| find(variable).filter(|sequence| sequence.0.len() <= LONGEST_WALK).unwrap_or(Sequence(Vec::new()));
+        (0..self.seen[0].len()).map(|variable| (variable, near(variable))).collect()
     }
 
     /// Shorter sequences than `sequence`, which failed at its last step: without one
-    /// or several calls before that, shortest first.
+    /// or several calls before that, shortest first. None for one that is very long.
     pub fn shorter(&self, sequence: &Sequence, most: usize) -> Vec<Sequence> {
+        if sequence.0.len() > MOST_NAMED {
+            return Vec::new();
+        }
         let last = sequence.0.len().saturating_sub(1);
         let mut found = Vec::new();
         for size in (1..=last).rev() {
@@ -564,52 +605,81 @@ impl Table {
         }
     }
 
-    /// What became of each sequence, from what the loop wrote.
+    /// What became of each sequence, from what the loop wrote. Tested code can have
+    /// written there too, so only a sequence of which each step ran in its order went
+    /// well.
     pub fn results(&self, written: &str, stopped: &str) -> Vec<Went> {
         let mut went = vec![Went::NotRun; self.sequences.len()];
-        let place = |line: &str| line.parse::<usize>().ok().and_then(|line| self.places.get(line.checked_sub(1)?)).copied();
-        let mut last = None;
-        let mut ended = false;
+        let place = |line: Option<&str>| line?.parse::<usize>().ok().and_then(|line| self.places.get(line.checked_sub(1)?)).copied();
+        // The step that runs, and that the ones before it went well.
+        let mut runs: Option<(usize, usize)> = None;
+        let well = |runs: Option<(usize, usize)>, went: &mut Vec<Went>| {
+            if let Some((sequence, _)) = runs.filter(|&(sequence, step)| step == self.last_step(sequence)) {
+                went[sequence] = Went::AsExpected;
+            }
+        };
         for line in written.lines() {
             let mut parts = line.splitn(3, ' ');
-            match (parts.next(), parts.next()) {
-                (Some("at"), Some(at)) => {
-                    let Some((sequence, step)) = place(at) else { continue };
+            match (parts.next(), place(parts.next())) {
+                (Some("at"), Some((sequence, step))) => {
                     if step == 0 {
-                        if let Some((before, _)) = last.filter(|&(before, _): &(usize, usize)| went[before] == Went::NotRun) {
-                            went[before] = Went::AsExpected;
-                        }
+                        well(runs, &mut went);
                     }
-                    last = Some((sequence, step));
+                    let follows = step == 0 || runs == Some((sequence, step - 1));
+                    runs = (follows && went[sequence] == Went::NotRun).then_some((sequence, step));
                 }
-                (Some("differs"), Some(at)) => {
-                    let Some((sequence, step)) = place(at) else { continue };
-                    went[sequence] = Went::Otherwise(step, parts.next().unwrap_or("").to_string());
+                (Some("differs"), Some(at)) if runs == Some(at) => {
+                    went[at.0] = Went::Otherwise(at.1, parts.next().unwrap_or("").to_string());
+                    runs = None;
                 }
-                (Some("end"), None) => ended = true,
+                (Some("end"), _) => {
+                    well(runs, &mut went);
+                    return went;
+                }
                 _ => {}
             }
         }
-        if let Some((sequence, step)) = last.filter(|&(sequence, _)| went[sequence] == Went::NotRun) {
-            went[sequence] = if ended { Went::AsExpected } else { Went::Otherwise(step, stopped.to_string()) };
+        if let Some((sequence, step)) = runs {
+            went[sequence] = Went::Otherwise(step, stopped.to_string());
         }
         went
     }
 
-    /// Why the test doesn't look at what it is told, if so: a sequence that had to
-    /// fail at its last step went well, or failed before.
-    pub fn unchecked(&self, went: &[Went], observed: &[String]) -> Option<String> {
+    /// The last step of a sequence. The last check has an unknown call after its own.
+    fn last_step(&self, sequence: usize) -> usize {
+        let is_unknown_call = self.has_checks() && sequence + 1 == self.sequences.len();
+        self.sequences[sequence].0.len() + usize::from(is_unknown_call)
+    }
+
+    fn has_checks(&self) -> bool {
+        self.checks_from < self.sequences.len()
+    }
+
+    /// Whether the test looks at what it is told, by the sequences that must fail.
+    pub fn compares(&self, went: &[Went], observed: &[String]) -> Compares {
+        let mut is_known = self.has_checks();
         for number in self.checks_from..self.sequences.len() {
-            let is_unknown = number + 1 == self.sequences.len();
+            let is_unknown_call = number + 1 == self.sequences.len();
             match &went[number] {
-                // One that fails before its last step does so without the wrong value too.
-                Went::Otherwise(..) | Went::NotRun => {}
-                Went::AsExpected if is_unknown => return Some(format!("The test takes the call `{UNKNOWN}`, which doesn't exist, without an error. It must throw, panic or raise for a call that it doesn't know.")),
-                Went::AsExpected => return Some(format!("The test doesn't compare `{}`: it went well with a wrong value there.", observed[number - self.checks_from])),
+                Went::Otherwise(step, _) if *step == self.last_step(number) => {}
+                // It ended before the wrong value, or before all of it.
+                Went::Otherwise(..) | Went::NotRun => is_known = false,
+                Went::AsExpected if is_unknown_call => return Compares::No(format!("The test takes the call `{UNKNOWN}`, which doesn't exist, without an error. It must throw, panic or raise for a call that it doesn't know.")),
+                Went::AsExpected => return Compares::No(format!("The test doesn't compare `{}`: it went well with a wrong value there.", observed[number - self.checks_from])),
             }
         }
-        None
+        if is_known { Compares::Yes } else { Compares::Unknown }
     }
+}
+
+/// Whether a test compares what is seen with what it is told.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Compares {
+    Yes,
+    /// Why not.
+    No(String),
+    /// Some of the sequences that must fail didn't get to the place where they must.
+    Unknown,
 }
 
 /// Numbers that look random and are the same each time.
