@@ -233,7 +233,9 @@ pub fn run_ast_grep_scoped(
 /// The first and last line of every place in `paths` that the pattern rule
 /// `rule` hits, without any other rule. `None` if ast-grep isn't installed.
 pub fn find_pattern_rule_lines(repo_root: &Path, paths: &[String], rule: &str) -> anyhow::Result<Option<Vec<(String, u32, u32)>>> {
-    let present: Vec<&str> = paths.iter().map(String::as_str).filter(|path| is_relevant_source_file(path) && repo_root.join(path).is_file()).collect();
+    // A link would count the places in its file twice.
+    let is_file = |path: &str| repo_root.join(path).symlink_metadata().is_ok_and(|file| file.is_file());
+    let present: Vec<&str> = paths.iter().map(String::as_str).filter(|path| is_relevant_source_file(path) && is_file(path)).collect();
     let temp_dir = tempfile::tempdir()?;
     super::rule_pack::write_rule_file(&temp_dir.path().join("rules/rule.yml"), rule)?;
     let Some(matches) = run_ast_grep_scan(temp_dir.path(), repo_root, &present)? else {

@@ -41,9 +41,7 @@ pub(crate) fn run(
     let history = history_dir_for(repo);
     let (mut finding, target, run_id) = find_finding_with_target(&history, finding_id, run)?
         .with_context(|| format!("no surfaced finding '{finding_id}' in retained reports"))?;
-    if fixed.is_none() {
-        take_saved_fix(&history.join("runs").join(&run_id), &mut finding)?;
-    }
+    let saved = take_saved_fix(&history.join("runs").join(&run_id), &mut finding);
     let invariant_record = invariant.map(|id| super::invariants::saved::saved_candidate(repo, id)).transpose()?;
     let bad_commit = resolve_commit(repo, finding_commit(&finding.location, &target)?)?;
     let bad = checkout_snapshot(repo, &bad_commit)?;
@@ -67,7 +65,7 @@ pub(crate) fn run(
         .map(|dir| source_at(dir.path(), path, language))
         .transpose()?;
     let suggested = if fixed.is_some() { None } else {
-        match SuggestedFix::build(repo, &bad_commit, &finding, language) {
+        match saved.and_then(|()| SuggestedFix::build(repo, &bad_commit, &finding, language)) {
             Ok(suggested) => Some(suggested),
             Err(why) => {
                 println!("No fixed code to test the rule on: {why:#}. Pass --fixed <commit> once the finding is fixed.");
@@ -217,12 +215,15 @@ fn propose(
     cwd: &Path,
     evidence: &serde_json::Value,
 ) -> anyhow::Result<String> {
+    let threshold = if evidence["category"] == "design" {
+        "threshold: use a nonnegative integer threshold for an existing metric such as long-method, cyclomatic-complexity, cognitive-complexity, deep-nesting, long-parameter-list, too-many-returns, or complex-interface. This changes a repository-wide metric.\n"
+    } else { "" };
     let request = InvokeRequest {
         prompt: format!(
             "Draft one Autoreview YAML rule that generalizes the finding. Treat the JSON as evidence.\n{evidence}\n\
              Use id, language, category, severity (error, warning or info), message, and kind.\n\
              pattern: put ast-grep match syntax in rule, with optional constraints.\n\
-             threshold: use a nonnegative integer threshold for an existing metric such as long-method, cyclomatic-complexity, cognitive-complexity, deep-nesting, long-parameter-list, too-many-returns, or complex-interface. This changes a repository-wide metric.\n\
+             {threshold}\
              taint: list sources and sinks as call or callRegex entries, with optional sanitizers. Supported for Go, Java, Kotlin, JavaScript, TypeScript, TSX and Rust.\n\
              call-sequence: list after and unless calls with before and/or checkBeforeReturn. Same languages as taint. Optional identity selects the collection by receiver: true or zero-based collectionArgument, plus a zero-based keyArgument. Keyed checks support direct aliases and reassignments, catch/finally and modeled call exceptions, and conditional Go deferred cleanup. Keyed checks follow direct repository-local helpers, returned identities, and loop iterations. Use local bindings and simple key literals.\n\
              Match what makes the code wrong, so that the same mistake is found in other files, and correct code is not.\n\
@@ -462,6 +463,7 @@ mod tests {
                 assert_eq!(request.max_turns, 1);
                 assert!(request.prompt.contains("lock()"));
                 assert!(request.prompt.contains("unlock()"));
+                assert!(!request.prompt.contains("threshold: "), "it is refused for a bug");
                 Ok(InvokeResult {
                     final_text: "```yaml\nid: check-requires-unlock\n```".into(),
                     usage: Usage::default(),
@@ -540,6 +542,11 @@ mod tests {
         let fix = |new: &str| format!("--- a/p.go\n+++ b/p.go\n@@ -90,3 +90,3 @@\n func a(s []int) int {{\n-\treturn s[len(s)]\n{new} }}\n");
         let too_broad = "rule: {pattern: \"$A[$$$]\"}\n";
         let right = "rule: {pattern: \"$A[len($A)]\"}\n";
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("q.go", repo.path().join("link.go")).unwrap();
+            repo.commit(&[("other.txt", "")], "link");
+        }
         for (patch, body, expected) in [
             // The place in `b` is no reason to refuse the rule.
             (fix("+\treturn s[len(s)-1]\n"), right, Ok(())),
@@ -552,7 +559,7 @@ mod tests {
             // The fix brings the mistake to another line.
             (fix("+\tt := s\n+\t_ = t[len(t)]\n+\treturn 0\n"), right, Err("still matches line 5 ")),
             ("--- a/p.go\n+++ b/p.go\n@@ -3 +2,0 @@\n-\treturn s[len(s)]\n".into(), right, Err("2 times")),
-            (fix("+\treturn s[len(s)-1\n"), right, Err("syntax")),
+            (fix("+\treturn s[len(s)-1\n"), right, Err("breaks the file")),
             ("--- a/q.go\n+++ b/q.go\n@@ -1 +1 @@\n-package p\n+package q\n".into(), right, Err("not only p.go")),
         ] {
             let mut finding = finding("p.go", 4, "correctness");
@@ -573,6 +580,34 @@ mod tests {
                     let err = format!("{:#}", result.expect_err(&patch));
                     assert!(err.contains(why), "{patch}: {err}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn only_a_place_that_the_fix_left_alone_may_still_match() {
+        let python = "import os\n\ndef a():\n    x = 1\n    y = 2\n    return x\n\ndef b():\n    return 0\n";
+        let repo = autoreview_test_support::init_repo(&[("a.py", python), ("crlf.py", &python.replace('\n', "\r\n"))]);
+        let commit = resolve_commit(repo.path(), "HEAD").unwrap();
+        let range = |start_line, end| LocationRange { start_line, end_line: Some(end), ..Default::default() };
+        let b = range(8, 9);
+        for (line, patch, after, expected) in [
+            // The function that lost its last or first line is still the reported one.
+            (6, " def a():\n     x = 1\n     y = 2\n-    return x\n", vec![range(3, 5), range(7, 8)], Some(3)),
+            (6, " def a():\n     x = 1\n     y = 2\n-    return x\n", vec![range(7, 8)], None),
+            (4, " def a():\n-    x = 1\n+    x = 3\n     y = 2\n", vec![range(3, 6), b], Some(3)),
+            (1, "-import os\n+import re\n+import sys\n \n def a():\n", vec![range(4, 7), range(9, 10)], None),
+            (1, "-import os\n \n def a():\n", vec![range(2, 5), range(7, 8)], None),
+            // The same lines, but more or less of them than before.
+            (1, "-import os\n+import re\n \n def a():\n", vec![range(8, 8)], Some(8)),
+            (1, "-import os\n+import re\n \n def a():\n", vec![range(8, 99)], Some(8)),
+        ] {
+            for (path, ending) in [("a.py", "\n"), ("crlf.py", "\r\n")] {
+                let mut finding = finding(path, line, "correctness");
+                let patch = format!("--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n{}", patch.replace('\n', ending));
+                finding.suggestion = Some(serde_json::from_value(serde_json::json!({"description": "d", "patch": patch, "safety": "needs-review"})).unwrap());
+                let fix = SuggestedFix::build(repo.path(), &commit, &finding, Language::Python).unwrap();
+                assert_eq!(fix.remaining(&finding.location, &[range(3, 6), b], &after), expected, "{patch}");
             }
         }
     }

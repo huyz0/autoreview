@@ -2,20 +2,22 @@
 //! a drafted rule on before there is a commit with a fix.
 
 use std::path::Path;
+use std::process::Command;
 
-use anyhow::{bail, ensure, Context};
+use anyhow::{ensure, Context};
 use autoreview_core::execution::reviewer_patch::rebuild_edit;
+use autoreview_core::execution::workspace::elsewhere;
+use autoreview_core::text_edits::unchanged_lines;
 use autoreview_langsupport::Language;
 use autoreview_schema::{Finding, FixCheckKind, FixLabel, FixVerification, Location, LocationRange, Side};
 
-use super::super::apply::{apply_patch_to_repo, ApplyOutcome};
-use super::super::diff_lines::ChangedLines;
 use super::super::revision::checkout_snapshot;
 use super::{overlaps, source_at};
 
 pub(super) struct SuggestedFix {
     checkout: tempfile::TempDir,
-    edits: ChangedLines,
+    /// For each of its lines, the one before the fix.
+    unchanged: Vec<Option<u32>>,
     /// The fixed file.
     pub(super) source: String,
 }
@@ -36,15 +38,14 @@ impl SuggestedFix {
         } else {
             rebuild_edit(checkout.path(), path, patch).map_err(|why| anyhow::anyhow!("the suggested fix can't be used: {why}"))?
         };
-        match apply_patch_to_repo(checkout.path(), &patch)? {
-            ApplyOutcome::Applied { .. } => {}
-            ApplyOutcome::FailedCheck { stderr } | ApplyOutcome::ApplyFailedAfterCheckPassed { stderr } => bail!("the suggested fix doesn't apply: {stderr}"),
-            ApplyOutcome::RejectedAfterParseFailure { path } => bail!("the suggested fix breaks the syntax of {path}"),
-        }
-        let source = source_at(checkout.path(), path, language)?;
+        let scratch = tempfile::tempdir()?;
+        let patch_file = scratch.path().join("fix.patch");
+        std::fs::write(&patch_file, patch)?;
+        let applied = elsewhere(Command::new("git")).current_dir(checkout.path()).args(["-c", "core.autocrlf=false", "apply"]).arg(&patch_file).output()?;
+        ensure!(applied.status.success(), "the suggested fix doesn't apply: {}", String::from_utf8_lossy(&applied.stderr).trim());
+        let source = source_at(checkout.path(), path, language).context("the suggested fix breaks the file")?;
         ensure!(source != before, "the suggested fix doesn't change {path}");
-        let edits = ChangedLines::uncommitted(checkout.path())?;
-        Ok(Self { checkout, edits, source })
+        Ok(Self { checkout, unchanged: unchanged_lines(&before, &source), source })
     }
 
     pub(super) fn checkout(&self) -> &Path {
@@ -55,17 +56,15 @@ impl SuggestedFix {
     /// given its matches `before` and `after` the fix. Another place with the
     /// same problem that the fix didn't touch is fine.
     pub(super) fn remaining(&self, reported: &Location, before: &[LocationRange], after: &[LocationRange]) -> Option<u32> {
-        let path = &reported.path;
+        let last = |range: &LocationRange| range.end_line.unwrap_or(range.start_line);
+        // The lines before the fix, if it changed none of them.
+        let earlier = |hit: &LocationRange| {
+            let lines = self.unchanged.get(hit.start_line.checked_sub(1)? as usize..last(hit) as usize)?;
+            let start = (*lines.first()?)?;
+            lines.iter().zip(start..).all(|(line, expected)| *line == Some(expected)).then(|| (start, start + last(hit) - hit.start_line))
+        };
         let is_elsewhere = |hit: &LocationRange| {
-            let end = hit.end_line.unwrap_or(hit.start_line);
-            if self.edits.touches_new(path, hit.start_line, end) {
-                return false;
-            }
-            let (Some(start_line), Some(end)) = (self.edits.baseline_line(path, hit.start_line), self.edits.baseline_line(path, end)) else {
-                return false;
-            };
-            let old = LocationRange { start_line, end_line: Some(end), ..Default::default() };
-            !overlaps(old, reported.range) && before.iter().any(|hit| hit.start_line == start_line)
+            earlier(hit).is_some_and(|lines| before.iter().any(|old| (old.start_line, last(old)) == lines && !overlaps(*old, reported.range)))
         };
         after.iter().find(|hit| !is_elsewhere(hit)).map(|hit| hit.start_line)
     }

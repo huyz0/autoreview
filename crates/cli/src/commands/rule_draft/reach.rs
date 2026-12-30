@@ -2,12 +2,14 @@
 //! more bugs of the same kind, or that the rule is too broad or too narrow.
 
 use std::path::Path;
+use std::process::Command;
 
+use anyhow::ensure;
+use autoreview_core::execution::workspace::elsewhere;
 use autoreview_core::find_pattern_rule_lines;
 use autoreview_langsupport::{language_for_path, Language};
 use autoreview_schema::{Location, LocationRange};
 
-use super::super::revision::git_path_value;
 use super::{overlaps, Draft};
 
 const SHOWN: usize = 5;
@@ -31,7 +33,9 @@ pub(super) fn describe(draft: &Draft, language: Language, reported: &Location, c
 }
 
 fn other_places(draft: &Draft, language: Language, reported: &Location, checkout: &Path) -> anyhow::Result<Vec<(String, u32)>> {
-    let paths: Vec<String> = git_path_value(checkout, &["ls-files", "-z"])?
+    let listed = elsewhere(Command::new("git")).current_dir(checkout).args(["ls-files", "-z"]).output()?;
+    ensure!(listed.status.success(), "git ls-files failed: {}", String::from_utf8_lossy(&listed.stderr).trim());
+    let paths: Vec<String> = String::from_utf8_lossy(&listed.stdout)
         .split_terminator('\0')
         .filter(|path| language_for_path(Path::new(path)).is_some_and(|found| found.matches_rule_language(language)))
         .map(str::to_owned)

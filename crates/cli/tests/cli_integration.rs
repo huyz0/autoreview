@@ -3459,6 +3459,15 @@ fn finding_draft_replays_commits_and_only_persists_a_matching_rule() {
         .success()
         .stdout(predicate::str::contains("With the suggested fix, the rule no longer reports them").and(predicate::str::contains("matches nothing else")));
     draft(Some(&fix("func Equal(a, b int) bool { return b == b }"))).failure().stderr(predicate::str::contains("after the suggested fix"));
+    // A fix that `autoreview fix` saved is used, and a damaged one is no error.
+    let fixes = std::path::Path::new(&report_file).parent().unwrap().join("fixes");
+    std::fs::create_dir(&fixes).unwrap();
+    std::fs::write(fixes.join(format!("{id}.patch")), fix("func Equal(a, b int) bool { return b == b }").replace("@@ -2", "@@ -2,1")).unwrap();
+    std::fs::write(fixes.join(format!("{id}.json")), r#"{"label": "builds", "checks": [{"kind": "applies", "status": "passed"}]}"#).unwrap();
+    draft(None).failure().stderr(predicate::str::contains("after the suggested fix"));
+    std::fs::write(fixes.join(format!("{id}.json")), "{").unwrap();
+    draft(None).success().stdout(predicate::str::contains("No fixed code to test the rule on: cannot read"));
+    std::fs::remove_dir_all(&fixes).unwrap();
     draft(None).success().stdout(predicate::str::contains("the finding has no suggested patch").and(predicate::str::contains("Fixed-file evidence was not supplied")));
 }
 
