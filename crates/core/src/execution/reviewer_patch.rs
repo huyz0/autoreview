@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use super::fix::unproven_file;
+use super::fix::{is_committed_file, unproven_file};
 use crate::text_edits::unified_diff;
 
 /// The lines that one hunk replaces, each with its line ending.
@@ -22,10 +22,21 @@ pub fn rebuild(checkout: &Path, path: &str, patch: &str) -> Result<String, Strin
     if let Some(why) = unproven_file(checkout, path) {
         return Err(why);
     }
+    rebuild_edit(checkout, path, patch)
+}
+
+/// `rebuild` for any committed file, also one that no test can check.
+pub fn rebuild_edit(checkout: &Path, path: &str, patch: &str) -> Result<String, String> {
+    if !is_committed_file(checkout, path) {
+        return Err(format!("{path} is not a committed file"));
+    }
     let content = std::fs::read_to_string(checkout.join(path)).map_err(|err| format!("{path} could not be read: {err}"))?;
     let lines: Vec<&str> = content.split_inclusive('\n').collect();
     let mut edits = Vec::new();
-    for hunk in hunks(path, patch)? {
+    // A model doesn't see `\r`.
+    let is_crlf = !lines.is_empty() && lines.iter().all(|line| line.ends_with("\r\n")) && !patch.contains('\r');
+    let patch = if is_crlf { patch.replace('\n', "\r\n") } else { patch.into() };
+    for hunk in hunks(path, &patch)? {
         if hunk.old.is_empty() {
             return Err(format!("it adds lines without saying where in {path}"));
         }

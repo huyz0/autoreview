@@ -2,9 +2,12 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use autoreview_core::analyzers::gitleaks;
-use autoreview_schema::{AgentFinding, Finding, PatchSafety, FIX_META_KEY};
+use autoreview_schema::{AgentFinding, Finding, Location, PatchSafety, FIX_META_KEY};
 
 const QUOTES: [char; 3] = ['"', '\'', '`'];
+
+/// Shorter values in quotes are in too many rules by chance.
+const MIN_QUOTED: usize = 4;
 
 /// The credentials that a review found written in the source, to keep them out
 /// of the suggested patches: a patch also holds the lines around the change,
@@ -84,6 +87,25 @@ impl Credentials {
         withheld
     }
 
+    /// Whether one of them stands on the lines of `location`.
+    pub fn is_on(&self, root: &Path, location: &Location) -> bool {
+        let Some(lines) = self.lines.get(&location.path) else { return false };
+        let source = std::fs::read(root.join(&location.path)).unwrap_or_default();
+        let (start, end) = (location.range.start_line.max(1), location.range.end_line.unwrap_or(0).max(location.range.start_line));
+        let count = (end + 1).saturating_sub(start) as usize;
+        String::from_utf8_lossy(&source).lines().skip(start as usize - 1).take(count).any(|line| lines.contains(line.trim()))
+    }
+
+    /// Whether `text`, drafted from the file at `path`, shows one. A rule can
+    /// quote a value without the line around it.
+    pub fn shown_in_rule(&self, path: &str, text: &str) -> bool {
+        let quoted = |line: &String| {
+            let values = QUOTES.iter().flat_map(|quote| line.split(*quote).skip(1).step_by(2));
+            values.map(str::trim).any(|value| value.len() >= MIN_QUOTED && text.contains(value))
+        };
+        self.shown_in(path, text) || self.lines.get(path).is_some_and(|lines| lines.iter().any(quoted))
+    }
+
     fn shown_in(&self, path: &str, patch: &str) -> bool {
         let is_header = |line: &&str| line.starts_with("--- ") || line.starts_with("+++ ");
         let is_of = |file: &str| file == path || patch.lines().filter(is_header).any(|line| line.contains(file));
@@ -101,6 +123,11 @@ impl Credentials {
         });
         shows_line || self.keys.iter().any(|key| patch.contains(key.as_str()))
     }
+}
+
+#[cfg(test)]
+pub(super) fn credentials_in(findings: &[AgentFinding], root: &Path) -> Credentials {
+    Credentials::reported_in(findings, root)
 }
 
 fn is_about_a_credential(finding: &AgentFinding) -> bool {
@@ -430,5 +457,19 @@ stringData:
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_drafted_rule_does_not_quote_a_credential() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("a.js"), "login(\n  'admin', 'winter',\n);\nlogout();\n").unwrap();
+        let mut credentials = Credentials::default();
+        credentials.add("a.js", "'admin', 'winter',");
+        let at = |start: u32, end: Option<u32>| Location { path: "a.js".into(), range: autoreview_schema::LocationRange { start_line: start, end_line: end, ..Default::default() }, side: autoreview_schema::Side::New, snippet: String::new() };
+        assert!(credentials.is_on(root.path(), &at(1, Some(3))) && credentials.is_on(root.path(), &at(2, None)));
+        assert!(!credentials.is_on(root.path(), &at(1, None)) && !credentials.is_on(root.path(), &at(3, Some(4))));
+        assert!(credentials.shown_in_rule("a.js", "rule:\n  pattern: login($A, 'winter')\n"));
+        assert!(!credentials.shown_in_rule("a.js", "rule:\n  pattern: login($A, $B)\n"));
+        assert!(!credentials.shown_in_rule("b.js", "rule:\n  pattern: login($A, 'winter')\n"));
     }
 }

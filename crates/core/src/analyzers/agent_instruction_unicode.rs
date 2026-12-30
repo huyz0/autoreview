@@ -2,6 +2,8 @@ use std::path::Path;
 
 use autoreview_schema::{AgentFinding, LocationRange};
 
+use crate::context::is_instruction_file;
+
 use super::artifact_policy::{read_snapshot_file, Rule};
 
 pub(super) const RULE: Rule = Rule {
@@ -19,7 +21,7 @@ pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
         return Vec::new();
     };
     let mut findings = Vec::new();
-    for path in paths.iter().filter(|path| instruction_path(path)) {
+    for path in paths.iter().filter(|path| is_instruction_file(path)) {
         let Some(content) = read_snapshot_file(&root, Path::new(path)) else {
             continue;
         };
@@ -32,25 +34,6 @@ pub fn run(root: &Path, paths: &[String]) -> Vec<AgentFinding> {
         }
     }
     findings
-}
-
-fn instruction_path(path: &str) -> bool {
-    let parts = path.split(['/', '\\']).collect::<Vec<_>>();
-    if parts.iter().any(|part| matches!(*part, "" | "." | "..")) {
-        return false;
-    }
-    match parts.as_slice() {
-        [".cursorrules" | ".windsurfrules"]
-        | [".github", "copilot-instructions.md"]
-        | [.., "AGENTS.md" | "CLAUDE.md" | "CLAUDE.local.md"] => true,
-        [".github", "instructions", .., name] if name.ends_with(".instructions.md") => true,
-        [.., name] => parts.windows(2).any(|pair| match pair {
-            [".cursor", "rules"] => name.ends_with(".mdc"),
-            [".claude" | ".windsurf", "rules"] => name.ends_with(".md"),
-            _ => false,
-        }),
-        [] => false,
-    }
 }
 
 fn scan_line(path: &str, line: u32, text: &str, findings: &mut Vec<AgentFinding>) {
@@ -173,9 +156,9 @@ mod tests {
             .map(|hit| hit.location.range.start_col)
             .collect::<Vec<_>>();
         assert_eq!(columns, [Some(5), Some(8)]);
-        assert!(instruction_path(r"docs\.cursor\rules\style.mdc"));
-        assert!(!instruction_path("../AGENTS.md"));
-        assert!(!instruction_path(
+        assert!(is_instruction_file(r"docs\.cursor\rules\style.mdc"));
+        assert!(!is_instruction_file("../AGENTS.md"));
+        assert!(!is_instruction_file(
             "foo/.github/instructions/example.instructions.md"
         ));
     }

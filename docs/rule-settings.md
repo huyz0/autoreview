@@ -1120,7 +1120,7 @@ CPU and memory, or the security or design one if that doesn't run. This needs
 no extra model call. Your own `instructions.md` for that specialist doesn't replace this part.
 Choosing specialists with `--aspects` leaves it out.
 
-For detector syntax and fixtures, see the [rule authoring reference](../.claude/skills/authoring-rules/reference/rule-dsl.md).
+For detector syntax and fixtures, see the [rule authoring reference](../.agents/skills/authoring-rules/reference/rule-dsl.md).
 For a worked example, see the [Go correctness fixes and replay](go-correctness-replay.md).
 
 ### Scope Terraform availability and recovery policies

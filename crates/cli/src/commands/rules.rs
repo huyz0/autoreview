@@ -50,17 +50,27 @@ pub(super) fn cheap_model_for(
     }
 }
 
+/// The same for work that is too hard for the cheap model.
+pub(super) fn standard_model_for(kind: AgentBackendKind, config: &autoreview_schema::AutoreviewConfig) -> &str {
+    match kind {
+        AgentBackendKind::ClaudeCode | AgentBackendKind::Pi => &config.budgets.models.standard,
+        AgentBackendKind::LocalLlm | AgentBackendKind::OpenAiCompatible => cheap_model_for(kind, config),
+    }
+}
+
 /// Resolves every registered rule pack (`.autoreview/rulepacks.yaml`),
 /// same warn-and-skip-on-failure convention `diff.rs` uses for a full
 /// review run — a pack that fails to resolve shouldn't block a mining
 /// run any more than it blocks a review. Shared by every mine source that
 /// needs the existing-rule set (the dedup gate) or, later, the taint/
 /// call-sequence rule loaders themselves.
-fn resolved_packs_for_mining(
+pub(super) fn resolved_packs_for_mining(
     repo_root: &std::path::Path,
 ) -> Vec<autoreview_core::ResolvedRulePack> {
-    let configured = autoreview_core::rule_packs::managed::load_project_packs(repo_root)
-        .unwrap_or_default();
+    let configured = autoreview_core::rule_packs::managed::load_project_packs(repo_root).unwrap_or_else(|err| {
+        println!("  [warn] failed to load rule pack registrations: {err:#}");
+        Vec::new()
+    });
     let cache_root = autoreview_core::default_rule_packs_cache_root();
     autoreview_core::resolve_rule_packs(repo_root, &cache_root, &configured)
         .into_iter()

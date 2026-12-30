@@ -7,11 +7,12 @@ use autoreview_core::{
 };
 use autoreview_schema::{
     AnalysisCoverageIssue, DiffStats, Finding, FindingSourceKind, Gate, ReviewReport,
-    ReviewSummary, ReviewTarget, SuppressedFinding, SuppressedReason,
+    ReviewSummary, ReviewTarget, RuleDraft, SuppressedFinding, SuppressedReason,
 };
 
 use super::super::history::{history_dir_for, hostname};
 use super::super::static_review::CredentialRedaction;
+use super::model::rule_suggestions::{suggest, Reported};
 use super::{model::ModelReview, ReviewRun, StaticFindings};
 
 struct RunIdentity {
@@ -64,6 +65,11 @@ pub(super) fn finish(
     if !run.options.static_only && run.config.agents.embedding.enabled {
         suppress_similar_false_positives(run, &history, &mut findings);
     }
+    let reported = Reported {
+        findings: &mut findings.findings,
+        suppressed: findings.suppressed.iter().map(|suppressed| &suppressed.finding).collect(),
+    };
+    suggest(run, &mut model, reported, &static_results.credential_redaction.credentials);
     if run.options.no_finding_details {
         println!(
             "  findings: {} | suppressed: {}",
@@ -71,7 +77,7 @@ pub(super) fn finish(
             findings.suppressed.len()
         );
     } else {
-        print_findings(&findings.findings);
+        print_findings(&findings.findings, &identity.id);
     }
     coverage.append(&mut model.coverage);
     let gate = review_gate(run, &coverage, &analyzer_warnings);
@@ -447,7 +453,7 @@ fn reproduction_line(finding: &Finding) -> Option<String> {
     })
 }
 
-fn print_findings(findings: &[Finding]) {
+fn print_findings(findings: &[Finding], run_id: &str) {
     for finding in findings {
         println!(
             "\n  [{:?}] {} ({}) — {}:{}",
@@ -465,6 +471,9 @@ fn print_findings(findings: &[Finding]) {
             let offered = verification.failure().is_none() && verification.passed(autoreview_schema::FixCheckKind::Applies);
             let apply = if offered { format!(" (`autoreview apply {}`)", finding.id) } else { String::new() };
             println!("    fix {}{apply}", verification.summary());
+        }
+        if let Some(draft) = RuleDraft::of(finding) {
+            println!("    could be a fixed rule: {} See it with `autoreview explain {}`. To take it over, run `{}`.", draft.summary(), finding.id, RuleDraft::command(&finding.id, run_id));
         }
     }
     if !findings.is_empty() {

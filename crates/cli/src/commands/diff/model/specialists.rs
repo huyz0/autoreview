@@ -3,12 +3,12 @@ use std::time::Instant;
 use autoreview_core::execution::repro::META_KEY;
 use autoreview_core::skills::RESOURCE_REVIEWS;
 use autoreview_core::{
-    assign_fingerprints, collect_context, compile_skill_for, merge_context, render_context_block, run_specialist,
+    assign_fingerprints, collect_context, compile_skill_for, render_context_block, run_specialist,
     to_finding, AgentBackend, InvokeRequest, SpecialistResult, SpecialistStatus,
 };
 use autoreview_schema::{
     AgentBackendKind, AgentFinding, AnalysisCoverageIssue, AutoreviewConfig, Finding,
-    FindingSource, FindingSourceKind, PatchSafety, SpecialistPlanEntry, Suggestion, FIX_META_KEY,
+    FindingSource, FindingSourceKind, PatchSafety, SpecialistPlanEntry, Suggestion, FIX_META_KEY, RULE_DRAFT_META_KEY,
 };
 
 use super::super::super::backend::{backend_available, backend_label, build_backend};
@@ -202,8 +202,7 @@ fn anchor(root: &std::path::Path, finding: &mut AgentFinding) -> bool {
 }
 
 fn specialist_context(run: &ReviewRun<'_>) -> String {
-    let project = collect_context(run.source_root, run.facts, &run.config.context.providers);
-    let items = merge_context(run.external_context, project);
+    let items = collect_context(run.external_context, run.source_root, run.facts, &run.config.context.providers);
     let labels = items
         .iter()
         .map(|item| item.label.as_str())
@@ -456,7 +455,7 @@ fn normalize_specialist_finding(
     };
     if let Some(meta) = &mut finding.meta {
         // Only autoreview itself may say these.
-        for key in ["rulePackId", META_KEY, FIX_META_KEY] {
+        for key in ["rulePackId", META_KEY, FIX_META_KEY, RULE_DRAFT_META_KEY] {
             meta.remove(key);
         }
     }

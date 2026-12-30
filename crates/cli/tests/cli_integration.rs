@@ -3378,7 +3378,7 @@ fn finding_draft_replays_commits_and_only_persists_a_matching_rule() {
     let report_file =
         report_path_from_stdout(&String::from_utf8_lossy(&review.get_output().stdout));
     let report: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(report_file).unwrap()).unwrap();
+        serde_json::from_slice(&std::fs::read(&report_file).unwrap()).unwrap();
     let finding = report["findings"]
         .as_array()
         .unwrap()
@@ -3443,6 +3443,33 @@ fn finding_draft_replays_commits_and_only_persists_a_matching_rule() {
         std::fs::read_to_string(repo.path().join("compare.go")).unwrap(),
         bad
     );
+
+    // Without a commit that fixes it, the suggested fix shows what is right.
+    let draft = |patch: Option<&str>| {
+        let mut report = report.clone();
+        let finding = report["findings"].as_array_mut().unwrap().iter_mut().find(|finding| finding["id"] == id).unwrap();
+        finding["suggestion"] = patch.map_or(serde_json::Value::Null, |patch| serde_json::json!({"description": "d", "patch": patch, "safety": "needs-review"}));
+        std::fs::write(&report_file, report.to_string()).unwrap();
+        let mut command = Command::cargo_bin("autoreview").unwrap();
+        command.current_dir(repo.path()).args(["rules", "draft", id, "--proposal", "proposal.yml"]);
+        command.assert()
+    };
+    let fix = |line: &str| format!("--- a/compare.go\n+++ b/compare.go\n@@ -2 +2 @@\n-{}+{line}\n", bad.split_inclusive('\n').nth(1).unwrap());
+    draft(Some(&fix("func Equal(a, b int) bool { return a == b }")))
+        .success()
+        .stdout(predicate::str::contains("With the suggested fix, the rule no longer reports them").and(predicate::str::contains("matches nothing else")));
+    draft(Some(&fix("func Equal(a, b int) bool { return b == b }"))).failure().stderr(predicate::str::contains("after the suggested fix"));
+    // A fix that `autoreview fix` saved is used, and a damaged one is no error.
+    let fixes = std::path::Path::new(&report_file).parent().unwrap().join("fixes");
+    std::fs::create_dir(&fixes).unwrap();
+    std::fs::write(fixes.join(format!("{id}.patch")), fix("func Equal(a, b int) bool { return b == b }").replace("@@ -2", "@@ -2,1")).unwrap();
+    std::fs::write(fixes.join(format!("{id}.json")), r#"{"label": "builds", "checks": [{"kind": "applies", "status": "passed"}]}"#).unwrap();
+    draft(None).failure().stderr(predicate::str::contains("after the suggested fix"));
+    std::fs::write(fixes.join(format!("{id}.json")), "{").unwrap();
+    draft(None).success().stdout(predicate::str::contains("is not used: cannot read"));
+    draft(Some(&fix("func Equal(a, b int) bool { return b == b }"))).failure().stderr(predicate::str::contains("after the suggested fix"));
+    std::fs::remove_dir_all(&fixes).unwrap();
+    draft(None).success().stdout(predicate::str::contains("the finding has no suggested patch").and(predicate::str::contains("Fixed-file evidence was not supplied")));
 }
 
 #[test]

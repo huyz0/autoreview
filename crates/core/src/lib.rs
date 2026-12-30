@@ -41,8 +41,8 @@ pub use analyzers::apply_condition::ApplyCondition;
 pub use analyzers::archgraph_check::run_archgraph_check;
 pub use analyzers::architecture::{load_architecture_config, run_architecture_check};
 pub use analyzers::ast_grep::{
-    find_rule_definition, list_builtin_rules, run_ast_grep, run_ast_grep_with_coverage,
-    semantic_rule_ids, PatternReviewResult, RuleCatalogEntry, RuleDefinition,
+    find_pattern_rule_lines, find_rule_definition, list_builtin_rules, run_ast_grep,
+    run_ast_grep_with_coverage, semantic_rule_ids, PatternReviewResult, RuleCatalogEntry, RuleDefinition,
 };
 pub use analyzers::bidi_check::run_bidi_control_character_check;
 pub use analyzers::cargo_audit::run_cargo_audit;
@@ -94,7 +94,7 @@ pub use auth::{
     BITBUCKET_SERVICE, GITHUB_ACCOUNT, GITHUB_SERVICE, OPENAI_COMPAT_ACCOUNT, OPENAI_COMPAT_SERVICE,
 };
 pub use config::load_config;
-pub use context::{collect_context, collect_external_context, merge_context, render_context_block, ContextItem};
+pub use context::{collect_context, collect_external_context, render_context_block, ContextItem};
 pub use patch_check::{breaks_syntax, parses_cleanly};
 pub use report::*;
 pub use rule_factory::bench::{

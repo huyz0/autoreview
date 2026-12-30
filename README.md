@@ -300,6 +300,9 @@ Nothing is required. An empty repo with no `.autoreview/` directory at all
 runs with sensible defaults. Everything from budget caps to layer rules to
 which context files get fed to specialists is opt-in and documented in
 [docs/autoreview-directory-layout.md](docs/autoreview-directory-layout.md).
+Model reviewers read the conventions you already wrote for coding agents, such
+as `AGENTS.md`, `CLAUDE.md`, and Cursor or Copilot rules
+([all files](docs/autoreview-directory-layout.md#instruction-files-of-coding-agents)).
 See the [rule settings guide](docs/rule-settings.md) to find a rule by ID,
 enable a shared pack, or change a supported threshold.
 
@@ -377,21 +380,66 @@ that branch can run `autoreview rules packs update <pack-id>`. Consumers
 pinned to a release tag can remove the registration and re-add it with
 `--ref <new-tag>`.
 
+### Rules that a review suggests
+
+Some mistakes that a model finds could be found by a fixed rule, for free and
+every time. So at its end, a review asks the standard model for a rule for up to
+four likely findings, the most severe first. It suggests a rule only if the
+rule passes these tests:
+
+- It matches the reported lines, and no longer does with the fix. That is the
+  fix suggested for the finding. If there is none, the model has to write one
+  along with the rule.
+- It matches at most 20 other places in the repository. Only pattern rules are
+  tested for this.
+- A second question to the model says that other people would make the same
+  mistake in other code, and that the rule would find it there.
+- No finding of a fixed rule in the same review seems to be about the same
+  mistake, no other rule has its ID, and the suggestion shows no credential.
+
+The suggestion is in the terminal, the reports, and `autoreview explain`, with
+the command that takes it over. **Nothing becomes a rule by itself.**
+`autoreview rules draft <finding-id> --run <run-id>` tests the suggested rule
+again and saves it, without a model. It then prints the command that starts it
+in shadow mode. Read the rule first: the tests can't show that it is right for
+other code. An AI agent that runs reviews should show you the suggestion, and
+take the rule over only if you say so.
+
+The cost is in the report as `rule-suggestions`. A quick review, one with
+`--static-only`, or one that has used up `--max-usd` or its time, suggests nothing. To turn it
+off, put this in `.autoreview/config.yaml`:
+
+```yaml
+ruleSuggestions:
+  enabled: false
+```
+
 ### Draft a rule from one finding
 
 ```sh
+autoreview rules draft <finding-id>
 autoreview rules draft <finding-id> --fixed <fix-commit>
 autoreview rules draft <finding-id> --proposal proposal.yaml --fixed <fix-commit>
 ```
 
-The first command sends bounded excerpts from the recorded commits to your
-configured model. Use `--proposal` to verify a saved rule without calling a
+The first two commands send bounded excerpts from the recorded commits to your
+configured model, unless the review already suggested a rule for the finding.
+Then that one is tested again and saved. A model is only asked for a new one if
+it no longer passes, for example with `--fixed`.
+Use `--proposal` to verify a saved rule without calling a
 model. Autoreview checks the proposed rule against the reported lines with
 its real analyzer and, when you supply `--fixed`, requires the same file to
-be clean at that commit. Successful drafts are saved as unregistered packs
+be clean at that commit. Without `--fixed`, it tries the rule on the file
+with the finding's suggested patch, or with a fix that the model writes along
+with the rule if there is none: the rule must no longer match there, but
+may match other places in the file that already had the same problem. For a
+pattern rule, it also lists where else in the repository the rule matches,
+which shows more bugs of the same kind or a rule that is too broad. Drafts
+with `files` or `ignores` are refused, and a threshold is only accepted for a
+finding about design. Successful drafts are saved as unregistered packs
 under `.autoreview/rules/drafts/`. Review their scope before registering one.
 A threshold rule changes the corresponding repository-wide metric.
-See the [rule DSL reference](.claude/skills/authoring-rules/reference/rule-dsl.md)
+See the [rule DSL reference](.agents/skills/authoring-rules/reference/rule-dsl.md)
 for supported rule kinds.
 
 ### Replay rules and opt into a merge gate
@@ -421,7 +469,7 @@ for the comparison and replay commits. [Suite format and gate criteria](docs/aut
 JavaScript and TypeScript analysis and triage recognize JSX, TSX, and
 module extensions such as `.mjs` and `.mts`. Rules with
 `language: TypeScript` also run on TSX. Use `language: Tsx` to target only
-TSX. [DSL reference](.claude/skills/authoring-rules/reference/rule-dsl.md)
+TSX. [DSL reference](.agents/skills/authoring-rules/reference/rule-dsl.md)
 
 Rust call-sequence helper tracking follows supported explicit imports and
 unambiguous `crate::`, `self::`, and `super::` module aliases, and supported
@@ -442,20 +490,31 @@ and the evidence needed to expand them.
 
 ## Driving autoreview from a coding agent
 
-This repo ships two skills under `.claude/skills/`, picked up automatically
-by any agent harness that reads them:
+This repo ships three skills in `.agents/skills/`:
 
-- [`running-reviews`](.claude/skills/running-reviews/SKILL.md) — run a
+- [`running-reviews`](.agents/skills/running-reviews/SKILL.md) — run a
   review and act on it: interpret the report, explain why a finding fired,
   apply a suggested patch, and record verdicts without corrupting the
   rule-learning loop.
-- [`authoring-rules`](.claude/skills/authoring-rules/SKILL.md) — turn a
+- [`authoring-rules`](.agents/skills/authoring-rules/SKILL.md) — turn a
   recurring pattern into a new deterministic rule, with the DSL reference
   and the validate/register workflow.
+- [`discover-invariants`](.agents/skills/discover-invariants/SKILL.md) — find
+  conventions in the instruction files and skills of any coding agent, related
+  docs, and enforced contracts in code or configuration, for a path or a topic.
 
-In Codex, use [`$discover-invariants`](.agents/skills/discover-invariants/SKILL.md)
-with a path or topic to find conventions in `AGENTS.md`, `CLAUDE.md`, project
-skills, related docs, and enforced contracts in code or configuration.
+Codex, Cursor, GitHub Copilot, Gemini CLI and others find them there. Claude Code
+finds them through short files in `.claude/skills/`. An agent that reads both
+folders may list a skill twice, and either entry leads to the same text. If your
+agent reads neither, ask it to read the skill's `SKILL.md`.
+
+To use the skills in your own project, copy all three folders, which link to each
+other, from `.agents/skills/` to the same place there, or to `.claude/skills/`
+for Claude Code.
+
+Name the skill in your request, such as "use discover-invariants". Some agents
+also have a shortcut, such as `$discover-invariants` in Codex and
+`/discover-invariants` in Claude Code, Cursor and Copilot CLI.
 Repository-wide discovery looks across architecture, technology choices,
 runtime behavior, and quality requirements. It groups supported candidates
 by category and shows their rule, path and language conditions, reason, and
@@ -479,7 +538,7 @@ optional `index.md` can group sources by subsystem for discovery. For a large
 PR archive, search the archive by subsystem, issue, or changed path and export
 the relevant sources into the directory.
 
-For discovery in Codex, give the directory alongside the repository scope.
+For discovery, give your coding agent the directory alongside the repository scope.
 For example, ask “Discover storage invariants using the evidence in
 `D:\review-context\storage`.” Discovery can read sources in batches and check
 which historical decisions still apply to the reviewed revision.
@@ -662,7 +721,7 @@ revision-pinned CI evidence, see [Review Spring changes](docs/spring-review.md).
 ```
 cargo build --workspace --tests
 cargo test --workspace
-cargo clippy --workspace --tests
+cargo clippy --workspace --tests -- -D warnings
 ```
 
 Tests that depend on `ast-grep`, `golangci-lint`, or npm skip themselves cleanly

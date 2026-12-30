@@ -61,4 +61,4 @@ For a multi-step workflow, read who can produce each state and who may act on it
 
 For flat ESLint configuration, read a rule's declaration and its containing `files` and `ignores` together. Check whether later matching blocks or imported presets affect the same rule. Record a scoped static declaration as evidence and leave runtime resolution open when the required inputs are unavailable. A rule disabled in tests can still be enabled in application code.
 
-The [synthetic discovery benchmark](../../../../benchmarks/discovery/README.md) includes expected candidates, valid exceptions, and false-positive traps.
+The [synthetic discovery benchmark](https://github.com/huyz0/autoreview/blob/main/benchmarks/discovery/README.md) includes expected candidates, valid exceptions, and false-positive traps.
