@@ -5,9 +5,9 @@
 //! these calls, which is then checked and judged as any other.
 //!
 //! This is a rare fallback. Few changes fit, as a bug in most doesn't depend on what
-//! was called before. So the writer of the probes, who has read the code, names a unit
-//! only if single tests can't cover what the change does to it, and the model is
-//! written only if no test caught a bug.
+//! was called before. So the writer of the probes, who has read the code, says what the
+//! changed unit keeps from call to call and what the change does to that, see `Wanted`.
+//! The model is written only if that fits and no test caught a bug.
 
 use std::fmt::Write as _;
 
@@ -20,7 +20,7 @@ use crate::FileChange;
 const MODELER: &str = "You write models of what code has to do, and small drivers that run the code by them.";
 /// How often the writer may correct what it wrote.
 const REVISIONS: u32 = 4;
-/// Once more for a model that the code before the change doesn't follow.
+/// For a correction.
 const MODEL_TURNS: u32 = 12;
 /// The lines of the table when the whole one takes too long.
 const FEWER_LINES: usize = 400;
@@ -120,6 +120,7 @@ struct Draft {
 /// The title, risk and place of what a sequence shows.
 #[derive(Debug, Deserialize)]
 struct Explained {
+    #[serde(default)]
     verdict: Verdict,
     #[serde(default)]
     reason: String,
@@ -128,15 +129,19 @@ struct Explained {
     source: String,
     #[serde(default)]
     quote: String,
+    #[serde(default)]
     title: String,
+    #[serde(default)]
     risk: String,
     #[serde(default, deserialize_with = "if_complete")]
     location: Option<ProbeLocation>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Verdict {
+    /// Or not known, which the judge decides.
+    #[default]
     Bug,
     /// Someone wrote that it has to be like this now.
     Meant,
@@ -223,7 +228,7 @@ fn model_prompt(change: &Change<'_>, wanted: &Wanted, language: TestLanguage) ->
     let (place, driver) = (language_guide(language), driver_guide(language));
     format!(
         "A code change is tested before it lands. Write a model of one unit that says what each call HAS TO do, and a driver that makes the same calls on the real code. autoreview makes thousands of calls in many orders from the model, runs them with your driver on the code before and after the change, and looks for an order in which only the changed code does something else than the model.\n\n\
-        The unit: {unit}, in `{file}`. \nWhat it keeps from call to call and the change treats otherwise: {touched}\nThe calls that change that: {setters}\nOrders of calls that could go wrong, by the one who wrote tests that found nothing:{orders}\nThere may be others.\n\n\
+        The unit: {unit}, in `{file}`.\nWhat it keeps from call to call and the change treats otherwise: {touched}\nThe calls that change that: {setters}\nOrders of calls that could go wrong, by the one who wrote tests that found nothing:{orders}\nThere may be others.\n\n\
         What the author says the change is for:\n{stated}\n\n\
         The change:\n```diff\n{diff}\n```\n\n\
         How to work:\n\
@@ -374,7 +379,11 @@ impl Session<'_> {
             run
         } else {
             match self.env.command(side, &test.file, &test.name, false) {
-                Ok(_) => run_on(self.env, side, &test)?,
+                Ok(_) => match run_on(self.env, side, &test) {
+                    Ok(run) => run,
+                    // Such as a file that it creates and that is there already.
+                    Err(err) => return Ok(Err(format!("{err:#}"))),
+                },
                 Err(err) => return Ok(Err(err.to_string())),
             }
         };
@@ -604,7 +613,14 @@ impl Session<'_> {
             Verdict::Misuse => true,
             Verdict::Meant => self.is_written(change, &explained.source, &explained.quote),
         };
-        let Explained { reason, title, risk, location, .. } = explained;
+        let Explained { reason, mut title, mut risk, location, .. } = explained;
+        // One that is meant can come without them.
+        if title.trim().is_empty() {
+            title = format!("{} does something else after some calls since the change", unit.trim_start_matches("model of "));
+        }
+        if risk.trim().is_empty() {
+            risk = format!("After `{calls}` it gives `{}`, and gave `{}` before the change.", found.after, found.before);
+        }
         if is_no_bug {
             let reason = format!("after `{calls}` it is `{}` and was `{}`, but: {reason}", found.after, found.before);
             return Ok((ProbeResult { title: unit.into(), outcome: ProbeOutcome::Dismissed, reason }, None));
@@ -617,7 +633,7 @@ impl Session<'_> {
             Ran::Unclear(first) => self.run_second(change, &draft.intent, &first),
         };
         if let Some(finding) = &mut finding {
-            let (model, observed) = (draft.model.trim(), draft.observe.join(" | "));
+            let (model, observed) = (draft.model.trim().replace("```", "'''"), draft.observe.join(" | "));
             let _ = write!(finding.message, "\n\nCalls: `{calls}`. Then `{}` is seen ({observed}), and `{}` before the change.\n\nThe Qedo model that led there:\n```\n{model}\n```", found.after, found.before);
         }
         Ok((result, finding))

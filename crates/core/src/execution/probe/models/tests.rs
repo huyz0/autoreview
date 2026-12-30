@@ -152,3 +152,14 @@ fn a_quote_is_looked_up_in_what_the_change_leaves() {
         }
     }
 }
+
+/// The judge decides, and a file that is there already is for the writer to correct.
+#[test]
+fn an_answer_that_lacks_something_is_still_used() {
+    let bare = fenced(serde_json::json!({"verdict": "meant"}));
+    let there = draft(MODEL).replace("queue_steps_test.go", "queue.go");
+    let Some([(run, prompts)]) = run_queue("", [&[there, draft(MODEL), bare, judge(true)]]) else { return };
+    assert_eq!(run.result.outcome, ProbeOutcome::Inconclusive, "{:?}", run.result);
+    assert!(prompts[1].contains("queue.go"), "{}", prompts[1]);
+    assert!(run.gaps[0].contains("which line"), "{:?}", run.gaps);
+}
